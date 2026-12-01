@@ -17,5 +17,7 @@ int  mux_front_game(void);
 
 /* the music the Remaster Options chose (options.h RM_MUSIC_*): crossfaded to */
 void mux_music(int which);
+/* the app's volumes, 0..10 each (options.c) */
+void mux_volumes(int music, int sfx);
 
 #endif

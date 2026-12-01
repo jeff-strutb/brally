@@ -2,24 +2,25 @@
  * app's save folder, "controls.cfg": "p<player> <action> key <code>" and
  * "... pad <code>" a line; a missing file or line is the default:
  *
- *   player 1  keys: X accelerates and selects, Z brakes and goes back, C
- *             reverses, the arrows steer and move through the menus, W and Q
- *             change gear (R and L), I changes the view (C-up), K, J and L the
- *             other C buttons, Space Z, Escape pauses (Start), Backspace puts
- *             the car back on the road (Reset Car); one key an
- *             action, none of them a key Boss Rally keeps for itself (the
- *             arrows, Return and Escape are its menus' own, the same meaning)
- *   player 2  keys: A accelerates, S brakes, D reverses, F and H steer, T and G
- *             up and down, R and E change gear, V the view, P pauses, Y resets
- *             the car; Z and the other C buttons none (player 1 paints)
- *   both      pad: A accelerates, B brakes, X reverses, the d-pad steers and
- *             moves, RB and LB change gear, Y the view, Menu pauses, View resets
- *             the car, LT Z, R3, RT and L3 the other C buttons (the iPhone's
- *             touch controls send
- *             A, B and X: accelerator, brake, reverse)
+ *   player 1  keys: Z accelerates, X brakes, C reverses, the arrows steer,
+ *             W and Q change gear (R and L), I changes the view (C-up),
+ *             Backspace puts the car back on the road (Reset Car); one key an
+ *             action
+ *   menus     not the bindings (rm_player_menu): Return chooses (A),
+ *             Backspace goes back (B), the arrows move; on a pad the bottom
+ *             face button (Xbox A, PlayStation cross) chooses, the right one
+ *             (B, circle) goes back, the d-pad and stick move.  Escape and the
+ *             pad's Menu button open the pause screen anywhere (pause.c)
+ *   player 2  keys: A accelerates, S brakes, D reverses, F and H steer, R and E
+ *             change gear, V the view, Y resets the car
+ *   both      pad: A accelerates, B brakes, X reverses, the d-pad steers, RB
+ *             and LB change gear, Y the view, View resets the car (the
+ *             iPhone's touch controls send A, B and X: accelerator, brake,
+ *             reverse)
  *
- * The file starts "version 2"; one without it holds the first controls (Boss
- * Rally's keys, which collided with the menus') and is set aside for these. */
+ * The file starts "version 3"; one without it holds older defaults (X
+ * accelerating and choosing, Z braking and going back) and is set aside for
+ * these. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,20 +29,33 @@
 #include "controls.h"
 
 static const char *const k_act[RM_ACT_COUNT] = {
-    "Accelerate / Select", "Brake / Back", "Reverse", "Steer Left", "Steer Right", "Gear Up", "Gear Down",
-    "Change View", "Up", "Down", "Pause / Start", "Z", "C Down", "C Left", "C Right", "Reset Car",
+    "Accelerate", "Brake", "Reverse", "Steer Left", "Steer Right", "Gear Up", "Gear Down",
+    "Change View", "Up", "Down", "Start", "Z", "C Down", "C Left", "C Right", "Reset Car",
 };
 static const char *const k_tag[RM_ACT_COUNT] = {
     "accel", "brake", "reverse", "left", "right", "gearup", "geardown", "view",
     "up", "down", "start", "z", "cdown", "cleft", "cright", "reset",
 };
 static const unsigned char k_key_def[2][RM_ACT_COUNT] = {
-    /*  X     Z     C     <     >     W     Q     I     ^     v    Esc  Space   K     J     L    Bksp */
-    { 0x2D, 0x2C, 0x2E, 0xCB, 0xCD, 0x11, 0x10, 0x17, 0xC8, 0xD0, 0x01, 0x39, 0x25, 0x24, 0x26, 0x0E },
-    /*  A     S     D     F     H     R     E     V     T     G     P                            Y */
-    { 0x1E, 0x1F, 0x20, 0x21, 0x23, 0x13, 0x12, 0x2F, 0x14, 0x22, 0x19, 0, 0, 0, 0, 0x15 },
+    /*  Z     X     C     <     >     W     Q     I   (up, down, start, Z, C: none)   Bksp */
+    { 0x2C, 0x2D, 0x2E, 0xCB, 0xCD, 0x11, 0x10, 0x17, 0, 0, 0, 0, 0, 0, 0, 0x0E },
+    /*  A     S     D     F     H     R     E     V                                  Y */
+    { 0x1E, 0x1F, 0x20, 0x21, 0x23, 0x13, 0x12, 0x2F, 0, 0, 0, 0, 0, 0, 0, 0x15 },
 };
-static const signed char k_pad_def[RM_ACT_COUNT] = { 0, 1, 2, 15, 13, 5, 4, 3, 12, 14, 7, 10, 9, 11, 8, 6 };
+static const signed char k_pad_def[RM_ACT_COUNT] = { 0, 1, 2, 15, 13, 5, 4, 3, -1, -1, -1, -1, -1, -1, -1, 6 };
+
+/* the actions a player sets (the pause screen lists these): what the car does.
+   Up, Down, Start, Z and the C buttons are bound to nothing and take nothing:
+   the menus move and choose by their own keys (rm_player_menu), the pause
+   screen opens by its own, and in Top Gear Rally's menus Z only repeats A and
+   the C buttons only the d-pad (the paint shop) or the car select's colour,
+   which no race shows (Boss Rally's engine races its own liveries) */
+int rm_action_settable(int act)
+{
+    return act == RM_ACT_ACCEL || act == RM_ACT_BRAKE || act == RM_ACT_REVERSE || act == RM_ACT_LEFT ||
+           act == RM_ACT_RIGHT || act == RM_ACT_GEAR_UP || act == RM_ACT_GEAR_DOWN || act == RM_ACT_VIEW ||
+           act == RM_ACT_RESET;
+}
 
 static int s_key[2][RM_ACT_COUNT], s_pad[2][RM_ACT_COUNT];
 static int s_loaded;
@@ -79,7 +93,7 @@ static void save(void)
     path(p, sizeof p);
     if (!(f = fopen(p, "w")))
         return;
-    fprintf(f, "version 2\n");
+    fprintf(f, "version 3\n");
     for (pl = 0; pl < 2; pl++)
         for (a = 0; a < RM_ACT_COUNT; a++) {
             fprintf(f, "p%d %s key %d\n", pl + 1, k_tag[a], s_key[pl][a]);
@@ -102,12 +116,12 @@ void rm_controls_load(void)
     if (!(f = fopen(p, "r")))
         return;
     while (fgets(line, sizeof line, f)) {
-        if (!strncmp(line, "version 2", 9))
+        if (!strncmp(line, "version 3", 9))
             ours = 1;
         if (!ours || sscanf(line, "p%d %31s %7s %d", &pl, tag, kind, &v) != 4 || pl < 1 || pl > 2)
             continue;
         for (a = 0; a < RM_ACT_COUNT; a++)
-            if (!strcmp(tag, k_tag[a])) {
+            if (!strcmp(tag, k_tag[a]) && rm_action_settable(a)) {
                 if (!strcmp(kind, "key") && v >= 0 && v < 256)
                     s_key[pl - 1][a] = v, seen[pl - 1][a][0] = 1;
                 else if (!strcmp(kind, "pad") && v >= -1 && v < 16)
@@ -146,7 +160,7 @@ void rm_bind_set(int player, int act, int kind, int code)
     int a;
     if (!s_loaded)
         rm_controls_load();
-    if (player < 0 || player > 1 || act < 0 || act >= RM_ACT_COUNT)
+    if (player < 0 || player > 1 || act < 0 || act >= RM_ACT_COUNT || !rm_action_settable(act))
         return;
     for (a = 0; a < RM_ACT_COUNT; a++)       /* one action a key or button */
         if (a != act && t[player][a] == code)
@@ -264,29 +278,57 @@ unsigned rm_player_actions(int player, const unsigned char *dik, const host_pad 
     return m;
 }
 
+/* the menus' own keys and pad buttons, never the bindings: the first player's
+ * Return chooses (A), Backspace goes back (B), the arrows move; any player's
+ * controller: the bottom face button chooses, the right one goes back, the
+ * d-pad and the stick move.  A second player without a controller moves with
+ * their steering keys and Gear Up and Down, chooses with Accelerate and goes
+ * back with Brake (the arrows, Return and Backspace are the first's) */
+#define MENU_KEY_A 0x1C                 /* Return */
+#define MENU_KEY_A2 0x9C                /* the keypad's Enter */
+#define MENU_KEY_B 0x0E                 /* Backspace */
+#define MENU_PAD_A 0                    /* the bottom face button */
+#define MENU_PAD_B 1                    /* the right one */
+#define PAD_UP 12
+#define PAD_RIGHT 13
+#define PAD_DOWN 14
+#define PAD_LEFT 15
+
 void rm_player_menu(int player, const unsigned char *dik, const host_pad *pad, unsigned short *buttons,
                     int *sx, int *sy)
 {
-    static const struct { int act; unsigned short b; } k_btn[] = {
-        { RM_ACT_ACCEL, RM_N64_A }, { RM_ACT_BRAKE, RM_N64_B }, { RM_ACT_GEAR_UP, RM_N64_R },
-        { RM_ACT_GEAR_DOWN, RM_N64_L }, { RM_ACT_VIEW, RM_N64_CU }, { RM_ACT_START, RM_N64_START },
-        { RM_ACT_Z, RM_N64_Z }, { RM_ACT_C_DOWN, RM_N64_CD }, { RM_ACT_C_LEFT, RM_N64_CL },
-        { RM_ACT_C_RIGHT, RM_N64_CR },
-    };
     unsigned short b = 0;
     int x = pad ? stick(pad->x) : 0, y = pad ? -stick(pad->y) : 0;
-    unsigned i;
-    for (i = 0; i < sizeof k_btn / sizeof k_btn[0]; i++)
-        if (held(player, k_btn[i].act, dik, pad))
-            b |= k_btn[i].b;
-    if (held(player, RM_ACT_LEFT, dik, pad))
+    unsigned pb = pad ? pad->buttons : 0;
+    int l, r, u, d, ok, back;
+    if (player == 0) {
+        l = dik && dik[0xCB];
+        r = dik && dik[0xCD];
+        u = dik && dik[0xC8];
+        d = dik && dik[0xD0];
+        ok = dik && (dik[MENU_KEY_A] || dik[MENU_KEY_A2]);
+        back = dik && dik[MENU_KEY_B];
+    } else {
+        int pk = (int)!!pad;            /* (with a controller, the keys are not this player's way) */
+        l = !pk && held(player, RM_ACT_LEFT, dik, NULL);
+        r = !pk && held(player, RM_ACT_RIGHT, dik, NULL);
+        u = !pk && held(player, RM_ACT_GEAR_UP, dik, NULL);
+        d = !pk && held(player, RM_ACT_GEAR_DOWN, dik, NULL);
+        ok = !pk && held(player, RM_ACT_ACCEL, dik, NULL);
+        back = !pk && held(player, RM_ACT_BRAKE, dik, NULL);
+    }
+    if (l || pb >> PAD_LEFT & 1)
         x = -80;
-    if (held(player, RM_ACT_RIGHT, dik, pad))
+    if (r || pb >> PAD_RIGHT & 1)
         x = 80;
-    if (held(player, RM_ACT_UP, dik, pad))
+    if (u || pb >> PAD_UP & 1)
         y = 80;
-    if (held(player, RM_ACT_DOWN, dik, pad))
+    if (d || pb >> PAD_DOWN & 1)
         y = -80;
+    if (ok || pb >> MENU_PAD_A & 1)
+        b |= RM_N64_A;
+    if (back || pb >> MENU_PAD_B & 1)
+        b |= RM_N64_B;
     *buttons = b;
     *sx = x;
     *sy = y;

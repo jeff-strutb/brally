@@ -71,3 +71,108 @@
          window_size(&ww, &wh);
          if (s_swap && (ww != s_swap_w || wh != s_swap_h))
              swap_destroy();
+@@ -1556,4 +1582,104 @@
+     *w = s_tw;
+     *h = s_th;
+     return s_pixels;
++}
++
++/* Top Gear Rally Remastered: the pause screen over the last finished frame
++ * (ports/remastered/platform/ov_vulkan.c) in place of the blit, letterboxed as
++ * rdr_frame_end places the frame, submitted and presented as it is (the frame
++ * itself left as it stands: its colour target, read) */
++#include "../../../../remastered/platform/ov_vulkan.h"   /* (the tree's ports/remastered) */
++
++int rdr_overlay_present(void)
++{
++    VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
++    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
++    VkPipelineStageFlags wait_st = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
++    VkPresentInfoKHR pr = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
++    RmOvVk c;
++    uint32_t img = 0, ww, wh;
++    float sx = 1, sy = 1;
++    VkResult r;
++    int drew;
++    if (!s_dev || !s_surface || !s_color_view || s_recording)
++        return 0;
++#ifdef __linux__
++    if (!host_window_visible())
++        return 0;
++#endif
++    window_size(&ww, &wh);
++    if (s_swap && (ww != s_swap_w || wh != s_swap_h))
++        swap_destroy();
++    if (!s_swap && ww && wh)
++        swap_make();
++    if (!s_swap)
++        return 0;
++    frame_wait();
++    r = vkAcquireNextImageKHR(s_dev, s_swap, UINT64_MAX, s_sem_acquire, VK_NULL_HANDLE, &img);
++    if (r == VK_ERROR_OUT_OF_DATE_KHR) {
++        swap_destroy();
++        return 0;
++    }
++    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR)
++        return 0;
++    vkResetCommandBuffer(s_cmd, 0);
++    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
++    vkBeginCommandBuffer(s_cmd, &bi);
++    if ((long)s_swap_w * s_th > (long)s_swap_h * s_tw)
++        sx = (float)((double)s_swap_h * s_tw / ((double)s_swap_w * s_th));
++    else
++        sy = (float)((double)s_swap_w * s_th / ((double)s_swap_h * s_tw));
++    memset(&c, 0, sizeof c);
++    c.phys = s_phys;
++    c.dev = s_dev;
++    c.cmd = s_cmd;
++    c.scene = s_color_view;
++    c.scene_w = s_tw;
++    c.scene_h = s_th;
++    c.target_format = s_blit_fmt;
++    c.target_fb = s_swap_fb[img];
++    c.target_final = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++    c.tw = (int)s_swap_w;
++    c.th = (int)s_swap_h;
++    c.rx = s_swap_w * (1 - sx) / 2;
++    c.ry = s_swap_h * (1 - sy) / 2;
++    c.rw = s_swap_w * sx;
++    c.rh = s_swap_h * sy;
++    c.gamma = s_gamma;
++    drew = rm_ov_vk_record(&c);
++    if (!drew) {                        /* (shut meanwhile: the image cleared, as a blit with no frame) */
++        VkRenderPassBeginInfo rb = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
++        VkClearValue black;
++        memset(&black, 0, sizeof black);
++        black.color.float32[3] = 1.0f;
++        rb.renderPass = s_blit_pass;
++        rb.framebuffer = s_swap_fb[img];
++        rb.renderArea.extent.width = s_swap_w;
++        rb.renderArea.extent.height = s_swap_h;
++        rb.clearValueCount = 1;
++        rb.pClearValues = &black;
++        vkCmdBeginRenderPass(s_cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
++        vkCmdEndRenderPass(s_cmd);
++    }
++    vkEndCommandBuffer(s_cmd);
++    si.commandBufferCount = 1;
++    si.pCommandBuffers = &s_cmd;
++    si.waitSemaphoreCount = 1;
++    si.pWaitSemaphores = &s_sem_acquire;
++    si.pWaitDstStageMask = &wait_st;
++    si.signalSemaphoreCount = 1;
++    si.pSignalSemaphores = &s_sem_done[img];
++    vkResetFences(s_dev, 1, &s_fence);
++    if (!VK_OK(vkQueueSubmit(s_queue, 1, &si, s_fence)))
++        return 0;
++    s_submitted = 1;
++    pr.waitSemaphoreCount = 1;
++    pr.pWaitSemaphores = &s_sem_done[img];
++    pr.swapchainCount = 1;
++    pr.pSwapchains = &s_swap;
++    pr.pImageIndices = &img;
++    r = vkQueuePresentKHR(s_queue, &pr);
++    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR)
++        swap_destroy();
++    return drew;
+ }

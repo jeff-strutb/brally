@@ -1,0 +1,57 @@
+--- a/src/menus/credits.c
++++ b/src/menus/credits.c
+@@ -103,6 +103,11 @@
+ #define INTRO_BLANK BrVideoBlank
+ #define INTRO_LOGO_SCALE 0.03125f
+ #endif
++void rm_title_load(void);               /* Remastered: rmtitle.c */
++void rm_title_group_begin(void);
++void rm_title_group_end(void);
++void rm_title_scissor(int x, int y, int w, int h);
++void rm_title_logos(int on);
+ /* -- end declarations -- */
+ 
+ #if TGR_REGION_JPN
+@@ -607,6 +612,7 @@
+     D_80315ED0 = 0;
+     D_80315ECC = 0;
+     D_80315ED4 = 0;
++    rm_title_load();                    /* Remastered: the other two logos (rmtitle.c) */
+     D_80270810 = 1;
+     D_80315E9C = 0.0f;
+   }
+@@ -828,6 +834,7 @@
+     }
+   }
+ 
++  rm_title_group_begin();               /* Remastered: the card a third of its size (rmtitle.c) */
+   if (D_80315E9C > 12.0f) {
+     gSPNumLights(D_8028A858++, 1);
+     gSPLight(D_8028A858++, D_80271F90, 1);
+@@ -842,7 +849,7 @@
+     gSPMatrix(D_8028A858++, mtx, G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
+     D_80271D98 = 1;
+     if (D_80315E9C > 15.0f) {
+-      BrScissorSet(40, 100, 250, 50);
++      rm_title_scissor(40, 100, 250, 50);   /* Remastered: where it is, the card smaller */
+     }
+     BrMenuIconDrawScaled(D_80315E8C,
+                          0.0f,
+@@ -851,7 +858,7 @@
+                          sqrtf(D_80315E9C - 12.0f) * 0.01f + -1.5707964f,
+                          0.05f);
+     gSPPopMatrix(D_8028A858++, 0);
+-    BrScissorSet(0, 0, 320, 240);
++    rm_title_scissor(17, 80, 290, 72);  /* Remastered: back to the card's box (rmtitle.c), not the screen */
+   }
+   if (D_80315E9C > 13.0f) {
+     D_80271D98 = 1;
+@@ -878,6 +885,8 @@
+                          -1.5707964f,
+                          0.083333336f);
+   }
++  rm_title_group_end();                 /* Remastered */
++  rm_title_logos(D_80315E9C > 16.2f);   /* Remastered: Japan's and Boss Rally's either side, the USA logo landed */
+   if (D_80315E9C > 17.2f) {
+     int a;
+ 

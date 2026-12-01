@@ -12,6 +12,7 @@
  * pair is one car: either opens both; its 15 follows 9, BrOptAvailB).  Courses
  * are Boss Rally's numbers, which has one more, each mirror six on; Top Gear
  * Rally's mirrors are five on, in its masks and its records alike. */
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -41,8 +42,10 @@ static struct {
     char magic[8];
     uint32_t cars, tracks, weather, seeded, have;
     uint8_t block[2][BR_BLOCK];
+    int32_t last_car;                   /* (kept for the file's shape: -1; not in a first file, RMSAVE1) */
 } s;
 static int s_loaded, s_gen, s_ver;
+#define SIZE1 (offsetof(struct { char m[8]; uint32_t a[5]; uint8_t b[2][BR_BLOCK]; int32_t c; }, c))
 
 static void path(char *out, size_t n)
 {
@@ -56,7 +59,7 @@ static void save(void)
     path(p, sizeof p);
     if (!(f = fopen(p, "wb")))
         return;
-    memcpy(s.magic, "RMSAVE1\n", 8);
+    memcpy(s.magic, "RMSAVE2\n", 8);
     fwrite(&s, 1, sizeof s, f);
     fclose(f);
 }
@@ -81,11 +84,15 @@ static void load(void)
     s.weather = DEF_WEATHER;
     fresh(s.block[0]);
     fresh(s.block[1]);
+    s.last_car = -1;
     path(p, sizeof p);
     if ((f = fopen(p, "rb"))) {
-        static uint8_t in[sizeof s];
-        if (fread(in, 1, sizeof in, f) == sizeof in && !memcmp(in, "RMSAVE1\n", 8))
+        static uint8_t in[sizeof s + 1];
+        size_t n = fread(in, 1, sizeof in, f);
+        if (n == sizeof s && !memcmp(in, "RMSAVE2\n", 8))
             memcpy(&s, in, sizeof s);
+        else if (n == SIZE1 && !memcmp(in, "RMSAVE1\n", 8))
+            memcpy(&s, in, SIZE1);      /* (the first file: no last car) */
         fclose(f);
     }
     if (s.have)
@@ -346,4 +353,38 @@ void rm_progress_erase(void)
     fresh(s.block[1]);
     s_gen++;
     changed();
+}
+
+/* ---- the saves (saves.c) --------------------------------------------------------- */
+int rm_progress_blob_size(void) { return (int)sizeof s; }
+
+void rm_progress_blob_get(void *out)
+{
+    load();
+    memcpy(s.magic, "RMSAVE2\n", 8);
+    memcpy(out, &s, sizeof s);
+}
+
+void rm_progress_summary(const void *blob, int *season, int *round, int *race)
+{
+    const uint8_t *b = blob;
+    int32_t state;
+    memcpy(&state, b + offsetof(__typeof__(s), block), 4);
+    *season = state;                    /* the first player's season block: state, round, race */
+    *round = b[offsetof(__typeof__(s), block) + 4];
+    *race = b[offsetof(__typeof__(s), block) + 5];
+}
+
+/* a saved game put in: everything as it was, both games told as for an erasure
+   (they take it whole: rmprogress.c, race_handoff.c) */
+int rm_progress_blob_put(const void *in)
+{
+    load();
+    if (memcmp(in, "RMSAVE2\n", 8))
+        return 0;
+    memcpy(&s, in, sizeof s);
+    s.seeded = 1;
+    s_gen++;
+    changed();
+    return 1;
 }

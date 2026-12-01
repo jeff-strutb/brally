@@ -8,3 +8,69 @@
  int rdr_presents(void) { return 1; }
  
  /* the window's Metal layer, taken on the main thread when the window opens */
+@@ -516,6 +517,65 @@
+         }
+         [s_cb commit];
+         s_cb = nil;
++    }
++}
++
++/* Top Gear Rally Remastered: the pause screen over the last finished frame
++ * (ports/remastered/platform/ov_metal.m), presented as rdr_frame_end presents;
++ * without a window (a check) drawn into a picture of the frame's size, which
++ * RM_PAUSE_SHOTS=DIR writes there each time the panel changes */
++int rm_ov_metal_draw(void *dev, void *cb, void *target, void *scene, int scene_w, int scene_h,
++                     float rx, float ry, float rw, float rh, int gamma);
++int rm_ov_metal_shot(void *dev, void *target, const char *dir);
++
++int rdr_overlay_present(void)
++{
++    @autoreleasepool {
++        CAMetalLayer *ml = s_layer;
++        id<CAMetalDrawable> dr = nil;
++        id<MTLTexture> target;
++        id<MTLCommandBuffer> cb;
++        static id<MTLTexture> s_off;
++        int dw = 0, dh = 0, drew;
++        float sx = 1, sy = 1;
++        if (!s_color || !s_dev)
++            return 0;
++        if (ml) {
++            host_macos_layer_fit(&dw, &dh);
++            if ([ml device] != s_dev)
++                [ml setDevice:s_dev];
++            dr = [ml nextDrawable];
++            if (!dr)
++                return 0;
++            target = dr.texture;
++        } else {
++            if (!s_off || (int)s_off.width != s_tw || (int)s_off.height != s_th) {
++                MTLTextureDescriptor *td = [MTLTextureDescriptor
++                    texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:s_tw height:s_th mipmapped:NO];
++                td.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
++                td.storageMode = MTLStorageModeShared;
++                s_off = [s_dev newTextureWithDescriptor:td];
++            }
++            target = s_off;
++        }
++        dw = (int)target.width;
++        dh = (int)target.height;
++        if ((long)dw * s_th > (long)dh * s_tw)  /* the frame's place, letterboxed as rdr_frame_end has it */
++            sx = (float)((double)dh * s_tw / ((double)dw * s_th));
++        else
++            sy = (float)((double)dw * s_th / ((double)dh * s_tw));
++        cb = [s_q commandBuffer];
++        drew = rm_ov_metal_draw((__bridge void *)s_dev, (__bridge void *)cb, (__bridge void *)target,
++                                (__bridge void *)s_color, s_tw, s_th, dw * (1 - sx) / 2, dh * (1 - sy) / 2, dw * sx,
++                                dh * sy, s_gamma);
++        if (dr)
++            [cb presentDrawable:dr];
++        [cb commit];
++        if (!ml && drew && getenv("RM_PAUSE_SHOTS")) {
++            [cb waitUntilCompleted];
++            rm_ov_metal_shot((__bridge void *)s_dev, (__bridge void *)target, getenv("RM_PAUSE_SHOTS"));
++        }
++        return drew;
+     }
+ }
+ 

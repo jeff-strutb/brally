@@ -48,6 +48,9 @@
 #include "mux.h"
 #include "options.h"
 #include "controls.h"
+#include "pause.h"
+
+unsigned rm_pause_pad_mask(int i);      /* pause.c: buttons the pause screen took, until let go */
 
 int tgr_flag(int flag);                 /* the Top Gear Rally object's (os/view.c) */
 #define TGR_FLAG_ANY_ASPECT 0           /* tgr_view.h */
@@ -57,6 +60,7 @@ void  tgr_music_mute(int on);           /* platform/audio/mixer.c */
 void  tgrp_music_mute(int on);          /* the same, Japan's cartridge's build */
 void  br_music_gain(float g);           /* platform/common/audio.c */
 void  br_effects_quiet(int on);
+void  br_effects_gain(float g);
 float br_music_volume(void);
 static void music_targets(int snap);
 
@@ -344,6 +348,8 @@ void br_race_click(float nx, float ny);  /* race_handoff.c: Boss Rally's pause m
 static void route(const host_event *e)
 {
     static int down;
+    if (rm_pause_event(e))              /* Escape, and everything while the pause screen is open */
+        return;
     if (e->type == HOST_EV_MOUSE) {     /* a click on Boss Rally's pause menu chooses */
         if (e->buttons & 1 && !down && s_front == MUX_BR)
             br_race_click((float)e->x / s_win_w, (float)e->y / s_win_h);
@@ -434,8 +440,11 @@ int mux_br_host_poll_event(host_event *ev, uint32_t wait_ms)
 /* ---- the pad: the front game's ----------------------------------------------------- */
 static int pad_read(int g, host_pad *p)
 {
-    if (s_front == g)
-        return host_pad_read(p);
+    if (s_front == g) {
+        int r = host_pad_read(p);
+        p->buttons &= ~rm_pause_pad_mask(0);
+        return r;
+    }
     memset(p, 0, sizeof *p);
     p->pov = -1;
     return 0;
@@ -446,8 +455,11 @@ int mux_br_host_pad_read(host_pad *p)  { return pad_read(MUX_BR, p); }
 /* the second player's pad (controls.h): the host's i-th, likewise the front game's */
 static int pad_read_n(int g, int i, host_pad *p)
 {
-    if (s_front == g)
-        return i == 0 ? host_pad_read(p) : host_pad_read_n(i, p);
+    if (s_front == g) {
+        int r = i == 0 ? host_pad_read(p) : host_pad_read_n(i, p);
+        p->buttons &= ~rm_pause_pad_mask(i);
+        return r;
+    }
     memset(p, 0, sizeof *p);
     p->pov = -1;
     return 0;
@@ -519,6 +531,8 @@ static void add_game(int g, float *lr, int n)
 #define FADE_S 0.5f                     /* a change of music crossfades over this */
 
 static volatile int s_music = RM_MUSIC_N64;
+static volatile int s_pause_quiet;      /* a race held under the pause screen: its effects silent */
+static volatile float s_music_vol = 1.0f;   /* the app's Music Volume, 0..1 (Top Gear Rally's own steps are its) */
 static volatile float s_tgr_want = N64_GAIN;
 static float s_tgr_gain = N64_GAIN;     /* Top Gear Rally's output, moving to s_tgr_want */
 static float s_tgr_to = -1, s_tgr_step; /* where it is moving, and by how much a frame: there in FADE_S */
@@ -532,16 +546,34 @@ static void music_targets(int snap)
        piece and the gain decides */
     tgr_music_mute(!race && !n64);
     tgrp_music_mute(!race && !n64);
-    br_music_gain(n64 ? 0.0f : 1.0f);
-    br_effects_quiet(!race);
+    br_music_gain(n64 ? 0.0f : s_music_vol);
+    br_effects_quiet(!race || s_pause_quiet);
     s_tgr_want = race ? (n64 ? N64_GAIN : 0.0f) : N64_GAIN;
     if (snap)
         s_tgr_gain = s_tgr_want * (race ? br_music_volume() : 1.0f);
 }
 
+void mux_pause_quiet(int on)
+{
+    s_pause_quiet = on;
+    music_targets(0);
+}
+
 void mux_music(int which)
 {
     s_music = which;
+    music_targets(0);
+}
+
+/* the app's volumes, 0..10 each (options.c): Top Gear Rally takes its own
+ * steps from them (rmprogress.c, each menu frame: its music under a race too);
+ * Boss Rally's CD and its effects go by them here, a step a tenth, as Top Gear
+ * Rally's tables nearly are (its music 0, 4, 9 .. 48 of 48, its effects 0, 25,
+ * 51 .. 255 of 255) */
+void mux_volumes(int music, int sfx)
+{
+    s_music_vol = (float)music / 10.0f;
+    br_effects_gain((float)sfx / 10.0f);
     music_targets(0);
 }
 

@@ -30,19 +30,20 @@
  extern char D_802AC400[];
  extern int D_8028AAB0;                  /* the screen's width */
  void BrTextSetFont(int size);
-@@ -52,9 +57,8 @@
+@@ -52,9 +57,9 @@
  void BrTextPrint(char *s, int x, int y);
  int tgr_exit_shown(void);               /* port: Exit Game (platform/os/si.c, tgr_keys.h) */
  void tgr_exit_menu_frame(void);
 -#if TGR_REGION_JPN || TGR_REGION_EUR
 -void BrPadConsume(BrPadRec *pad, unsigned int bits);
 -#endif
-+int rm_cheat_unlock(void);
-+int rm_two_players(void);              /* Remastered: rmmainmenu.c */            /* Remastered: platform/os/rmcheat.c */
++int rm_cheat_unlock(void);             /* Remastered: platform/os/rmcheat.c */
++int rm_two_players(void);              /* Remastered: rmmainmenu.c */
++void rm_saves_screen(void);            /* Remastered: rmsaves.c */
  /* -- end declarations -- */
  
  /* WHAT IT DOES: Begin a one-player Championship: set the race type, go to
-@@ -94,16 +98,14 @@
+@@ -94,16 +99,14 @@
  void BrMainMenu(void)
  {
    extern int D_80272384;         /* 0x80272384: 1 once set up, -1 = returning from a sub-screen */
@@ -57,25 +58,25 @@
      D_80271FA0 = -1;
      D_8026FF08 = 2;
 -    BrFrontMenuEnter(D_80272360, &D_80316380);
-+    BrFrontMenuEnter(rm_mainmenu_items(D_80272360), &D_80316380);   /* port: with Quit */
++    BrFrontMenuEnter(rm_mainmenu_items(D_80272360), &D_80316380);   /* port: Saves, no Options */
      if (D_802A49C0 < 8) {
        BrMusicStop();
        BrRomUnpack(TGR_PTR(unsigned char *, TGR_VA(80025C00)), D_000EBC00, 0);
-@@ -128,8 +130,12 @@
+@@ -128,8 +131,12 @@
        D_80316384 = 0;
      }
      D_80272384 = 1;
 +    tgr_menus_boot_leave();             /* port: at launch, to the other game's menus kept */
    }
 -  switch (BrMenu("TOP GEAR RALLY", D_80316380, D_80272360, &D_80316384, 0, 0, 0, 0, 0x40, 0x40, 0x40)) {
-+  rm_menu_no_back = 1;                  /* port: the menus begin here (Quit is a row): no B, where */
-+  res = BrMenu("TOP GEAR RALLY", D_80316380, rm_mainmenu_items(D_80272360), &D_80316384, 0, 0, 0, 0, 0x40, 0x40, 0x40);
++  rm_menu_no_back = 1;                  /* port: the menus begin here (Quit is the pause screen's): no B, where */
++  res = BrMenu("RALLY REMASTERED", D_80316380, rm_mainmenu_items(D_80272360), &D_80316384, 0, 0, 0, 0, 0x40, 0x40, 0x40);
 +  rm_menu_no_back = 0;                  /* the cartridge went back to the intro, the front end again */
 +  switch (res) {
    case 1:
      D_80272070 = 0;
      switch (D_80316384) {
-@@ -139,7 +145,12 @@
+@@ -139,7 +146,12 @@
      case 1:
        D_8026FF08 = 2;
        D_8026FF18 = 1;
@@ -89,7 +90,7 @@
        break;
      case 2:
        BrTimeAttackStart();
-@@ -147,7 +158,12 @@
+@@ -147,7 +159,12 @@
      case 3:
        D_8026FF08 = 2;
        D_8026FF18 = 3;
@@ -103,17 +104,22 @@
        break;
      case 4:
        D_80272070 = 1;
-@@ -163,6 +179,9 @@
-     case 6:
-       BrModeSet(BrOptionsScreen);
+@@ -157,11 +174,10 @@
+       BrModeSet(BrCarSelect);
        break;
+     case 5:
+-      D_802724F4 = 0;
+-      BrModeSet(BrLoadSaveScreen);
++      BrModeSet(rm_saves_screen);       /* Remastered: the saves (rmsaves.c), not the Controller Pak's */
+       break;
+-    case 6:
+-      BrModeSet(BrOptionsScreen);
 +    default:
-+      rm_mainmenu_row(D_80316384);      /* port: Quit */
-+      break;
++      rm_mainmenu_row(D_80316384);
+       break;
      }
      D_80272384 = -1;
-     break;
-@@ -180,19 +199,12 @@
+@@ -180,19 +196,12 @@
      BrTextPrint("%wwEsc: Exit Game", D_8028AAB0 - 8, 12);
      BrTextAlignCentre();
    }

@@ -1,0 +1,9 @@
+--- a/platform/render/null/brr_null.c
++++ b/platform/render/null/brr_null.c
+@@ -141,3 +141,6 @@
+     }
+ }
+ int brr_shot(const char *path) { (void)path; return 0; }
++
++/* Top Gear Rally Remastered: no pause overlay without a GPU (brr.h) */
++int brr_overlay_present(void) { return 0; }

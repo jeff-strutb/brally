@@ -51,12 +51,28 @@ static const char *prompt_of(int player, int act)
   static int n;
   char *b = buf[n++ & 3];
   int mode = tgr_input_prompt_mode(), pad = mode == 1;
-  int code = rm_bind(player, act, pad ? RM_BIND_PAD : RM_BIND_KEY);
+  int code;
   unsigned i;
 
   if (mode == 2) {
     return "TAP";
   }
+  /* the menus' own keys and buttons, never the bindings (controls.c,
+     rm_player_menu): the first player's keys, and any controller's */
+  if (player == 0 || pad) {
+    static const struct { int act; const char *key, *btn; } k_menu[] = {
+      { 0, "ENTER", "A" }, { 1, "BKSP", "B" }, { 8, "UP", "UP" }, { 9, "DOWN", "DOWN" }, { 10, "ESC", "MENU" },
+    };
+    for (i = 0; i < sizeof k_menu / sizeof k_menu[0]; i++) {
+      if (k_menu[i].act == act) {
+        return pad ? k_menu[i].btn : k_menu[i].key;
+      }
+    }
+  }
+  if (act == 8 || act == 9) {           /* a second player's keys: their gears move up and down */
+    act = act == 8 ? 5 : 6;
+  }
+  code = rm_bind(player, act, pad ? RM_BIND_PAD : RM_BIND_KEY);
   if (pad ? code < 0 : code <= 0) {     /* nothing there: the other's */
     pad = !pad;
     code = rm_bind(player, act, pad ? RM_BIND_PAD : RM_BIND_KEY);

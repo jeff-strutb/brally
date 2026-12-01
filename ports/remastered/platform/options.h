@@ -1,8 +1,8 @@
-/* options.h: Top Gear Rally Remastered's Remaster Options (options.c): what
- * the player chooses on Top Gear Rally's options screen
- * (ports/remastered/tgrally/src/menus/rmoptions.c) or the page of that name in
- * a race's pause menu (ports/remastered/brally/platform/common/pause_options.c),
- * applied to both games at once and kept in the app's save folder. */
+/* options.h: Top Gear Rally Remastered's settings (options.c): what the
+ * player chooses on the pause screen (pause.c), applied to both games at once
+ * and kept in the app's save folder.  Widescreen, Menus and View Distance are
+ * no longer choices: always on, Top Gear Rally's (USA) and Unlimited; their
+ * numbers stay, as the games still ask for them. */
 #ifndef RM_OPTIONS_H
 #define RM_OPTIONS_H
 
@@ -12,6 +12,10 @@ enum {
     RM_OPT_FPS,                     /* 1: the frame rate shown at the bottom centre */
     RM_OPT_MENUS,                   /* RM_MENUS_*: whose menus the app shows */
     RM_OPT_VIEWDIST,                /* RM_VIEW_*: how far a race view sees */
+    RM_OPT_FULLSCREEN,              /* 1: the window fills its screen */
+    RM_OPT_MUSICVOL,                /* 0..10: the music's volume (Top Gear Rally's steps) */
+    RM_OPT_SFXVOL,                  /* 0..10: the sound effects' */
+    RM_OPT_UNITS,                   /* RM_UNITS_*: speeds shown in */
     RM_OPT_COUNT
 };
 /* the soundtrack: Boss Rally's CD, or Top Gear Rally's pieces with the USA
@@ -22,6 +26,7 @@ enum { RM_MUSIC_PC, RM_MUSIC_N64, RM_MUSIC_N64_PAL, RM_MUSIC_COUNT };
  * saves to the cartridge's EEPROM) */
 enum { RM_MENUS_TGR, RM_MENUS_BR, RM_MENUS_TGR_PAL, RM_MENUS_COUNT };
 enum { RM_VIEW_ORIGINAL, RM_VIEW_UNLIMITED };
+enum { RM_UNITS_KMH, RM_UNITS_MPH };
 
 int  rm_option(int which);
 /* the choice, now: both games told, the music crossfaded, the file written */

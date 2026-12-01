@@ -105,6 +105,12 @@ func hostWindowVisible() -> Int32 { Screen.layer != nil ? 1 : 0 }
 @_cdecl("host_window_lock_aspect")
 func hostWindowLockAspect(_ lock: Int32) {}      // the screen's shape is fixed (16:9, landscape)
 
+@_cdecl("host_window_fullscreen")
+func hostWindowFullscreen(_ on: Int32) {}        // an app has the whole screen
+
+@_cdecl("host_window_fullscreen_now")
+func hostWindowFullscreenNow() -> Int32 { 1 }
+
 @_cdecl("host_present")
 func hostPresent(_ argb: UnsafePointer<UInt32>?, _ w: Int32, _ h: Int32) {}   // Metal presents itself
 

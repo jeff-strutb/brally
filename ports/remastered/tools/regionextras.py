@@ -18,6 +18,11 @@ Japan's (its PAL/Japan menus), and each needs a little of the other:
             (big-endian, its model's ROM offset moved to its copy here, its
             name's address 0) and its name (16 bytes); then the three model
             files, packed records.
+  0x860000  (the USA library alone) Japan's title picture, for the start
+            screen's logos: "LOGO", its width and height (16 bits each), the
+            picture's offset and its palette's (from BASE, 32 bits each), then
+            the two packed records as the cartridge has them (the picture
+            colour-indexed, 8 bits a texel; the palette RGBA 5551)
 
 Needs the USA and Japan ROMs (reference/tgrally, as tools/tgrally/region.py
 names them).
@@ -32,6 +37,9 @@ sys.path.insert(0, os.path.join(ROOT, 'tools/tgrally'))
 
 BASE = 0x800000
 CARS = 0x40000                      # the cars' block, from BASE
+LOGO = 0x60000                      # Japan's title picture, from BASE (the USA library's)
+JPN_TITLE = 0x802722A0              # Japan's BrRomImage of it (its VA in Japan's data)
+JPN_TITLE_PALETTE = 0x001F5EA0      # its palette's packed record (credits.c, jpn_D_001F5EA0)
 TWINS = (3, 6, 9)                   # the kinds Japan changed: Type-RS/PJ, M3/TR, Helmet/MN
 
 
@@ -93,10 +101,24 @@ def main():
         files += f
         files += b'\0' * (-len(files) & 15)
     blob += head + files
+    if me == 'usa':                     # Japan's title picture, for the start screen (credits.c)
+        if len(blob) > LOGO:
+            sys.exit('regionextras: the cars run past the logo block')
+        blob += b'\0' * (LOGO - len(blob))
+        img = va_rom('jpn', JPN_TITLE)
+        start, end, _, w, h, fmt, siz = struct.unpack('>IIIHHBB', jp[img:img + 18])
+        if (fmt, siz) != (2, 1):
+            sys.exit('regionextras: Japan\'s title picture is not 8-bit colour-indexed')
+        pic = record(jp, start)
+        pal = record(jp, JPN_TITLE_PALETTE)
+        poff = LOGO + 16
+        loff = poff + ((len(pic) + 15) & ~15)
+        blob += b'LOGO' + struct.pack('>HHII', w, h, poff, loff)
+        blob += pic + b'\0' * (-len(pic) & 15) + pal
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     open(out, 'wb').write(bytes(blob))
-    print('regionextras: %s library: the %s tune (%d bytes), its cars (%d bytes)'
-          % (me, other, len(tune), len(head) + len(files)))
+    print('regionextras: %s library: the %s tune (%d bytes), its cars (%d bytes)%s'
+          % (me, other, len(tune), len(head) + len(files), ', Japan\'s title picture' if me == 'usa' else ''))
 
 
 if __name__ == '__main__':

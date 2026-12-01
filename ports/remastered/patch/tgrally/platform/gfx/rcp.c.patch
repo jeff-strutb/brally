@@ -34,15 +34,15 @@
      rdr_vi(tgr_vi_ctrl());
      rdr_frame_end();
      t = host_ticks_ns() - t0;
-@@ -450,6 +464,8 @@
+@@ -449,6 +463,8 @@
+ static uint32_t s_cache_clock;
  static uint64_t s_cur_key;                            /* the last texture looked up (TGR_WORLDDUMP) */
  static FILE *s_wdump;                                 /* TGR_WORLDDUMP: the world geometry, for tools */
- 
-+static void tex_free(int tex);
 +
++static void tex_free(int tex);
+ 
  static uint64_t fnv(const uint8_t *p, int n, uint64_t h)
  {
-     int i;
 @@ -523,7 +539,7 @@
          fwrite(rgba, 4, (size_t)w * h, s_wdump);
      }
@@ -509,8 +509,8 @@
      }
 -    rdr_triangles(&st, out, 3);
 +    put_tris(&st, out, 3);
-+}
-+
+ }
+ 
 +/* ---- Top Gear Rally Remastered: pictures between the game's frames ----------------------- *
 + * The menus run 60 frames a second (drawing/frameloop.c); the screen may take more.  Each
 + * frame's display list is kept (its address: the game builds the next in the other half of
@@ -609,8 +609,8 @@
 +    *y0 = mixf(q[1], *y0, s_tw_k);
 +    *x1 = mixf(q[2], *x1, s_tw_k);
 +    *y1 = mixf(q[3], *y1, s_tw_k);
- }
- 
++}
++
 +static void tw_rect(float *x0, float *y0, float *x1, float *y1) { tw_quad(0, x0, y0, x1, y1); }
 +
  /* ---- the display list ----------------------------------------------------------------- */
@@ -717,10 +717,14 @@
      run(dl);
      if (getenv("TGR_RAMDUMP")) {                      /* FILE@FRAME: game memory and the segments, once */
          static int done;
-@@ -1320,5 +1895,72 @@
-     if (s_frame_open) {
-         frame_end();
-         s_frame_open = 0;
+@@ -1316,9 +1891,134 @@
+             }
+             done = 1;
+         }
++    }
++    if (s_frame_open) {
++        frame_end();
++        s_frame_open = 0;
 +        if (tween_on()) {                             /* Remastered: the newest, shown from here */
 +            TwFrame *f = &s_tw[s_tw_new ^ 1];
 +            f->dl = dl;
@@ -733,8 +737,8 @@
 +            t_render = 1;
 +            tgr_tween_present();
 +        }
-     }
- }
++    }
++}
 +
 +/* Top Gear Rally Remastered: a picture to the screen now, between the game's frames (above):
 + * 1 if one went.  The renderer's present keeps to the display's refresh (Metal's drawables,
@@ -749,6 +753,10 @@
 +int host_window_visible(void);          /* (host.h: the game in front's window to see) */
 +#endif
 +
++int rm_overlay_on(void);                /* ports/remastered/platform/overlay.h */
++int rm_overlay_owner(void);
++static volatile int s_hold_presents;    /* the thread holding the game shows the pause screen (tgr_pause_hold) */
++
 +int tgr_tween_present(void)
 +{
 +    const TwFrame *a = &s_tw[s_tw_new ^ 1], *b = &s_tw[s_tw_new];
@@ -761,8 +769,20 @@
 +    if (!g_tgr.headless && !host_window_visible()) {
 +        rdr_window_release();
 +        return 0;
-+    }
+     }
 +#endif
++    if (rm_overlay_on() && rm_overlay_owner() == 0) {   /* Remastered: the pause screen over the last picture,
++                                           held here (tgr_pause_hold); a race's is Boss Rally's to show */
++        if (s_hold_presents || !t_render)
++            return 0;                   /* (the holding thread shows it itself) */
++        if (now - s_last_present < 4166666ull)
++            return 0;
++        if (!rdr_overlay_present())
++            return 0;
++        s_last_present = host_ticks_ns();
++        tgr_tween_presents++;
++        return 1;
++    }
 +    if (!tween_on() || (!t_render && !rdr_any_thread()) || !b->valid || now - b->t > 250000000ull)
 +        return 0;
 +    if (now - s_last_present < 4166666ull && now - b->t > 1000000ull)
@@ -780,13 +800,55 @@
 +    s_mvn = 0;
 +    s_kind = K_2D;
 +    run(b->dl);
-+    if (s_frame_open) {
-+        frame_end();
-+        s_frame_open = 0;
-+    }
+     if (s_frame_open) {
+         frame_end();
+         s_frame_open = 0;
+     }
 +    s_replay = 0;
 +    s_tw_k = 1.0f;
 +    s_last_present = host_ticks_ns();
 +    tgr_tween_presents++;
 +    return 1;
+ }
++
++/* ---- Top Gear Rally Remastered: the game held under the pause screen ------------------ *
++ * (ports/remastered/platform/pause.h).  The frame's end asks each frame
++ * (drawing/frameloop.c); while the screen is open the game thread does nothing
++ * of the game's: each retrace the screen's frame, the game's other threads (its
++ * sound) running on as ever.  The overlay over the last picture is presented
++ * here when this thread may draw (it draws the game's frames, or the renderer
++ * lets any thread: all but GL), else where the pictures between frames are
++ * (tgr_tween_present: the drawing thread, waiting, each retrace; GL's context
++ * is that thread's alone).  After it the game's clock goes on from then, not
++ * from before (src/racing/handoff.c, tgr_clock_resume). */
++int  rm_pause_poll(int where);
++int  rm_pause_frame(void);
++void tgr_clock_resume(void);
++void tgr_gfx_lock(void);
++void tgr_gfx_unlock(void);
++uint32_t tgr_frame(void);
++void host_sleep_ms(uint32_t ms);        /* (host.h) */
++
++void tgr_pause_hold(void)
++{
++  if (!rm_pause_poll(0 /* RM_PAUSE_MENUS */)) {
++    return;
++  }
++  s_hold_presents = t_render || rdr_any_thread();
++  while (rm_pause_frame()) {
++    uint32_t f = tgr_frame();
++    if (s_hold_presents) {
++      tgr_gfx_lock();
++      if (rdr_overlay_present()) {
++        tgr_tween_presents++;
++      }
++      tgr_gfx_unlock();
++    }
++    while (tgr_frame() == f) {          /* the next retrace (a present that waits for the display has
++                                           mostly waited for it already) */
++      host_sleep_ms(1);
++    }
++  }
++  s_hold_presents = 0;
++  tgr_clock_resume();
 +}

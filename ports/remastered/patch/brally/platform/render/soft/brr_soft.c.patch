@@ -1,0 +1,9 @@
+--- a/platform/render/soft/brr_soft.c
++++ b/platform/render/soft/brr_soft.c
+@@ -636,3 +636,6 @@
+             fprintf(stderr, "brr: frame %lu: cannot write %s\n", s_frame, s_shot_path);
+     }
+ }
++
++/* Top Gear Rally Remastered: no pause overlay without a GPU (brr.h) */
++int brr_overlay_present(void) { return 0; }

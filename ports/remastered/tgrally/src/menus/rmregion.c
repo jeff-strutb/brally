@@ -157,61 +157,41 @@ BrCarModelRec *rm_slot_rec(int slot, int k)
   return j ? j : &D_8028AE0C[k];
 }
 
-/* the car select's left and right: the next selectable car, of this
- * cartridge or the other as the player last chose (up and down); 1 when it
- * moved */
+/* the car select's left and right: the next selectable car, each kind with
+ * the other cartridge's car beside it (Type-RS, then Type-PJ; Type-M3, then
+ * Type-TR; the Helmet, then Type-MN), so every car of both cartridges is in
+ * the one list.  A pair opens together (BrCarSelectable is by kind).  1 when
+ * the choice moved */
 int rm_car_step(BrCar *car, int p, int dir)
 {
   int n = D_8028AE08, i;
-  int k0 = car->x2058, k = k0;
+  int k0 = car->x2058, t0 = rm_twin_car[p & 3] && twin_rec(k0) ? 1 : 0;
+  int k = k0, t = t0;
 
-  for (i = 0; i < n; i++) {
-    k = (k + (dir > 0 ? 1 : n - 1)) % n;
+  for (i = 0; i < 2 * n; i++) {
+    if (dir > 0) {                      /* this kind's twin, else the next kind */
+      if (!t && twin_rec(k)) {
+        t = 1;
+      } else {
+        k = (k + 1) % n;
+        t = 0;
+      }
+    } else {                            /* the previous kind, its twin last */
+      if (t) {
+        t = 0;
+      } else {
+        k = (k + n - 1) % n;
+        t = twin_rec(k) ? 1 : 0;
+      }
+    }
     if (BrCarSelectable(k)) {
       break;
     }
   }
-  tgr_print("car step: player %d %d -> %d%s\n", p, k0, k, rm_twin_car[p & 3] && twin_rec(k) ? " (twin)" : "");   /* (TGR_LOG) */
+  tgr_print("car step: player %d %d%s -> %d%s\n", p, k0, t0 ? " (twin)" : "", k, t ? " (twin)" : "");   /* (TGR_LOG) */
   car->x2058 = k;
-  return k != k0;
-}
-
-/* the car select's up and down: the car's twin of the other cartridge, or
- * back to this one's; 1 when the car has a twin */
-int rm_car_variant(BrCar *car, int p)
-{
-  int k = car->x2058;
-
-  if (!twin_rec(k)) {
-    return 0;
-  }
-  rm_twin_car[p & 3] ^= 1;
-  tgr_print("car variant: player %d %d%s\n", p, k, rm_twin_car[p & 3] ? " (twin)" : "");   /* (TGR_LOG) */
-  return 1;
-}
-
-/* the car select's line naming what up and down bring on, for player p's
- * car of `kind`; 0 when it has no twin.  The line goes through rm_ptext
- * (rmprompt.c), which names the controls. */
-const char *rm_car_variant_hint(int p, int kind)
-{
-  static char buf[2][64];
-  BrCarModelRec *j = twin_rec(kind);
-  int twin = rm_twin_car[p & 3] != 0;
-  const char *name;
-  int japans;
-
-  if (!j) {
-    return 0;
-  }
-  name = TGR_PTR(const char *, twin ? D_8028AE0C[kind].name : j->name);
-#if TGR_REGION_JPN
-  japans = twin;                        /* the twin is the USA's: back is Japan's */
-#else
-  japans = !twin;                       /* the twin is Japan's */
-#endif
-  sprintf(buf[p & 1], "%%wwPush {UP} or {DOWN} for %s %s", japans ? "Japan's" : "the USA's", name);
-  return buf[p & 1];
+  rm_twin_car[p & 3] = (unsigned char)t;
+  return k != k0 || t != t0;
 }
 
 /* the car Boss Rally races for player p of `kind`: kinds 3, 6 and 9 are its
@@ -225,4 +205,23 @@ int rm_car_br_code(int p, int kind)
                rm_twin_car[p & 3] && twin_rec(kind);
 #endif
   return japans ? 13 + (kind / 3 - 1) : kind;
+}
+
+/* the name of Boss Rally's car `code` (its 0..9, and 13, 14 and 15 Japan's
+ * three), as this cartridge names its cars: for the app's saves
+ * (ports/remastered/platform/saves.c); "" for none */
+const char *rm_car_name_br(int code)
+{
+  int kind = code >= 13 && code <= 15 ? (code - 12) * 3 : code;
+  BrCarModelRec *r;
+
+  if (kind < 0 || kind >= D_8028AE08) {
+    return "";
+  }
+#if TGR_REGION_JPN
+  r = code >= 13 ? &D_8028AE0C[kind] : (twin_rec(kind) ? twin_rec(kind) : &D_8028AE0C[kind]);
+#else
+  r = code >= 13 && twin_rec(kind) ? twin_rec(kind) : &D_8028AE0C[kind];
+#endif
+  return TGR_PTR(const char *, r->name);
 }

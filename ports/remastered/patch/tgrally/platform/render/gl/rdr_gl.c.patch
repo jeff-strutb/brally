@@ -8,3 +8,35 @@
  int rdr_presents(void) { return 1; }
  void rdr_vi(uint32_t ctrl) { s_gamma = (ctrl & 0x08) != 0; }
  
+@@ -789,4 +790,31 @@
+     }
+     host_mutex_unlock(s_pix_mu);
+     return *w ? s_pixels : NULL;
++}
++
++/* Top Gear Rally Remastered: the pause screen over the last finished frame
++ * (ports/remastered/platform/ov_gl.c), letterboxed as rdr_frame_end places it,
++ * then swapped; only from the drawing thread (its context) */
++int rm_ov_gl_draw(void *(*proc)(const char *), unsigned scene, int scene_w, int scene_h, int top_v, int ww, int wh,
++                  float rx, float ry, float rw, float rh, int gamma);
++
++int rdr_overlay_present(void)
++{
++    int ww, wh, drew;
++    float sx = 1, sy = 1;
++    if (!s_col || !s_window)
++        return 0;
++    window_size(&ww, &wh);
++    if (ww <= 0 || wh <= 0)
++        return 0;
++    if ((long)ww * s_th > (long)wh * s_tw)
++        sx = (float)((double)wh * s_tw / ((double)ww * s_th));
++    else
++        sy = (float)((double)ww * s_th / ((double)wh * s_tw));
++    drew = rm_ov_gl_draw(gl_ctx_proc, s_col, s_tw, s_th, 0, ww, wh, ww * (1 - sx) / 2, wh * (1 - sy) / 2, ww * sx,
++                         wh * sy, s_gamma);
++    s_bound[0] = 0;                     /* (the overlay bound its own textures) */
++    if (drew)
++        gl_ctx_swap();
++    return drew;
+ }

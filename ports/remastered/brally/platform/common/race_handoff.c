@@ -304,6 +304,12 @@ static void configure(const HostRace *r)
     g_7b328 = r->suspension;
     g_CBE8 = r->laps > 0 ? r->laps : 3;
     g_brRaceNEntrant = r->players == 2 && r->mode <= HOST_RACE_PRACTICE ? 2 : 1;
+    {   /* the speed in the app's units (the pause screen's), as the game's own
+           setting has it: non-zero miles (br_hudscene.c, HUD_f0ADF60) */
+        extern int DAT_100ad768;
+        int rm_option(int which);
+        DAT_100ad768 = rm_option(8 /* RM_OPT_UNITS */) == 1 /* RM_UNITS_MPH */;
+    }
     if (getenv("BR_HANDOFF_BINDINGS")) {          /* each profile's first actions' bindings */
         int pr, a;
         for (pr = 0; pr < 4; pr++) {
@@ -752,8 +758,8 @@ static void pad_keys(int ctx)
     }
     if (ctx == PK_PAUSED)
         want[6] = (b & 0x4000) || (b & 0x1000);           /* B, Start: resume */
-    if (ctx == PK_RACE || ctx == PK_DEMO)
-        want[5] = (b & 0x1000) != 0;                      /* Start (a demo: leaves it, as Escape) */
+    /* (no Start in a race or a demo: the app's pause screen has the controller's Menu
+       button and Escape, and holds the race: plat_race_frame) */
     for (i = 0; i < 7; i++)
         now |= (unsigned)want[i] << i;
     if (ctx != prev) {
@@ -917,6 +923,33 @@ static void race_shots(void)
         }
 }
 
+/* Top Gear Rally Remastered: the race held under the app's pause screen
+ * (ports/remastered/platform/pause.h).  At a race frame's start, while the
+ * player drives, a demo plays or the result shows, the screen is asked for; while
+ * it is open the race does nothing, its clock stands still (br_os_clock_hold:
+ * no time passes for it) and each display frame is the screen's, over the
+ * race's last picture (brr_overlay_present).  Its Quit Race leaves the race as
+ * Boss Rally's own pause menu's Quit did (br_race_quit). */
+int  rm_pause_poll(int where);
+int  rm_pause_frame(void);
+void br_os_clock_hold(int on);
+void host_sleep_ms(uint32_t ms);
+int  brr_overlay_present(void);         /* (render/brr.h) */
+static volatile int s_quit_req;
+
+void br_race_quit(void) { s_quit_req = 1; }
+
+static void pause_hold(void)
+{
+    if (!rm_pause_poll(1 /* RM_PAUSE_RACE */))
+        return;
+    br_os_clock_hold(1);
+    while (rm_pause_frame())
+        if (!brr_overlay_present())
+            host_sleep_ms(16);          /* (no overlay: a check without a GPU) */
+    br_os_clock_hold(0);
+}
+
 /* BrAppFrame's entry */
 void plat_race_frame(void)
 {
@@ -927,6 +960,8 @@ void plat_race_frame(void)
     int state = DAT_105ccb68[21];
     int racing = g_pfnStep == (BrGameStepFn)BrRaceStep;
     init();
+    if (s_phase == RACE && racing)
+        pause_hold();
     taps();
     keys();
     if (s_phase == RACE)
@@ -992,6 +1027,7 @@ void plat_race_frame(void)
             g_CBE8 = s_req.laps > 0 ? s_req.laps : 3;
         }
         s_skip = 0;
+        s_quit_req = 0;
         s_key = -1;
         s_frames = 0;
         s_raced_track = g_Br0B380C;
@@ -1019,6 +1055,10 @@ void plat_race_frame(void)
             race_shots();
             if (s_test && getenv("BR_HANDOFF_SKIP_AT") && s_frames == atoi(getenv("BR_HANDOFF_SKIP_AT")))
                 s_key = BR_KEY_ENTER;
+            if (s_quit_req) {        /* the pause screen's Quit Race: as the skip */
+                s_quit_req = 0;
+                s_key = BR_KEY_ENTER;
+            }
             if (s_key >= 0 && !s_skip && BrFadeIsClosing() == 0) {
                 /* skipped: what the race step does on the pause key in mode 4/5 */
                 s_key = -1;
@@ -1039,6 +1079,14 @@ void plat_race_frame(void)
             race_shots();
             if (DAT_105ccb68[12] == 2)
                 DAT_105ccb68[12] = 1;   /* the pause menu's "quit game" ends the app's race, not the app */
+            if (s_quit_req && BrFadeIsClosing() == 0) {   /* the pause screen's Quit Race: as the game's
+                                           own pause menu's quit (its fade out, then the menus) */
+                s_quit_req = 0;
+                DAT_105ccb68[12] = 1;
+                DAT_105ccb68[9] = 0;
+                BrFadeSetTargetA(0, 0.2f);
+                BrFadeSetTarget(0, 0.2f);
+            }
             if ((AUTOPILOT || s_test) && s_underway && DAT_105ccb68[8] == 0 && g_brRaceLights < 5 &&
                 g_BrX06909B4 != 0) {
                 if (!s_ap_paused && AUTOPILOT)

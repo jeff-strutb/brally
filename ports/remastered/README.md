@@ -12,7 +12,10 @@ Remastered adds laid over them (`tree.sh`).
 | `tree.sh` | the two ports as Remastered builds them: each port, Remastered's own files over it (`brally/`, `tgrally/`, at the paths they take in the port), its changes to the port's files applied (`patch/brally`, `patch/tgrally`, one unified diff a file, no fuzz). `make ROOT` builds a tree, `save ROOT` turns an edited tree back into files and patches, `check ROOT` says whether it would. A patch that stops applying stops the build: the port moved under it |
 | `brally/`, `patch/brally` | Boss Rally as Remastered has it: the race that fills any window, the races run for Top Gear Rally's menus (`race_handoff.c`, `host_race.h`), split screen and the players' controls (`race_pads.c`), Top Gear Rally's Rumble Pak (`rm_rumble.c`), the pause menu's Remaster Options and frame rate (`pause_options.c`), its own menus as the app's (`race_handoff.c`, `br_menus_run`), their Remaster Options page (`src/core/menus/rm_menuopts.cpp`, `rm_menuicons.c`) and their 16:9 layout (`src/core/drawing/rm_menuwide.c`), the music hooks (`audio.c`) |
 | `tgrally/`, `patch/tgrally` | Top Gear Rally as Remastered has it: the race that fills any window (`view.c`, `gfx/rcp.c`), the hand-over of the races and of the menus (`src/racing/handoff.c`), touch (`os/touch.c`), the frame rate (`drawing/frameloop.c`), the music's mute (`audio/mixer.c`) |
-| `platform/options.c` | the Remaster Options: kept in the save folder (`remaster.cfg`), applied to both games |
+| `platform/options.c` | the settings the pause screen sets: kept in the save folder (`remaster.cfg`), applied to both games |
+| `platform/pause.c`, `ui.c` | the pause screen, over either game, and its panel's drawing in Top Gear Rally's letters |
+| `platform/overlay.c`, `ov_metal.m`, `ov_vulkan.c`, `ov_gl.c` | the pause screen over the held game's blurred picture, on the GPU, one module an API for both games' renderers |
+| `platform/saves.c`, `progress.c` | the saved games' slots, and the one save they hold |
 | `tools/menuicons.py` | Boss Rally's Remaster Options page's pictures of the three games' boxes (`boxicons.py`'s, still, seen from the left and above), into `brally/src/core/menus/rm_menuicons.c` |
 | `platform/controls.c` | the two players' controls: kept in the save folder (`controls.cfg`), read by both games |
 | `tools/handicons.py` | the options screen's monitor and console icons, built by hand in a few hundred triangles of flat colour as the game's own icons are, their sizes, heights and colours measured off renders of a monitor and a console model, into `tgrally/platform/os/rm_icons.c` |
@@ -37,31 +40,45 @@ the seconds before the start are the race's own fly-by and countdown. Boss
 Rally's replay after a finish is not run (`race_handoff.c`): the race goes back
 to the menus that started it.
 
-**Remaster Options.** Top Gear Rally's options screen has them as rows of its
-carousel after Units, each with its own turning icon (Widescreen the PC's
-monitor, 4:3 when off and 16:9 when on; Music the box of the game whose
-soundtrack it is (Boss Rally's, or Top Gear Rally's USA or Japanese box);
-Show FPS Time Attack's stopwatch;
-View Distance the Coastline course's own, its lighthouse included):
-up or down (a swipe on the iPhone) or A takes the next choice
-(`tgrally/src/menus/rmoptions.c`); a box chosen turns to the next, a whole
-turn in half a second as the game turns an icon to a new one, taken when
-it is edge on. Boss Rally's pause menu has a Remaster
-Options row before its quits. It opens a page of that name in the menu's own style: one
-row an option, its choices side by side, the one in force in the row's
-colour and the others faded, then Back. Up and down move, left and right
-step through the choices at once; Return takes the next, and Back or Escape returns to
-the pause menu. A tap or a click chooses a row or a choice. The choices go to
-both games and are kept (`platform/options.c`, `remaster.cfg` in the save
-folder; `RM_OPT_<NAME>=N` sets one for a check):
+**Pause screen.** Escape, or any controller's Menu button, opens it over
+either game, in Top Gear Rally's menus or in a race, and shuts it again
+(`platform/pause.c`); the games' own pauses are not used. The game under it is
+held: Top Gear Rally's game thread does nothing of the game's (its sound runs
+on), Boss Rally's race does nothing and its clock stands still
+(`br_os_clock_hold`), so it goes on exactly where it stood. Behind the panel
+the game's last picture stands blurred and darkened, made on the GPU in the
+one picture after the screen opens: the picture made a fraction of its size
+(each small pixel the mean of the square under it), blurred across and down by
+a Gaussian there, and grown back over the window from its four nearest small
+pixels; the Gaussian is Stunt Race FX's pause screen's, 3/224 of the picture's
+height (`platform/overlay.h`). One module an API serves both games'
+renderers: `ov_metal.m`, `ov_vulkan.c` (its shaders `ov_shaders/`, built into
+`ov_vk_spv.h`), `ov_gl.c`. The panel is drawn on the CPU in Top Gear Rally's
+own letters and colours, its fonts read from the cartridge (`platform/ui.c`,
+`tgrally/platform/os/rmfont.c`), 640 x 480 of its own pixels laid on at a whole
+number of window pixels to one where the window allows (two at 1080p).
+
+Its rows: Resume; Controls (below); Full Screen (not on the iPhone); Show FPS;
+Music Volume and Sound Volume, 0 to 10 (Top Gear Rally's own steps, Boss
+Rally's CD and effects a tenth a step); Soundtrack, USA, Japan or PC; Units,
+mph or km/h (both games' speeds); Quit Race in a race and Quit Game (not on the
+iPhone), each asked once more. Up and down move, left and right change a
+value, Return or a controller's bottom face button chooses, Backspace or its
+right face button goes back. What the screen took is held back from the game
+until let go. The choices are kept (`platform/options.c`, `remaster.cfg` in
+the save folder; `RM_OPT_<NAME>=N` sets one for a check):
 
 | option | choices | default |
 |---|---|---|
-| Widescreen | On: a race and the menus fill the window (`TGR_FLAG_ANY_ASPECT`, `BR_FLAG_ANY_ASPECT`); Off: the games' 4:3, boxed | On |
-| Music | Boss Rally: its CD; TGR (USA): Top Gear Rally's pieces with the USA cartridge's front-end tune; TGR (PAL/Japan): the same with Europe's and Japan's (one tune; the race pieces are the same in all three) | TGR (USA) |
+| Full Screen | the window fills its screen, or not; a switch by the system's own keys is kept too | On |
 | Show FPS | the frames a second at the bottom centre, in either game | Off |
-| View Distance | Unlimited: a race sees the whole world, nothing pops in as it comes into range (`BR_FLAG_VIEW_UNLIMITED`, `rm_view.h`); Original: the game's 400 | Unlimited |
-| Menus | TGR (USA), Boss Rally, or TGR (PAL/Japan): Top Gear Rally's as Japan's cartridge has them (below) | TGR (USA) |
+| Music Volume, Sound Volume | 0 .. 10 | 10, 10 (the USA cartridge's) |
+| Soundtrack | USA: Top Gear Rally's pieces with the USA cartridge's front-end tune; Japan: the same with Japan's; PC: Boss Rally's CD | USA |
+| Units | mph or km/h | mph (the USA cartridge's) |
+
+Widescreen, View Distance and the menus are no longer choices: a race and the
+menus always fill the window, a race always sees the whole world (Unlimited),
+and the menus are always Top Gear Rally's (USA).
 
 **Regions.** Remastered builds Top Gear Rally twice: from the USA cartridge
 and from Japan's (`link.sh`: the second library's entry points `tgrp_*`,
@@ -108,59 +125,32 @@ car, course and weather (`tgrally/platform/os/rmcheat.c`); in a race, Gear Up,
 Gear Up, Steer Right, Accelerate, Change View, Steer Right finishes it there,
 the first player first and the second second (`race_handoff.c`, `finish_now`).
 
-**Menus.** Top Gear Rally's options screen has a Menus row after Show FPS
-(the box of the game whose menus they are, as Music's); up chooses the other
-Top Gear Rally's, down Boss Rally's, taken only when the player leaves the
-screen (B), not at once (`rmoptions.c`, `menus_leave`): the player comes back
-to the main menu. The other Top Gear Rally's run while this one's game thread waits,
-and come back the same way (`main.c`, `other_from_usa`); the wait does not
-count as menu time (`handoff.c`, `clock_resume`). Boss Rally's puts its own
-front end in front:
-its main menu, its championship, time attack and quick race, its own races,
-while Top Gear Rally's game thread waits as it does for a race
-(`tgr_menus_away`, `main.c` `menus_engine`, `br_menus_run`), its music
-playing on.  Boss Rally's Options has a Remaster Options row before Back,
-opening a page in its own style: the wrench top left, a row an option saying
-the choice in force (Widescreen, Music, Show FPS, View Distance, Menus), Back, and top right
-a picture of the box of the game whose music plays (with Menus the row
-chosen, of the menus it says; with View Distance the row
-chosen, Race Setup's picture of Coastline, whole at Unlimited and without its
-lighthouse end at Original).  Return or a click takes
-a row's next choice; Menus there chooses Boss Rally's or the Top Gear Rally
-that handed over, which takes over when the player leaves the page by Back,
-on its main menu.  Kept in `remaster.cfg`: launched with Boss Rally's menus, Top Gear
-Rally goes straight to its main menu (no intro) and hands over on its first
-frame, which is where the player comes back to.  In Boss Rally's menus:
-its races are driven with the app's controls (`race_pads.c`, as the handed
-races are); its Quit, and its pause menu's Quit Game, close the app as the
-window's close does, after its own saves (`rm_quit`); a touch on the iPhone
-clicks where it lands. On the iPhone, where an app does not close itself and
-one screen is in one pair of hands, its main menu has neither Multiplayer nor
-Quit and its pause menu no Quit Game (`rm_phone`; `RM_PHONE=1` shows them so
-for a check).
+**Start screen.** The three games' logos side by side: Top Gear Rally's Japanese logo (the Japanese cartridge's title
+picture, carried in the USA library's extras: `tools/regionextras.py`, and
+Rally Builder's `build.c`), its USA logo (the cartridge's own title card, as high
+as Boss Rally's logo, its backdrop clipped to its letters) and Boss Rally's (the
+disc's `Title.BMP` above its copyright line, read at start:
+`platform/brlogo.c`), the two pictures coming on as the USA logo lands
+(`tgrally/src/menus/rmtitle.c`). The row is wider than 4:3, so the side logos
+reach into a wide window's sides (a 4:3 window cuts their outer edges).
 
-At Widescreen Boss Rally's menus fill the window: their picture is as wide
-as the window at the game's height (854 at 16:9, up to twice 640), each
-page's 640 columns centred in it, the pointer free across it.  The backdrop
-every page shares is widened, not boxed: its two vertical bars are carried
-on across the width at their own pitch (157) and alternating as they do,
-only on the black that reaches the picture's edge, so nothing of the logo,
-the panel or a screw changes; at 852x480 the centre 640 columns are the
-4:3 picture's to the pixel but for those bars (`rm_menuwide.c`).
+**Main menu.** Titled RALLY REMASTERED. Championship, Arcade, Time Attack, Practice, Paint Shop and
+Saves (the cartridge's Load/Save row, its icon kept); no Options and no Quit,
+both the pause screen's (`tgrally/src/menus/rmmainmenu.c`). The cartridge's
+prompts to save to the Controller Pak (after a round, after a ghost) are gone:
+the championship is kept as it goes (One save, above).
 
-Top Gear Rally's menus at Widescreen keep their 4:3 layout at its size in the middle of
-the window; a picture across the whole screen (a menu's background) is scaled
-up to cover the window, and the title's 3D backdrop, which already reaches past
-the 4:3 edges, simply shows more (`tgrally/platform/gfx/rcp.c`, `place_menu`).
-The menus' screen camera sees as much more as the window shows (`view.c`,
-`tgr_view_menu_lens`), so a carousel item slides in and out from the window's
-own edges. A screen change's wipe draws its bars whole every frame, from the
-screen's edges (`drawing/screenflash.c`): the cartridge drew only each frame's
-new strip and left the rest in its frame buffers, which a window wider than
-4:3 placed apart from the wipe.
-The renderer hashes the texture memory once a load rather than once a
-primitive (`rcp.c`, `tile_texture`): the icons are thousands of one-colour
-triangles, and the console's 8000 hashed 4 KB each, some 30 ms a frame.
+**Saves.** Ten slots, each the whole of the one save at a moment
+(`platform/saves.c`: `save_00.sav` .. `save_09.sav` in the save folder, each
+hashed, a file not whole shown as unreadable and never loaded). Their screen is
+a carousel of the game's own, as its options screen's
+(`tgrally/src/menus/rmsaves.c`): a slot an item, its icon the course its
+championship is on (its round's race, mirrored in a mirrored season: the course
+menu's own model, turning on the disc), its caption the slot (SLOT n), and under
+it in white the season and round and when it was saved, or EMPTY (no icon). A on an empty slot
+saves there; on a used one it offers Load, Overwrite and Delete, each asked
+once more, the ring held while asking; B goes back. A load puts the saved game
+in for both games at once (`progress.c`, `rm_progress_blob_put`).
 
 **Two players.** The 1P/2P screen offers two players on a desktop (a keyboard
 is there; the iPhone has no 1P/2P screen: Arcade and Practice go straight to
@@ -177,36 +167,28 @@ Each player drives their own car with their own transmission, tyres and
 suspension, chosen on Top Gear Rally's set-up screens. Both outcomes come back
 to the results.
 
-**Quit.** On a desktop Top Gear Rally's main menu has Quit after Options, the
-console its icon (`tgrally/src/menus/rmmainmenu.c`): the app closes as its
-window's close does (`rm_quit`), as Boss Rally's menus' Quit does. The
-cartridge has none, and neither has the iPhone.
-
-**Controls.** One set for both games: each action is one N64 button, the same
-in Boss Rally's races and in Top Gear Rally's menus (Accelerate / Select is A,
-Brake / Back B, Gear Up R, Gear Down L, Change View C-up, Pause / Start Start,
-Up, Down and the steering the stick's four ways, Z and the other C buttons the
-menus' own, Reverse A with the stick back; Reset Car, the races' alone, puts
-the player's car back on the road as the game does a car stuck on its roof:
-the race's own reset, `race_pads.c`, taken in that car's step after its
-physics). The options screen's controller
-row opens Controls: a Player row (up, down or A: whose controls), a row an
-action showing its key and its pad button (A, then the next key or button
-pressed sets it, taken from any other action that had it; Escape leaves it),
-and Reset (`tgrally/src/menus/rmcontrols.c`, `platform/controls.c`). The
-first player drives with the keyboard and the first pad (on the iPhone, the
-touch controls), the second with the keyboard and the second pad; the left
-stick always steers. Defaults, no key doing two things: player 1 X
-accelerates and selects, Z brakes and goes back, C reverses, the arrows steer
-and move, W and Q change gear, I the view, K, J and L the other C buttons,
-Space Z, Escape pauses, Backspace resets the car; player 2 A, S and D, F and
-H steer, T and G up and down, R and E gears, V the view, P pauses, Y resets;
-on a pad A accelerates, B brakes, X reverses, the d-pad steers and moves, RB
-and LB change gear, Y the view, Menu pauses, View resets, LT Z. A file of the
-first controls (before version 2) is set aside for these; a file from before
-Reset Car keeps its keys, Reset Car taking its default only where the file has
-not given that key or button to another action. Boss Rally's own screens that read keys (its menus, the
-pause menu) are given the same controls (`race_handoff.c`, `pad_keys`).
+**Controls.** Each player sets what the car does, on the pause screen's
+Controls page (`platform/pause.c`, `platform/controls.c`, `controls.cfg`):
+Accelerate, Brake, Reverse, Steer Left and Right, Gear Up and Down, Change View
+and Reset Car (the race's own reset of a stuck car, `race_pads.c`), each a key
+and a controller button, chosen by choosing the cell and pressing the new one
+(a key or button another action had goes to none; Escape or Menu cancels),
+Defaults putting the player's back. Nothing else is mappable: the menus move
+and choose by their own keys (the arrows, Return and Backspace; any
+controller's d-pad or stick, bottom and right face buttons), the pause screen
+opens by Escape and Menu, and Up, Down, Start, Z and the C buttons are bound to
+nothing (in Top Gear Rally's menus Z only repeats A, the C buttons only the
+d-pad or the car select's colour, which no race shows). A second player
+without a controller moves through the menus with their steering and gear keys,
+chooses with Accelerate and goes back with Brake. Defaults: player 1 Z
+accelerates, X brakes, C reverses, the arrows steer, W and Q change gear, I the
+view, Backspace resets the car; player 2 A, S and D, F and H steer, R and E
+gears, V the view, Y resets; on a controller A (cross) accelerates, B (circle)
+brakes, X reverses, the d-pad steers, RB and LB change gear, Y the view, View
+resets. A file of older defaults (before version 3) is set aside for these.
+Each car is listed on the car select: left and right step through every car of
+both cartridges, the other cartridge's beside its twin (`rmregion.c`,
+`rm_car_step`).
 
 **Players' controllers.** The pads are the players' in the order they were
 connected: the first connected that is still there is player 1's, the next

@@ -8,3 +8,10 @@
  int rdr_presents(void) { return 0; }
  
  void rdr_frame_begin(float fb_wf, float fb_hf)
+@@ -593,3 +594,6 @@
+     *h = s_done_h;
+     return s_done;
+ }
++
++/* Top Gear Rally Remastered: no pause overlay without a GPU (rdr.h) */
++int rdr_overlay_present(void) { return 0; }

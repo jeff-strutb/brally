@@ -1,6 +1,38 @@
 --- a/platform/host/windows/host_windows.c
 +++ b/platform/host/windows/host_windows.c
-@@ -312,13 +312,15 @@
+@@ -274,6 +274,20 @@
+     }
+ }
+ 
++#define WM_RM_FULLSCREEN (WM_APP + 7)
++static volatile int s_full_want = -1;   /* asked before the window opened */
++
++void host_window_fullscreen(int on)
++{
++    if (!s_win) {
++        s_full_want = on != 0;
++        return;
++    }
++    PostMessageA(s_win, WM_RM_FULLSCREEN, (WPARAM)(on != 0), 0);
++}
++
++int host_window_fullscreen_now(void) { return s_full; }
++
+ static void client_point(LPARAM lp, int *x, int *y)
+ {
+     RECT r;
+@@ -287,6 +301,10 @@
+     host_event e;
+     memset(&e, 0, sizeof e);
+     switch (m) {
++    case WM_RM_FULLSCREEN:
++        if ((int)wp != s_full)
++            fullscreen_toggle();
++        return 0;
+     case WM_KEYDOWN:
+     case WM_SYSKEYDOWN:
+         if (m == WM_SYSKEYDOWN && wp == VK_RETURN) {   /* Alt+Enter: full screen (the game never sees the Enter) */
+@@ -312,13 +330,15 @@
      case WM_MOUSEMOVE:
      case WM_LBUTTONDOWN:
      case WM_LBUTTONUP:
@@ -19,7 +51,16 @@
              ReleaseCapture();
          return 0;
      case WM_SETFOCUS:
-@@ -727,3 +729,13 @@
+@@ -397,6 +417,8 @@
+     }
+     ShowWindow(s_win, SW_SHOW);
+     SetForegroundWindow(s_win);
++    if (s_full_want == 1)               /* asked before it opened (this thread: at once) */
++        fullscreen_toggle();
+     return 1;
+ }
+ 
+@@ -727,3 +749,13 @@
  
  /* ---- game controllers: SDL's gamepads (host/sdl/sdl_pads.c) ------------------------ */
  int host_pad_read(host_pad *o) { return sdl_pads_read(0, o); }

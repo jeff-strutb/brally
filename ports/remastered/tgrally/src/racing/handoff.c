@@ -58,8 +58,7 @@ extern int D_80315E70;                  /* the demo was skipped */
 extern int D_802724F4;                  /* the save screen's kind (1: the season) */
 void BrScreenFlush2Layout1(void);
 void BrSeasonPickRace(void);
-void BrLoadSaveScreen(void);
-void BrOptionsScreen(void);
+void BrTrackSelectScreen(void);
 void BrIntroScreen(void);
 void BrDemoRaceStartC(void);
 void BrRaceResultSave(void);
@@ -195,6 +194,9 @@ static void clock_resume(void)
   }
   D_8028AE00 = now;
 }
+
+/* the same, after the pause screen held the game (gfx/rcp.c, tgr_pause_hold) */
+void tgr_clock_resume(void) { clock_resume(); }
 
 static void wait_away(void *(*fn)(void *))
 {
@@ -342,14 +344,13 @@ int BrRaceHandoff(void)
       D_80315E70 = 1;
     }
     if ((D_8026FF18 == 5 && season->round != 0) || (D_8026FF18 == 4 && D_8026FF1C == 2)) {
-      D_8026FF18 = 0;                  /* the next season: its save prompt, then track select */
-      BrSeasonPickRace();
-      D_802724F4 = 1;
-      BrModeSet(BrLoadSaveScreen);
+      D_8026FF18 = 0;                  /* the next season: track select (Remastered: no save prompt; the */
+      BrSeasonPickRace();              /* championship is kept as it goes, progress.c, and saved games are the Saves') */
+      BrModeSet(BrTrackSelectScreen);
     } else if (D_8026FF18 == 5) {
       BrDemoRaceStartC();              /* the last season won: the ending */
     } else if (D_8026FF1C == 1) {
-      BrModeSet(BrOptionsScreen);
+      BrModeSet(BrMainMenu);           /* (the credits: Remastered has no options screen to go back to) */
     } else if (D_8026FF1C == 0 && D_80315E70 == 0) {
       BrModeSet(BrIntroScreen);
     } else {

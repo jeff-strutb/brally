@@ -1,0 +1,13 @@
+--- a/platform/render/brr.h
++++ b/platform/render/brr.h
+@@ -79,6 +79,10 @@
+ #define BRR_XF_MAX 8192
+ void     brr_xf(const float (*t)[4], int n);
+ void     brr_present(void);
++/* Top Gear Rally Remastered: the pause screen's overlay (ports/remastered/
++ * platform/overlay.h) over the last presented frame, presented; 0 when the
++ * backend has none (nothing is drawn then) */
++int      brr_overlay_present(void);
+ /* the frame last presented, to a PNG; 0 when this backend cannot */
+ int      brr_shot(const char *path);
+ 

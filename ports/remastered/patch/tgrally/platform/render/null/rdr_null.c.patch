@@ -8,3 +8,10 @@
  int rdr_presents(void) { return 0; }
  void rdr_frame_begin(float fb_w, float fb_h) { (void)fb_w; (void)fb_h; }
  int rdr_texture(const uint8_t *rgba, int w, int h) { (void)rgba; (void)w; (void)h; return 0; }
+@@ -20,3 +21,6 @@
+ void rdr_vi(uint32_t ctrl) { (void)ctrl; }
+ void rdr_frame_end(void) {}
+ const uint32_t *rdr_frame_pixels(int *w, int *h) { *w = *h = 0; return 0; }
++
++/* Top Gear Rally Remastered: no pause overlay without a GPU (rdr.h) */
++int rdr_overlay_present(void) { return 0; }

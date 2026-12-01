@@ -16,3 +16,31 @@
          glActiveTexture(GL_TEXTURE0);
          glBindTexture(GL_TEXTURE_2D, s_col);
          glTexSubImage2D(GL_TEXTURE_2D, 0, x, s_rh - (y + h), w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+@@ -732,4 +733,27 @@
+         return 0;
+     read_target();
+     return brr_png_write(path, s_read, s_rw, s_rh, s_rw * 4, BRR_PNG_RGBA);
++}
++
++/* Top Gear Rally Remastered: the pause screen over the last frame (its target,
++ * whole: the screen map placed the game on it), fitted to the window as
++ * brr_present fits it (ports/remastered/platform/ov_gl.c), then swapped */
++int rm_ov_gl_draw(void *(*proc)(const char *), unsigned scene, int scene_w, int scene_h, int top_v, int ww, int wh,
++                  float rx, float ry, float rw, float rh, int gamma);
++
++int brr_overlay_present(void)
++{
++    int ww, wh, drew;
++    double k;
++    if (!s_col || s_offscreen || !host_window_visible())
++        return 0;
++    window_size(&ww, &wh);
++    if (ww <= 0 || wh <= 0)
++        return 0;
++    k = fmin((double)ww / s_rw, (double)wh / s_rh);
++    drew = rm_ov_gl_draw(gl_ctx_proc, s_col, s_rw, s_rh, 1, ww, wh, (float)((ww - s_rw * k) / 2),
++                         (float)((wh - s_rh * k) / 2), (float)(s_rw * k), (float)(s_rh * k), 0);
++    if (drew)
++        gl_ctx_swap();
++    return drew;
+ }

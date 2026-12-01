@@ -22,3 +22,14 @@
  int  rdr_presents(void);    /* 1: frames reach the window by themselves (rdr_frame_end);
                                 0: the platform presents rdr_frame_pixels */
  void rdr_frame_begin(float fb_w, float fb_h);          /* a new colour image, in N64 pixels */
+@@ -108,6 +114,10 @@
+    dither filter) */
+ void rdr_vi(uint32_t ctrl);
+ void rdr_frame_end(void);                              /* the finished frame */
++/* Top Gear Rally Remastered: the pause screen's overlay (ports/remastered/
++ * platform/overlay.h) over the last finished frame, presented; 0 when the
++ * renderer has none (it draws nothing then) */
++int  rdr_overlay_present(void);
+ /* the last finished frame, 0xAARRGGBB, top row first (for screenshots and
+  * hosts that present pixels); NULL if the renderer cannot read it back */
+ const uint32_t *rdr_frame_pixels(int *w, int *h);

@@ -45,6 +45,9 @@ extern char **environ;
 #define BRGLIDE_MD5 "5d6417cd547097fd00954c6874f85e97"   /* BRGlide.dll on the retail disc */
 #define TGR_ROM_SIZE 0x800000u
 #define TGR_EXTRAS_CARS 0x40000u                          /* the extras: the tune, then the cars (regionextras.py) */
+#define TGR_EXTRAS_LOGO 0x60000u                          /* then (the USA library's) Japan's title picture */
+#define JPN_TITLE_IMAGE 0x732A0u                          /* Japan's BrRomImage of it (VA 0x802722A0), in its ROM */
+#define JPN_TITLE_PALETTE 0x1F5EA0u                       /* its palette's packed record */
 
 /* Top Gear Rally's cartridges: each one's MD5 (.z64 order), where its data begins (the port
  * reads from there to the end), where its front-end tune's packed record is, and its car
@@ -689,7 +692,37 @@ static uint32_t record_len(const uint8_t *rom, uint32_t off) { return 8 + be32(r
  * ports/remastered/tools/regionextras.py makes it: the other's front-end tune (a packed
  * record), then at 0x40000 its three cars that Japan changed (kinds 3, 6, 9): a count, each
  * one's kind, its 0x60-byte record (its name's address 0, its model's ROM offset moved to its
- * copy here) and its name (16 bytes), then the three model files, each 16-aligned */
+ * copy here) and its name (16 bytes), then the three model files, each 16-aligned; and for
+ * the USA library (the other Japan's), at 0x60000, Japan's title picture for the start
+ * screen's logos: "LOGO", its width and height (16 bits), the picture's and its palette's
+ * offsets (from 0x800000, 32 bits), then the two packed records */
+static uint8_t *logo_block(const uint8_t *jp, uint8_t *b, size_t *len)
+{
+    const uint8_t *im = jp + JPN_TITLE_IMAGE;
+    uint32_t start = be32(im), pl, ll, poff = TGR_EXTRAS_LOGO + 16, loff;
+    uint8_t *nb, *h;
+    if (*len > TGR_EXTRAS_LOGO || im[0x10] != 2 || im[0x11] != 1 || start > TGR_ROM_SIZE - 8 ||
+        (pl = record_len(jp, start)) < 8 || (uint64_t)start + pl > TGR_ROM_SIZE ||
+        (ll = record_len(jp, JPN_TITLE_PALETTE)) < 8 || (uint64_t)JPN_TITLE_PALETTE + ll > TGR_ROM_SIZE)
+        return free(b), NULL;
+    loff = poff + ((pl + 15) & ~15u);
+    if (!(nb = realloc(b, loff + ll)))
+        return free(b), NULL;
+    memset(nb + *len, 0, loff + ll - *len);
+    h = nb + TGR_EXTRAS_LOGO;
+    memcpy(h, "LOGO", 4);
+    h[4] = im[0x0C];                    /* width, height: big-endian as the record has them */
+    h[5] = im[0x0D];
+    h[6] = im[0x0E];
+    h[7] = im[0x0F];
+    put_be32(h + 8, poff);
+    put_be32(h + 12, loff);
+    memcpy(nb + poff, jp + start, pl);
+    memcpy(nb + loff, jp + JPN_TITLE_PALETTE, ll);
+    *len = loff + ll;
+    return nb;
+}
+
 static uint8_t *extras(const uint8_t *other, int ro, size_t *len)
 {
     static const int kinds[3] = { 3, 6, 9 };
@@ -729,6 +762,8 @@ static uint8_t *extras(const uint8_t *other, int ro, size_t *len)
         files = (files + 15) & ~15u;
     }
     *len = first + files;
+    if (ro == RB_JAPAN)                 /* (the USA library's extras) */
+        return logo_block(other, b, len);
     return b;
 }
 

@@ -29,6 +29,14 @@ int  rm_progress_seeded(void);
 void rm_progress_seed_tgr(const void *season);
 void rm_progress_seed_done(void);
 
+/* the saves (saves.c): the whole as a blob of rm_progress_blob_size bytes, the
+ * championship it holds (season, round and race, from 0), and a blob put back
+ * (1 if it was one) */
+int  rm_progress_blob_size(void);
+void rm_progress_blob_get(void *out);
+void rm_progress_summary(const void *blob, int *season, int *round, int *race);
+int  rm_progress_blob_put(const void *in);
+
 /* erased: counts them, so a game that sees it move starts afresh */
 int  rm_progress_gen(void);
 void rm_progress_erase(void);

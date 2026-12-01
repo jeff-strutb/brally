@@ -1,0 +1,66 @@
+--- a/platform/render/metal/brr_metal.m
++++ b/platform/render/metal/brr_metal.m
+@@ -832,7 +832,63 @@
+             target_size(ds.width, ds.height, &w, &h);
+             if (w != s_rw || h != s_rh)
+                 targets(w, h);
++        }
++    }
++}
++
++/* Top Gear Rally Remastered: the pause screen over the last frame (its
++ * target, whole: the screen map placed the game on it), fitted to the drawable
++ * as brr_present fits it (ports/remastered/platform/ov_metal.m); without a
++ * window drawn into a picture of the target's size, written by RM_PAUSE_SHOTS */
++int rm_ov_metal_draw(void *dev, void *cb, void *target, void *scene, int scene_w, int scene_h,
++                     float rx, float ry, float rw, float rh, int gamma);
++int rm_ov_metal_shot(void *dev, void *target, const char *dir);
++
++int brr_overlay_present(void)
++{
++    @autoreleasepool {
++        CAMetalLayer *ml = s_offscreen || !host_window_visible() ? nil : host_macos_metal_layer();
++        id<CAMetalDrawable> dr = nil;
++        id<MTLTexture> target;
++        id<MTLCommandBuffer> cb;
++        static id<MTLTexture> s_off;
++        double dw, dh, k;
++        int drew;
++        if (!s_col)
++            return 0;
++        if (ml) {
++            int fw, fh;
++            host_macos_layer_fit(&fw, &fh);
++            dr = [ml nextDrawable];
++            if (!dr)
++                return 0;
++            target = [dr texture];
++        } else {
++            if (!s_off || (int)s_off.width != s_rw || (int)s_off.height != s_rh) {
++                MTLTextureDescriptor *td = [MTLTextureDescriptor
++                    texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:(NSUInteger)s_rw
++                                                height:(NSUInteger)s_rh mipmapped:NO];
++                td.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
++                td.storageMode = MTLStorageModeShared;
++                s_off = [s_dev newTextureWithDescriptor:td];
++            }
++            target = s_off;
+         }
++        dw = (double)target.width;
++        dh = (double)target.height;
++        k = fmin(dw / s_rw, dh / s_rh);
++        cb = [s_q commandBuffer];
++        drew = rm_ov_metal_draw((__bridge void *)s_dev, (__bridge void *)cb, (__bridge void *)target,
++                                (__bridge void *)s_col, s_rw, s_rh, (float)((dw - s_rw * k) / 2),
++                                (float)((dh - s_rh * k) / 2), (float)(s_rw * k), (float)(s_rh * k), 0);
++        if (dr)
++            [cb presentDrawable:dr];
++        [cb commit];
++        if (!ml && drew && getenv("RM_PAUSE_SHOTS")) {
++            [cb waitUntilCompleted];
++            rm_ov_metal_shot((__bridge void *)s_dev, (__bridge void *)target, getenv("RM_PAUSE_SHOTS"));
++        }
++        return drew;
+     }
+ }
+ 

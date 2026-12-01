@@ -50,3 +50,125 @@
      if (s_surface && !s_offscreen && host_window_visible()) {
  #if defined(__APPLE__) || defined(__linux__)
          {                                           /* the swapchain follows the window's pixels */
+@@ -1843,4 +1864,121 @@
+         s_col_fresh = 0;
+     }
+     return brr_png_write(path, s_read_map, s_rw, s_rh, s_rw * 4, BRR_PNG_BGRA);
++}
++
++/* Top Gear Rally Remastered: the pause screen over the last frame (its target,
++ * whole: the screen map placed the game on it), fitted to the window as
++ * brr_present fits it (ports/remastered/platform/ov_vulkan.c): drawn into the
++ * window-sized picture the sharp pass draws into (s_up), then blitted to the
++ * swapchain image as brr_present's is, submitted and presented as it is */
++#include "../../../../remastered/platform/ov_vulkan.h"   /* (the tree's ports/remastered) */
++
++int brr_overlay_present(void)
++{
++    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
++    VkPipelineStageFlags wait_st = VK_PIPELINE_STAGE_TRANSFER_BIT;
++    VkPresentInfoKHR pr = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
++    VkCommandBuffer cmds[2];
++    uint32_t ncmd = 0, img = 0;
++    VkImageBlit b;
++    RmOvVk c;
++    VkResult r;
++    double k;
++    int drew;
++    if (!s_dev || !s_surface || s_offscreen || !host_window_visible())
++        return 0;
++#if defined(__APPLE__) || defined(__linux__)
++    {
++        int fw, fh;
++        host_window_pixels(&fw, &fh);
++        if (s_swap && fw > 0 && ((uint32_t)fw != s_swap_w || (uint32_t)fh != s_swap_h))
++            swap_destroy();
++    }
++#endif
++    if (!s_swap)
++        swap_make();
++    if (!s_swap || !sharp_make() || !up_make())
++        return 0;
++    frame_begin();
++    pass_end();
++    r = vkAcquireNextImageKHR(s_dev, s_swap, UINT64_MAX, s_sem_acquire, VK_NULL_HANDLE, &img);
++    if (r == VK_ERROR_OUT_OF_DATE_KHR) {
++        swap_destroy();
++        return 0;
++    }
++    barrier(s_cmd, s_col, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
++            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
++            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
++    k = fmin((double)s_swap_w / s_rw, (double)s_swap_h / s_rh);
++    memset(&c, 0, sizeof c);
++    c.phys = s_phys;
++    c.dev = s_dev;
++    c.cmd = s_cmd;
++    c.scene = s_col_view;
++    c.scene_w = s_rw;
++    c.scene_h = s_rh;
++    c.target_format = FMT;
++    c.target_fb = s_up_fb;
++    c.target_final = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++    c.tw = (int)s_swap_w;
++    c.th = (int)s_swap_h;
++    c.rx = (float)((s_swap_w - s_rw * k) / 2);
++    c.ry = (float)((s_swap_h - s_rh * k) / 2);
++    c.rw = (float)(s_rw * k);
++    c.rh = (float)(s_rh * k);
++    drew = rm_ov_vk_record(&c);
++    barrier(s_cmd, s_col, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
++            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_SHADER_READ_BIT,
++            VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
++            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
++    if (drew) {                         /* s_up onto the swapchain image, as sharp_to_window ends */
++        VkImage dst = s_swap_img[img];
++        barrier(s_cmd, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
++        memset(&b, 0, sizeof b);
++        b.srcSubresource.aspectMask = b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++        b.srcSubresource.layerCount = b.dstSubresource.layerCount = 1;
++        b.srcOffsets[1].x = b.dstOffsets[1].x = (int32_t)s_swap_w;
++        b.srcOffsets[1].y = b.dstOffsets[1].y = (int32_t)s_swap_h;
++        b.srcOffsets[1].z = b.dstOffsets[1].z = 1;
++        vkCmdBlitImage(s_cmd, s_up, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                       1, &b, VK_FILTER_NEAREST);
++        barrier(s_cmd, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_TRANSFER_WRITE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT,
++                VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
++    } else {                            /* (shut meanwhile: the image as it is, presentable) */
++        barrier(s_cmd, s_swap_img[img], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
++                VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, 0, 0, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
++                VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
++    }
++    vkEndCommandBuffer(s_cmd);
++    s_recording = 0;
++    if (s_up_rec) {
++        vkEndCommandBuffer(s_upcmd);
++        s_up_rec = 0;
++        s_nupfly = s_nupst;
++        cmds[ncmd++] = s_upcmd;
++    }
++    cmds[ncmd++] = s_cmd;
++    si.commandBufferCount = ncmd;
++    si.pCommandBuffers = cmds;
++    si.waitSemaphoreCount = 1;
++    si.pWaitSemaphores = &s_sem_acquire;
++    si.pWaitDstStageMask = &wait_st;
++    si.signalSemaphoreCount = 1;
++    si.pSignalSemaphores = &s_sem_done[img];
++    vkQueueSubmit(s_queue, 1, &si, s_fence);
++    s_submitted = 1;
++    pr.waitSemaphoreCount = 1;
++    pr.pWaitSemaphores = &s_sem_done[img];
++    pr.swapchainCount = 1;
++    pr.pSwapchains = &s_swap;
++    pr.pImageIndices = &img;
++    r = vkQueuePresentKHR(s_queue, &pr);
++    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) {
++        vkWaitForFences(s_dev, 1, &s_fence, VK_TRUE, UINT64_MAX);
++        s_submitted = 0;
++        swap_destroy();
++    }
++    return drew;
+ }

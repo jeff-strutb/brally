@@ -1,8 +1,10 @@
-/* options.c: the Remaster Options (options.h).  Kept as text in the app's save
+/* options.c: the app's settings (options.h).  Kept as text in the app's save
  * folder, "remaster.cfg", one "name value" a line; a missing file or line is
- * the default (widescreen on, the N64's music, no frame rate shown, Top Gear
- * Rally's menus, the view distance unlimited).  Each game
- * reads the frame rate's switch itself (rm_option, from its own drawing). */
+ * the default (full screen, the N64's music at the USA cartridge's volumes,
+ * 10 and 10, no frame rate shown, speeds in mph as the USA cartridge has
+ * them).  Widescreen, Menus and View Distance are fixed (on, Top Gear Rally's,
+ * Unlimited): a file's line for one is ignored.  Each game reads the frame
+ * rate's switch itself (rm_option, from its own drawing). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,12 +16,16 @@
 void tgrp_flag_set(int flag, int on);   /* the same, the build from Japan's cartridge (rm_tgrp.h) */
 #include "br_flags.h"                   /* Boss Rally's (its object's br_flag_set) */
 
-static const struct { const char *name; int def; } k_opt[RM_OPT_COUNT] = {
-    [RM_OPT_WIDESCREEN] = { "widescreen", 1 },
-    [RM_OPT_MUSIC]      = { "music", RM_MUSIC_N64 },
-    [RM_OPT_FPS]        = { "fps", 0 },
-    [RM_OPT_MENUS]      = { "menus", RM_MENUS_TGR },
-    [RM_OPT_VIEWDIST]   = { "viewdist", RM_VIEW_UNLIMITED },
+static const struct { const char *name; int def, fixed; } k_opt[RM_OPT_COUNT] = {
+    [RM_OPT_WIDESCREEN] = { "widescreen", 1, 1 },
+    [RM_OPT_MUSIC]      = { "music", RM_MUSIC_N64, 0 },
+    [RM_OPT_FPS]        = { "fps", 0, 0 },
+    [RM_OPT_MENUS]      = { "menus", RM_MENUS_TGR, 1 },
+    [RM_OPT_VIEWDIST]   = { "viewdist", RM_VIEW_UNLIMITED, 1 },
+    [RM_OPT_FULLSCREEN] = { "fullscreen", 1, 0 },
+    [RM_OPT_MUSICVOL]   = { "musicvol", 10, 0 },
+    [RM_OPT_SFXVOL]     = { "sfxvol", 10, 0 },
+    [RM_OPT_UNITS]      = { "units", RM_UNITS_MPH, 0 },
 };
 
 static volatile int s_val[RM_OPT_COUNT];
@@ -40,12 +46,24 @@ static void apply(int which)
     case RM_OPT_VIEWDIST:
         br_flag_set(BR_FLAG_VIEW_UNLIMITED, v == RM_VIEW_UNLIMITED);
         break;
+    case RM_OPT_FULLSCREEN:
+        host_window_fullscreen(v);      /* (before the window opens: taken when it does) */
+        break;
+    case RM_OPT_MUSICVOL:
+    case RM_OPT_SFXVOL:
+        mux_volumes(s_val[RM_OPT_MUSICVOL], s_val[RM_OPT_SFXVOL]);
+        break;
     }
 }
 
-/* a choice as the option takes it: Music and Menus have three, the others two */
+/* a choice as the option takes it: Music and Menus have three, the volumes
+ * eleven steps, the others two; a fixed one its one */
 static int clamp(int which, int v)
 {
+    if (k_opt[which].fixed)
+        return k_opt[which].def;
+    if (which == RM_OPT_MUSICVOL || which == RM_OPT_SFXVOL)
+        return v < 0 ? 0 : v > 10 ? 10 : v;
     if (which == RM_OPT_MUSIC)
         return v >= 0 && v < RM_MUSIC_COUNT ? v : RM_MUSIC_N64;
     if (which == RM_OPT_MENUS)
@@ -67,7 +85,8 @@ static void save(void)
     if (!(f = fopen(p, "w")))
         return;
     for (i = 0; i < RM_OPT_COUNT; i++)
-        fprintf(f, "%s %d\n", k_opt[i].name, s_val[i]);
+        if (!k_opt[i].fixed)
+            fprintf(f, "%s %d\n", k_opt[i].name, s_val[i]);
     fclose(f);
 }
 

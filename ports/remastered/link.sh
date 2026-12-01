@@ -104,15 +104,21 @@ lump() {   # lump NAME LIB ENGINE SYMBOLS...
 # (and the Remaster Options': options.c, mux.c)
 lump tgrally $T/$LIB/tgrally/libtgrally.a tgr tgr_main tgr_race_engine tgr_menus_engine tgr_flag tgr_flag_set \
     tgr_view_driving tgr_touch_tap tgr_touch_swipe tgr_touch_press tgr_pointer tgr_pointer_wanted tgr_audio_lowpass tgr_race_speed \
-    tgr_music_mute tgr_other_engine tgr_boot_to_menu
+    tgr_music_mute tgr_other_engine tgr_boot_to_menu tgr_font_get rm_car_name_br
 lump tgrally-jpn $T/$LIB/tgrally-jpn/libtgrally.a tgrp tgrp_main tgrp_race_engine tgrp_menus_engine tgrp_flag tgrp_flag_set \
     tgrp_view_driving tgrp_touch_tap tgrp_touch_swipe tgrp_touch_press tgrp_pointer tgrp_pointer_wanted tgrp_audio_lowpass \
     tgrp_race_speed tgrp_music_mute tgrp_other_engine tgrp_boot_to_menu
 lump brally $T/$LIB/brally/libbrally.a br br_main br_race_serve br_race_run br_menus_run br_race_driving br_race_key \
-    br_race_tap br_race_click br_flag_set br_music_gain br_effects_quiet br_music_volume
+    br_race_tap br_race_click br_flag_set br_music_gain br_effects_quiet br_music_volume br_effects_gain br_race_quit
 
 # ---- the host and the process -----------------------------------------------------------
-SRCS="$R/mux.c $R/main.c $R/options.c $R/controls.c $R/progress.c"
+SRCS="$R/mux.c $R/main.c $R/options.c $R/controls.c $R/progress.c $R/pause.c $R/saves.c $R/overlay.c $R/ui.c $R/brlogo.c $T/ports/brally/platform/render/brr_png.c"
+# the pause screen's overlay, in the renderers' API (overlay.h)
+case "$RENDER" in
+  metal)  SRCS="$SRCS $R/ov_metal.m";;
+  vulkan) SRCS="$SRCS $R/ov_vulkan.c";;
+  gl)     SRCS="$SRCS $R/ov_gl.c";;
+esac
 case $OS in
   windows) SRCS="$SRCS $H/win32/host_win32.c"; EXE=.exe; LDXX=${LDCXX:-x86_64-w64-mingw32-g++}
            OSLIBS="-static -lws2_32";;
@@ -144,9 +150,10 @@ VKLIBS=
 if [ "$RENDER" = vulkan ]; then
   if [ $OS = windows ]; then
     # vulkan-1.dll through an import library made from the functions both
-    # renderers call (no Vulkan SDK needed to build)
+    # renderers and the pause screen's overlay call (no Vulkan SDK needed to build)
     { echo "LIBRARY vulkan-1.dll"; echo "EXPORTS"
-      cat $T/ports/tgrally/platform/render/vulkan/rdr_vulkan.c $T/ports/brally/platform/render/vulkan/brr_vulkan.c |
+      cat $T/ports/tgrally/platform/render/vulkan/rdr_vulkan.c $T/ports/brally/platform/render/vulkan/brr_vulkan.c \
+          $R/ov_vulkan.c |
         grep -o 'vk[A-Z][A-Za-z0-9]*(' | tr -d '(' | sort -u; } > $OUT/vulkan-1.def
     x86_64-w64-mingw32-dlltool -d $OUT/vulkan-1.def -l $OUT/libvulkan-1.a
     VKLIBS="-L$OUT -lvulkan-1"
@@ -175,6 +182,8 @@ for s in $SRCS; do
     case "$RENDER" in vulkan) X="$X -DHOST_LINUX_VULKAN";; gl) X="$X -DHOST_LINUX_GL";; esac
   elif [ "$s" = $H/windows/host_windows.c ] || [ "$s" = $H/sdl/sdl_pads.c ]; then
     X="-I$H/sdl -I$(pwd)/tools/toolchains/windows/sdl3/include"
+  elif [ "$s" = $R/ov_vulkan.c ] && [ -z "$LINUX" ]; then   # (Linux: the sysroot's headers)
+    X="-I${VULKAN_SDK:-$(brew --prefix 2>/dev/null)}/include"
   fi
   $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall $X -I$H -I$R $XFLAGS -c "$s" -o "$o"
   OBJS="$OBJS $o"

@@ -9,12 +9,16 @@
  void BrMenuBackdropDraw(void);
  void BrAnimUpdate(void *set);
  void BrMenuIconDraw(int, float, float, float, float);
-@@ -79,34 +81,39 @@
+@@ -79,34 +81,43 @@
  void BrScreenFlush3Layout1(void);
  void BrPadStickToButtons(int);
  void BrPadConsume(unsigned int *pad, unsigned int bits);
 +int rm_foot_prompt(int act, const char *word, int x, int ty);   /* Remastered: a control's prompt (rmprompt.c) */
-+float rm_options_turn(MenuItem **items, int row);   /* Remastered: a row's icon turning to its new choice (rmoptions.c) */
++float rm_options_turn(MenuItem **items, int row);
++/* Remastered: a screen's own drawing of an item without a model icon, at the
++   carousel's place for it (x, y, the icon's spin); 1 when it drew (rmsaves.c:
++   the saves' cars) */
++int (*rm_menu_icon_hook)(MenuItem *item, int x, int y, float spin);   /* Remastered: a row's icon turning to its new choice (rmoptions.c) */
 +int BrTextWidth(unsigned char *s, int size);
  /* -- end declarations -- */
  
@@ -61,7 +65,7 @@
  }
  
  /* WHAT IT DOES: Set the front-end flag that the season and track-select
-@@ -251,6 +258,10 @@
+@@ -251,6 +262,10 @@
        guMtxF2L(D_8031AB10, mtx);
        gSPMatrix(D_8028A858++, mtx, G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
        BrMenuRingDraw();
@@ -72,7 +76,30 @@
        row = D_80316244;
        do {
          row = (row + n - 1) % n;
-@@ -315,7 +326,8 @@
+@@ -285,7 +300,9 @@
+           BrMenuIconDraw(items[D_80316244]->icon, D_8028AAB0 / 2 - off * D_8028AAB0 / 6.0f,
+                          (D_8028AAB4 * 6) / 16, 0.0f, D_80316228);
+           D_8028A8A8 = 0;
+-        } else {
++        } else if (!rm_menu_icon_hook ||
++                   !rm_menu_icon_hook(items[D_80316244], D_8028AAB0 / 2 - (int)(off * D_8028AAB0 / 6.0f),
++                                      (D_8028AAB4 * 6) / 16, D_80316228)) {   /* Remastered: an icon of its own */
+           sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316244]->label));
+           BrTextHighlightOff();
+           BrTextAlignCentre();
+@@ -300,7 +317,10 @@
+                          D_8028AAB0 / 2 - ((off < 0.0f ? 5.0f : -5.0f) + off) * D_8028AAB0 / 6.0f,
+                          (D_8028AAB4 * 6) / 16, 0.0f, D_80316228);
+           D_8028A8A8 = 0;
+-        } else {
++        } else if (!rm_menu_icon_hook ||
++                   !rm_menu_icon_hook(items[D_80316220],
++                                      D_8028AAB0 / 2 - (int)(((off < 0.0f ? 5.0f : -5.0f) + off) * D_8028AAB0 / 6.0f),
++                                      (D_8028AAB4 * 6) / 16, D_80316228)) {   /* Remastered: an icon of its own */
+           sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316220]->label));
+           BrTextHighlightOff();
+           BrTextAlignCentre();
+@@ -315,10 +335,12 @@
            if (items[D_80316244]->flags & 0x10) {
              D_8028A8A8 = 1;
            }
@@ -80,9 +107,15 @@
 +          BrMenuIconDraw(items[D_80316244]->icon, D_8028AAB0 / 2, (D_8028AAB4 * 6) / 16, 0.0f,
 +                         D_80316228 + rm_options_turn(items, D_80316244));   /* Remastered: a choice turning */
            D_8028A8A8 = 0;
-         } else {
-           sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316244]->label));
-@@ -408,7 +420,7 @@
+-        } else {
+-          sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316244]->label));
++        } else if (!rm_menu_icon_hook ||
++                   !rm_menu_icon_hook(items[D_80316244], D_8028AAB0 / 2, (D_8028AAB4 * 6) / 16, D_80316228)) {
++          sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316244]->label));   /* (Remastered: above, an icon of its own) */
+           BrTextPrint(buf, D_8028AAB0 / 2, (D_8028AAB4 * 9) / 16);
+         }
+       label:
+@@ -408,7 +430,7 @@
                goto choose;
              }
            }

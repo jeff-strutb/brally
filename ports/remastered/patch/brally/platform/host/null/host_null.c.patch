@@ -1,6 +1,16 @@
 --- a/platform/host/null/host_null.c
 +++ b/platform/host/null/host_null.c
-@@ -111,6 +111,49 @@
+@@ -71,6 +71,9 @@
+ void host_window_pixels(int *w, int *h) { *w = *h = 0; }
+ int host_window_visible(void) { return 0; }
+ void host_window_lock_aspect(int lock) { (void)lock; }
++static int s_full;                      /* (no window: only kept, for a check to read back) */
++void host_window_fullscreen(int on) { s_full = on != 0; }
++int host_window_fullscreen_now(void) { return s_full; }
+ 
+ void host_present(const uint32_t *argb, int w, int h)
+ {
+@@ -111,6 +114,49 @@
      p->pov = -1;
      return 0;
  }

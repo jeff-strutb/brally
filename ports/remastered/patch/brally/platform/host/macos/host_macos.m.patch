@@ -8,7 +8,16 @@
  #include <sys/stat.h>
  
  #include "host.h"
-@@ -280,10 +281,15 @@
+@@ -205,6 +206,8 @@
+ 
+ static NSWindow *s_win;
+ static BrView *s_view;
++static volatile int s_full_now;         /* the window is full screen (its delegate says) */
++static volatile int s_full_want = -1;   /* asked before the window opened */
+ static int s_w = 640, s_h = 480;
+ static CGColorSpaceRef s_rgb;
+ 
+@@ -280,13 +283,20 @@
      e.buttons = buttons;
      qpush(&e);
  }
@@ -28,7 +37,48 @@
  @end
  
  @implementation BrWindowDelegate
-@@ -608,53 +614,195 @@
++- (void)windowDidEnterFullScreen:(NSNotification *)n { (void)n; s_full_now = 1; }
++- (void)windowDidExitFullScreen:(NSNotification *)n { (void)n; s_full_now = 0; }
+ - (BOOL)windowShouldClose:(NSWindow *)w
+ {
+     host_event e;
+@@ -354,8 +364,35 @@
+         if (!getenv("BR_NOACTIVATE"))         /* a test run launched in the background stays there */
+             [NSApp activateIgnoringOtherApps:YES];
+         s_rgb = CGColorSpaceCreateDeviceRGB();
++        if (s_full_want == 1)           /* asked before it opened */
++            [s_win toggleFullScreen:nil];
+     }
+     return 1;
++}
++
++/* full screen: the window's own (View > Enter Full Screen), on the main thread */
++
++static int is_full(void)
++{
++    return s_win && ([s_win styleMask] & NSWindowStyleMaskFullScreen) != 0;
++}
++
++void host_window_fullscreen(int on)
++{
++    on = on != 0;
++    if (!s_win) {
++        s_full_want = on;
++        return;
++    }
++    dispatch_async(dispatch_get_main_queue(), ^{
++        if (s_win && is_full() != on)
++            [s_win toggleFullScreen:nil];
++    });
++}
++
++int host_window_fullscreen_now(void)
++{
++    return s_win ? s_full_now : s_full_want == 1;
+ }
+ 
+ void host_window_close(void)
+@@ -608,53 +645,195 @@
  
  /* ---- game controllers ------------------------------------------------------------- */
  /* any controller macOS knows (Xbox, PlayStation, MFi, Switch Pro) through

@@ -14,7 +14,26 @@ int  rm_progress_season_ver(void);
 int  rm_progress_season_put_tgr(const void *seasons);
 void rm_progress_season_get_tgr(void *seasons);
 void BrCarReset(BrCar *car);
+int  rm_option(int which);              /* the app's settings (ports/remastered/platform/options.h) */
+void BrVolumesApply(void);
+extern int D_802723D0[3];               /* the game's options: music step, effects step, units (1 mph) */
 /* -- end declarations -- */
+
+enum { RM_OPT_MUSICVOL = 6, RM_OPT_SFXVOL = 7, RM_OPT_UNITS = 8 };
+
+/* the game's volumes and units are the app's (the pause screen sets them):
+ * taken each frame, as the options screen that set them is gone */
+static void settings_tick(void)
+{
+  int m = rm_option(RM_OPT_MUSICVOL), s = rm_option(RM_OPT_SFXVOL), u = rm_option(RM_OPT_UNITS);
+
+  if (D_802723D0[0] != m || D_802723D0[1] != s) {
+    D_802723D0[0] = m;
+    D_802723D0[1] = s;
+    BrVolumesApply();
+  }
+  D_802723D0[2] = u;
+}
 
 void rm_progress_tick(void)
 {
@@ -23,6 +42,7 @@ void rm_progress_tick(void)
   BrSeason *s = D_80324300;
   int i, g;
 
+  settings_tick();
   if (D_8031B760[0].season == 0 || D_8031B760[1].season == 0) {
     return;                             /* (the boot: no seasons yet) */
   }

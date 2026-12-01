@@ -1,6 +1,6 @@
 --- a/platform/common/audio.c
 +++ b/platform/common/audio.c
-@@ -30,11 +30,23 @@
+@@ -30,11 +30,31 @@
  static int s_out;                                /* -1 failed, 0 not tried, 1 running */
  static void cd_mix(float *lr, int n);
  
@@ -11,8 +11,10 @@
 +static volatile float s_rm_want = 1.0f;
 +static float s_rm_gain = 1.0f;
 +static volatile int s_rm_quiet;
++static volatile float s_rm_fx = 1.0f;   /* the effects' level: the app's Sound Volume */
 +void  br_music_gain(float g) { s_rm_want = g < 0 ? 0 : g; }
 +void  br_effects_quiet(int on) { s_rm_quiet = on; }
++void  br_effects_gain(float g) { s_rm_fx = g < 0 ? 0 : g > 1 ? 1 : g; }
 +float br_music_volume(void);
 +
  static void mix(float *lr, int n, void *user)
@@ -20,12 +22,18 @@
      (void)user;
      memset(lr, 0, (size_t)n * 2 * sizeof *lr);
 -    br_snd_mix(lr, n);
-+    if (!s_rm_quiet)
-+        br_snd_mix(lr, n);
++    if (!s_rm_quiet) {
++        float k = s_rm_fx;
++        int i;
++        br_snd_mix(lr, n);              /* (into the zeroed buffer: the effects alone) */
++        if (k != 1.0f)
++            for (i = 0; i < 2 * n; i++)
++                lr[i] *= k;
++    }
      cd_mix(lr, n);
      {   /* BR_LOG: once a second, what is sounding and how loud */
          static int acc;
-@@ -218,9 +230,13 @@
+@@ -218,9 +238,13 @@
          return;
      cdlock();
      if (s_track && !s_paused) {
@@ -41,7 +49,7 @@
              s_rd = (s_rd + 1) % RING;
          }
          if (s_rd == s_wr && s_feeding_done) {
-@@ -307,6 +323,7 @@
+@@ -307,6 +331,7 @@
  }
  
  int plat_cd_current(void) { return s_track; }

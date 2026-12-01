@@ -45,6 +45,7 @@ enum {
 struct host_pad;
 
 const char *rm_action_name(int act);                 /* "Accelerate" */
+int  rm_action_settable(int act);                    /* 1: a key and a button the player sets (what the car does) */
 int  rm_bind(int player, int act, int kind);
 void rm_bind_set(int player, int act, int kind, int code);   /* taken from any other action of the player */
 void rm_bind_defaults(int player);
@@ -53,13 +54,13 @@ void rm_controls_load(void);                         /* (main.c, before either g
 /* a binding's name: "UP ARROW", "PAD A"; "-" for none */
 const char *rm_bind_label(int kind, int code, char *buf, int n);
 
-/* Each action is one N64 button, the same in both games: Boss Rally's races read
- * an N64 pad (race_pads.c) and Top Gear Rally's menus are the N64's.  Accelerate
- * is A (the menus' select), Brake B (back), Gear Up R, Gear Down L, Change View
- * C-up, Pause Start; Up, Down and the steering the stick's four ways; Z and the
- * other three C buttons the menus' alone; Reverse is A with the stick back, the
- * races' alone; Reset Car no button at all (race_pads.c: the race's own reset
- * of a stuck car, asked for). */
+/* The actions a player sets are what the car does (rm_action_settable), each
+ * one N64 button as Boss Rally's races read an N64 pad (race_pads.c):
+ * Accelerate A, Brake B, Gear Up R, Gear Down L, Change View C-up, the
+ * steering the stick; Reverse is A with the stick back; Reset Car no button at
+ * all (race_pads.c: the race's own reset of a stuck car, asked for).  Up, Down,
+ * Start, Z and the other C buttons are kept in the list (the file's lines) but
+ * bound to nothing: the menus have their own keys (rm_player_menu). */
 
 /* a player's car controls this moment as an N64 pad: dik the keys held (DirectInput
  * scan codes, nonzero held), pad the player's own (NULL: none).  Accelerate is A,
@@ -67,8 +68,10 @@ const char *rm_bind_label(int kind, int code, char *buf, int n);
  * sides for a key: the race steers keys on a curve), gears R and L, the view C-up */
 void rm_player_drive(int player, const unsigned char *dik, const struct host_pad *pad,
                      unsigned short *buttons, int *sx, int *sy);
-/* the same player in a menu: every action's button, the stick's four ways from
- * the steering and Up and Down (and the pad's own stick) */
+/* the same player in a menu, by the menus' own keys, not the bindings: A
+ * (Return, the controller's bottom face button), B (Backspace, its right one)
+ * and the stick's four ways (the arrows, its d-pad and stick); a second player
+ * without a controller by their steering, gears, accelerator and brake */
 void rm_player_menu(int player, const unsigned char *dik, const struct host_pad *pad,
                     unsigned short *buttons, int *sx, int *sy);
 

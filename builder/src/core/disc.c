@@ -172,11 +172,11 @@ static int strcasecmp_ascii(const char *a, const char *b)
  * sounds, tracks, cars). Taken from every brbox scenario run with the port's
  * file log (BR_FILELOG) and the names the game's code can open: the two
  * intro files are the title screen's demo races. Boss.ico is the build's
- * icon. */
+ * icon; Title.BMP the disc's logo, which Remastered's start screen shows. */
 static const char *const KEEP_DIRS[] = { "Images", "Paint", "cargfx", "cars", "sfx", "tracks" };
 static const char *const KEEP_FILES[] = { "BRGlide.dll", "BRString.dll", "BossRally.pod", "RallyCredits.dat",
                                           "RallyIntro1.dat", "RallyIntro2.dat", "RallyOutro.dat", "loading.img",
-                                          "splash.img", "Boss.ico" };
+                                          "splash.img", "Boss.ico", "Title.BMP" };
 
 static int kept(const char *name, int dir)
 {
