@@ -58,6 +58,7 @@ $(cat $NOTES.m2)
 - **Remastered, one set of menus**: Top Gear Rally (USA)'s menus, titled Rally Remastered, are the game's menus now. Japan's menus, Boss Rally's menus, Credits and Quit are gone (Quit Game is on the pause screen). The car select lists every car of both cartridges.
 - **Remastered, controls**: new defaults: on the keyboard Z accelerates, X brakes, Enter selects and Backspace goes back; on a controller the bottom face button (Cross, A) accelerates and selects and the right one (Circle, B) brakes and goes back. Controls saved by an earlier version are set to these once.
 - **Remastered, start screen**: Top Gear Rally's Japanese logo, its USA logo and Boss Rally's side by side.
+- **Remastered, fixes**: the sky no longer shows lines where its panels meet: each track's sky is joined into one seamless picture from the game's own sky art. Far scenery now fades into the distance instead of showing track pieces the game never meant to be seen. The pause screen's lettering is shaded as the cartridge shades it. Every car that Japan's cartridge paints differently now wears Japan's livery, not only some of them.
 - The pause screen's blur has been checked with Metal on a Mac and with Vulkan and OpenGL on Windows; this release has not yet been run on Linux or on the iPhone and iPad.
 
 ### Earlier, in 0.991, 0.99, 0.98, 0.97, 0.96, 0.95 and 0.94
