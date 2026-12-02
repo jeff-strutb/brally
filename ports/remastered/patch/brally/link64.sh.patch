@@ -10,7 +10,7 @@
  #        RENDER null (default) | metal (metal needs HOST=macos) | vulkan (Vulkan headers
  #               and loader: VULKAN_SDK, else Homebrew's; on macOS it runs on MoltenVK) |
  #               gl (OpenGL 3.3 core: the fallback on a PC without Vulkan; on macOS
-@@ -47,10 +48,20 @@
+@@ -47,10 +48,22 @@
  ports/brally/build64.sh $OUT/gen/br_data.c >/dev/null
  # the script commands that read the game (core types, so core flags)
  ports/brally/build64.sh ports/brally/platform/common/script_game.c | grep -v "^OK" >&2 || true
@@ -22,6 +22,8 @@
 +ports/brally/build64.sh ports/brally/platform/common/race_pads.c | grep -v "^OK" >&2 || true
 +# Top Gear Rally's Rumble Pak in the races (rm_rumble.c): core types too
 +ports/brally/build64.sh ports/brally/platform/common/rm_rumble.c | grep -v "^OK" >&2 || true
++# the race sky as one picture (rm_sky.c): core types too
++ports/brally/build64.sh ports/brally/platform/common/rm_sky.c | grep -v "^OK" >&2 || true
  
  SRCS="$P/common/main.c $P/common/crt.c $P/common/br_os.c $P/common/br_os_window.c \
 -      $P/common/win_rsrc.c $P/common/br_in.c $P/common/br_snd.c $P/common/audio.c $P/common/br_net.c $P/common/peersync.c $P/common/script.c $P/common/ear.c $P/common/cdaudio.c $P/common/br_gfx.c $P/common/data_image.c \
@@ -32,7 +34,7 @@
  # the OS layer under the host: Windows or POSIX
  LINUX=
  case "$($CC -dumpmachine 2>/dev/null)" in
-@@ -98,9 +109,10 @@
+@@ -98,9 +111,10 @@
           HOSTFLAGS="-I$P/host/sdl -I$TL/sdl3/include"
           case "$RENDER" in vulkan) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_VULKAN";; gl) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_GL";; esac
           LIBS="$TL/sdl3/lib/libSDL3.a $SL/libFLAC.a $SL/libogg.a";;

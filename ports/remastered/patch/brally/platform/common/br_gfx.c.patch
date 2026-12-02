@@ -1,15 +1,17 @@
 --- a/platform/common/br_gfx.c
 +++ b/platform/common/br_gfx.c
-@@ -15,6 +15,8 @@
+@@ -15,6 +15,10 @@
  #include "plat.h"
  #include "br_gfx.h"
  #include "brr.h"
 +#include "br_flags.h"
 +#include "br_platview.h"
++#include "../../include/rm_view.h"   /* Remastered: View Distance (the core's header) */
++#include "../../include/rm_sky.h"    /* Remastered: the sky as one picture */
  
  #define TEX_RAM   (4u << 20)        /* the game sizes its texture memory to 4 MB */
  
-@@ -103,22 +105,101 @@
+@@ -103,22 +107,101 @@
  }
  
  /* ---- the screen map ---------------------------------------------------------------- */
@@ -120,7 +122,7 @@
      int uw, uh;
      double tx, ty;
      plat_pointer_units(&uw, &uh);         /* (the window's units, not the game's resolution) */
-@@ -128,6 +209,57 @@
+@@ -128,6 +211,57 @@
      *y = (int)floor((ty - m.by) / m.ay);
  }
  
@@ -178,7 +180,7 @@
  static void map_ndc(xmap m, float *T)
  {
      T[0] = (float)(2.0 * m.ax / s_rw);
-@@ -136,18 +268,133 @@
+@@ -136,18 +270,133 @@
      T[3] = (float)(1.0 - 2.0 * m.by / s_rh);
  }
  
@@ -303,20 +305,20 @@
 +    s_st.xf = which;
      if (x1 <= x0 || y1 <= y0) {
          s_st.sx0 = s_st.sy0 = s_st.sx1 = s_st.sy1 = 0;
-         return;
-     }
++        return;
++    }
 +    if (s_wide && x0 == 0 && y0 == 0 && x1 == s_w && y1 == s_h) {
 +        s_st.sx0 = s_st.sy0 = 0;
 +        s_st.sx1 = s_rw;
 +        s_st.sy1 = s_rh;
-+        return;
-+    }
+         return;
+     }
 +    /* 2D elements move within their window as it is stretched */
 +    m = map_of(which >= XF_FIRST || which == XF_STRETCH ? XF_STRETCH : which);
      px0 = lround(m.ax * x0 + m.bx); px1 = lround(m.ax * x1 + m.bx);
      py0 = lround(m.ay * y0 + m.by); py1 = lround(m.ay * y1 + m.by);
      if (px0 < 0) px0 = 0;
-@@ -158,13 +405,110 @@
+@@ -158,13 +407,214 @@
          px0 = py0 = px1 = py1 = 0;
      s_st.sx0 = (int32_t)px0; s_st.sy0 = (int32_t)py0;
      s_st.sx1 = (int32_t)px1; s_st.sy1 = (int32_t)py1;
@@ -339,11 +341,114 @@
 +    }
 +}
 +
++/* Top Gear Rally Remastered: at View Distance Unlimited (rm_view.h) a race
++ * view sees scenery the original's never showed, past where its view ended:
++ * the track's far pieces, built only to be seen near, stand out against the
++ * painted sky.  Such scenery fades into what is behind it (the sky) from the
++ * view's original far distance (the game's 400, a split view's 0.65 of it,
++ * the mirror's 0.3) to four times it, so a race's view is the original's to
++ * 400 and shows nothing past 1600 (the distances chosen for Remastered).  The
++ * draw's alpha carries the fade (brr.h, fade_mode); the sky, at w 65536
++ * (infinity: past any view's far distance), never fades, nor what is nearer
++ * than the original's distance at all its vertices (w between them: the
++ * draws there are the original's own). */
++extern float DAT_100aa040;              /* the views' far distance, 400 */
++static int s_draw_view = 1;             /* the draw's view (route) */
++
++static void fade(const brr_vertex *v, int n)
++{
++    float d, w, wmax = 0;
++    int i, mode;
++    s_st.fade_mode = 0;
++    if (!plat_flag(BR_FLAG_VIEW_UNLIMITED) || (s_draw_view != 0 && s_draw_view != 2))
++        return;
++    d = DAT_100aa040 * (s_draw_view == 2 ? 0.3f : g_brMode0AA8B4 > 1 ? 0.65f : 1.0f);
++    for (i = 0; i < n; i++) {
++        w = v[i].oow > 0 ? 1.0f / v[i].oow : 65536.0f;
++        if (w > RM_VIEW_FAR)
++            return;                     /* the sky */
++        wmax = fmaxf(wmax, w);
++    }
++    if (wmax <= d)
++        return;
++    if (s_st.blend_rgb_src == 4 && s_st.blend_rgb_dst == 0)
++        mode = 1;                       /* opaque */
++    else if (s_st.blend_rgb_src == 1)
++        mode = 2;                       /* by its source alpha */
++    else
++        return;                         /* (no far scenery draws so) */
++    s_st.fade_mode = mode;
++    s_st.fade_near = d;
++    s_st.fade_far = 4.0f * d;
++}
++
++/* Top Gear Rally Remastered: the race sky as one picture (rm_sky.c).  A
++ * triangle of the sky's ring carries its place in the picture as its s and
++ * t, scaled as the game scales a texture's (by its factor, DAT_118ed1a4 and
++ * a8, then by this texture's size: vert), its colour tagged RM_SKY_TAG in the
++ * third (the game draws the sky flat with the texture's colour alone): drawn
++ * from the picture, wrapped around, filtered, instead of its panel. */
++extern float DAT_118ed1a4, DAT_118ed1a8;   /* the bound texture's texel factors */
++static uint8_t *s_sky_px;
++static int s_sky_w, s_sky_h;
++static uint32_t s_sky_id;
++
++void br_gfx_sky(uint8_t *rgba, int w, int h)
++{
++    if (s_sky_id)
++        brr_texture_free(s_sky_id);
++    free(s_sky_px);
++    s_sky_id = 0;
++    s_sky_px = rgba;
++    s_sky_w = w;
++    s_sky_h = h;
++}
++
++/* fade the draw (Remastered) and draw it, from the sky's picture if it is
++ * the sky's ring */
++static void draw(brr_vertex *v, int n)
++{
++    brr_state keep;
++    int i, sky = s_sky_px || s_sky_id;
++    for (i = 0; i < n && sky; i++)
++        sky = v[i].b == RM_SKY_TAG;
++    if (sky && !s_sky_id) {
++        s_sky_id = brr_texture(0, s_sky_px, s_sky_w, s_sky_h);
++        free(s_sky_px);
++        s_sky_px = NULL;
++        sky = s_sky_id != 0;
++    }
++    if (sky && (DAT_118ed1a4 == 0 || DAT_118ed1a8 == 0))
++        sky = 0;
++    if (sky) {
++        int big = s_st.tex_w > s_st.tex_h ? s_st.tex_w : s_st.tex_h;
++        float su = big ? 256.0f * (float)s_st.tex_w / (float)big : 256.0f;
++        float sv = big ? 256.0f * (float)s_st.tex_h / (float)big : 256.0f;
++        keep = s_st;
++        for (i = 0; i < n; i++) {           /* (vert's scale undone) */
++            v[i].s = v[i].s * su / (DAT_118ed1a4 * RM_SKY_ST);
++            v[i].t = v[i].t * sv / (DAT_118ed1a8 * RM_SKY_ST);
++            v[i].r = v[i].g = v[i].b = 255.0f;
++        }
++        s_st.texture = s_sky_id;
++        s_st.tex_w = s_sky_w;
++        s_st.tex_h = s_sky_h;
++        s_st.min_filter = s_st.mag_filter = 1;
++        s_st.clamp_s = 0;                   /* around */
++        s_st.clamp_t = 1;
++    }
++    fade(v, n);
++    brr_draw(&s_st, v, n);
++    if (sky)
++        s_st = keep;
++}
++
 +/* a draw's entry and scissor, from its view and the box of its vertices */
 +static void route(const brr_vertex *v, int n)
 +{
 +    int view = s_view, which, i;
 +    s_view = 1;
++    s_draw_view = view;                 /* Remastered: its fade (above) */
 +    frame_start();
 +    if (s_hud.on && view == 1)
 +        hud_map((brr_vertex *)v, n);
@@ -415,6 +520,7 @@
 +        s_st.depth_fn = 7;
 +        s_st.depth_mask = 1;
 +        s_st.fog_mode = 0;
++        s_st.fade_mode = 0;             /* Remastered: a clear, never faded */
 +        s_st.clip_x0 = 0; s_st.clip_y0 = 0; s_st.clip_x1 = s_w; s_st.clip_y1 = s_h;
 +        /* (split screen: a view's own clear goes where that view goes, stretched with it) */
 +        s_view = g_brMode0AA8B4 > 1 ? 0 : 1;
@@ -428,7 +534,7 @@
      brr_clear(c, depth / 65536.0f, 1, s_st.depth_mode != 0, &s_st);
  }
  
-@@ -174,10 +518,15 @@
+@@ -174,10 +624,15 @@
  {
      gllog("present");
      plat_text_swap();
@@ -446,7 +552,29 @@
      plat_pump(0);
  }
  
-@@ -529,21 +878,23 @@
+@@ -385,6 +840,21 @@
+             break;
+         }
+     }
++}
++
++/* Top Gear Rally Remastered: a texture's texels for the sky's picture (rm_sky.c) */
++uint8_t *br_gfx_tex_rgba(uint32_t start, const BrGfxTexInfo *info, int *w, int *h)
++{
++    uint8_t *rgba;
++    uint32_t n;
++    if (!info || start >= TEX_RAM)
++        return NULL;
++    dims(info->largeLod, info->aspectRatio, w, h);
++    n = (uint32_t)(*w * *h * texel_bytes(info->format));
++    if (start + n > TEX_RAM || !(rgba = (uint8_t *)malloc((size_t)*w * (size_t)*h * 4)))
++        return NULL;
++    decode(info->format, s_tmem + start, rgba, *w * *h);
++    return rgba;
+ }
+ 
+ /* the current source, re-read before a draw when a download changed its
+@@ -529,21 +999,23 @@
      gllog_vtx(a);
      gllog_vtx(b);
      gllog_vtx(c);
@@ -461,8 +589,9 @@
      if (s_src_dirty && s_src_set)
          tex_resolve();
 -    scissor();
+-    brr_draw(&s_st, v, 3);
 +    route(v, 3);
-     brr_draw(&s_st, v, 3);
++    draw(v, 3);                    /* Remastered: fade; the sky */
  }
  
  void br_gfx_polygon(int n, const BrGfxVertex vl[])
@@ -473,24 +602,27 @@
      gllog("polygon %d", n);
      for (i = 0; i < n && i < 16; i++)
          gllog_vtx(&vl[i]);
-@@ -553,7 +904,8 @@
+@@ -553,8 +1025,9 @@
          if (culled(&vl[0], &vl[i], &vl[i + 1]))
              continue;
          if (k == 3 * 64) {
 -            scissor();
+-            brr_draw(&s_st, v, k);
 +            if (!routed++)
 +                route(v, k);
-             brr_draw(&s_st, v, k);
++            draw(v, k);                    /* Remastered: fade; the sky */
              k = 0;
          }
-@@ -562,19 +914,24 @@
+         vert(&v[k++], &vl[0]);
+@@ -562,19 +1035,24 @@
          vert(&v[k++], &vl[i + 1]);
      }
      if (k) {
 -        scissor();
+-        brr_draw(&s_st, v, k);
 +        if (!routed++)
 +            route(v, k);
-         brr_draw(&s_st, v, k);
++        draw(v, k);                    /* Remastered: fade; the sky */
      }
 +    s_view = 1;
  }

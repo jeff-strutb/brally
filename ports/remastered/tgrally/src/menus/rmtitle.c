@@ -5,7 +5,7 @@
  *
  *   Japan  the Japanese cartridge's title picture (400 x 300, 8-bit colour-
  *          indexed, its palette), carried in this library's extras
- *          (ports/remastered/tools/regionextras.py, ROM 0x860000)
+ *          (ports/remastered/tools/regionextras.py, ROM 0x880000)
  *   USA    the cartridge's own title card (credits.c, BrIntroScreen): its four
  *          models (the backdrop with RALLY cut out of it, the checks behind the
  *          cut, the gold outline and the chrome of TOP GEAR) flying in as
@@ -43,7 +43,7 @@ int rm_br_logo(unsigned char *out, int max_bytes, int *w, int *h);   /* the app'
 
 #define RM_LOGOS 0x80700000u            /* the pictures: Japan's, its palette, Boss Rally's, the quads */
 #define RM_LOGOS_END 0x807B0000u        /* (rmprompt.c's caps) */
-#define EXTRAS_LOGO 0x860000u           /* Japan's picture in this library's extras */
+#define EXTRAS_LOGO 0x880000u           /* Japan's picture in this library's extras */
 
 #define SIDE_W 100                      /* a side picture's width, of the 320-wide screen */
 #define GAP 10                          /* between two logos */

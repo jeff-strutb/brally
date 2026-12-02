@@ -45,7 +45,7 @@ extern char **environ;
 #define BRGLIDE_MD5 "5d6417cd547097fd00954c6874f85e97"   /* BRGlide.dll on the retail disc */
 #define TGR_ROM_SIZE 0x800000u
 #define TGR_EXTRAS_CARS 0x40000u                          /* the extras: the tune, then the cars (regionextras.py) */
-#define TGR_EXTRAS_LOGO 0x60000u                          /* then (the USA library's) Japan's title picture */
+#define TGR_EXTRAS_LOGO 0x80000u                          /* then (the USA library's) Japan's title picture */
 #define JPN_TITLE_IMAGE 0x732A0u                          /* Japan's BrRomImage of it (VA 0x802722A0), in its ROM */
 #define JPN_TITLE_PALETTE 0x1F5EA0u                       /* its palette's packed record */
 
@@ -690,10 +690,11 @@ static uint32_t record_len(const uint8_t *rom, uint32_t off) { return 8 + be32(r
 /* Remastered: what one Top Gear Rally library takes from the other cartridge (`other`, its
  * region ro), placed at ROM 0x800000 after the library's own data, as
  * ports/remastered/tools/regionextras.py makes it: the other's front-end tune (a packed
- * record), then at 0x40000 its three cars that Japan changed (kinds 3, 6, 9): a count, each
+ * record), then at 0x40000 its cars the two paint differently (kinds 0 to 10: all but the
+ * CUPRA, Japan's three replacements among them): a count, each
  * one's kind, its 0x60-byte record (its name's address 0, its model's ROM offset moved to its
- * copy here) and its name (16 bytes), then the three model files, each 16-aligned; and for
- * the USA library (the other Japan's), at 0x60000, Japan's title picture for the start
+ * copy here) and its name (16 bytes), then the model files, each 16-aligned; and for
+ * the USA library (the other Japan's), at 0x80000, Japan's title picture for the start
  * screen's logos: "LOGO", its width and height (16 bits), the picture's and its palette's
  * offsets (from 0x800000, 32 bits), then the two packed records */
 static uint8_t *logo_block(const uint8_t *jp, uint8_t *b, size_t *len)
@@ -725,19 +726,19 @@ static uint8_t *logo_block(const uint8_t *jp, uint8_t *b, size_t *len)
 
 static uint8_t *extras(const uint8_t *other, int ro, size_t *len)
 {
-    static const int kinds[3] = { 3, 6, 9 };
-    const uint32_t head = 4 + 3 * (4 + 0x60 + 16), first = TGR_EXTRAS_CARS + head;
+    enum { NK = 11 };                   /* kinds 0..10 */
+    const uint32_t head = 4 + NK * (4 + 0x60 + 16), first = TGR_EXTRAS_CARS + head;
     uint32_t tune = k_tgr[ro].tune, tl = record_len(other, tune), files = 0, k;
-    size_t cap = first + 3 * 0x10000;
+    size_t cap = first + NK * 0x5000;
     uint8_t *b = calloc(1, cap), *h;
     if (!b || tl < 8 || tl > TGR_EXTRAS_CARS || (uint64_t)tune + tl > TGR_ROM_SIZE)
         return free(b), NULL;
     memcpy(b, other + tune, tl);
     h = b + TGR_EXTRAS_CARS;
-    put_be32(h, 3);
-    for (k = 0; k < 3; k++) {
+    put_be32(h, NK);
+    for (k = 0; k < NK; k++) {
         uint8_t *e = h + 4 + k * (4 + 0x60 + 16);
-        const uint8_t *rec = other + k_tgr[ro].cars + kinds[k] * 0x60;
+        const uint8_t *rec = other + k_tgr[ro].cars + k * 0x60;
         uint32_t name = be32(rec) - 0x80200000u + 0x1000u, model = be32(rec + 0x14), ml, i;
         /* (a dump that is not the cartridge, built anyway: its addresses may point anywhere) */
         if (name > TGR_ROM_SIZE - 16 || model > TGR_ROM_SIZE - 8 || (ml = record_len(other, model)) < 8 ||
@@ -751,7 +752,7 @@ static uint8_t *extras(const uint8_t *other, int ro, size_t *len)
             h = b + TGR_EXTRAS_CARS;
             e = h + 4 + k * (4 + 0x60 + 16);
         }
-        put_be32(e, (uint32_t)kinds[k]);
+        put_be32(e, k);
         memcpy(e + 4, rec, 0x60);
         put_be32(e + 4, 0);
         put_be32(e + 4 + 0x14, TGR_ROM_SIZE + first + files);

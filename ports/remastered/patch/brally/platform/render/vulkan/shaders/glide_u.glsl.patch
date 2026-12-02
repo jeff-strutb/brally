@@ -1,0 +1,9 @@
+--- a/platform/render/vulkan/shaders/glide_u.glsl
++++ b/platform/render/vulkan/shaders/glide_u.glsl
+@@ -8,4 +8,6 @@
+     float atest_ref, vw, vh, xf;   // xf: the entry of the map table below
+     vec4 konst, fog_color;
+     vec4 fog[16];                 // the 64-entry fog table, four to a vec4
++    int fade_mode;                // Remastered: far scenery's fade (brr.h)
++    float fade_near, fade_far, fade_pad;
+ } u;

@@ -1,6 +1,49 @@
 --- a/platform/render/gl/brr_gl.c
 +++ b/platform/render/gl/brr_gl.c
-@@ -617,11 +617,12 @@
+@@ -40,6 +40,8 @@
+     float atest_ref, vw, vh, xf;
+     float konst[4], fog_color[4];
+     float fog[64];
++    int32_t fade_mode;                  /* Remastered: far scenery's fade (brr.h) */
++    float fade_near, fade_far, fade_pad;
+ } U;
+ 
+ typedef struct V { float pos[2]; float z, oow; float col[4]; float st[2]; } V;
+@@ -75,6 +77,8 @@
+ "    float atest_ref, vw, vh, xf;\n" \
+ "    vec4 konst, fog_color;\n" \
+ "    vec4 fog[16];\n" \
++"    int fade_mode;\n" \
++"    float fade_near, fade_far, fade_pad;\n" \
+ "} u;\n"
+ 
+ static const char *const k_vs =
+@@ -178,6 +182,10 @@
+ "    else if (u.fog_mode == 2) f = fogt(v_oow > 0.0 ? 1.0 / v_oow : 65536.0);\n"
+ "    else if (u.fog_mode == 3) f = clamp(v_z, 0.0, 1.0);\n"
+ "    if (f > 0.0) o.rgb += (u.fog_color.rgb - o.rgb) * f;\n"
++"    if (u.fade_mode != 0) {\n"
++"        float k = 1.0 - clamp(((v_oow > 0.0 ? 1.0 / v_oow : 65536.0) - u.fade_near) / (u.fade_far - u.fade_near), 0.0, 1.0);\n"
++"        o.a = u.fade_mode == 1 ? k : o.a * k;\n"
++"    }\n"
+ "    o_col = o;\n"
+ "    gl_FragDepth = (u.depth_mode == 2 || u.depth_mode == 4) ? float(wfloat(v_oow)) / 65536.0\n"
+ "                                     : floor(clamp(v_z * 65535.0, 0.0, 65535.0)) / 65536.0;\n"
+@@ -537,6 +545,13 @@
+     u.fog_color[2] = (st->fog_color & 0xFF) / 255.0f;
+     for (i = 0; i < 64; i++)
+         u.fog[i] = st->fog_table[i] / 255.0f;
++    u.fade_mode = st->fade_mode;        /* Remastered: an opaque draw faded is drawn blended by its alpha */
++    u.fade_near = st->fade_near;
++    u.fade_far = st->fade_far;
++    if (st->fade_mode == 1) {
++        src = 1;
++        dst = 5;
++    }
+     /* the rings: this frame's state and vertices (orphaned at the frame's start) */
+     uo = (s_uused + s_ualign - 1) / s_ualign * s_ualign;
+     vo = (s_vused + (long)sizeof(V) - 1) / (long)sizeof(V) * (long)sizeof(V);
+@@ -617,11 +632,12 @@
  void brr_lfb_write(int x, int y, int w, int h, const uint16_t *p, int stride, const int d[4])
  {
      uint8_t *px;
@@ -16,11 +59,10 @@
          glActiveTexture(GL_TEXTURE0);
          glBindTexture(GL_TEXTURE_2D, s_col);
          glTexSubImage2D(GL_TEXTURE_2D, 0, x, s_rh - (y + h), w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
-@@ -732,4 +733,27 @@
-         return 0;
+@@ -733,3 +749,26 @@
      read_target();
      return brr_png_write(path, s_read, s_rw, s_rh, s_rw * 4, BRR_PNG_RGBA);
-+}
+ }
 +
 +/* Top Gear Rally Remastered: the pause screen over the last frame (its target,
 + * whole: the screen map placed the game on it), fitted to the window as
@@ -43,4 +85,4 @@
 +    if (drew)
 +        gl_ctx_swap();
 +    return drew;
- }
++}

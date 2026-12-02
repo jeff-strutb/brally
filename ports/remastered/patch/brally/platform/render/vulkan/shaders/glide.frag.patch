@@ -1,0 +1,13 @@
+--- a/platform/render/vulkan/shaders/glide.frag
++++ b/platform/render/vulkan/shaders/glide.frag
+@@ -127,6 +127,10 @@
+         f = clamp(v_z, 0.0, 1.0);
+     if (f > 0.0)
+         o.rgb += (u.fog_color.rgb - o.rgb) * f;
++    if (u.fade_mode != 0) {       // Remastered: far scenery's fade (brr.h)
++        float k = 1.0 - clamp(((v_oow > 0.0 ? 1.0 / v_oow : 65536.0) - u.fade_near) / (u.fade_far - u.fade_near), 0.0, 1.0);
++        o.a = u.fade_mode == 1 ? k : o.a * k;
++    }
+     o_col = o;
+     gl_FragDepth = (u.depth_mode == 2 || u.depth_mode == 4) ? float(wfloat(v_oow)) / 65536.0
+                                      : floor(clamp(v_z * 65535.0, 0.0, 65535.0)) / 65536.0;

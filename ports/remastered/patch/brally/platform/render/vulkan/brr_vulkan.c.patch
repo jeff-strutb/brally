@@ -1,6 +1,36 @@
 --- a/platform/render/vulkan/brr_vulkan.c
 +++ b/platform/render/vulkan/brr_vulkan.c
-@@ -853,12 +853,14 @@
+@@ -74,6 +74,8 @@
+     float atest_ref, vw, vh, xf;
+     float konst[4], fog_color[4];
+     float fog[64];
++    int32_t fade_mode;                  /* Remastered: far scenery's fade (brr.h) */
++    float fade_near, fade_far, fade_pad;
+ } U;
+ 
+ typedef struct V { float pos[2]; float z, oow; float col[4]; float st[2]; } V;
+@@ -729,7 +731,9 @@
+     if (n < 3)
+         return;
+     frame_begin();
+-    p = pipe_for(st->blend_rgb_src, st->blend_rgb_dst, st->depth_mode, st->depth_fn, st->depth_mask);
++    /* (Remastered: an opaque draw faded is drawn blended by its alpha, brr.h) */
++    p = st->fade_mode == 1 ? pipe_for(1, 5, st->depth_mode, st->depth_fn, st->depth_mask)
++                           : pipe_for(st->blend_rgb_src, st->blend_rgb_dst, st->depth_mode, st->depth_fn, st->depth_mask);
+     if (!p)
+         return;
+     uo = ring_take(&s_ubo, sizeof(U), s_ubo_align);
+@@ -762,6 +766,9 @@
+     u->fog_color[2] = (st->fog_color & 0xFF) / 255.0f;
+     for (i = 0; i < 64; i++)
+         u->fog[i] = st->fog_table[i] / 255.0f;
++    u->fade_mode = st->fade_mode;
++    u->fade_near = st->fade_near;
++    u->fade_far = st->fade_far;
+     o = (V *)(s_vtx.map + vo);
+     for (i = 0; i < n; i++) {
+         o[i].pos[0] = v[i].x;
+@@ -853,12 +860,14 @@
      uint32_t *px;
      int i, j;
      VkBufferImageCopy cp;
@@ -17,7 +47,7 @@
      frame_begin();
      so = ring_take(&s_stage, (VkDeviceSize)w * (VkDeviceSize)h * 4, 16);
      if (so < 0)
-@@ -1707,6 +1709,21 @@
+@@ -1707,6 +1716,21 @@
      memcpy(s_xt_map, t, (size_t)n * 16);
  }
  
@@ -39,7 +69,7 @@
  void brr_present(void)
  {
      VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
-@@ -1719,6 +1736,10 @@
+@@ -1719,6 +1743,10 @@
  
      frame_begin();                                  /* a frame with nothing drawn still presents */
      pass_end();
@@ -50,11 +80,10 @@
      if (s_surface && !s_offscreen && host_window_visible()) {
  #if defined(__APPLE__) || defined(__linux__)
          {                                           /* the swapchain follows the window's pixels */
-@@ -1843,4 +1864,121 @@
-         s_col_fresh = 0;
+@@ -1844,3 +1872,120 @@
      }
      return brr_png_write(path, s_read_map, s_rw, s_rh, s_rw * 4, BRR_PNG_BGRA);
-+}
+ }
 +
 +/* Top Gear Rally Remastered: the pause screen over the last frame (its target,
 + * whole: the screen map placed the game on it), fitted to the window as
@@ -171,4 +200,4 @@
 +        swap_destroy();
 +    }
 +    return drew;
- }
++}

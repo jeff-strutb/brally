@@ -7,9 +7,10 @@
  *           row, two rows of cells (cell texels high): glyph g < 27 in the
  *           second, the rest the first, columns tbl[g] .. tbl[g + 1]
  *   map     a character's glyph, map[c - 0x21] for '!' .. 0x7F
- *   ramp    the shading down a cell, RGBA 5551, four texels a row, a row a
- *           texel row of the cell: each channel says how far that row is from
- *           the text's second colour (env) to its first (prim)
+ *   ramp    the shading down a cell, read as IA8 (the game loads it as 16-bit
+ *           texels and reads it through an IA8 tile), eight texels a row, a row
+ *           a texel row of the cell: a texel's intensity says how far it is
+ *           from the text's second colour (env) to its first (prim)
  *
  * (drawing/textstate.c draws them so: large cell 40, small 20.) */
 #include "tgr/common.h"

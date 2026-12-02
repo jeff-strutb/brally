@@ -7,7 +7,7 @@
  *   the front-end tune: Music Top Gear Rally (USA) plays the USA
  *   cartridge's, Top Gear Rally (PAL/Japan) Japan's (Europe's is the same
  *   tune; the races' pieces are the same in all three)
- *   the other cartridge's three cars (below)
+ *   the other cartridge's cars (below)
  */
 #include "tgr/common.h"
 
@@ -44,16 +44,17 @@ void rm_menu_tune_restart(void)
   BrMusicStart(TGR_VA(80025C00), tgr_addr32(D_802AC400));
 }
 
-/* ---- the other cartridge's three cars --------------------------------------
- * Japan's cartridge replaced three cars with its own: Type-PJ for Type-RS
- * (kind 3), Type-TR for Type-M3 (6), Type-MN for the Helmet (9).  Remastered
- * offers both of each pair, the other cartridge's beside this one's and
- * unlocked with it: the game keeps the kind it knows (its tables, its saves,
+/* ---- the other cartridge's cars --------------------------------------------
+ * Japan's cartridge paints every car but the CUPRA its own way, and replaced
+ * three cars with its own: Type-PJ for Type-RS (kind 3), Type-TR for Type-M3
+ * (6), Type-MN for the Helmet (9).  Remastered offers both of each pair, the
+ * other cartridge's beside this one's and unlocked with it (kinds 0 to 10): the game keeps the kind it knows (its tables, its saves,
  * its unlocks are by kind) and each player's choice says which of the two
  * cars that kind is.  The twin's record and model come from the other
  * cartridge (regionextras.py, ROM 0x840000).  Boss Rally, which runs the
  * races, has all six: Type-RS, M3 and the Helmet its cars 3, 6 and 9, Type-PJ,
- * TR and MN its 13, 14 and 15. */
+ * TR and MN its 13, 14 and 15; the other cars it has once, and races the
+ * same car for either cartridge's livery. */
 #include "tgr/car.h"
 
 void BrRomRead(void *dst, unsigned int rom, int n);
@@ -63,7 +64,7 @@ int BrCarSelectable(int n);
 
 #define RM_ROM_TWINS 0x840000
 #define RM_TWNAMES 0x807F0000u          /* their names, in the arena's top (the game never goes there) */
-#define RM_TW 3
+#define RM_TW 11                        /* kinds 0..10 (regionextras.py, TWINS) */
 
 static struct { int kind; BrCarModelRec rec; } s_tw[RM_TW];
 static int s_ntw = -1;
@@ -158,8 +159,8 @@ BrCarModelRec *rm_slot_rec(int slot, int k)
 }
 
 /* the car select's left and right: the next selectable car, each kind with
- * the other cartridge's car beside it (Type-RS, then Type-PJ; Type-M3, then
- * Type-TR; the Helmet, then Type-MN), so every car of both cartridges is in
+ * the other cartridge's car beside it (Type-CE, then Japan's Type-CE; Type-RS,
+ * then Type-PJ; the Helmet, then Type-MN), so every car of both cartridges is in
  * the one list.  A pair opens together (BrCarSelectable is by kind).  1 when
  * the choice moved */
 int rm_car_step(BrCar *car, int p, int dir)

@@ -11,14 +11,16 @@ Japan's (its PAL/Japan menus), and each needs a little of the other:
   0x800000  the other front-end tune: the USA library gets Japan's (the same
             as Europe's), the Japan library the USA's.  A packed record as
             the cartridge has it (its header, then its compressed bytes).
-  0x840000  the other cartridge's three cars, which Remastered offers beside
-            this one's (Japan replaced Type-RS with Type-PJ, Type-M3 with
-            Type-TR, the Helmet with Type-MN): a count, then for each its
+  0x840000  the other cartridge's cars, which Remastered offers beside this
+            one's: every car whose model the two cartridges paint differently
+            (all but the CUPRA: Japan's liveries, and its three replacements,
+            Type-PJ for Type-RS, Type-TR for Type-M3, Type-MN for the
+            Helmet): a count, then for each its
             kind, its 0x60-byte car record as the other cartridge has it
             (big-endian, its model's ROM offset moved to its copy here, its
-            name's address 0) and its name (16 bytes); then the three model
-            files, packed records.
-  0x860000  (the USA library alone) Japan's title picture, for the start
+            name's address 0) and its name (16 bytes); then the model files,
+            packed records.
+  0x880000  (the USA library alone) Japan's title picture, for the start
             screen's logos: "LOGO", its width and height (16 bits each), the
             picture's offset and its palette's (from BASE, 32 bits each), then
             the two packed records as the cartridge has them (the picture
@@ -37,10 +39,11 @@ sys.path.insert(0, os.path.join(ROOT, 'tools/tgrally'))
 
 BASE = 0x800000
 CARS = 0x40000                      # the cars' block, from BASE
-LOGO = 0x60000                      # Japan's title picture, from BASE (the USA library's)
+LOGO = 0x80000                      # Japan's title picture, from BASE (the USA library's)
 JPN_TITLE = 0x802722A0              # Japan's BrRomImage of it (its VA in Japan's data)
 JPN_TITLE_PALETTE = 0x001F5EA0      # its palette's packed record (credits.c, jpn_D_001F5EA0)
-TWINS = (3, 6, 9)                   # the kinds Japan changed: Type-RS/PJ, M3/TR, Helmet/MN
+TWINS = tuple(range(11))            # the kinds the cartridges paint differently (all but the CUPRA, 11);
+                                    # 3, 6 and 9 Japan replaced: Type-RS/PJ, M3/TR, Helmet/MN
 
 
 def rom(region):

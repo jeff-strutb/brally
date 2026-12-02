@@ -78,7 +78,20 @@ the save folder; `RM_OPT_<NAME>=N` sets one for a check):
 
 Widescreen, View Distance and the menus are no longer choices: a race and the
 menus always fill the window, a race always sees the whole world (Unlimited),
-and the menus are always Top Gear Rally's (USA).
+and the menus are always Top Gear Rally's (USA). Past where the original's
+view ended (400; a split view 0.65 of it, the mirror 0.3), scenery the
+original never showed fades into the sky behind it, gone at four times that
+distance (1600): the track's far pieces were built only to be seen near
+(`brally/platform/common/br_gfx.c`, `fade`; every renderer's shader).
+
+**The sky.** Boss Rally's sky is a ring of small panels whose edges do not
+quite meet; the original's 640x480 in 16-bit colour hid the steps, a modern
+resolution shows every edge. At a track's load the ring is laid out as one
+picture around the camera from the textures the game draws, and solved again
+from its own gradients so the panel edges are gone (`brally/platform/common/
+rm_sky.c`); the ring's triangles draw from that picture instead of their
+panels (`br_gfx.c`). The geometry and the caps above and below are the
+game's own.
 
 **Regions.** Remastered builds Top Gear Rally twice: from the USA cartridge
 and from Japan's (`link.sh`: the second library's entry points `tgrp_*`,
@@ -94,13 +107,15 @@ the link) and one Controller Pak file, with one set of notes, the USA's (Japan's
 move across when the pak is read): each reads it again when the other has
 written it (`platform/os/si.c`, `pak_fresh`). Each library carries what it
 takes from the other cartridge at ROM 0x800000 (`tools/regionextras.py`): its
-front-end tune, and its three cars. Japan replaced Type-RS, Type-M3 and the
-Helmet with Type-PJ, Type-TR and Type-MN; Remastered offers both of each pair
+front-end tune, and its cars: Japan's cartridge paints every car but the CUPRA
+its own way (its liveries), and replaced Type-RS, Type-M3 and the Helmet with
+Type-PJ, Type-TR and Type-MN; Remastered offers both versions of each car
 as one car, unlocked with this cartridge's (`tgrally/src/menus/rmregion.c`):
 left and right step the cars, up and down turn a pair to its other version (a
 line under the car says which, naming the player's controls), and the version
 last chosen is kept for the next pair. They race as Boss Rally's own (its cars
-3, 6 and 9, and 13, 14 and 15). Boss Rally's own menus do the same on Car
+3, 6 and 9, and 13, 14 and 15; the other cars it has once, so either
+livery races as Boss Rally's one car). Boss Rally's own menus do the same on Car
 Setup (`brally/src/core/menus/rm_carversion.cpp`): the CAR row steps the cars
 with each pair as one, and a VERSION row under it says USA or JAPAN and turns
 to the other, each version unlocked as Boss Rally unlocks it.
@@ -187,8 +202,8 @@ gears, V the view, Y resets; on a controller A (cross) accelerates, B (circle)
 brakes, X reverses, the d-pad steers, RB and LB change gear, Y the view, View
 resets. A file of older defaults (before version 3) is set aside for these.
 Each car is listed on the car select: left and right step through every car of
-both cartridges, the other cartridge's beside its twin (`rmregion.c`,
-`rm_car_step`).
+both cartridges, the Japanese cartridge's livery or car beside the USA's, each
+unlocked with it (`rmregion.c`, `rm_car_step`).
 
 **Players' controllers.** The pads are the players' in the order they were
 connected: the first connected that is still there is player 1's, the next

@@ -106,7 +106,11 @@ int ui_text_width(int size, const char *s)
 
 /* one glyph g at (x, top), size high: each pixel the mean of 4 x 4 samples of
  * the glyph's texels under it, as the game's (point-sampled, bilinear when the
- * renderer filters) text reads at any size */
+ * renderer filters) text reads at any size.  The shading is the game's second
+ * tile (textstate.c): the ramp read as IA8, eight texels a row, its rows the
+ * glyph's texel rows and its columns the glyph's wrapped at eight (the tile's
+ * mask), its intensity how far that texel is from env to prim, the same for
+ * all three channels (the combiner's TEXEL1 colour) */
 static void draw_glyph(UiCanvas *c, const Font *f, int g, int x, int top, int size, const UiInk *ink)
 {
     int u0 = f->tbl[g], w = f->tbl[g + 1] - u0 + 1, row = g < 27 ? f->cell : 0;
@@ -126,13 +130,11 @@ static void draw_glyph(UiCanvas *c, const Font *f, int g, int x, int top, int si
                     int ty = f->cell - 1 - (int)(((float)j + (sj + 0.5f) / 4) * (float)f->cell / (float)size);
                     int t = f->glyphs[(row + ty) * f->texw + u0 + tx];
                     float in = (float)(t >> 4) / 15.0f, al = (float)(t & 15) / 15.0f;
-                    unsigned v = (unsigned)f->ramp[ty * 8] << 8 | f->ramp[ty * 8 + 1];   /* RGBA 5551, big-endian */
-                    float kr = (float)(v >> 11 & 31) / 31.0f, kg = (float)(v >> 6 & 31) / 31.0f,
-                          kb = (float)(v >> 1 & 31) / 31.0f;
+                    float k = (float)(f->ramp[ty * 8 + (tx & 7)] >> 4) / 15.0f;   /* IA8: its intensity */
                     /* (prim - env) * ramp + env, then times the glyph's intensity */
-                    r += (ink->foot[0] + (ink->top[0] - ink->foot[0]) * kr) * in * al;
-                    gg += (ink->foot[1] + (ink->top[1] - ink->foot[1]) * kg) * in * al;
-                    b += (ink->foot[2] + (ink->top[2] - ink->foot[2]) * kb) * in * al;
+                    r += (ink->foot[0] + (ink->top[0] - ink->foot[0]) * k) * in * al;
+                    gg += (ink->foot[1] + (ink->top[1] - ink->foot[1]) * k) * in * al;
+                    b += (ink->foot[2] + (ink->top[2] - ink->foot[2]) * k) * in * al;
                     a += al;
                 }
             if (a > 0)                  /* (colours weighted by their alpha, then straight again) */

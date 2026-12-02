@@ -1,0 +1,18 @@
+--- a/src/core/startup/br_track.c
++++ b/src/core/startup/br_track.c
+@@ -8,6 +8,7 @@
+  * table (FF 15). */
+ #define _CRTIMP __declspec(dllimport)
+ #include "br_trkhdr.h"   /* g_brTrkHdr, the loaded track header */
++#include "rm_sky.h"            /* Top Gear Rally Remastered */
+ #include "br_collrespsolve.h"   /* br_globals: its objects */
+ #include "br_coretypes.h"   /* br_globals: its objects */
+ #include <stdint.h>
+@@ -697,6 +698,7 @@
+   }
+   BrNodeRunMarkPass();
+   BrTrackSurfaceSet(param_1);
++  rm_sky_track();               /* Top Gear Rally Remastered: the sky as one picture */
+ }
+ 
+ /* FUN_10031030: prototype in br_funcs.h */
