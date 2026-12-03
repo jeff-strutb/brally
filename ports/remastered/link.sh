@@ -109,7 +109,7 @@ lump tgrally-jpn $T/$LIB/tgrally-jpn/libtgrally.a tgrp tgrp_main tgrp_race_engin
     tgrp_view_driving tgrp_touch_tap tgrp_touch_swipe tgrp_touch_press tgrp_pointer tgrp_pointer_wanted tgrp_audio_lowpass \
     tgrp_race_speed tgrp_music_mute tgrp_other_engine tgrp_boot_to_menu
 lump brally $T/$LIB/brally/libbrally.a br br_main br_race_serve br_race_run br_menus_run br_race_driving br_race_key \
-    br_race_tap br_race_click br_flag_set br_music_gain br_effects_quiet br_music_volume br_effects_gain br_race_quit \
+    br_race_tap br_race_click br_flag_set br_view_set br_music_gain br_effects_quiet br_music_volume br_effects_gain br_race_quit \
     rm_sign_texel_aspect
 
 # ---- the host and the process -----------------------------------------------------------

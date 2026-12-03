@@ -44,3 +44,35 @@ int plat_flag(int flag)
         load();
     return flag >= 0 && flag < BR_FLAG_COUNT ? s_value[flag] : 0;
 }
+
+/* ---- View Distance (rm_view.h) ---------------------------------------------------------- */
+/* each track's distance, as chosen for it; a track not named here the game's 400 */
+static const struct { const char *file; int dist; } k_track_view[] = {
+    { "desert.trk", 400 },
+    { "mountain.trk", 400 },
+    { "coast.trk", 400 },
+    { "mine.trk", 400 },
+    { "amazon.trk", 400 },              /* Jungle */
+    { "race.trk", 400 },
+};
+static volatile int s_view_menu;        /* the menu's distance, or 0: the track's */
+static volatile int s_view_track = 400; /* the loaded track's */
+
+void br_view_set(int dist)
+{
+    s_view_menu = dist > 0 ? dist : 0;
+}
+
+void rm_view_track(const char *file)
+{
+    size_t i;
+    s_view_track = 400;
+    for (i = 0; file && i < sizeof k_track_view / sizeof k_track_view[0]; i++)
+        if (!strcmp(k_track_view[i].file, file))
+            s_view_track = k_track_view[i].dist;
+}
+
+int rm_view_dist(void)
+{
+    return s_view_menu ? s_view_menu : s_view_track;
+}

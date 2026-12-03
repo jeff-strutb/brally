@@ -1,6 +1,6 @@
 --- a/platform/common/br_gfx.c
 +++ b/platform/common/br_gfx.c
-@@ -15,6 +15,11 @@
+@@ -15,8 +15,16 @@
  #include "plat.h"
  #include "br_gfx.h"
  #include "brr.h"
@@ -10,9 +10,15 @@
 +#include "../../include/rm_view.h"   /* Remastered: View Distance (the core's header) */
 +#include "../../include/rm_sky.h"    /* Remastered: the sky as one picture */
  
- #define TEX_RAM   (4u << 20)        /* the game sizes its texture memory to 4 MB */
+-#define TEX_RAM   (4u << 20)        /* the game sizes its texture memory to 4 MB */
++/* the texture memory the game is given: Top Gear Rally Remastered gives it
++ * 64 MB, not the original card's 4 (at a far View Distance a frame draws far
++ * more of a track's textures than 4 MB holds) */
++#define TEX_RAM   (64u << 20)
  
-@@ -103,22 +108,101 @@
+ static brr_state s_st;
+ static int s_w = 640, s_h = 480;
+@@ -103,22 +111,101 @@
  }
  
  /* ---- the screen map ---------------------------------------------------------------- */
@@ -123,7 +129,7 @@
      int uw, uh;
      double tx, ty;
      plat_pointer_units(&uw, &uh);         /* (the window's units, not the game's resolution) */
-@@ -126,6 +210,57 @@
+@@ -126,8 +213,59 @@
      ty = (double)*y * s_rh / uh;
      *x = (int)floor((tx - m.bx) / m.ax);
      *y = (int)floor((ty - m.by) / m.ay);
@@ -168,8 +174,8 @@
 +        r[0] = 0; r[1] = 0;
 +        r[2] = (float)s_w; r[3] = (float)s_h;
 +    }
-+}
-+
+ }
+ 
 +static xmap map_of(int which)
 +{
 +    double s = (double)s_rw / s_w, t = (double)s_rh / s_h, u = fmin(s, t);
@@ -178,10 +184,12 @@
 +    case XF_MIRROR: return (xmap){ u, s_rw * 0.5 - s_w * 0.5 * u, u, 0 };   /* its own shape, centred, from the top */
 +    default: return (xmap){ u, (s_rw - s_w * u) * 0.5, u, (s_rh - s_h * u) * 0.5 };
 +    }
- }
- 
++}
++
  static void map_ndc(xmap m, float *T)
-@@ -136,18 +271,133 @@
+ {
+     T[0] = (float)(2.0 * m.ax / s_rw);
+@@ -136,18 +274,133 @@
      T[3] = (float)(1.0 - 2.0 * m.by / s_rh);
  }
  
@@ -319,7 +327,7 @@
      px0 = lround(m.ax * x0 + m.bx); px1 = lround(m.ax * x1 + m.bx);
      py0 = lround(m.ay * y0 + m.by); py1 = lround(m.ay * y1 + m.by);
      if (px0 < 0) px0 = 0;
-@@ -158,13 +408,214 @@
+@@ -158,13 +411,213 @@
          px0 = py0 = px1 = py1 = 0;
      s_st.sx0 = (int32_t)px0; s_st.sy0 = (int32_t)py0;
      s_st.sx1 = (int32_t)px1; s_st.sy1 = (int32_t)py1;
@@ -345,15 +353,14 @@
 +/* Top Gear Rally Remastered: at View Distance Unlimited (rm_view.h) a race
 + * view sees scenery the original's never showed, past where its view ended:
 + * the track's far pieces, built only to be seen near, stand out against the
-+ * painted sky.  Such scenery fades into what is behind it (the sky) from the
-+ * view's original far distance (the game's 400, a split view's 0.65 of it,
-+ * the mirror's 0.3) to four times it, so a race's view is the original's to
-+ * 400 and shows nothing past 1600 (the distances chosen for Remastered).  The
++ * painted sky.  Such scenery fades into what is behind it (the sky) from
++ * the View Distance (every view's: rm_view.h) to 1.25 times it; every
++ * view's far plane is at that distance too, so nothing reaches the fade
++ * (kept for a further distance).  The
 + * draw's alpha carries the fade (brr.h, fade_mode); the sky, at w 65536
 + * (infinity: past any view's far distance), never fades, nor what is nearer
 + * than the original's distance at all its vertices (w between them: the
 + * draws there are the original's own). */
-+extern float DAT_100aa040;              /* the views' far distance, 400 */
 +static int s_draw_view = 1;             /* the draw's view (route) */
 +
 +static void fade(const brr_vertex *v, int n)
@@ -363,10 +370,10 @@
 +    s_st.fade_mode = 0;
 +    if (!plat_flag(BR_FLAG_VIEW_UNLIMITED) || (s_draw_view != 0 && s_draw_view != 2))
 +        return;
-+    d = DAT_100aa040 * (s_draw_view == 2 ? 0.3f : g_brMode0AA8B4 > 1 ? 0.65f : 1.0f);
++    d = (float)rm_view_dist();
 +    for (i = 0; i < n; i++) {
 +        w = v[i].oow > 0 ? 1.0f / v[i].oow : 65536.0f;
-+        if (w > RM_VIEW_FAR)
++        if (w > RM_VIEW_SKY)
 +            return;                     /* the sky */
 +        wmax = fmaxf(wmax, w);
 +    }
@@ -380,7 +387,7 @@
 +        return;                         /* (no far scenery draws so) */
 +    s_st.fade_mode = mode;
 +    s_st.fade_near = d;
-+    s_st.fade_far = 4.0f * d;
++    s_st.fade_far = 1.25f * d;
 +}
 +
 +/* Top Gear Rally Remastered: the race sky as one picture (rm_sky.c).  A
@@ -535,7 +542,7 @@
      brr_clear(c, depth / 65536.0f, 1, s_st.depth_mode != 0, &s_st);
  }
  
-@@ -174,10 +625,19 @@
+@@ -174,10 +627,19 @@
  {
      gllog("present");
      plat_text_swap();
@@ -557,7 +564,7 @@
      plat_pump(0);
  }
  
-@@ -387,6 +847,21 @@
+@@ -387,6 +849,21 @@
      }
  }
  
@@ -579,7 +586,7 @@
  /* the current source, re-read before a draw when a download changed its
   * bytes: the card samples memory, so a texture rewritten in place while
   * bound draws with its new contents */
-@@ -395,6 +870,11 @@
+@@ -395,6 +872,11 @@
  static int s_src_set, s_src_dirty;
  
  static void tex_resolve(void);
@@ -591,7 +598,7 @@
  
  void br_gfx_tex_upload(int32_t unit, uint32_t start, const BrGfxTexInfo *info)
  {
-@@ -468,8 +948,15 @@
+@@ -468,8 +950,15 @@
          if (!rgba)
              return;
          decode(info->format, s_tmem + start, rgba, w * h);
@@ -609,7 +616,7 @@
          free(rgba);
          if (!s_kept[k].id)
              return;
-@@ -529,21 +1016,40 @@
+@@ -529,21 +1018,40 @@
      gllog_vtx(a);
      gllog_vtx(b);
      gllog_vtx(c);
@@ -654,7 +661,7 @@
      gllog("polygon %d", n);
      for (i = 0; i < n && i < 16; i++)
          gllog_vtx(&vl[i]);
-@@ -553,8 +1059,9 @@
+@@ -553,8 +1061,9 @@
          if (culled(&vl[0], &vl[i], &vl[i + 1]))
              continue;
          if (k == 3 * 64) {
@@ -666,7 +673,7 @@
              k = 0;
          }
          vert(&v[k++], &vl[0]);
-@@ -562,19 +1069,24 @@
+@@ -562,19 +1071,24 @@
          vert(&v[k++], &vl[i + 1]);
      }
      if (k) {

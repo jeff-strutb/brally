@@ -2,8 +2,8 @@
  * folder, "remaster.cfg", one "name value" a line; a missing file or line is
  * the default (full screen, the N64's music at the USA cartridge's volumes,
  * 10 and 10, no frame rate shown, speeds in mph as the USA cartridge has
- * them).  Widescreen, Menus and View Distance are fixed (on, Top Gear Rally's,
- * Unlimited): a file's line for one is ignored.  Each game reads the frame
+ * them, each track's own View Distance).  Widescreen and Menus are fixed (on,
+ * Top Gear Rally's): a file's line for one is ignored.  Each game reads the frame
  * rate's switch itself (rm_option, from its own drawing). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +21,7 @@ static const struct { const char *name; int def, fixed; } k_opt[RM_OPT_COUNT] = 
     [RM_OPT_MUSIC]      = { "music", RM_MUSIC_N64, 0 },
     [RM_OPT_FPS]        = { "fps", 0, 0 },
     [RM_OPT_MENUS]      = { "menus", RM_MENUS_TGR, 1 },
-    [RM_OPT_VIEWDIST]   = { "viewdist", RM_VIEW_UNLIMITED, 1 },
+    [RM_OPT_VIEWDIST]   = { "viewdist", RM_VIEW_TRACK, 0 },
     [RM_OPT_FULLSCREEN] = { "fullscreen", 1, 0 },
     [RM_OPT_MUSICVOL]   = { "musicvol", 10, 0 },
     [RM_OPT_SFXVOL]     = { "sfxvol", 10, 0 },
@@ -44,7 +44,8 @@ static void apply(int which)
         mux_music(v);
         break;
     case RM_OPT_VIEWDIST:
-        br_flag_set(BR_FLAG_VIEW_UNLIMITED, v == RM_VIEW_UNLIMITED);
+        br_flag_set(BR_FLAG_VIEW_UNLIMITED, 1);
+        br_view_set(v);                 /* (0: the track's own) */
         break;
     case RM_OPT_FULLSCREEN:
         host_window_fullscreen(v);      /* (before the window opens: taken when it does) */
@@ -57,7 +58,9 @@ static void apply(int which)
 }
 
 /* a choice as the option takes it: Music and Menus have three, the volumes
- * eleven steps, the others two; a fixed one its one */
+ * eleven steps, the View Distance the track's or a distance (a kept "1",
+ * from when it was Original or Unlimited, is the track's), the others two; a
+ * fixed one its one */
 static int clamp(int which, int v)
 {
     if (k_opt[which].fixed)
@@ -68,6 +71,8 @@ static int clamp(int which, int v)
         return v >= 0 && v < RM_MUSIC_COUNT ? v : RM_MUSIC_N64;
     if (which == RM_OPT_MENUS)
         return v >= 0 && v < RM_MENUS_COUNT ? v : RM_MENUS_TGR;
+    if (which == RM_OPT_VIEWDIST)
+        return v >= RM_VIEW_MIN && v <= RM_VIEW_MAX && v % RM_VIEW_STEP == 0 ? v : RM_VIEW_TRACK;
     return v != 0;
 }
 

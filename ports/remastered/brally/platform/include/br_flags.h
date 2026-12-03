@@ -17,15 +17,16 @@ enum br_flag {
      * the HUD kept at its own shape at its edges. Off: the original's 4:3
      * picture, letterboxed or pillarboxed. */
     BR_FLAG_ANY_ASPECT,
-    /* View Distance Unlimited (rm_view.h): every view's far distance past
-     * the whole world, so nothing pops in at the original's 400. Off: the
-     * original's distance. */
+    /* View Distance (rm_view.h): every view's far distance, split screens'
+     * and the mirror's too, the one the app sets (br_view_set) or the
+     * track's own. Off: the original's distances. */
     BR_FLAG_VIEW_UNLIMITED,
     BR_FLAG_COUNT
 };
 
 int  plat_flag(int flag);               /* flags.c: 1 when on */
 void br_flag_set(int flag, int on);     /* the app's: on or off, now */
+void br_view_set(int dist);             /* the app's View Distance: that distance, or 0 the track's (rm_view.h) */
 
 #ifdef __cplusplus
 }

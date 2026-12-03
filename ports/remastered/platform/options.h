@@ -1,8 +1,8 @@
 /* options.h: Top Gear Rally Remastered's settings (options.c): what the
  * player chooses on the pause screen (pause.c), applied to both games at once
- * and kept in the app's save folder.  Widescreen, Menus and View Distance are
- * no longer choices: always on, Top Gear Rally's (USA) and Unlimited; their
- * numbers stay, as the games still ask for them. */
+ * and kept in the app's save folder.  Widescreen and Menus are no longer
+ * choices: always on and Top Gear Rally's (USA); their numbers stay, as the
+ * games still ask for them. */
 #ifndef RM_OPTIONS_H
 #define RM_OPTIONS_H
 
@@ -11,7 +11,7 @@ enum {
     RM_OPT_MUSIC,                   /* RM_MUSIC_*: which soundtrack plays */
     RM_OPT_FPS,                     /* 1: the frame rate shown at the bottom centre */
     RM_OPT_MENUS,                   /* RM_MENUS_*: whose menus the app shows */
-    RM_OPT_VIEWDIST,                /* RM_VIEW_*: how far a race view sees */
+    RM_OPT_VIEWDIST,                /* how far a race view sees: RM_VIEW_TRACK, or a distance */
     RM_OPT_FULLSCREEN,              /* 1: the window fills its screen */
     RM_OPT_MUSICVOL,                /* 0..10: the music's volume (Top Gear Rally's steps) */
     RM_OPT_SFXVOL,                  /* 0..10: the sound effects' */
@@ -25,7 +25,10 @@ enum { RM_MUSIC_PC, RM_MUSIC_N64, RM_MUSIC_N64_PAL, RM_MUSIC_COUNT };
  * Top Gear Rally's as Japan's cartridge has them (its pictures and text, its
  * saves to the cartridge's EEPROM) */
 enum { RM_MENUS_TGR, RM_MENUS_BR, RM_MENUS_TGR_PAL, RM_MENUS_COUNT };
-enum { RM_VIEW_ORIGINAL, RM_VIEW_UNLIMITED };
+/* the View Distance: the track's own (Boss Rally's table, rm_view.h), or a
+ * distance for every track, RM_VIEW_MIN..RM_VIEW_MAX in steps of RM_VIEW_STEP
+ * (the game's own is 400) */
+enum { RM_VIEW_TRACK = 0, RM_VIEW_MIN = 100, RM_VIEW_MAX = 3000, RM_VIEW_STEP = 50 };
 enum { RM_UNITS_KMH, RM_UNITS_MPH };
 
 int  rm_option(int which);

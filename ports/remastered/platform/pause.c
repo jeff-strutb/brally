@@ -20,6 +20,8 @@
  *     Sound Volume    0 .. 10
  *     Soundtrack      USA / Japan / PC: Top Gear Rally's music with either
  *                     cartridge's front-end tune, or Boss Rally's CD
+ *     View Distance   Track (each track's own, rm_view.h), or 100 .. 3000 in
+ *                     50s for every track (the game's own is 400)
  *     Units           mph / km/h
  *     Quit Race       in a race: asks once more, then the race is left
  *     Quit Game       asks once more, then the app closes (not on the iPhone)
@@ -188,8 +190,8 @@ static int s_ask_wait;                  /* what chose it not yet let go */
 
 /* ---- the pages ------------------------------------------------------------------------ */
 enum { P_MAIN, P_CONTROLS };
-enum { R_RESUME, R_CONTROLS, R_FULLSCREEN, R_FPS, R_MUSICVOL, R_SFXVOL, R_SOUNDTRACK, R_UNITS, R_QUITRACE,
-       R_QUITGAME, R_COUNT };
+enum { R_RESUME, R_CONTROLS, R_FULLSCREEN, R_FPS, R_MUSICVOL, R_SFXVOL, R_SOUNDTRACK, R_VIEWDIST, R_UNITS,
+       R_QUITRACE, R_QUITGAME, R_COUNT };
 static int s_page, s_row, s_confirm = -1, s_dirty = 1;
 static int s_player, s_crow, s_ccol;    /* the controls page: whose, the row, the cell */
 
@@ -251,6 +253,22 @@ static void main_change(int d)
             if (k_track[i] == rm_option(RM_OPT_MUSIC))
                 cur = i;
         rm_option_set(RM_OPT_MUSIC, k_track[(cur + d + 3) % 3]);
+        break;
+    }
+    case R_VIEWDIST: {
+        /* Track, then RM_VIEW_MIN.. RM_VIEW_MAX: left from the least is the
+           track's again; the ends do not wrap */
+        int v = rm_option(RM_OPT_VIEWDIST);
+        if (v == RM_VIEW_TRACK)
+            v = d > 0 ? RM_VIEW_MIN : RM_VIEW_TRACK;
+        else if (d < 0 && v <= RM_VIEW_MIN)
+            v = RM_VIEW_TRACK;
+        else {
+            v += d * RM_VIEW_STEP;
+            if (v > RM_VIEW_MAX)
+                v = RM_VIEW_MAX;
+        }
+        rm_option_set(RM_OPT_VIEWDIST, v);
         break;
     }
     case R_UNITS:
@@ -432,10 +450,14 @@ static void bar(UiCanvas *c, int x, int y, int v)
 static void draw_main(UiCanvas *c)
 {
     static const char *const label[R_COUNT] = { "Resume", "Controls", "Full Screen", "Show FPS", "Music Volume",
-                                                "Sound Volume", "Soundtrack", "Units", "Quit Race", "Quit Game" };
+                                                "Sound Volume", "Soundtrack", "View Distance", "Units", "Quit Race",
+                                                "Quit Game" };
     static const char *const track[3] = { "USA", "Japan", "PC" };
-    int r, y = 112;
+    int r, y = 112, shown = 0, gap;
     ui_text(c, PW / 2, 62, 40, UI_CENTRE, &UI_INK_TITLE, "PAUSED");
+    for (r = 0; r < R_COUNT; r++)
+        shown += row_shown(r);
+    gap = shown > 10 ? 30 : 33;         /* (eleven rows clear the hint at the foot) */
     for (r = 0; r < R_COUNT; r++) {
         const UiInk *ink;
         char v[24];
@@ -454,6 +476,12 @@ static void draw_main(UiCanvas *c)
                 if (k_track[i] == rm_option(RM_OPT_MUSIC))
                     snprintf(v, sizeof v, "%s", track[i]);
             break;
+        case R_VIEWDIST:
+            if (rm_option(RM_OPT_VIEWDIST) == RM_VIEW_TRACK)
+                snprintf(v, sizeof v, "Track");
+            else
+                snprintf(v, sizeof v, "%d", rm_option(RM_OPT_VIEWDIST));
+            break;
         case R_UNITS: snprintf(v, sizeof v, "%s", rm_option(RM_OPT_UNITS) == RM_UNITS_MPH ? "mph" : "km/h"); break;
         }
         if (s_confirm == r)
@@ -469,7 +497,7 @@ static void draw_main(UiCanvas *c)
             }
             ui_text(c, PW - 96, y, 20, UI_RIGHT, ink, v);
         }
-        y += 33;
+        y += gap;
     }
 }
 
