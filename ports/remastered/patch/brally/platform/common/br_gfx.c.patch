@@ -1,9 +1,10 @@
 --- a/platform/common/br_gfx.c
 +++ b/platform/common/br_gfx.c
-@@ -15,6 +15,10 @@
+@@ -15,6 +15,11 @@
  #include "plat.h"
  #include "br_gfx.h"
  #include "brr.h"
++static char s_signshot[600];            /* Remastered (a check, RM_SIGN_SHOTS): the frame to keep, when it is presented */
 +#include "br_flags.h"
 +#include "br_platview.h"
 +#include "../../include/rm_view.h"   /* Remastered: View Distance (the core's header) */
@@ -11,7 +12,7 @@
  
  #define TEX_RAM   (4u << 20)        /* the game sizes its texture memory to 4 MB */
  
-@@ -103,22 +107,101 @@
+@@ -103,22 +108,101 @@
  }
  
  /* ---- the screen map ---------------------------------------------------------------- */
@@ -122,10 +123,12 @@
      int uw, uh;
      double tx, ty;
      plat_pointer_units(&uw, &uh);         /* (the window's units, not the game's resolution) */
-@@ -128,6 +211,57 @@
+@@ -126,6 +210,57 @@
+     ty = (double)*y * s_rh / uh;
+     *x = (int)floor((tx - m.bx) / m.ax);
      *y = (int)floor((ty - m.by) / m.ay);
- }
- 
++}
++
 +void plat_view_scale(float *kx, float *ky)
 +{
 +    double a = (double)s_rw / s_rh, g = (double)s_w / s_h;
@@ -175,12 +178,10 @@
 +    case XF_MIRROR: return (xmap){ u, s_rw * 0.5 - s_w * 0.5 * u, u, 0 };   /* its own shape, centred, from the top */
 +    default: return (xmap){ u, (s_rw - s_w * u) * 0.5, u, (s_rh - s_h * u) * 0.5 };
 +    }
-+}
-+
+ }
+ 
  static void map_ndc(xmap m, float *T)
- {
-     T[0] = (float)(2.0 * m.ax / s_rw);
-@@ -136,18 +270,133 @@
+@@ -136,18 +271,133 @@
      T[3] = (float)(1.0 - 2.0 * m.by / s_rh);
  }
  
@@ -305,20 +306,20 @@
 +    s_st.xf = which;
      if (x1 <= x0 || y1 <= y0) {
          s_st.sx0 = s_st.sy0 = s_st.sx1 = s_st.sy1 = 0;
-+        return;
-+    }
+         return;
+     }
 +    if (s_wide && x0 == 0 && y0 == 0 && x1 == s_w && y1 == s_h) {
 +        s_st.sx0 = s_st.sy0 = 0;
 +        s_st.sx1 = s_rw;
 +        s_st.sy1 = s_rh;
-         return;
-     }
++        return;
++    }
 +    /* 2D elements move within their window as it is stretched */
 +    m = map_of(which >= XF_FIRST || which == XF_STRETCH ? XF_STRETCH : which);
      px0 = lround(m.ax * x0 + m.bx); px1 = lround(m.ax * x1 + m.bx);
      py0 = lround(m.ay * y0 + m.by); py1 = lround(m.ay * y1 + m.by);
      if (px0 < 0) px0 = 0;
-@@ -158,13 +407,214 @@
+@@ -158,13 +408,214 @@
          px0 = py0 = px1 = py1 = 0;
      s_st.sx0 = (int32_t)px0; s_st.sy0 = (int32_t)py0;
      s_st.sx1 = (int32_t)px1; s_st.sy1 = (int32_t)py1;
@@ -339,8 +340,8 @@
 +        b.clip_y1 = s_h;
 +        brr_clear(0xFF000000u, 1.0f, 1, 0, &b);
 +    }
-+}
-+
+ }
+ 
 +/* Top Gear Rally Remastered: at View Distance Unlimited (rm_view.h) a race
 + * view sees scenery the original's never showed, past where its view ended:
 + * the track's far pieces, built only to be seen near, stand out against the
@@ -483,8 +484,8 @@
 +        which = xf_2d(x0, y0, x1, y1);
 +    }
 +    scissor(which);
- }
- 
++}
++
  void br_gfx_clear(uint32_t color, uint8_t alpha, uint16_t depth)
  {
      uint32_t c = (argb(color) & 0x00FFFFFFu) | (uint32_t)alpha << 24;
@@ -534,7 +535,7 @@
      brr_clear(c, depth / 65536.0f, 1, s_st.depth_mode != 0, &s_st);
  }
  
-@@ -174,10 +624,15 @@
+@@ -174,10 +625,19 @@
  {
      gllog("present");
      plat_text_swap();
@@ -543,6 +544,10 @@
 +    frame_start();
 +    resolve();
      brr_present();
++    if (s_signshot[0]) {                /* (a check: the frame a sign was drawn its largest yet, RM_SIGN_SHOTS) */
++        brr_shot(s_signshot);
++        s_signshot[0] = 0;
++    }
      brr_target(&s_rw, &s_rh);           /* the next frame's target */
 +    s_black = s_wide;
 +    s_was_wide = s_wide;
@@ -552,12 +557,10 @@
      plat_pump(0);
  }
  
-@@ -385,6 +840,21 @@
-             break;
-         }
+@@ -387,6 +847,21 @@
      }
-+}
-+
+ }
+ 
 +/* Top Gear Rally Remastered: a texture's texels for the sky's picture (rm_sky.c) */
 +uint8_t *br_gfx_tex_rgba(uint32_t start, const BrGfxTexInfo *info, int *w, int *h)
 +{
@@ -571,10 +574,42 @@
 +        return NULL;
 +    decode(info->format, s_tmem + start, rgba, *w * *h);
 +    return rgba;
- }
- 
++}
++
  /* the current source, re-read before a draw when a download changed its
-@@ -529,21 +999,23 @@
+  * bytes: the card samples memory, so a texture rewritten in place while
+  * bound draws with its new contents */
+@@ -395,6 +870,11 @@
+ static int s_src_set, s_src_dirty;
+ 
+ static void tex_resolve(void);
++int rm_sign_paint(unsigned long long key, unsigned char *rgba, int w, int h, int texidx);   /* Remastered (signlogos.c) */
++int g_rm_tex_index = -1;                /* Remastered: the track texture being bound (BrTex3dMakeCurrent) */
++static uint32_t s_signid[16];           /* (a check, RM_SIGN_SHOTS: the logo signs' textures) */
++static uint64_t s_signkey[16];
++static int s_nsign, s_signlogged[16];
+ 
+ void br_gfx_tex_upload(int32_t unit, uint32_t start, const BrGfxTexInfo *info)
+ {
+@@ -468,8 +948,15 @@
+         if (!rgba)
+             return;
+         decode(info->format, s_tmem + start, rgba, w * h);
+-        k = kept_slot();
+-        s_kept[k].id = brr_texture(0, rgba, w, h);
++        {
++            int sign = rm_sign_paint((unsigned long long)key, rgba, w, h, g_rm_tex_index);   /* Remastered: a logo sign's logo (signlogos.c) */
++            k = kept_slot();
++            s_kept[k].id = brr_texture(0, rgba, w, h);
++            if (sign && s_nsign < 16) {
++                s_signid[s_nsign] = s_kept[k].id;
++                s_signkey[s_nsign++] = key;
++            }
++        }
+         free(rgba);
+         if (!s_kept[k].id)
+             return;
+@@ -529,21 +1016,40 @@
      gllog_vtx(a);
      gllog_vtx(b);
      gllog_vtx(c);
@@ -582,6 +617,23 @@
 +    if (culled(a, b, c)) {
 +        s_view = 1;
          return;
++    }
++    if (s_nsign && getenv("RM_SIGN_SHOTS")) {
++        /* (a check: RM_SIGN_SHOTS=dir keeps the frame each time a logo sign is
++           drawn, wholly on the screen, larger than before) */
++        int q, tw, th;
++        brr_target(&tw, &th);
++        for (q = 0; q < s_nsign; q++)
++            if (s_signid[q] == s_st.texture) {
++                double area = fabs((b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y)) * 0.5;
++                if (area < 4 || area < s_signlogged[q] * 1.3 ||
++                    a->x < 0 || b->x < 0 || c->x < 0 || a->y < 0 || b->y < 0 || c->y < 0 ||
++                    a->x > tw || b->x > tw || c->x > tw || a->y > th || b->y > th || c->y > th)
++                    continue;
++                s_signlogged[q] = (int)area;
++                snprintf(s_signshot, sizeof s_signshot, "%s/%016llx_%06d.png", getenv("RM_SIGN_SHOTS"),
++                         (unsigned long long)s_signkey[q], (int)area);
++            }
 +    }
      vert(&v[0], a);
      vert(&v[1], b);
@@ -602,7 +654,7 @@
      gllog("polygon %d", n);
      for (i = 0; i < n && i < 16; i++)
          gllog_vtx(&vl[i]);
-@@ -553,8 +1025,9 @@
+@@ -553,8 +1059,9 @@
          if (culled(&vl[0], &vl[i], &vl[i + 1]))
              continue;
          if (k == 3 * 64) {
@@ -614,7 +666,7 @@
              k = 0;
          }
          vert(&v[k++], &vl[0]);
-@@ -562,19 +1035,24 @@
+@@ -562,19 +1069,24 @@
          vert(&v[k++], &vl[i + 1]);
      }
      if (k) {

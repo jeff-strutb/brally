@@ -39,6 +39,7 @@ void guScaleF(float mf[4][4], float x, float y, float z);
 void guMtxCatF(float m[4][4], float n[4][4], float r[4][4]);
 void guMtxF2L(float mf[4][4], Mtx *m);
 int rm_br_logo(unsigned char *out, int max_bytes, int *w, int *h);   /* the app's (platform/brlogo.c) */
+void rm_sign_logo_jpn(const unsigned char *ci, const unsigned char *pal, int w, int h);   /* the app's (platform/signlogos.c): Japan's logo for Boss Rally's signs */
 /* -- end declarations -- */
 
 #define RM_LOGOS 0x80700000u            /* the pictures: Japan's, its palette, Boss Rally's, the quads */
@@ -144,6 +145,7 @@ void rm_title_load(void)
     at = (at + s_jpn.im.w * s_jpn.im.h + 15) & ~15u;
     s_jpn_pal = at;
     BrRomUnpack(TGR_PTR(unsigned char *, at), 0x800000u + rd32(h + 12), 0);
+    rm_sign_logo_jpn(TGR_PTR(unsigned char *, s_jpn.im.data), TGR_PTR(unsigned char *, at), s_jpn.im.w, s_jpn.im.h);
     at = (at + 512 + 15) & ~15u;
     s_jpn.have = 1;
   }
