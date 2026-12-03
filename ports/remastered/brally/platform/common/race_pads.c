@@ -12,6 +12,8 @@
  * host's first (on the iPhone the touch controls), the second's the host's
  * second.  The game's own reading still runs for its menus (the pause menu).
  *
+ * Horn sounds the player's own car's horn (br_race_horn).
+ *
  * Reset Car puts the player's car back on the road as the game does a car stuck
  * on its roof: the race's reset (BrCarRespawn, 0x1005C6D0), asked for by that
  * car's player.  The PC game asked for it with a key of its own through one
@@ -45,12 +47,14 @@ void plat_script_autopilot_want(int driver, int *want);   /* script_game.c (chec
 const int *br_handoff_autopilot_want(void);              /* race_handoff.c (checks) */
 unsigned rm_player_actions(int player, const unsigned char *dik, const host_pad *pad);   /* the app's */
 #define RM_ACT_RESET 15                 /* (controls.h: keep in step) */
+#define RM_ACT_HORN 16
 int br_race_driving(void);              /* race_handoff.c */
 
 static int s_on;
 extern int g_brMode0AA8B4;              /* the views (1, or 2: split) */
 
 static unsigned char s_reset_held[2], s_reset[2];   /* Reset Car: held last frame; asked for */
+static unsigned char s_horn[2];                     /* Horn: held this frame */
 static unsigned char s_reset_log[2];                /* (RM_LOG: the car after it, logged next frame) */
 
 static void reset_log(int i, const char *when)
@@ -80,6 +84,27 @@ int br_race_reset_take(const void *car)
                 s_reset_log[i] = 1;
             }
             return 1;
+        }
+    return 0;
+}
+
+/* the human step (FUN_1005c8b0): whether this car's horn sounds.  The PC game
+ * sounded it from its own horn key (Shift, BrInputPoll's 0x80) for whichever
+ * human car stepped; here each player's Horn (controls.h) is that player's
+ * car's.  -1 while the races are not the menus' (the game's own reading) */
+int br_race_horn(const void *car)
+{
+    int i;
+    if (!s_on || getenv("BR_RACE_PADS_OFF"))
+        return -1;
+    for (i = 0; i < 2; i++)
+        if (car == &g_aBrRaceCar[i]) {
+            static unsigned char was[2];
+            int on = s_horn[i] && br_race_driving();
+            if (on != was[i] && getenv("RM_LOG"))
+                fprintf(stderr, "race_pads: player %d horn %s\n", i + 1, on ? "on" : "off");
+            was[i] = (unsigned char)on;
+            return on;
         }
     return 0;
 }
@@ -122,13 +147,38 @@ void br_race_pads(void)
         unsigned short b;
         int x, y, has = host_pad_read_n(i, &p);
         unsigned char *r = g_aBrEntRecs[i].b;
+        {   /* (a check: RM_HOLD_KEY=S[:F0-F1][,...] holds scan code S, hex, over race frames F0 to F1) */
+            static long frame;
+            const char *e = getenv("RM_HOLD_KEY");
+            if (e && i == 0) {
+                unsigned char held[256];
+                const char *q;
+                int c;
+                frame++;
+                memset(held, 0, sizeof held);
+                for (q = e; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL) {
+                    unsigned k;
+                    long f0 = 0, f1 = 1L << 30;
+                    if (sscanf(q, "%x:%ld-%ld", &k, &f0, &f1) >= 1 && k < 256) {
+                        g_plat_dik[k] = 0;
+                        if (frame >= f0 && frame <= f1)
+                            held[k] = 1;
+                    }
+                }
+                for (c = 0; c < 256; c++)
+                    if (held[c])
+                        g_plat_dik[c] = 0x80;
+            }
+        }
         rm_player_drive(i, g_plat_dik, has ? &p : 0, &b, &x, &y);
         if (s_reset_log[i]) {
             reset_log(i, "after");
             s_reset_log[i] = 0;
         }
         {
-            int held = (rm_player_actions(i, g_plat_dik, has ? &p : 0) >> RM_ACT_RESET) & 1;
+            unsigned acts = rm_player_actions(i, g_plat_dik, has ? &p : 0);
+            int held = (acts >> RM_ACT_RESET) & 1;
+            s_horn[i] = (unsigned char)((acts >> RM_ACT_HORN) & 1);
             if (held && !s_reset_held[i] && br_race_driving() && g_brRaceRules.mode != 4 && g_brRaceRules.mode != 5)
                 s_reset[i] = 1;                 /* (pressed: taken in the car's next step) */
             s_reset_held[i] = (unsigned char)held;

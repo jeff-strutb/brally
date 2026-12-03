@@ -189,7 +189,7 @@ static int s_player, s_crow, s_ccol;    /* the controls page: whose, the row, th
 
 /* the actions listed on the controls page: what the car does (rm_action_settable) */
 static const int k_listed[] = { RM_ACT_ACCEL, RM_ACT_BRAKE, RM_ACT_REVERSE, RM_ACT_LEFT, RM_ACT_RIGHT,
-                                RM_ACT_GEAR_UP, RM_ACT_GEAR_DOWN, RM_ACT_VIEW, RM_ACT_RESET };
+                                RM_ACT_GEAR_UP, RM_ACT_GEAR_DOWN, RM_ACT_VIEW, RM_ACT_RESET, RM_ACT_HORN };
 #define NLISTED ((int)(sizeof k_listed / sizeof k_listed[0]))
 #define C_PLAYER 0
 #define C_DEFAULTS (NLISTED + 1)
@@ -212,6 +212,8 @@ static void step_row(int d)
     while (!row_shown(r));
     s_row = r;
     s_confirm = -1;
+    if (getenv("RM_LOG"))
+        fprintf(stderr, "remastered: pause: row %d\n", r);
 }
 
 static void opt_step(int opt, int d, int n)
@@ -627,6 +629,16 @@ int rm_pause_poll(int where)
         open_screen(where);
     }
     return s_open;
+}
+
+/* Escape pressed and not yet answered: taken (a demo leaves on it instead of opening the screen) */
+int rm_pause_take(void)
+{
+    int r;
+    init_once();
+    r = s_req;
+    s_req = 0;
+    return r;
 }
 
 int rm_pause_frame(void)

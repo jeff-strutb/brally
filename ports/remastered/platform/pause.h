@@ -18,6 +18,7 @@ int  rm_pause_poll(int where);
 /* one frame of the open screen: its input taken, its panel drawn when it
  * changed; 0 once it has shut (the game goes on) */
 int  rm_pause_frame(void);
+int  rm_pause_take(void);       /* Escape pressed, not yet answered: taken (a demo leaves on it) */
 int  rm_pause_open(void);
 
 /* the app's events (mux.c): 1 when the screen takes the event (open, or

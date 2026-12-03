@@ -184,8 +184,9 @@ to the results.
 
 **Controls.** Each player sets what the car does, on the pause screen's
 Controls page (`platform/pause.c`, `platform/controls.c`, `controls.cfg`):
-Accelerate, Brake, Reverse, Steer Left and Right, Gear Up and Down, Change View
-and Reset Car (the race's own reset of a stuck car, `race_pads.c`), each a key
+Accelerate, Brake, Reverse, Steer Left and Right, Gear Up and Down, Change View,
+Reset Car (the race's own reset of a stuck car, `race_pads.c`) and Horn
+(each player's own car's; the PC game sounded it from Shift for every car), each a key
 and a controller button, chosen by choosing the cell and pressing the new one
 (a key or button another action had goes to none; Escape or Menu cancels),
 Defaults putting the player's back. Nothing else is mappable: the menus move
@@ -197,13 +198,17 @@ d-pad or the car select's colour, which no race shows). A second player
 without a controller moves through the menus with their steering and gear keys,
 chooses with Accelerate and goes back with Brake. Defaults: player 1 Z
 accelerates, X brakes, C reverses, the arrows steer, W and Q change gear, I the
-view, Backspace resets the car; player 2 A, S and D, F and H steer, R and E
-gears, V the view, Y resets; on a controller A (cross) accelerates, B (circle)
+view, Backspace resets the car, Left Shift the horn; player 2 A, S and D, F and
+H steer, R and E gears, V the view, Y resets, G the horn; on a controller A (cross) accelerates, B (circle)
 brakes, X reverses, the d-pad steers, RB and LB change gear, Y the view, View
-resets. A file of older defaults (before version 3) is set aside for these.
-Each car is listed on the car select: left and right step through every car of
-both cartridges, the Japanese cartridge's livery or car beside the USA's, each
-unlocked with it (`rmregion.c`, `rm_car_step`).
+resets, the left stick pressed in the horn. A file of older defaults (before version 3) is set aside for these.
+On the car select left and right step through every car of both cartridges,
+Japan's Type-PJ, Type-TR and Type-MN beside the cars they replaced, each
+unlocked with it (`rmregion.c`, `rm_car_step`); a car Japan's cartridge only
+paints its own way is one car, and up and down change its livery between the
+USA's and Japan's, as the season screen's laps do: the title names it
+(TYPE-CE: JAPAN) and a line below the car says to push up or down to change
+the livery (`rm_car_livery`). The livery chosen stays for the next car.
 
 **Players' controllers.** The pads are the players' in the order they were
 connected: the first connected that is still there is player 1's, the next
@@ -212,8 +217,9 @@ current controller is the one touched last, which would swap two players at a
 press: `host_macos.m`, `pads_in_order`; on Windows and Linux SDL's gamepads,
 `host/sdl/sdl_pads.c`; on the iPhone player 1 is the touch controls and the
 first game controller player 2's). A second pad plugged in is player 2's at
-once. At start-up, and for three seconds whenever a controller comes or goes,
-the top left of the screen says whose is which: PLAYER 1: and the first pad's
+once. For three seconds whenever a controller comes or goes (not at start-up:
+the pads there in the first two seconds are taken as they are), the top left of
+the screen says whose is which: PLAYER 1: and the first pad's
 name as its maker gives it (KEYBOARD without one, TOUCH on the iPhone), and
 PLAYER 2: and the second's while there is one (`platform/controls.c`,
 `rm_pad_banner`), on a black strip, in the lettering of whichever screen is up:

@@ -509,8 +509,8 @@
      }
 -    rdr_triangles(&st, out, 3);
 +    put_tris(&st, out, 3);
- }
- 
++}
++
 +/* ---- Top Gear Rally Remastered: pictures between the game's frames ----------------------- *
 + * The menus run 60 frames a second (drawing/frameloop.c); the screen may take more.  Each
 + * frame's display list is kept (its address: the game builds the next in the other half of
@@ -609,8 +609,8 @@
 +    *y0 = mixf(q[1], *y0, s_tw_k);
 +    *x1 = mixf(q[2], *x1, s_tw_k);
 +    *y1 = mixf(q[3], *y1, s_tw_k);
-+}
-+
+ }
+ 
 +static void tw_rect(float *x0, float *y0, float *x1, float *y1) { tw_quad(0, x0, y0, x1, y1); }
 +
  /* ---- the display list ----------------------------------------------------------------- */
@@ -717,7 +717,7 @@
      run(dl);
      if (getenv("TGR_RAMDUMP")) {                      /* FILE@FRAME: game memory and the segments, once */
          static int done;
-@@ -1316,9 +1891,134 @@
+@@ -1316,9 +1891,136 @@
              }
              done = 1;
          }
@@ -823,6 +823,7 @@
 + * from before (src/racing/handoff.c, tgr_clock_resume). */
 +int  rm_pause_poll(int where);
 +int  rm_pause_frame(void);
++void rm_menu_tune_follow(void);
 +void tgr_clock_resume(void);
 +void tgr_gfx_lock(void);
 +void tgr_gfx_unlock(void);
@@ -837,6 +838,7 @@
 +  s_hold_presents = t_render || rdr_any_thread();
 +  while (rm_pause_frame()) {
 +    uint32_t f = tgr_frame();
++    rm_menu_tune_follow();              /* the Soundtrack changed on the pause screen (rmregion.c) */
 +    if (s_hold_presents) {
 +      tgr_gfx_lock();
 +      if (rdr_overlay_present()) {

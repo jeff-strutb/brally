@@ -44,7 +44,7 @@ extern int D_80271FBC;
 extern int D_80271FC0;
 extern BrRomImage D_8027205C;
 /* the app's (ports/remastered/platform/controls.h) */
-enum { RM_ACT_COUNT = 16, RM_BIND_KEY = 0, RM_BIND_PAD = 1 };   /* (controls.h: keep in step) */
+enum { RM_ACT_COUNT = 17, RM_BIND_KEY = 0, RM_BIND_PAD = 1 };   /* (controls.h: keep in step) */
 const char *rm_action_name(int act);
 int  rm_bind(int player, int act, int kind);
 void rm_bind_set(int player, int act, int kind, int code);

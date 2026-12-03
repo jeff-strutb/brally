@@ -4,17 +4,18 @@
  *
  *   player 1  keys: Z accelerates, X brakes, C reverses, the arrows steer,
  *             W and Q change gear (R and L), I changes the view (C-up),
- *             Backspace puts the car back on the road (Reset Car); one key an
- *             action
+ *             Backspace puts the car back on the road (Reset Car), Left Shift
+ *             sounds the horn (the PC game's own horn key); one key an action
  *   menus     not the bindings (rm_player_menu): Return chooses (A),
  *             Backspace goes back (B), the arrows move; on a pad the bottom
  *             face button (Xbox A, PlayStation cross) chooses, the right one
  *             (B, circle) goes back, the d-pad and stick move.  Escape and the
  *             pad's Menu button open the pause screen anywhere (pause.c)
  *   player 2  keys: A accelerates, S brakes, D reverses, F and H steer, R and E
- *             change gear, V the view, Y resets the car
+ *             change gear, V the view, Y resets the car, G the horn
  *   both      pad: A accelerates, B brakes, X reverses, the d-pad steers, RB
- *             and LB change gear, Y the view, View resets the car (the
+ *             and LB change gear, Y the view, View resets the car, the left
+ *             stick pressed in sounds the horn (the
  *             iPhone's touch controls send A, B and X: accelerator, brake,
  *             reverse)
  *
@@ -30,19 +31,19 @@
 
 static const char *const k_act[RM_ACT_COUNT] = {
     "Accelerate", "Brake", "Reverse", "Steer Left", "Steer Right", "Gear Up", "Gear Down",
-    "Change View", "Up", "Down", "Start", "Z", "C Down", "C Left", "C Right", "Reset Car",
+    "Change View", "Up", "Down", "Start", "Z", "C Down", "C Left", "C Right", "Reset Car", "Horn",
 };
 static const char *const k_tag[RM_ACT_COUNT] = {
     "accel", "brake", "reverse", "left", "right", "gearup", "geardown", "view",
-    "up", "down", "start", "z", "cdown", "cleft", "cright", "reset",
+    "up", "down", "start", "z", "cdown", "cleft", "cright", "reset", "horn",
 };
 static const unsigned char k_key_def[2][RM_ACT_COUNT] = {
-    /*  Z     X     C     <     >     W     Q     I   (up, down, start, Z, C: none)   Bksp */
-    { 0x2C, 0x2D, 0x2E, 0xCB, 0xCD, 0x11, 0x10, 0x17, 0, 0, 0, 0, 0, 0, 0, 0x0E },
-    /*  A     S     D     F     H     R     E     V                                  Y */
-    { 0x1E, 0x1F, 0x20, 0x21, 0x23, 0x13, 0x12, 0x2F, 0, 0, 0, 0, 0, 0, 0, 0x15 },
+    /*  Z     X     C     <     >     W     Q     I   (up, down, start, Z, C: none)   Bksp  LShift */
+    { 0x2C, 0x2D, 0x2E, 0xCB, 0xCD, 0x11, 0x10, 0x17, 0, 0, 0, 0, 0, 0, 0, 0x0E, 0x2A },
+    /*  A     S     D     F     H     R     E     V                                  Y     G */
+    { 0x1E, 0x1F, 0x20, 0x21, 0x23, 0x13, 0x12, 0x2F, 0, 0, 0, 0, 0, 0, 0, 0x15, 0x22 },
 };
-static const signed char k_pad_def[RM_ACT_COUNT] = { 0, 1, 2, 15, 13, 5, 4, 3, -1, -1, -1, -1, -1, -1, -1, 6 };
+static const signed char k_pad_def[RM_ACT_COUNT] = { 0, 1, 2, 15, 13, 5, 4, 3, -1, -1, -1, -1, -1, -1, -1, 6, 8 };
 
 /* the actions a player sets (the pause screen lists these): what the car does.
    Up, Down, Start, Z and the C buttons are bound to nothing and take nothing:
@@ -54,7 +55,7 @@ int rm_action_settable(int act)
 {
     return act == RM_ACT_ACCEL || act == RM_ACT_BRAKE || act == RM_ACT_REVERSE || act == RM_ACT_LEFT ||
            act == RM_ACT_RIGHT || act == RM_ACT_GEAR_UP || act == RM_ACT_GEAR_DOWN || act == RM_ACT_VIEW ||
-           act == RM_ACT_RESET;
+           act == RM_ACT_RESET || act == RM_ACT_HORN;
 }
 
 static int s_key[2][RM_ACT_COUNT], s_pad[2][RM_ACT_COUNT];
@@ -129,7 +130,7 @@ void rm_controls_load(void)
             }
     }
     fclose(f);
-    /* an action newer than the file (Reset Car) keeps its default only where the
+    /* an action newer than the file (Reset Car, Horn) keeps its default only where the
        file has not given that key or button to another */
     for (pl = 0; ours && pl < 2; pl++)
         for (a = 0; a < RM_ACT_COUNT; a++)
@@ -357,8 +358,8 @@ int rm_pad_banner(char line[2][48])
 {
     static host_mutex *m;
     static char shown[2][48];
-    static int nshown = -1;            /* (none yet: the first look starts the banner) */
-    static uint64_t looked, until;
+    static int nshown = -1;            /* (none yet) */
+    static uint64_t first, looked, until;
     uint64_t now = host_ticks_ns() / 1000000u;
     int n;
     if (!m)
@@ -367,6 +368,8 @@ int rm_pad_banner(char line[2][48])
     if (nshown < 0 || now - looked >= 250) {   /* the pads looked at four times a second */
         char p1[30], p2[30], l[2][48];
         int k = 0;
+        if (nshown < 0)
+            first = now;
         looked = now;
         snprintf(l[0], sizeof l[0], "PLAYER 1: %s", pad_name(0, p1, sizeof p1) ? p1 : "KEYBOARD");
         k = 1;
@@ -377,7 +380,11 @@ int rm_pad_banner(char line[2][48])
         if (k != nshown || strcmp(l[0], shown[0]) || (k == 2 && strcmp(l[1], shown[1]))) {
             memcpy(shown, l, sizeof shown);
             nshown = k;
-            until = now + RM_PAD_BANNER_MS;
+            /* the pads there at start-up are not news: the systems name
+               them over the first moments (the Mac's as it finishes
+               launching), so only a change after RM_PAD_SETTLE_MS shows */
+            if (now - first >= RM_PAD_SETTLE_MS)
+                until = now + RM_PAD_BANNER_MS;
             if (getenv("RM_LOG"))      /* (a check: each change, and when its lines go) */
                 fprintf(stderr, "remastered: controllers at %llu ms: %s%s%s\n", (unsigned long long)now, l[0],
                         k == 2 ? "; " : "", k == 2 ? l[1] : "");

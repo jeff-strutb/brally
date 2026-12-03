@@ -9,11 +9,12 @@
  void BrMenuBackdropDraw(void);
  void BrAnimUpdate(void *set);
  void BrMenuIconDraw(int, float, float, float, float);
-@@ -79,34 +81,43 @@
+@@ -79,34 +81,48 @@
  void BrScreenFlush3Layout1(void);
  void BrPadStickToButtons(int);
  void BrPadConsume(unsigned int *pad, unsigned int bits);
 +int rm_foot_prompt(int act, const char *word, int x, int ty);   /* Remastered: a control's prompt (rmprompt.c) */
++int rm_foot_prompt_w(int act, const char *word);
 +float rm_options_turn(MenuItem **items, int row);
 +/* Remastered: a screen's own drawing of an item without a model icon, at the
 +   carousel's place for it (x, y, the icon's spin); 1 when it drew (rmsaves.c:
@@ -38,7 +39,10 @@
 -  BrTextSetFont(0xb);
 -  BrTextPrint("%wwSelect",0x73,(D_8028AAB4 * 0x13) / 0x14 + -3);
 -  BrTextPrint("%wwGo Back",0xaf,(D_8028AAB4 * 0x13) / 0x14 + -3);
-+  x = rm_foot_prompt(0, "Select", 100, ty);
++  /* Remastered: the line centred on the screen (the cartridge started it at
++     100, for its own two buttons; the key caps are as wide as their names) */
++  x = rm_foot_prompt_w(0, "Select") + (rm_menu_no_back ? 0 : 12 + rm_foot_prompt_w(1, "Go Back"));
++  x = rm_foot_prompt(0, "Select", (D_8028AAB0 - x) / 2, ty);
 +  if (rm_menu_no_back) {                /* port: nothing to go back to */
 +    return;
 +  }
@@ -60,12 +64,13 @@
 -  BrTextSetFont(0xb);
 -  BrTextPrint("%wwContinue",0x76,(D_8028AAB4 * 0x13) / 0x14 + -3);
 -  BrTextPrint("%wwExit",0xc1,(D_8028AAB4 * 0x13) / 0x14 + -3);
-+  x = rm_foot_prompt(0, "Continue", 0x66, ty);
++  x = rm_foot_prompt_w(0, "Continue") + 12 + rm_foot_prompt_w(1, "Exit");   /* Remastered: centred, as above */
++  x = rm_foot_prompt(0, "Continue", (D_8028AAB0 - x) / 2, ty);
 +  rm_foot_prompt(1, "Exit", x + 12, ty);
  }
  
  /* WHAT IT DOES: Set the front-end flag that the season and track-select
-@@ -251,6 +262,10 @@
+@@ -251,6 +267,10 @@
        guMtxF2L(D_8031AB10, mtx);
        gSPMatrix(D_8028A858++, mtx, G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
        BrMenuRingDraw();
@@ -76,7 +81,7 @@
        row = D_80316244;
        do {
          row = (row + n - 1) % n;
-@@ -285,7 +300,9 @@
+@@ -285,7 +305,9 @@
            BrMenuIconDraw(items[D_80316244]->icon, D_8028AAB0 / 2 - off * D_8028AAB0 / 6.0f,
                           (D_8028AAB4 * 6) / 16, 0.0f, D_80316228);
            D_8028A8A8 = 0;
@@ -87,7 +92,7 @@
            sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316244]->label));
            BrTextHighlightOff();
            BrTextAlignCentre();
-@@ -300,7 +317,10 @@
+@@ -300,7 +322,10 @@
                           D_8028AAB0 / 2 - ((off < 0.0f ? 5.0f : -5.0f) + off) * D_8028AAB0 / 6.0f,
                           (D_8028AAB4 * 6) / 16, 0.0f, D_80316228);
            D_8028A8A8 = 0;
@@ -99,7 +104,7 @@
            sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316220]->label));
            BrTextHighlightOff();
            BrTextAlignCentre();
-@@ -315,10 +335,12 @@
+@@ -315,10 +340,12 @@
            if (items[D_80316244]->flags & 0x10) {
              D_8028A8A8 = 1;
            }
@@ -115,7 +120,7 @@
            BrTextPrint(buf, D_8028AAB0 / 2, (D_8028AAB4 * 9) / 16);
          }
        label:
-@@ -408,7 +430,7 @@
+@@ -408,7 +435,7 @@
                goto choose;
              }
            }

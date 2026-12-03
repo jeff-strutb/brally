@@ -227,9 +227,10 @@ static void cap_panel(int act, int x, int y, int w, int h)
 /* a button for action `act` at x, y, w by h (in the 640-wide coordinates the
  * panels use) and the name on it, in white; its width (at least w: longer when
  * the name needs it, from x, its round ends kept clear) */
-int rm_keycap(int act, int x, int y, int w, int h)
+/* a button's width for action `act` asked w by h: at least w, longer when
+ * its name needs it; and the name's size */
+static int keycap_fit(int act, int w, int h, int *sizep)
 {
-  TextState s = save();
   const char *name = rm_prompt(act);
   int size = 11, tw;
 
@@ -239,6 +240,17 @@ int rm_keycap(int act, int x, int y, int w, int h)
   if (tw * 2 + h * 3 / 10 > w) {        /* (the text kept off the round ends) */
     w = (tw * 2 + h * 3 / 10 + 1) & ~1;
   }
+  *sizep = size;
+  return w;
+}
+
+int rm_keycap(int act, int x, int y, int w, int h)
+{
+  TextState s = save();
+  const char *name = rm_prompt(act);
+  int size;
+
+  w = keycap_fit(act, w, h, &size);
   cap_panel(act, x, y, w, h);
   D_8028BDC0 = 0;                       /* highlight off */
   D_8028BDC4 = 2;                       /* centred */
@@ -254,6 +266,17 @@ int rm_keycap(int act, int x, int y, int w, int h)
   D_8028BDD4 = s.t[4]; D_8028BDD8 = s.t[5]; D_8028BDDC = s.t[6]; D_8028BDE0 = s.t[7];
   D_8028BDE4 = s.t[8]; D_803519D8 = s.t[9];
   return w;
+}
+
+/* how wide rm_foot_prompt draws `act` and `word` (320 wide): what it adds to x */
+int rm_foot_prompt_w(int act, const char *word)
+{
+  int w = BrTextWidth((unsigned char *)word, 0xb), size;
+
+  if (tgr_input_prompt_mode() == 2) {
+    return w;
+  }
+  return keycap_fit(act, 0x18, 0x18, &size) / 2 + 3 + w;
 }
 
 /* a foot-of-screen prompt: the cap for `act`, then its word, from x (320 wide), at

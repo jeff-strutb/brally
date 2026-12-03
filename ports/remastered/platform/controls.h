@@ -30,6 +30,7 @@ enum {
     RM_ACT_C_LEFT,
     RM_ACT_C_RIGHT,
     RM_ACT_RESET,       /* the races' alone: the car put back on the road, as the game does a stuck one */
+    RM_ACT_HORN,        /* the races' alone: the car's horn (race_pads.c) */
     RM_ACT_COUNT
 };
 enum { RM_BIND_KEY, RM_BIND_PAD };
@@ -57,8 +58,9 @@ const char *rm_bind_label(int kind, int code, char *buf, int n);
 /* The actions a player sets are what the car does (rm_action_settable), each
  * one N64 button as Boss Rally's races read an N64 pad (race_pads.c):
  * Accelerate A, Brake B, Gear Up R, Gear Down L, Change View C-up, the
- * steering the stick; Reverse is A with the stick back; Reset Car no button at
- * all (race_pads.c: the race's own reset of a stuck car, asked for).  Up, Down,
+ * steering the stick; Reverse is A with the stick back; Reset Car and Horn no
+ * button at all (race_pads.c: the race's own reset of a stuck car, asked for;
+ * the car's horn, sounded for that player's car alone).  Up, Down,
  * Start, Z and the other C buttons are kept in the list (the file's lines) but
  * bound to nothing: the menus have their own keys (rm_player_menu). */
 
@@ -81,8 +83,9 @@ void rm_player_menu(int player, const unsigned char *dik, const struct host_pad 
  * play those buttons' parts (rmregion.c, race_handoff.c) */
 unsigned rm_player_actions(int player, const unsigned char *dik, const struct host_pad *pad);
 
-/* the players' controllers, on screen at the top left for a moment: at start-up
- * and for RM_PAD_BANNER_MS after a controller comes or goes.  line[0] is
+/* the players' controllers, on screen at the top left for a moment: for
+ * RM_PAD_BANNER_MS after a controller comes or goes, not at start-up (the pads
+ * named in the first RM_PAD_SETTLE_MS are the ones that were there).  line[0] is
  * "PLAYER 1: " and the first player's pad's name (the keyboard's, or touch on the
  * iPhone, without one), line[1] "PLAYER 2: " and the second's, only while there is
  * a second pad; upper case, as the games' own text.  The number of lines to draw
@@ -90,6 +93,7 @@ unsigned rm_player_actions(int player, const unsigned char *dik, const struct ho
  * Gear Rally's frame end (drawing/frameloop.c), Boss Rally's race frame
  * (br_framedrive.c) and its menus (menus/br_uiscreen.c) */
 #define RM_PAD_BANNER_MS 3000
+#define RM_PAD_SETTLE_MS 2000
 int rm_pad_banner(char line[2][48]);
 
 #endif

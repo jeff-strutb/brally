@@ -26,3 +26,12 @@
          return flags;
      }
  
+@@ -636,7 +641,7 @@
+         }
+         br_os_key(0x1B);
+         if ((((intptr_t)(g_brFfb.pEffectSquare))) == 1) {
+-            g_BrFpsGuard = 1;
++            /* (Remastered: no frame-rate readout over a demo; the app's Show FPS option has one) */
+             flags = 0x400;
+         } else {
+             flags = ((((intptr_t)(g_brFfb.pEffectSquare))) < 60) ? 0 : 4;

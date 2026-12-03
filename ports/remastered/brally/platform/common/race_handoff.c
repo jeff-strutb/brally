@@ -680,10 +680,8 @@ int rm_bind(int player, int act, int kind);
 const char *rm_bind_label(int kind, int code, char *buf, int n);
 const char *rm_br_string(int id)
 {
-    static char buf[64];
-    char name[32];
     host_pad p;
-    int pad, code;
+    int pad;
     const char *e = getenv("RM_PROMPT");        /* (a check: key, pad or touch) */
     if (id != 244)
         return NULL;
@@ -693,16 +691,9 @@ const char *rm_br_string(int id)
 #endif
     if (e && !strcmp(e, "touch"))
         return "%wwTap to exit";             /* (a tap is Return: taps) */
+    /* any key or button leaves a demo (pad_keys) */
     pad = e ? !strcmp(e, "pad") : host_pad_read(&p);
-    code = rm_bind(0, 10, pad);                /* RM_ACT_START: its key (0) or pad button (1) */
-    if (pad ? code < 0 : code <= 0) {
-        pad = !pad;
-        code = rm_bind(0, 10, pad);
-    }
-    rm_bind_label(pad, code, name, sizeof name);
-    snprintf(buf, sizeof buf, "%%wwPress %s to exit",
-             !strcmp(name, "ESCAPE") ? "ESC" : !strncmp(name, "PAD ", 4) ? name + 4 : name);
-    return buf;
+    return pad ? "%wwPress any button to exit" : "%wwPress any key to exit";
 }
 
 /* the first player's controls (controls.h) on Boss Rally's own screens, which
@@ -758,6 +749,13 @@ static void pad_keys(int ctx)
     }
     if (ctx == PK_PAUSED)
         want[6] = (b & 0x4000) || (b & 0x1000);           /* B, Start: resume */
+    if (ctx == PK_DEMO) {
+        /* a demo: any key or button leaves it (as the attract demos always did) */
+        for (i = 1; i < 256 && !want[5]; i++)
+            want[5] = g_plat_dik[i] != 0;
+        if (has && p.buttons)
+            want[5] = 1;
+    }
     /* (no Start in a race or a demo: the app's pause screen has the controller's Menu
        button and Escape, and holds the race: plat_race_frame) */
     for (i = 0; i < 7; i++)
@@ -932,6 +930,7 @@ static void race_shots(void)
  * Boss Rally's own pause menu's Quit did (br_race_quit). */
 int  rm_pause_poll(int where);
 int  rm_pause_frame(void);
+int  rm_pause_take(void);
 void br_os_clock_hold(int on);
 void host_sleep_ms(uint32_t ms);
 int  brr_overlay_present(void);         /* (render/brr.h) */
@@ -960,8 +959,10 @@ void plat_race_frame(void)
     int state = DAT_105ccb68[21];
     int racing = g_pfnStep == (BrGameStepFn)BrRaceStep;
     init();
-    if (s_phase == RACE && racing)
+    if (s_phase == RACE && racing && !PLAYBACK)
         pause_hold();
+    else if (s_phase == RACE && racing && rm_pause_take())
+        br_race_key(5);                 /* (a demo: Escape leaves it, as any key does) */
     taps();
     keys();
     if (s_phase == RACE)

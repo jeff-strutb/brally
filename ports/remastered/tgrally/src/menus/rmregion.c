@@ -25,7 +25,7 @@ enum { RM_MUSIC_PC, RM_MUSIC_N64, RM_MUSIC_N64_PAL };
 #define RM_ROM_TUNE 0x800000            /* the other cartridge's tune */
 
 /* the front-end tune's ROM offset, for the Music in force */
-int rm_menu_tune(void)
+static int tune_want(void)
 {
   int pal = rm_option(RM_OPT_MUSIC) == RM_MUSIC_N64_PAL;
 #if TGR_REGION_JPN
@@ -35,21 +35,69 @@ int rm_menu_tune(void)
 #endif
 }
 
-/* the front-end tune again, from its start: Music changed on the options
- * screen between the two cartridges' */
+/* the tune in the music's buffer: its ROM offset (-1: none known) and the
+ * buffer's first bytes as it was put there, which tell whether the buffer
+ * still holds it (the races' pieces and a track use the same buffer) */
+#define RM_TUNE_SIG 64
+static int s_tune = -1, s_tune_sig_due;
+static unsigned char s_tune_sig[RM_TUNE_SIG];
+
+/* the front-end tune to load now: the game's own loads of it, at start-up and
+ * back on the main menu (startup/main.c, menus/mainmenu.c), unpack it into the
+ * buffer straight after */
+int rm_menu_tune(void)
+{
+  s_tune = tune_want();
+  s_tune_sig_due = 1;
+  return s_tune;
+}
+
+/* the front-end tune again, from its start */
 void rm_menu_tune_restart(void)
 {
+  unsigned char *b = TGR_PTR(unsigned char *, TGR_VA(80025C00));
+
   BrMusicStop();
-  BrRomUnpack(TGR_PTR(unsigned char *, TGR_VA(80025C00)), rm_menu_tune(), 0);
+  BrRomUnpack(b, rm_menu_tune(), 0);
+  memcpy(s_tune_sig, b, RM_TUNE_SIG);
+  s_tune_sig_due = 0;
   BrMusicStart(TGR_VA(80025C00), tgr_addr32(D_802AC400));
+}
+
+/* each frame of the game, and of the pause screen over its menus: the
+ * Soundtrack moved between the two cartridges' (or from Boss Rally's CD to
+ * one of them) while the front-end tune plays, so the other cartridge's tune
+ * starts.  Not while the buffer holds something else: the main menu loads the
+ * tune the Soundtrack chose when the game is back there */
+void rm_menu_tune_follow(void)
+{
+  unsigned char *b = TGR_PTR(unsigned char *, TGR_VA(80025C00));
+
+  if (s_tune < 0) {
+    return;
+  }
+  if (s_tune_sig_due) {
+    memcpy(s_tune_sig, b, RM_TUNE_SIG);
+    s_tune_sig_due = 0;
+  }
+  if (memcmp(b, s_tune_sig, RM_TUNE_SIG) != 0) {
+    s_tune = -1;                        /* (the buffer was used for something else) */
+    return;
+  }
+  if (rm_option(RM_OPT_MUSIC) != RM_MUSIC_PC && tune_want() != s_tune) {
+    tgr_print("menu tune: 0x%x -> 0x%x\n", s_tune, tune_want());   /* (TGR_LOG) */
+    rm_menu_tune_restart();
+  }
 }
 
 /* ---- the other cartridge's cars --------------------------------------------
  * Japan's cartridge paints every car but the CUPRA its own way, and replaced
  * three cars with its own: Type-PJ for Type-RS (kind 3), Type-TR for Type-M3
- * (6), Type-MN for the Helmet (9).  Remastered offers both of each pair, the
- * other cartridge's beside this one's and unlocked with it (kinds 0 to 10): the game keeps the kind it knows (its tables, its saves,
- * its unlocks are by kind) and each player's choice says which of the two
+ * (6), Type-MN for the Helmet (9).  Remastered offers both of each pair,
+ * unlocked together (kinds 0 to 10): the three cars of Japan's own in the
+ * car select's list beside the cars they replaced, the other cartridge's
+ * liveries on up and down.  The game keeps the kind it knows (its tables,
+ * its saves, its unlocks are by kind) and each player's choice says which of the two
  * cars that kind is.  The twin's record and model come from the other
  * cartridge (regionextras.py, ROM 0x840000).  Boss Rally, which runs the
  * races, has all six: Type-RS, M3 and the Helmet its cars 3, 6 and 9, Type-PJ,
@@ -158,41 +206,96 @@ BrCarModelRec *rm_slot_rec(int slot, int k)
   return j ? j : &D_8028AE0C[k];
 }
 
+/* the other cartridge's car of `kind` is this one's car in its own livery
+ * (the same name: Type-CE and Japan's Type-CE), not a car of its own
+ * (Type-RS and Type-PJ) */
+static int twin_is_livery(int kind)
+{
+  BrCarModelRec *j = twin_rec(kind);
+
+  return j && strcmp(TGR_PTR(const char *, j->name), TGR_PTR(const char *, D_8028AE0C[kind].name)) == 0;
+}
+
+static unsigned char s_livery[4];       /* each player's: the other cartridge's livery (up and down) */
+
 /* the car select's left and right: the next selectable car, each kind with
- * the other cartridge's car beside it (Type-CE, then Japan's Type-CE; Type-RS,
- * then Type-PJ; the Helmet, then Type-MN), so every car of both cartridges is in
- * the one list.  A pair opens together (BrCarSelectable is by kind).  1 when
- * the choice moved */
+ * the other cartridge's car of its own beside it (Type-RS, then Type-PJ; the
+ * Helmet, then Type-MN), so every car of both cartridges is in the one list;
+ * a car the other cartridge only paints its own way is one car, in the
+ * livery the player last chose (up and down, rm_car_livery).  A pair opens
+ * together (BrCarSelectable is by kind).  1 when the choice moved */
 int rm_car_step(BrCar *car, int p, int dir)
 {
   int n = D_8028AE08, i;
   int k0 = car->x2058, t0 = rm_twin_car[p & 3] && twin_rec(k0) ? 1 : 0;
-  int k = k0, t = t0;
+  int k = k0, pos = t0 && !twin_is_livery(k0), t;
 
   for (i = 0; i < 2 * n; i++) {
-    if (dir > 0) {                      /* this kind's twin, else the next kind */
-      if (!t && twin_rec(k)) {
-        t = 1;
+    if (dir > 0) {                      /* this kind's other car, else the next kind */
+      if (!pos && twin_rec(k) && !twin_is_livery(k)) {
+        pos = 1;
       } else {
         k = (k + 1) % n;
-        t = 0;
+        pos = 0;
       }
-    } else {                            /* the previous kind, its twin last */
-      if (t) {
-        t = 0;
+    } else {                            /* the previous kind, its other car last */
+      if (pos) {
+        pos = 0;
       } else {
         k = (k + n - 1) % n;
-        t = twin_rec(k) ? 1 : 0;
+        pos = twin_rec(k) && !twin_is_livery(k);
       }
     }
     if (BrCarSelectable(k)) {
       break;
     }
   }
+  t = twin_is_livery(k) ? s_livery[p & 3] : pos;
   tgr_print("car step: player %d %d%s -> %d%s\n", p, k0, t0 ? " (twin)" : "", k, t ? " (twin)" : "");   /* (TGR_LOG) */
   car->x2058 = k;
   rm_twin_car[p & 3] = (unsigned char)t;
   return k != k0 || t != t0;
+}
+
+/* the car select's up and down: the car in the other cartridge's livery, or
+ * back in this one's; 1 when the car has one */
+int rm_car_livery(BrCar *car, int p)
+{
+  int k = car->x2058;
+
+  if (!twin_is_livery(k)) {
+    return 0;
+  }
+  s_livery[p & 3] ^= 1;
+  rm_twin_car[p & 3] = s_livery[p & 3];
+  tgr_print("car livery: player %d %d%s\n", p, k, rm_twin_car[p & 3] ? " (twin)" : "");   /* (TGR_LOG) */
+  return 1;
+}
+
+/* the livery player p's car of `kind` wears, for the car select's title
+ * ("TYPE-CE: JAPAN"); 0 when the car has one livery */
+const char *rm_car_livery_name(int p, int kind)
+{
+  int japans;
+
+  if (!twin_is_livery(kind)) {
+    return 0;
+  }
+#if TGR_REGION_JPN
+  japans = !rm_twin_car[p & 3];         /* the twin is the USA's */
+#else
+  japans = rm_twin_car[p & 3] != 0;     /* the twin is Japan's */
+#endif
+  return japans ? "Japan" : "USA";
+}
+
+/* the car select's line under the title, as the season screen's laps line
+ * ("Push up or down to adjust number of laps"); 0 when the car has one
+ * livery.  It goes through rm_ptext (rmprompt.c), which names the controls */
+const char *rm_car_livery_hint(int p, int kind)
+{
+  (void)p;
+  return twin_is_livery(kind) ? "%wwPush {UP} or {DOWN} to change livery" : 0;
 }
 
 /* the car Boss Rally races for player p of `kind`: kinds 3, 6 and 9 are its
