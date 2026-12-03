@@ -1,0 +1,13 @@
+--- a/src/core/drawing/br_glidestate.c
++++ b/src/core/drawing/br_glidestate.c
+@@ -310,6 +310,10 @@
+   int iVar1;
+ 
+   if (param_1 != (*(int *)&s_g5E1808)) {
++    {
++      extern int g_rm_tex_index;        /* Remastered: the track texture being bound (br_gfx.c: a logo sign's shape) */
++      g_rm_tex_index = param_1;
++    }
+     FUN_10028420(DAT_106b7aa0[param_1].hTex);
+     iVar1 = (int)DAT_106b7aa0[param_1].req.fTmu2;
+     if ((*(int *)&s_g5E1820) != iVar1) {
