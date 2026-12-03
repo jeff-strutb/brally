@@ -357,9 +357,10 @@ static void route(const host_event *e)
     }
     host_mutex_lock(s_m);
     switch (e->type) {
-    case HOST_EV_FOCUS:                 /* all pause in the background */
+    case HOST_EV_FOCUS:                 /* Top Gear Rally's pause in the background; a race in
+                                           Boss Rally's engine is held by the app's pause screen
+                                           (rm_pause_event), never its own pause menu */
         qpush(MUX_TGR, e);
-        qpush(MUX_BR, e);
         qpush(MUX_TGRP, e);
         break;
     case HOST_EV_CLOSE:                 /* the app ends with Top Gear Rally */

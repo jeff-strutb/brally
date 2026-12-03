@@ -90,6 +90,7 @@ enum { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_CLOSE, A_PREV, A_N
 static host_mutex *s_m;
 static int s_keyq[32], s_kh, s_kt;      /* keys pressed (DIK), from the window's thread */
 static volatile int s_req;              /* Escape or Menu pressed: open */
+static volatile int s_unfocused;        /* the window lost focus: a race's next ask opens */
 static volatile int s_open;
 static int s_where;                     /* RM_PAUSE_* */
 static int s_pad_last;                  /* the device last used: 1 a controller */
@@ -106,6 +107,11 @@ static void init_once(void)
 int rm_pause_event(const host_event *e)
 {
     init_once();
+    if (e->type == HOST_EV_FOCUS) {     /* a race left in the background is paused here,
+                                           not by Boss Rally's own menu (mux.c) */
+        s_unfocused = !e->down && !s_open;   /* (back in front unasked: not later) */
+        return 0;
+    }
     if (e->type != HOST_EV_KEY)
         return s_open && (e->type == HOST_EV_MOUSE);   /* (the pointer: not the game's while open) */
     if (e->down && e->scan == DIK_ESCAPE && !s_open) {
@@ -623,6 +629,12 @@ int rm_pause_poll(int where)
         if (!s_open && b & ~s_pad_prev[i] & 1u << PAD_MENU)
             s_req = 1;
         s_pad_prev[i] = b;
+    }
+    if (s_unfocused && where == RM_PAUSE_RACE) {   /* only a race opens on it; the menus
+                                                      hold themselves (tgr_paused) */
+        s_unfocused = 0;
+        if (!s_open)
+            open_screen(where);
     }
     if (!s_open && s_req) {
         s_req = 0;
