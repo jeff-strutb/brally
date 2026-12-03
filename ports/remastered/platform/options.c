@@ -2,8 +2,8 @@
  * folder, "remaster.cfg", one "name value" a line; a missing file or line is
  * the default (full screen, the N64's music at the USA cartridge's volumes,
  * 10 and 10, no frame rate shown, speeds in mph as the USA cartridge has
- * them, each track's own View Distance).  Widescreen and Menus are fixed (on,
- * Top Gear Rally's): a file's line for one is ignored.  Each game reads the frame
+ * them).  Widescreen, Menus and View Distance are fixed (on,
+ * Top Gear Rally's, each track's own distance): a file's line for one is ignored.  Each game reads the frame
  * rate's switch itself (rm_option, from its own drawing). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +21,7 @@ static const struct { const char *name; int def, fixed; } k_opt[RM_OPT_COUNT] = 
     [RM_OPT_MUSIC]      = { "music", RM_MUSIC_N64, 0 },
     [RM_OPT_FPS]        = { "fps", 0, 0 },
     [RM_OPT_MENUS]      = { "menus", RM_MENUS_TGR, 1 },
-    [RM_OPT_VIEWDIST]   = { "viewdist", RM_VIEW_TRACK, 0 },
+    [RM_OPT_VIEWDIST]   = { "viewdist", RM_VIEW_TRACK, 1 },
     [RM_OPT_FULLSCREEN] = { "fullscreen", 1, 0 },
     [RM_OPT_MUSICVOL]   = { "musicvol", 10, 0 },
     [RM_OPT_SFXVOL]     = { "sfxvol", 10, 0 },
