@@ -899,6 +899,14 @@ static void ticklog(void)
         fprintf(f, " steer %.4f wa %.4f %.4f yaw %.3f", c->f0E20, c->aBody[0].rb.child[0]->f1C0,
                 c->aBody[0].rb.child[2]->f1C0, c->aBody[0].rb.st.angVel.z);
     }
+    if (getenv("BR_TICKLOG_CAM")) {             /* the first car's chase camera: its angle off the car's own line behind, degrees */
+        BrDriverCar *c = &g_aBrRaceCar[0];
+        const float *ax = (const float *)c, *cam = (const float *)((const char *)c + 0x27B0);   /* row 0; the camera's place */
+        float d[3] = { cam[0] - c->pos.x, cam[1] - c->pos.y, cam[2] - c->pos.z };
+        float dl = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), al = sqrtf(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
+        float cs = (dl > 0 && al > 0) ? -(d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2]) / (dl * al) : 1.0f;
+        fprintf(f, " || cam %.3f %.3f", acosf(cs > 1 ? 1 : cs < -1 ? -1 : cs) * 57.29578f, dl);
+    }
     fputc('\n', f);
 }
 
