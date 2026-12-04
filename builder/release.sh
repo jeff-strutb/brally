@@ -53,6 +53,10 @@ $(cat $NOTES.m2)
 \`\`\`
 
 ### In this release
+- **Remastered, chase camera**: the camera behind the car follows it smoothly again, swinging out and catching up as the original game's does. Since the races moved to 60 ticks a second it had followed the car almost rigidly (issue #9).
+- **Rally Builder, disc check**: choosing the BIN before the CUE could make the builder report a good disc image as not matching. Each file's check now has its own buffer (issue #2).
+
+### Earlier, in 1.0
 - **Remastered, pause screen**: Escape, or Start (Menu) on a controller, now opens a pause screen over the game, blurred behind it, in the menus and in races; press it again to carry on. It holds Controls (each player's keys and buttons, listed by what they do), Full Screen, Show FPS, Music and Sound volume, Soundtrack (Top Gear Rally USA's, Japan's or Boss Rally's CD), Units, Quit Race in a race, and Quit Game. It replaces the options screens and the race's own pause, and a race left in the background (the window losing focus) waits on it too. The game now starts full screen with the FPS counter off and always fills the window at its own shape: Widescreen and View Distance are no longer options.
 - **Remastered, View Distance**: every view, split screens and the mirror included, now sees to the original game's distance (400) on every track, so far track pieces no longer pop in over the sky. The game's texture memory is no longer limited to the original card's 4 MB.
 - **Remastered, logo signs**: the Boss Rally logo signs around the tracks show Boss Rally's logo, Top Gear Rally's USA logo or its Japanese one, each only where its shape fits the sign; a sign no logo fits keeps its own.

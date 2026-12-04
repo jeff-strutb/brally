@@ -33,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'brally'))
 import progressbar  # noqa: E402
 
-RELEASE = '1.0'
+RELEASE = '1.01'
 
 
 def main():
