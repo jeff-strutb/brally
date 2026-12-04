@@ -311,6 +311,8 @@ int BrRaceHandoff(void)
   r.automatic = season->xd8;
   r.tires = season->xdc;
   r.suspension = season->xe0;
+  r.round = season->round;             /* (BrCarPickKind and the computer cars' pace read them) */
+  r.race = season->race;
   r.players = D_8026FF18 <= 3 ? D_8026FF08 : 1;
   r.car2 = -1;
   if (r.players == 2) {                /* the second player's car and set-up */

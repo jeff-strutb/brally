@@ -38,6 +38,9 @@ typedef struct HostRace {
     int players;                    /* people racing, split screen when 2 (0 counts as 1) */
     int car2;                       /* the second player's car, and its set-up (as above) */
     int automatic2, tires2, suspension2;
+    int round;                      /* HOST_RACE_CHAMPIONSHIP: the first player's season (0-5) */
+    int race;                       /* and the race in it (0-3): with the season they choose the
+                                       other cars and their pace, as in both games' own seasons */
 } HostRace;
 
 enum {

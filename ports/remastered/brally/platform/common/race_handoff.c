@@ -255,9 +255,55 @@ void br_race_serve(void)
     host_mutex_unlock(s_m);
 }
 
-/* BR_HANDOFF_TEST=mode,track,mirrored,weather,laps,car[;...]: races one after
- * another in the one process, driven by the autopilot; each result printed */
+/* BR_HANDOFF_TEST=mode,track,mirrored,weather,laps,car[,piece,players,car2,automatic2,tires2,
+ * suspension2,round,race][;...]: races one after another in the one process, driven by the
+ * autopilot; each result printed */
 static const char *s_test_next;
+
+/* The caller's season in Boss Rally's.  Both games choose a championship's
+ * other cars from the first player's season and race (Boss Rally 0x1005C490,
+ * Top Gear Rally 0x80225F88: the season's lead car, then the lowest car it
+ * opens) and set their pace by them (0x1005E690's table at 0x100B30A8), from
+ * bytes 4 and 5 of the first player's season record.  Boss Rally's race start
+ * fills that record from its own season (BrSeasonLoad(0): the copy at
+ * 0x10AC5A48), which the caller's championship never moves, so the caller's
+ * season and race go in after it and before the race step chooses the cars;
+ * Boss Rally's own are put back when the race is over, so its season and
+ * saves see nothing of it */
+static unsigned char s_season_kept[2][2];
+static int s_season_set;
+
+static void season_in(const HostRace *r)
+{
+    int i;
+    s_season_set = 0;
+    if (r->mode != HOST_RACE_CHAMPIONSHIP || r->round < 0 || r->round > 5 || r->race < 0 || r->race > 3)
+        return;
+    for (i = 0; i < 2; i++)
+        if (!g_aBrRaceCar[i].pEquip)
+            return;
+    for (i = 0; i < 2; i++) {
+        s_season_kept[i][0] = g_aBrRaceCar[i].pEquip[4];
+        s_season_kept[i][1] = g_aBrRaceCar[i].pEquip[5];
+        g_aBrRaceCar[i].pEquip[4] = (unsigned char)r->round;
+        g_aBrRaceCar[i].pEquip[5] = (unsigned char)r->race;
+    }
+    s_season_set = 1;
+}
+
+static void season_back(void)
+{
+    int i;
+    if (!s_season_set)
+        return;
+    s_season_set = 0;
+    for (i = 0; i < 2; i++) {
+        if (!g_aBrRaceCar[i].pEquip)
+            continue;
+        g_aBrRaceCar[i].pEquip[4] = s_season_kept[i][0];
+        g_aBrRaceCar[i].pEquip[5] = s_season_kept[i][1];
+    }
+}
 
 static int test_request(void)
 {
@@ -274,8 +320,9 @@ static int test_request(void)
     r.automatic2 = r.automatic;
     r.tires2 = r.tires;
     r.suspension2 = r.suspension;
-    if (sscanf(e, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", &r.mode, &r.track, &r.mirrored, &r.weather, &r.laps, &r.car,
-               &r.piece, &r.players, &r.car2, &r.automatic2, &r.tires2, &r.suspension2) < 6)
+    if (sscanf(e, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", &r.mode, &r.track, &r.mirrored, &r.weather, &r.laps,
+               &r.car, &r.piece, &r.players, &r.car2, &r.automatic2, &r.tires2, &r.suspension2, &r.round,
+               &r.race) < 6)
         return 0;
     s_test = 1;
     s_test_next = strchr(e, ';') ? strchr(e, ';') + 1 : "";
@@ -1042,6 +1089,7 @@ void plat_race_frame(void)
             g_226e80 = s_req.weather;
             DAT_104b15e8 = s_req.weather;
             g_CBE8 = s_req.laps > 0 ? s_req.laps : 3;
+            season_in(&s_req);       /* (the caller's season: the other cars and their pace) */
         }
         s_skip = 0;
         s_quit_req = 0;
@@ -1131,6 +1179,15 @@ void plat_race_frame(void)
                             g_brRaceLights, c->lap, c->fFF4, hypotf(c->f1024.x, c->f1024.y));
             }
             if (DAT_105ccb68[8] == 0 && g_brRaceLights == 4) {
+                if (!s_underway && getenv("RM_LOG")) {   /* (a check: the cars the race step chose) */
+                    int k;
+                    uint8_t *q = g_aBrRaceCar[0].pEquip;
+                    fprintf(stderr, "handoff: mode %d season %d race %d cars", g_brRaceRules.mode,
+                            q ? q[4] : -1, q ? q[5] : -1);
+                    for (k = 0; k < g_BrCarCount && k < 16; k++)
+                        fprintf(stderr, " %d", g_aBrRaceCar[k].f29A8);
+                    fprintf(stderr, "\n");
+                }
                 s_underway = 1;
                 if (g_BrX06909B4 == 0)       /* (not paused) */
                     finish_cheat();
@@ -1171,6 +1228,7 @@ void plat_race_frame(void)
             s_res.outcome = HOST_RACE_LEFT;
             s_res2 = s_res;
         }
+        season_back();               /* (Boss Rally's own season again) */
         s_phase = BACK;
         br_race_pads_on(0);
         return;
