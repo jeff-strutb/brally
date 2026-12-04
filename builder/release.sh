@@ -53,6 +53,10 @@ $(cat $NOTES.m2)
 \`\`\`
 
 ### In this release
+- **Remastered, championship opponents**: the other cars in a championship race, and their pace, now follow your season and race, as Top Gear Rally's do. Every race had used the first season's field.
+- **Rally Builder, file checks**: each file is checked once, on its own, when you choose it, and its result stays. Choosing the build folder, moving between pages or choosing the other disc file no longer checks it again, so a good BIN no longer turns red; choose the .bin and the .cue each (issue #2).
+
+### Earlier, in 1.01
 - **Remastered, chase camera**: the camera behind the car follows it smoothly again, swinging out and catching up as the original game's does. Since the races moved to 60 ticks a second it had followed the car almost rigidly (issue #9).
 - **Rally Builder, disc check**: choosing the BIN before the CUE could make the builder report a good disc image as not matching. Each file's check now has its own buffer (issue #2).
 

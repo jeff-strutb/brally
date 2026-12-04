@@ -39,7 +39,7 @@ music). Remastered carries two cartridges' data, `romdata.bin` (the USA's) and
 cars after it, made by the builder from the two ROMs as
 `ports/remastered/tools/regionextras.py` makes them.
 
-Version 1.01. The builder and every game it builds run on macOS 12 or later
+Version 1.02. The builder and every game it builds run on macOS 12 or later
 (Apple silicon and Intel), Windows 10 or later (64-bit, with a Vulkan
 driver or OpenGL 3.3) and x86-64 Linux with glibc 2.31 or later (the Steam
 Runtime's: SteamOS 3, Ubuntu 20.04, Debian 11, Fedora 32 or newer; the builder
