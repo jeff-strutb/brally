@@ -42,7 +42,10 @@ static int s_nctl, s_page, s_game = RB_REMASTERED;
 static wchar_t s_dest[MAX_PATH];
 static wchar_t s_file[K_N][MAX_PATH];
 static int s_ok[K_N], s_checking;
-static int s_region = -1;               /* the Top Gear Rally ROM's cartridge (rb_check) */
+/* each file's check, made once when it is chosen and kept: 0 none (or named on the command line), 1 running, 2 done */
+static int s_state[K_N];
+static rb_check s_res[K_N];
+static int s_region = -1;              /* the Top Gear Rally ROM's cartridge (rb_check) */
 static volatile int s_cancel;
 static wchar_t s_status_text[256];
 static double s_fraction;
@@ -213,7 +216,37 @@ static void row(int k, const wchar_t *title, const char *md5, int y, int id)
     text(title, 24, y, 300, 22, s_bold);
     button(L"Choose...", 464, y - 3, 100, id, 0);
     text(e, 24, y + 22, 540, 18, s_mono);
-    s_rowtext[k] = text(s_file[k][0] ? L"" : L"No file chosen", 24, y + 40, 540, 50, s_mono);
+    s_rowtext[k] = text(L"No file chosen", 24, y + 40, 540, 50, s_mono);
+}
+
+/* a row's line from its kept check: never hashes anything */
+static void show_row(int k)
+{
+    wchar_t t[1024];
+    const wchar_t *name = wcsrchr(s_file[k], L'\\') ? wcsrchr(s_file[k], L'\\') + 1 : s_file[k];
+    rb_check c = s_res[k];
+    if (s_state[k] == 2) {
+        /* Remastered's rows want one cartridge each: the USA's, Japan's (the game may have changed since) */
+        int want = k == K_ROMJPN ? RB_JAPAN : k == K_ROM && s_game == RB_REMASTERED ? RB_USA : -1;
+        if (c.ok && want >= 0 && c.region != want) {
+            snprintf(c.note, sizeof c.note, "This is Top Gear Rally (%s); this one is Top Gear Rally (%s).",
+                     rb_region_name(c.region), rb_region_name(want));
+            c.ok = 0;
+        }
+        s_ok[k] = c.ok;
+    }
+    if (!s_rowtext[k] || !s_file[k][0])
+        return;
+    if (s_state[k] == 1) {
+        swprintf(t, 1024, L"%ls: checking...", name);
+    } else if (s_state[k] == 2) {
+        swprintf(t, 1024, L"%ls\r\nYour file's MD5  %hs  %ls%ls%hs", name, c.md5,
+                 c.ok ? L"\x2713 matches" : L"\x2717 does not match", c.note[0] ? L"\r\n" : L"", c.note);
+    } else {
+        swprintf(t, 1024, L"%ls", name);
+    }
+    SetWindowTextW(s_rowtext[k], t);
+    InvalidateRect(s_rowtext[k], NULL, TRUE);
 }
 
 static void start_check(int k, const wchar_t *path);
@@ -226,12 +259,12 @@ static void page_dumps(void)
     if (s_game == RB_REMASTERED) {
         text(L"Your copies of the games", 24, 20, 540, 32, s_title);
         text(L"The games' data is copyrighted, so the builder cannot include it. Provide ROMs of the Top Gear Rally (USA) "
-             L"and Top Gear Rally (Japan) cartridges (.z64, .v64 or .n64), and a BIN/CUE image of the retail Boss Rally CD. "
-             L"Choosing either file of the image finds the other beside it.", 24, 58, 540, 56, s_font);
+             L"and Top Gear Rally (Japan) cartridges (.z64, .v64 or .n64), and a BIN/CUE image of the retail Boss Rally CD "
+             L"(choose the .bin and the .cue each).", 24, 58, 540, 56, s_font);
     } else if (s_game == RB_BOSS_RALLY) {
         text(L"Your copy of the game", 24, 20, 540, 32, s_title);
         text(L"The game's data is copyrighted, so the builder cannot include it. Provide a BIN/CUE image of the retail "
-             L"Boss Rally CD. Choosing either file of the image finds the other beside it.", 24, 58, 540, 56, s_font);
+             L"Boss Rally CD (choose the .bin and the .cue each).", 24, 58, 540, 56, s_font);
     } else {
         text(L"Your copy of the game", 24, 20, 540, 32, s_title);
         text(L"The game's data is copyrighted, so the builder cannot include it. Provide a ROM of a Top Gear Rally "
@@ -263,8 +296,7 @@ static void page_dumps(void)
     button(L"Back", 352, BOTTOM, 100, ID_BACK, 0);
     s_build = button(L"Build", 464, BOTTOM, 100, ID_BUILD, 1);
     for (k = 0; k < K_N; k++)
-        if (s_file[k][0] && s_rowtext[k])
-            start_check(k, s_file[k]);
+        show_row(k);
     update_build();
 }
 
@@ -361,11 +393,8 @@ static void start_check(int k, const wchar_t *path)
     wcsncpy(j->path, path, MAX_PATH - 1);
     wcsncpy(s_file[k], path, MAX_PATH - 1);
     s_ok[k] = 0;
-    if (s_rowtext[k]) {
-        wchar_t t[MAX_PATH + 32];
-        swprintf(t, MAX_PATH + 32, L"%ls: checking...", wcsrchr(path, L'\\') ? wcsrchr(path, L'\\') + 1 : path);
-        SetWindowTextW(s_rowtext[k], t);
-    }
+    s_state[k] = 1;
+    show_row(k);
     s_checking++;
     update_build();
     h = CreateThread(NULL, 0, check_thread, j, 0, NULL);
@@ -376,25 +405,12 @@ static void start_check(int k, const wchar_t *path)
 static void checked(check_job *j)
 {
     s_checking--;
-    if (!wcscmp(j->path, s_file[j->k])) {
-        wchar_t t[1024];
-        const wchar_t *name = wcsrchr(j->path, L'\\') ? wcsrchr(j->path, L'\\') + 1 : j->path;
-        /* Remastered's rows want one cartridge each: the USA's, Japan's */
-        int want = j->k == K_ROMJPN ? RB_JAPAN : j->k == K_ROM && s_game == RB_REMASTERED ? RB_USA : -1;
-        if (j->c.ok && want >= 0 && j->c.region != want) {
-            snprintf(j->c.note, sizeof j->c.note, "This is Top Gear Rally (%s); this one is Top Gear Rally (%s).",
-                     rb_region_name(j->c.region), rb_region_name(want));
-            j->c.ok = 0;
-        }
-        s_ok[j->k] = j->c.ok;
+    if (!wcscmp(j->path, s_file[j->k])) {      /* (a file chosen since replaces this one's result) */
+        s_res[j->k] = j->c;
+        s_state[j->k] = 2;
         if (j->k == K_ROM)
             s_region = j->c.region;
-        swprintf(t, 1024, L"%ls\r\nYour file's MD5  %hs  %ls%ls%hs", name, j->c.md5,
-                 j->c.ok ? L"\x2713 matches" : L"\x2717 does not match", j->c.note[0] ? L"\r\n" : L"", j->c.note);
-        if (s_rowtext[j->k]) {
-            SetWindowTextW(s_rowtext[j->k], t);
-            InvalidateRect(s_rowtext[j->k], NULL, TRUE);
-        }
+        show_row(j->k);
     }
     free(j);
     update_build();
@@ -428,31 +444,6 @@ static int pick(int folder, wchar_t *out, const wchar_t *filter_name, const wcha
     }
     IFileOpenDialog_Release(d);
     return ok;
-}
-
-static void picked_pair(int k, const wchar_t *path)
-{
-    wchar_t other[MAX_PATH];
-    const wchar_t *ext = wcsrchr(path, L'.');
-    if (ext && !_wcsicmp(ext, L".cue")) {
-        char p8[MAX_PATH * 3], b8[MAX_PATH * 3];
-        start_check(K_CUE, path);
-        to8(path, p8, sizeof p8);
-        if (rb_cue_bin_path(p8, b8, sizeof b8)) {
-            to16(b8, other, MAX_PATH);
-            start_check(K_BIN, other);
-        }
-    } else if (k == K_CUE) {
-        start_check(K_CUE, path);
-    } else {
-        start_check(K_BIN, path);
-        wcsncpy(other, path, MAX_PATH - 5);
-        if (wcsrchr(other, L'.'))
-            *wcsrchr(other, L'.') = 0;
-        wcscat(other, L".cue");
-        if (GetFileAttributesW(other) != INVALID_FILE_ATTRIBUTES)
-            start_check(K_CUE, other);
-    }
 }
 
 /* ---- the build ------------------------------------------------------------------------------- */
@@ -576,7 +567,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             wchar_t p[MAX_PATH];
             int k = LOWORD(wp) == ID_PICK_BIN ? K_BIN : K_CUE;
             if (pick(0, p, k == K_BIN ? L"Disc image (*.bin)" : L"Cue sheet (*.cue)", k == K_BIN ? L"*.bin" : L"*.cue"))
-                picked_pair(k, p);
+                start_check(k, p);
             break;
         }
         case ID_PICK_ROM: case ID_PICK_ROMJPN: {

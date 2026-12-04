@@ -36,6 +36,9 @@ static int s_page, s_game = RB_REMASTERED;
 static char s_dest[2048];
 static char s_file[K_N][2048];
 static int s_ok[K_N], s_checking;
+/* each file's check, made once when it is chosen and kept: 0 none (or named on the command line), 1 running, 2 done */
+static int s_state[K_N];
+static rb_check s_res[K_N];
 static int s_region = -1;               /* the Top Gear Rally ROM's cartridge (rb_check) */
 static volatile int s_cancel;
 static char s_err[1024], s_out[2048];
@@ -384,25 +387,33 @@ static int pick(int folder, char *out, size_t n, const char *kind, const char *c
     return ok;
 }
 
-static void picked_pair(int k, const char *path)
+/* a row's line from its kept check: never hashes anything */
+static void show_row(int k)
 {
-    char other[2048];
-    const char *ext = strrchr(path, '.');
-    if (ext && !g_ascii_strcasecmp(ext, ".cue")) {
-        start_check(K_CUE, path);
-        if (rb_cue_bin_path(path, other, sizeof other))
-            start_check(K_BIN, other);
-    } else if (k == K_CUE) {
-        start_check(K_CUE, path);
-    } else {
-        start_check(K_BIN, path);
-        snprintf(other, sizeof other, "%s", path);
-        if (strrchr(other, '.') && strrchr(other, '.') > strrchr(other, '/'))
-            *strrchr(other, '.') = 0;
-        g_strlcat(other, ".cue", sizeof other);
-        if (is_file(other))
-            start_check(K_CUE, other);
+    char *m;
+    rb_check c = s_res[k];
+    if (s_state[k] == 2) {
+        /* Remastered's rows want one cartridge each: the USA's, Japan's (the game may have changed since) */
+        int want = k == K_ROMJPN ? RB_JAPAN : k == K_ROM && s_game == RB_REMASTERED ? RB_USA : -1;
+        if (c.ok && want >= 0 && c.region != want) {
+            snprintf(c.note, sizeof c.note, "This is Top Gear Rally (%s); this one is Top Gear Rally (%s).",
+                     rb_region_name(c.region), rb_region_name(want));
+            c.ok = 0;
+        }
+        s_ok[k] = c.ok;
     }
+    if (!s_rowtext[k] || !s_file[k][0])
+        return;
+    if (s_state[k] == 1)
+        m = g_markup_printf_escaped("<tt>%s: checking...</tt>", base(s_file[k]));
+    else if (s_state[k] == 2)
+        m = g_markup_printf_escaped("<tt>%s\nYour file's MD5  %s  </tt><span foreground='%s'>%s</span>%s%s",
+                                    base(s_file[k]), c.md5, c.ok ? "#008000" : "#c00000",
+                                    c.ok ? "✓ matches" : "✗ does not match", c.note[0] ? "\n" : "", c.note);
+    else
+        m = g_markup_printf_escaped("<tt>%s</tt>", base(s_file[k]));
+    gtk_label_set_markup(GTK_LABEL(s_rowtext[k]), m);
+    g_free(m);
 }
 
 static void on_pick(GtkButton *b, gpointer kp)
@@ -414,7 +425,7 @@ static void on_pick(GtkButton *b, gpointer kp)
     (void)b;
     if (k == K_BIN || k == K_CUE) {
         if (pick(0, p, sizeof p, k == K_BIN ? "Disc image (.bin)" : "Cue sheet (.cue)", k == K_BIN ? disc : cue))
-            picked_pair(k, p);
+            start_check(k, p);
     } else if (pick(0, p, sizeof p, "N64 ROM (.z64, .v64, .n64)", rom)) {
         start_check(k, p);
     }
@@ -448,7 +459,7 @@ static void row(int k, const char *t, const char *md5)
     e = label(x, 0);
     g_free(x);
     gtk_box_pack_start(GTK_BOX(s_page_box), e, FALSE, FALSE, 0);
-    s_rowtext[k] = label(s_file[k][0] ? "" : "<tt>No file chosen</tt>", 1);
+    s_rowtext[k] = label("<tt>No file chosen</tt>", 1);
     gtk_box_pack_start(GTK_BOX(s_page_box), s_rowtext[k], FALSE, FALSE, 0);
 }
 
@@ -463,11 +474,11 @@ static void page_dumps(void)
         title(s_page_box, "Your copies of the games");
         text(s_page_box, "The games' data is copyrighted, so the builder cannot include it. Provide ROMs of the Top Gear "
                          "Rally (USA) and Top Gear Rally (Japan) cartridges (.z64, .v64 or .n64), and a BIN/CUE image of the "
-                         "retail Boss Rally CD. Choosing either file of the image finds the other beside it.");
+                         "retail Boss Rally CD (choose the .bin and the .cue each).");
     } else if (s_game == RB_BOSS_RALLY) {
         title(s_page_box, "Your copy of the game");
         text(s_page_box, "The game's data is copyrighted, so the builder cannot include it. Provide a BIN/CUE image of the "
-                         "retail Boss Rally CD. Choosing either file of the image finds the other beside it.");
+                         "retail Boss Rally CD (choose the .bin and the .cue each).");
     } else {
         title(s_page_box, "Your copy of the game");
         text(s_page_box, "The game's data is copyrighted, so the builder cannot include it. Provide a ROM of a Top Gear Rally "
@@ -500,8 +511,7 @@ static void page_dumps(void)
     button(r, "_Back", G_CALLBACK(on_back), 0);
     show_page();
     for (k = 0; k < K_N; k++)
-        if (s_file[k][0] && s_rowtext[k])
-            start_check(k, s_file[k]);
+        show_row(k);
     update_build();
 }
 
@@ -675,25 +685,12 @@ static gboolean checked(gpointer p)
 {
     check_job *j = (check_job *)p;
     s_checking--;
-    if (!strcmp(j->path, s_file[j->k])) {
-        /* Remastered's rows want one cartridge each: the USA's, Japan's */
-        int want = j->k == K_ROMJPN ? RB_JAPAN : j->k == K_ROM && s_game == RB_REMASTERED ? RB_USA : -1;
-        if (j->c.ok && want >= 0 && j->c.region != want) {
-            snprintf(j->c.note, sizeof j->c.note, "This is Top Gear Rally (%s); this one is Top Gear Rally (%s).",
-                     rb_region_name(j->c.region), rb_region_name(want));
-            j->c.ok = 0;
-        }
-        s_ok[j->k] = j->c.ok;
+    if (!strcmp(j->path, s_file[j->k])) {      /* (a file chosen since replaces this one's result) */
+        s_res[j->k] = j->c;
+        s_state[j->k] = 2;
         if (j->k == K_ROM)
             s_region = j->c.region;
-        if (s_rowtext[j->k]) {
-            char *m = g_markup_printf_escaped("<tt>%s\nYour file's MD5  %s  </tt><span foreground='%s'>%s</span>%s%s",
-                                              base(j->path), j->c.md5, j->c.ok ? "#008000" : "#c00000",
-                                              j->c.ok ? "✓ matches" : "✗ does not match",
-                                              j->c.note[0] ? "\n" : "", j->c.note);
-            gtk_label_set_markup(GTK_LABEL(s_rowtext[j->k]), m);
-            g_free(m);
-        }
+        show_row(j->k);
     }
     free(j);
     update_build();
@@ -721,11 +718,8 @@ static void start_check(int k, const char *path)
     if (s_file[k] != path)
         snprintf(s_file[k], sizeof s_file[k], "%s", path);
     s_ok[k] = 0;
-    if (s_rowtext[k]) {
-        char *m = g_markup_printf_escaped("<tt>%s: checking...</tt>", base(path));
-        gtk_label_set_markup(GTK_LABEL(s_rowtext[k]), m);
-        g_free(m);
-    }
+    s_state[k] = 1;
+    show_row(k);
     s_checking++;
     update_build();
     g_thread_unref(g_thread_new("check", check_thread, j));

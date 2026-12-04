@@ -59,6 +59,16 @@ int rb_host_payload(const char *name, char *path, size_t n, char *err, size_t er
 
 static volatile int g_cancel;
 static atomic_int g_checks;      /* hashes still running */
+/* each file's check, made once when it is chosen and kept, by row: 0 none, 1 running, 2 done */
+static NSArray<NSString *> *g_keys;
+static int g_state[4];
+static rb_check g_res[4];
+static int key_index(NSString *key)
+{
+    if (!g_keys)
+        g_keys = @[ @"bin", @"cue", @"rom", @"romjpn" ];
+    return (int)[g_keys indexOfObject:key];
+}
 
 static NSTextField *label(NSString *s, CGFloat size, BOOL bold)
 {
@@ -324,14 +334,14 @@ static void progress_cb(void *ctx, double f, const char *s)
     self.rows = [NSMutableDictionary new];
     if (g == RB_BOSS_RALLY)
         intro = @"The game's data is copyrighted, so the builder cannot include it. Provide a BIN/CUE image of the retail "
-                @"Boss Rally CD. Choosing either file of the image finds the other beside it.";
+                @"Boss Rally CD (choose the .bin and the .cue each).";
     else if (g == RB_TOP_GEAR_RALLY)
         intro = @"The game's data is copyrighted, so the builder cannot include it. Provide a ROM of a Top Gear Rally "
                 @"cartridge (.z64, .v64 or .n64): the USA's, Europe's or Japan's. The build is that cartridge's game.";
     else
         intro = @"The games' data is copyrighted, so the builder cannot include it. Provide ROMs of the Top Gear Rally (USA) "
-                @"and Top Gear Rally (Japan) cartridges (.z64, .v64 or .n64), and a BIN/CUE image of the retail Boss Rally CD. "
-                @"Choosing either file of the image finds the other beside it.";
+                @"and Top Gear Rally (Japan) cartridges (.z64, .v64 or .n64), and a BIN/CUE image of the retail Boss Rally CD "
+                @"(choose the .bin and the .cue each).";
     [v addObject:label(rb_needs_disc(g) && rb_needs_rom(g) ? @"Your copies of the games" : @"Your copy of the game", 20, YES)];
     [v addObject:label(intro, 13, NO)];
     if (g == RB_TOP_GEAR_RALLY)
@@ -355,10 +365,16 @@ static void progress_cb(void *ctx, double f, const char *s)
     self.buildButton = [self button:@"Build" action:@selector(build:)];
     self.buildButton.keyEquivalent = @"\r";
     [self setPage:vstack(v, 14) buttons:@[ back, self.buildButton ]];
-    if (self.rom && rb_needs_rom(g)) [self check:@"rom" path:self.rom];
-    if (self.romJpn && rb_needs_rom_jpn(g)) [self check:@"romjpn" path:self.romJpn];
-    if (self.bin && rb_needs_disc(g)) [self check:@"bin" path:self.bin];
-    if (self.cue && rb_needs_disc(g)) [self check:@"cue" path:self.cue];
+    /* the kept results; a file named on the command line, never checked, is checked this once */
+    for (NSString *key in @[ @"rom", @"romjpn", @"bin", @"cue" ]) {
+        NSString *path = [self pathFor:key];
+        if (path && !self.rows[key])
+            continue;
+        if (path && g_state[key_index(key)] == 0)
+            [self check:key path:path];
+        else
+            [self showRow:key];
+    }
     [self updateBuildButton];
 }
 
@@ -402,44 +418,58 @@ static void progress_cb(void *ctx, double f, const char *s)
     [p beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse r) {
         if (r != NSModalResponseOK)
             return;
-        NSString *path = p.URL.path;
-        if ([key isEqualToString:@"rom"] || [key isEqualToString:@"romjpn"]) {
-            [self check:key path:path];
-            return;
-        }
-        /* either file of the pair: find the other beside it */
-        NSString *ext = path.pathExtension.lowercaseString;
-        if ([ext isEqualToString:@"cue"]) {
-            char other[2048];
-            [self check:@"cue" path:path];
-            if (rb_cue_bin_path(path.fileSystemRepresentation, other, sizeof other))
-                [self check:@"bin" path:@(other)];
-        } else if ([key isEqualToString:@"cue"]) {
-            [self check:@"cue" path:path];
-        } else {
-            [self check:@"bin" path:path];
-            NSString *base = path.stringByDeletingPathExtension;
-            for (NSString *e in @[ @"cue", @"CUE", @"Cue" ]) {
-                NSString *c = [base stringByAppendingPathExtension:e];
-                if ([NSFileManager.defaultManager fileExistsAtPath:c]) {
-                    [self check:@"cue" path:c];
-                    break;
-                }
-            }
-        }
+        [self check:key path:p.URL.path];     /* this file alone: no other row is touched */
     }];
+}
+
+- (NSString *)pathFor:(NSString *)key
+{
+    return [key isEqualToString:@"bin"] ? self.bin : [key isEqualToString:@"cue"] ? self.cue
+         : [key isEqualToString:@"romjpn"] ? self.romJpn : self.rom;
+}
+
+/* a row's line from its kept check: never hashes anything */
+- (void)showRow:(NSString *)key
+{
+    int i = key_index(key);
+    NSTextField *row = self.rows[key];
+    NSString *path = [self pathFor:key];
+    rb_check c = g_res[i];
+    if (g_state[i] == 2) {
+        /* Remastered's rows want one cartridge each: the USA's, Japan's (the game may have changed since) */
+        int want = [key isEqualToString:@"romjpn"] ? RB_JAPAN : [key isEqualToString:@"rom"] && self.game == RB_REMASTERED ? RB_USA : -1;
+        if (c.ok && want >= 0 && c.region != want) {
+            snprintf(c.note, sizeof c.note, "This is Top Gear Rally (%s); this one is Top Gear Rally (%s).",
+                     rb_region_name(c.region), rb_region_name(want));
+            c.ok = 0;
+        }
+        if ([key isEqualToString:@"bin"]) self.binOK = c.ok;
+        if ([key isEqualToString:@"cue"]) self.cueOK = c.ok;
+        if ([key isEqualToString:@"rom"]) { self.romOK = c.ok; self.romRegion = c.region; }
+        if ([key isEqualToString:@"romjpn"]) self.romJpnOK = c.ok;
+    }
+    if (!row || !path)
+        return;
+    if (g_state[i] == 1) {
+        row.stringValue = [NSString stringWithFormat:@"%@: checking...", path.lastPathComponent];
+        row.textColor = NSColor.secondaryLabelColor;
+    } else if (g_state[i] == 2) {
+        NSString *verdict = c.ok ? @"✓ matches" : @"✗ does not match";
+        NSString *note = c.note[0] ? [NSString stringWithFormat:@"\n%s", c.note] : @"";
+        row.stringValue = [NSString stringWithFormat:@"%@\nYour file's MD5  %s  %@%@", path.lastPathComponent, c.md5, verdict, note];
+        row.textColor = c.ok ? NSColor.systemGreenColor : NSColor.systemRedColor;
+    }
 }
 
 - (void)check:(NSString *)key path:(NSString *)path
 {
-    NSTextField *row = self.rows[key];
-    NSString *name = path.lastPathComponent;
+    int i = key_index(key);
     if ([key isEqualToString:@"bin"]) { self.bin = path; self.binOK = NO; }
     if ([key isEqualToString:@"cue"]) { self.cue = path; self.cueOK = NO; }
     if ([key isEqualToString:@"rom"]) { self.rom = path; self.romOK = NO; }
     if ([key isEqualToString:@"romjpn"]) { self.romJpn = path; self.romJpnOK = NO; }
-    row.stringValue = [NSString stringWithFormat:@"%@: checking...", name];
-    row.textColor = NSColor.secondaryLabelColor;
+    g_state[i] = 1;
+    [self showRow:key];
     atomic_fetch_add(&g_checks, 1);
     [self updateBuildButton];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -452,27 +482,11 @@ static void progress_cb(void *ctx, double f, const char *s)
         else
             rb_check_rom(p, &cc, NULL, NULL, NULL);
         dispatch_async(dispatch_get_main_queue(), ^{
-            BOOL current = [key isEqualToString:@"bin"] ? [self.bin isEqualToString:path]
-                         : [key isEqualToString:@"cue"] ? [self.cue isEqualToString:path]
-                         : [key isEqualToString:@"romjpn"] ? [self.romJpn isEqualToString:path] : [self.rom isEqualToString:path];
             atomic_fetch_sub(&g_checks, 1);
-            /* Remastered's rows want one cartridge each: the USA's, Japan's */
-            int want = [key isEqualToString:@"romjpn"] ? RB_JAPAN : [key isEqualToString:@"rom"] && self.game == RB_REMASTERED ? RB_USA : -1;
-            rb_check c = cc;
-            if (c.ok && want >= 0 && c.region != want) {
-                snprintf(c.note, sizeof c.note, "This is Top Gear Rally (%s); this one is Top Gear Rally (%s).",
-                         rb_region_name(c.region), rb_region_name(want));
-                c.ok = 0;
-            }
-            if (current) {
-                NSString *verdict = c.ok ? @"\u2713 matches" : @"\u2717 does not match";
-                NSString *note = c.note[0] ? [NSString stringWithFormat:@"\n%s", c.note] : @"";
-                row.stringValue = [NSString stringWithFormat:@"%@\nYour file's MD5  %s  %@%@", name, c.md5, verdict, note];
-                row.textColor = c.ok ? NSColor.systemGreenColor : NSColor.systemRedColor;
-                if ([key isEqualToString:@"bin"]) self.binOK = c.ok;
-                if ([key isEqualToString:@"cue"]) self.cueOK = c.ok;
-                if ([key isEqualToString:@"rom"]) { self.romOK = c.ok; self.romRegion = c.region; }
-                if ([key isEqualToString:@"romjpn"]) self.romJpnOK = c.ok;
+            if ([[self pathFor:key] isEqualToString:path]) {   /* (a file chosen since replaces this one's result) */
+                g_res[i] = cc;
+                g_state[i] = 2;
+                [self showRow:key];
             }
             [self updateBuildButton];
             [self snapshot];
