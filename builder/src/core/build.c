@@ -109,18 +109,25 @@ static const char *game_payload(int g, int region)
 /* ---- checks --------------------------------------------------------------------------- */
 static int md5_file(const char *path, char hex[33], rb_progress cb, void *ctx, volatile int *cancel)
 {
-    static uint8_t buf[1 << 20];
+    /* each call its own buffer: the front ends check the BIN and the cue on two threads at once */
+    enum { CHUNK = 1 << 20 };
     uint64_t total = rb_file_size(path), done = 0;
-    FILE *f = rb_fopen(path, "rb");
+    FILE *f;
+    uint8_t *buf;
     rb_md5 m;
     uint8_t d[16];
     size_t n;
-    if (!f)
+    if (!(buf = malloc(CHUNK)))
         return 0;
+    if (!(f = rb_fopen(path, "rb"))) {
+        free(buf);
+        return 0;
+    }
     rb_md5_init(&m);
-    while ((n = fread(buf, 1, sizeof buf, f)) > 0) {
+    while ((n = fread(buf, 1, CHUNK, f)) > 0) {
         if (cancel && *cancel) {
             fclose(f);
+            free(buf);
             return 0;
         }
         rb_md5_update(&m, buf, n);
@@ -129,6 +136,7 @@ static int md5_file(const char *path, char hex[33], rb_progress cb, void *ctx, v
             cb(ctx, total ? (double)done / (double)total : 1, NULL);
     }
     fclose(f);
+    free(buf);
     rb_md5_final(&m, d);
     rb_md5_hex(d, hex);
     return 1;
