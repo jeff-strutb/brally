@@ -13,7 +13,7 @@
      BrVec3ScaleBy((void *)dst, _DAT_10077018 / len);
    }
 -  BrVec3Lerp((void *)dst, (void *)dst, tmp, param_3);
-+  BrVec3Lerp((void *)dst, (void *)dst, tmp, RM_MUL(param_3));   /* Remastered: the share kept, a tick's */
++  BrVec3Lerp((void *)dst, (void *)dst, tmp, RM_PER_TICK(param_3));   /* Remastered: the share taken toward the car's line, a tick's */
    BrVec3AddTo((void *)dst, &param_1->pos.x);
    *(float *)(param_2 + 0x38) = *(float *)(param_2 + 0x38) - _DAT_10077020;
  }
