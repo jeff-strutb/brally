@@ -904,7 +904,7 @@ static void ticklog(void)
         float bd = 0, bs = 1.0f;
         for (k = 0; k < g_BrCarCount; k++) {
             BrDriverCar *c = &g_aBrRaceCar[k];
-            const float *ax = (const float *)c, *cam = (const float *)((const char *)c + 0x27B0);   /* row 0; the camera's place */
+            const float *ax = (const float *)c, *cam = &c->aSnap[1].m[3][0];   /* row 0; the camera's place (the chase step's frame) */
             float d[3] = { cam[0] - c->pos.x, cam[1] - c->pos.y, cam[2] - c->pos.z };
             float dl = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), al = sqrtf(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
             if (best < 0 || dl < bd) {
