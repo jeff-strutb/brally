@@ -13,7 +13,6 @@ typedef struct BrDrawSortItem { /* sorted before drawing */
 #include "tgr/gbi.h"
 #include "tgr/season.h"
 #include "tgr/track.h"
-typedef struct BrMtx { be32_t m[16]; } BrMtx;
 typedef struct BrLights1 {      /* a light block (0x18 bytes): ambient, then one light */
   int a[2];
   int l[4];                     /* 0x08 */
@@ -22,7 +21,6 @@ extern unsigned short D_80352580[];  /* the objects to draw: near first, then fa
 extern unsigned char D_80351D80[];   /* per object: its grid cell's draw data */
 extern Gfx *D_8028A858;
 extern void *D_8028A878;        /* the viewport */
-extern int D_8028A8C0;          /* the identity matrix */
 extern unsigned short D_8028A874;  /* the perspective normaliser */
 extern int D_8028A898;
 extern int D_8028A89C;
@@ -73,8 +71,8 @@ void BrPerfMark(int bar, int r, int g, int b, int a);
 void BrTrackShadowDraw(int idx, unsigned int cars, int pass);
 void BrTrackDrawSetup(void);
 void BrObjSelCycle(void);
-BrMtx *BrMtxAlloc(void);
-void guMtxF2L(float *mf, BrMtx *m);
+Mtx *BrMtxAlloc(void);
+void guMtxF2L(float *mf, Mtx *m);
 /* -- end declarations -- */
 /* -- declarations: BrTrackDrawSetup -- */
 #include "tgr/car.h"
@@ -782,13 +780,13 @@ void BrTrackDraw(int pass)
   unsigned short obj;
   int billboard;
 #if TGR_REGION_JPN
-  BrMtx *mtx;
+  Mtx *mtx;
   int fl;
   BrTrackObj *o;
 #else
   int fl;
   BrTrackObj *o;
-  BrMtx *mtx;
+  Mtx *mtx;
 #endif
   int j;
   Gfx *g;
@@ -828,7 +826,7 @@ void BrTrackDraw(int pass)
   {
     Gfx *g_ = D_8028A858++;
 
-    gSPMatrix(g_, TGR_VA(0028A8C0), 6);
+    gSPMatrix(g_, &tgr_identity_mtx, 6);
   }
   gDPNoOp(D_8028A858++);
   gSPLookAtX(D_8028A858++, D_8028C774);
@@ -866,7 +864,7 @@ void BrTrackDraw(int pass)
   BrViewportApply();
   gSPMatrix(D_8028A858++, D_8028A878, 3);
   gDPNoOp(D_8028A858++);
-  gSPMatrix(D_8028A858++, TGR_VA(0028A8C0), 6);
+  gSPMatrix(D_8028A858++, &tgr_identity_mtx, 6);
   gSPNumLights(D_8028A858++, 1);
   gSPLight(D_8028A858++, &D_8028C640[D_8028C6A0].l, 1);
   gSPLight(D_8028A858++, &D_8028C640[D_8028C6A0], 2);
@@ -972,7 +970,7 @@ void BrTrackDraw(int pass)
       hi = 0.0f;
       lo = 0.f;
       if (!billboard) {
-        gSPMatrix(D_8028A858++, TGR_VA(0028A8C0), 2);
+        gSPMatrix(D_8028A858++, &tgr_identity_mtx, 2);
         billboard = 1;
       }
       s = BEF(o->m[0][0]) * D_8035D51C + 0.375f;
@@ -1065,10 +1063,7 @@ void BrTrackDraw(int pass)
         D_8031AB10[3][3] *= s;
       }
       guMtxF2L(D_8031AB10, mtx);
-      gSPForceMatrixQuarter(D_8028A858++, 0x9e, mtx);
-      gSPForceMatrixQuarter(D_8028A858++, 0x98, (const char *)mtx + 0x10);
-      gSPForceMatrixQuarter(D_8028A858++, 0x9a, (const char *)mtx + 0x20);
-      gSPForceMatrixQuarter(D_8028A858++, 0x9c, (const char *)mtx + 0x30);
+      gSPForceMatrix(D_8028A858++, mtx);
     } else {
       billboard = 0;
       mtx = BrMtxAlloc();
@@ -1154,7 +1149,7 @@ void BrTrackDraw(int pass)
     }
     D_8028C78C = last - D_8028C78C + split;
   }
-  gSPMatrix(D_8028A858++, TGR_VA(0028A8C0), 2);
+  gSPMatrix(D_8028A858++, &tgr_identity_mtx, 2);
   gSPClearGeometryMode(D_8028A858++, 0x10000);
   gDPPipeSync(D_8028A858++);
   BrPerfMark(0, 0, 0xB4, 0, 0xFF);

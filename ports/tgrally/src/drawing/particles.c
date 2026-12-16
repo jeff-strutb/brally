@@ -359,7 +359,7 @@ void BrSkidDraw(void)
       if ((car = TGR_PTR(char *, D_803239A0[i].x60)) == 0) {
         continue;
       }
-      gSPMatrix(D_8028A858++, car + 0x1D88, 6);
+      gSPMatrix(D_8028A858++, (Mtx *)(car + 0x1D88), 6);
       for (g = 0; g < 4; g++) {
         pt = (BrSkidPt *)(car + 0x19E8 + g * 0xD8);
         gSPVertex(D_8028A858++, car + 0x1110 + g * 0x240, 0x20, 0);

@@ -22,7 +22,7 @@ enum {
     GX_VIEWPORT,        /* p: Vp */
     GX_LOOKAT,          /* x: 0 x, 1 y; p: 16 bytes, the direction at +8 */
     GX_LIGHT,           /* x: light 1..8; p: Light (colour, then direction at +8) */
-    GX_FORCEMTX,        /* x: which quarter (0x98, 0x9A, 0x9C, 0x9E: G_MV_MATRIX_*); p: 16 bytes */
+    GX_FORCEMTX,        /* p: Mtx, the combined (model, view, projection) matrix given outright */
     GX_VTX,             /* x: count; y: first slot; p: Vtx[count] */
     GX_TRI1,            /* x, y, z: vertex slots */
     GX_TRI2,            /* x, y, z, then a: (u << 16 | v << 8 | w), two triangles */
@@ -84,8 +84,9 @@ typedef union {
 
 const Gfx *gx_data_list(const GfxData *d);   /* its commands, read once (platform/gfx/rcp.c) */
 
-/* the data the commands point at, as the cartridge lays it out (big-endian) */
-typedef struct { be32_t m[16]; } Mtx;
+/* a matrix: 16 floats, row-major, as the game computes them */
+typedef struct { float m[4][4]; } Mtx;
+extern const Mtx tgr_identity_mtx;
 
 typedef struct {
     be16_t ob[3];
@@ -234,7 +235,7 @@ typedef union {
 #define gDPTileSync(pkt)            GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL)
 #define gDPFullSync(pkt)            GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL)
 
-#define gSPMatrix(pkt, m, p)        GX_CMD(pkt, GX_MTX, p, 0, 0, 0, 0, GX_PTR(m))
+#define gSPMatrix(pkt, m, p)        GX_CMD(pkt, GX_MTX, p, 0, 0, 0, 0, (const Mtx *)(m))
 #define gSPViewport(pkt, v)         GX_CMD(pkt, GX_VIEWPORT, 0, 0, 0, 0, 0, GX_PTR(v))
 #define gSPDisplayList(pkt, dl)     GX_CMD(pkt, GX_CALL_DATA, 0, 0, 0, 0, 0, GX_PTR(dl))
 #define gSPCallList(pkt, list)      GX_CMD(pkt, GX_CALL, 0, 0, 0, 0, 0, (const Gfx *)(list))
@@ -298,9 +299,8 @@ typedef union {
     GX_CMD(pkt, GX_LIGHTCOL, n, 0, 0, col, 0, NULL);                    \
     GX_CMD(pkt, GX_LIGHTCOL, n, 4, 0, col, 0, NULL);                    \
 }
-/* a quarter of the combined matrix given outright (16 bytes of its fixed-point halves:
-   0x98, 0x9A, 0x9C, 0x9E) */
-#define gSPForceMatrixQuarter(pkt, q, p) GX_CMD(pkt, GX_FORCEMTX, q, 0, 0, 0, 0, GX_PTR(p))
+/* the combined matrix given outright (the model, view and projection in one) */
+#define gSPForceMatrix(pkt, m)  GX_CMD(pkt, GX_FORCEMTX, 0, 0, 0, 0, 0, (const Mtx *)(m))
 #define gSPLookAtX(pkt, l)  GX_CMD(pkt, GX_LOOKAT, 0, 0, 0, 0, 0, GX_PTR(l))
 #define gSPLookAtY(pkt, l)  GX_CMD(pkt, GX_LOOKAT, 1, 0, 0, 0, 0, GX_PTR(l))
 #define gDPSetAlphaCompare(pkt, type) \

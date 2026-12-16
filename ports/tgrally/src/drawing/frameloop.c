@@ -78,7 +78,6 @@ extern int D_8028A8A4;                  /* the viewport being used */
 extern char D_8028A900[];               /* the viewports (0x28 bytes each) */
 extern char D_801B5000[];               /* the low-res frame buffers */
 extern char D_801DA800[];
-#define D_0028A8C0 TGR_VA(0028A8C0)        /* a ROM offset */
 typedef struct BrTask {         /* an OSTask (0x40 bytes) */
   unsigned int type;
   unsigned int flags;
@@ -390,7 +389,7 @@ void BrFrameBegin(int hires)
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 6, 2, D_8028A89C);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0);
   gDPSetBlendColorRGBA(D_8028A858++, 0);
-  gSPMatrix(D_8028A858++, D_0028A8C0, 2);
+  gSPMatrix(D_8028A858++, &tgr_identity_mtx, 2);
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
@@ -1075,7 +1074,6 @@ void BrFrameEnd(void)
   D_8028A85C ^= 1;
 }
 
-#define OS_K0_TO_PHYSICAL(x) (tgr_addr32(x) - 0x80000000)
 
 /* WHAT IT DOES: Work out the race camera's view frustum for culling: the
  * far plane's centre (far along the camera's first axis) and its four
@@ -1148,7 +1146,7 @@ void BrMenuCameraSet(float w, float h)
   gSPPerspNormalize(D_8028A858++, D_8028A874);
   D_8028A878 = BrMtxAlloc();
   guMtxF2L(D_8031AA50, D_8028A878);
-  gSPMatrix(D_8028A858++, OS_K0_TO_PHYSICAL(D_8028A878), G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
+  gSPMatrix(D_8028A858++, D_8028A878, G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
 }
 
 /* WHAT IT DOES: Set a 320x240 screen-space camera (from z 290, 45 degrees,
@@ -1169,7 +1167,7 @@ void BrScreenCameraSet(float w, float h)
   gSPPerspNormalize(D_8028A858++, D_8028A874);
   D_8028A878 = BrMtxAlloc();
   guMtxF2L(D_8031AA50, D_8028A878);
-  gSPMatrix(D_8028A858++, OS_K0_TO_PHYSICAL(D_8028A878), G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
+  gSPMatrix(D_8028A858++, D_8028A878, G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
 }
 
 typedef struct {

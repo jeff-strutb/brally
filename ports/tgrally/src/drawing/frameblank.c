@@ -48,7 +48,6 @@ extern int D_8028A8A4;                  /* the viewport being used */
 extern char D_8028A900[];               /* the viewports (0x28 bytes each) */
 extern char D_801B5000[];               /* the low-res frame buffers */
 extern char D_801DA800[];
-#define D_0028A8C0 TGR_VA(0028A8C0)        /* a ROM offset */
 typedef struct BrTask {         /* an OSTask (0x40 bytes) */
   unsigned int type;
   unsigned int flags;

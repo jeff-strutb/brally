@@ -184,7 +184,7 @@ typedef struct BrCar {
     short skidKind[4][9];       /* 0x1D30  each point's surface */
     BrVec3 pos1d78;             /* 0x1D78  another position copy */
     char pad1d84[0x1D88 - 0x1D84];
-    be32_t mtx[16];             /* 0x1D88  an Mtx (RSP memory, big-endian) */
+    float mtx[4][4];            /* 0x1D88  an Mtx */
     char pad1dc8[0x1DCC - 0x1DC8];
     float heading;              /* 0x1DCC  of the camera, radians */
     char pad1dd0[0x1DD4 - 0x1DD0];

@@ -46,7 +46,6 @@ extern int D_8026FF5C;                  /* the start sequence is running */
 extern float D_8026FF60;                /* how far the scene model has risen */
 extern Gfx *D_8028A858;
 extern void *D_8028A878;
-extern Mtx D_8028A8C0;              /* the identity, as the RSP reads it */
 extern float D_8031AB10[4][4];
 /* -- end declarations -- */
 
@@ -168,7 +167,7 @@ void BrSceneModelDraw(void)
       m[3][2] = pos[2] + 2.0f + D_8026FF60;
       BrVec3MulAdd(m[3], m[3], m[0], -0.3f);
       BrVec3MulAdd(m[3], m[3], m[1], -0.6f);
-      gSPMatrix(D_8028A858++, &D_8028A8C0, 6);
+      gSPMatrix(D_8028A858++, &tgr_identity_mtx, 6);
       gSPMatrix(D_8028A858++, D_8028A878, 3);
       guScaleF(D_8031AB10, 1.0f / 1024, 1.0f / 1024, 1.0f / 1024);
       guMtxCatF(D_8031AB10, m, m);

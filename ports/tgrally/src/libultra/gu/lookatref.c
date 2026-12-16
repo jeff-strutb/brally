@@ -5,7 +5,7 @@
 
 /* -- declarations -- */
 typedef float Matrix[4][4];
-typedef struct { int m[4][4]; } Mtx;
+typedef struct { float m[4][4]; } Mtx;
 void guMtxIdentF(float mf[4][4]);
 void guMtxF2L(float mf[4][4], Mtx *m);
 float sqrtf(float value);

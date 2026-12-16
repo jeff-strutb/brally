@@ -11,7 +11,7 @@ extern int D_8026FF08;
 extern int D_8026FF18;
 void BrPadInit(unsigned int *param_1);
 extern unsigned int D_8036A8E0[4][0x57];
-void guMtxIdent(int *m);
+void guMtxIdent(void *m);
 void BrMat4ResetW(float m[4][4]);
 void BrCarSetVel(BrCar *car, float x, float y, float z);
 void BrQuatToMat(float m[4][4], BrRbState *st);

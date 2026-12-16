@@ -12,10 +12,9 @@ extern Gfx *D_8028C75C;                 /* the shadow display list: next and sta
 extern Gfx *D_8028C760;
 extern short *D_8028C764;               /* vertex pool: next and start */
 extern short *D_8028C768;
-typedef struct BrMtx { be32_t m[16]; } BrMtx;           /* an Mtx */
 typedef struct BrLight { int w[4]; } BrLight;         /* a Light */
 typedef struct BrVp { be16_t v[16]; } BrVp;            /* 32 bytes */
-extern BrMtx D_8036AE50[2][257];
+extern Mtx D_8036AE50[2][257];
 extern BrLight D_80372ED0[2][21];
 extern BrVp D_80373170[2][21];
 extern char D_803554C0[2][16000];
@@ -51,7 +50,7 @@ void BrVtxPoolsReset(void)
 /* WHAT IT DOES: Hand out the next matrix slot of this frame's pool (256
  * slots); past the end it keeps returning the last one. */
 /* @implements 0x80255CD0 tgr BrMtxAlloc */
-BrMtx *BrMtxAlloc(void)
+Mtx *BrMtxAlloc(void)
 {
   if (D_8028DFB0 < 256) {
     return &D_8036AE50[D_8028A85C][D_8028DFB0++];

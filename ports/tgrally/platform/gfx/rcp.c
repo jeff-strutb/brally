@@ -164,52 +164,16 @@ static void m4_mul(M4 *r, const M4 *a, const M4 *b)
     *r = t;
 }
 
-/* a fixed-point Mtx (16 integer halves, then 16 fraction halves) */
-static void m4_load(M4 *r, const uint8_t *p)
+static void m4_load(M4 *r, const Mtx *m)
 {
-    int i, j;
-    for (i = 0; i < 4; i++)
-        for (j = 0; j < 4; j++) {
-            int32_t hi = (int16_t)be16(p + (i * 4 + j) * 2);
-            uint32_t lo = be16(p + 32 + (i * 4 + j) * 2);
-            r->m[i][j] = (float)((hi * 65536 + (int32_t)lo) / 65536.0);
-        }
+    memcpy(r->m, m->m, sizeof r->m);
 }
-
-/* the combined matrix as s15.16 numbers: a forced matrix replaces a quarter of
- * its integer or fraction halves at a time (forced_quarter) */
-static int32_t s_mvp_fx[16];
 
 static void mvp_update(void)
 {
-    int i;
     if (s_mvp_forced)
         return;
     m4_mul(&s_mvp, &s_mv[s_mvn], &s_proj);
-    for (i = 0; i < 16; i++) {
-        double f = floor((double)s_mvp.m[i / 4][i % 4] * 65536.0);
-        s_mvp_fx[i] = f >= 2147483647.0 ? INT32_MAX : f <= -2147483648.0 ? INT32_MIN : (int32_t)f;
-    }
-}
-
-/* a quarter of a forced combined matrix (0x98, 0x9A, 0x9C, 0x9E: the integer
- * halves of rows 0-1 come second, of rows 2-3 third, the fractions fourth and
- * first): eight halves */
-static void forced_quarter(int idx, const uint8_t *p)
-{
-    static const int quarter[4] = { 1, 2, 3, 0 };
-    int q = quarter[((idx - 0x98) / 2) & 3], j;
-    for (j = 0; j < 8; j++) {
-        int e = q * 8 + j;
-        uint32_t h = be16(p + j * 2);
-        if (e < 16)
-            s_mvp_fx[e] = (int32_t)((uint32_t)s_mvp_fx[e] & 0xFFFF) | (int32_t)(h << 16);
-        else
-            s_mvp_fx[e - 16] = (int32_t)(((uint32_t)s_mvp_fx[e - 16] & 0xFFFF0000u) | h);
-    }
-    for (j = 0; j < 16; j++)
-        s_mvp.m[j / 4][j % 4] = (float)(s_mvp_fx[j] / 65536.0);
-    s_mvp_forced = 1;
 }
 
 /* a light's direction in model space (the modelview's transpose applied) */
@@ -1249,11 +1213,6 @@ static void read_cmd(Gfx *g, uint32_t w0, uint32_t w1)
     int op = (int)(w0 >> 24);
     memset(g, 0, sizeof *g);
     switch (op) {
-    case 0x01:
-        g->op = GX_MTX;
-        g->x = (uint8_t)(w0 >> 16);
-        g->p = word_ptr(w1);
-        break;
     case 0x03: {
         int idx = (w0 >> 16) & 0xFF;
         g->p = word_ptr(w1);
@@ -1265,9 +1224,6 @@ static void read_cmd(Gfx *g, uint32_t w0, uint32_t w1)
         } else if (idx >= 0x86 && idx <= 0x94) {
             g->op = GX_LIGHT;
             g->x = (uint8_t)((idx - 0x86) / 2 + 1);
-        } else if (idx >= 0x98 && idx <= 0x9E) {
-            g->op = GX_FORCEMTX;
-            g->x = (uint8_t)idx;
         }
         break;
     }
@@ -1419,7 +1375,7 @@ static void run(const Gfx *g)
         case GX_MTX: {
             M4 m;
             int p = c->x;
-            m4_load(&m, (const uint8_t *)c->p);
+            m4_load(&m, (const Mtx *)c->p);
             if (p & 1) {                              /* projection */
                 if (p & 2)
                     s_proj = m;
@@ -1472,7 +1428,8 @@ static void run(const Gfx *g)
             break;
         }
         case GX_FORCEMTX:
-            forced_quarter(c->x, (const uint8_t *)c->p);
+            m4_load(&s_mvp, (const Mtx *)c->p);
+            s_mvp_forced = 1;
             break;
         case GX_VTX:
             load_vertices((const uint8_t *)c->p, c->x, c->y);

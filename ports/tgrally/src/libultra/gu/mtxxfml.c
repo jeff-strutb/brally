@@ -3,7 +3,7 @@
  */
 
 /* -- declarations -- */
-typedef struct { int m[4][4]; } Mtx;
+typedef struct { float m[4][4]; } Mtx;
 void guMtxL2F(float mf[4][4], Mtx *m);
 void guMtxXFMF(float mf[4][4], float x, float y, float z, float *ox, float *oy, float *oz);
 /* -- end declarations -- */

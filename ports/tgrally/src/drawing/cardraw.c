@@ -30,7 +30,7 @@ extern float D_8031AB10[4][4];
 void guScaleF(float mf[4][4], float x, float y, float z);
 void guMtxCatF(float m[4][4], float n[4][4], float r[4][4]);
 void guMtxF2L(float mf[4][4], void *m);
-void *BrMtxAlloc(void);
+Mtx *BrMtxAlloc(void);
 void BrMat4FitRange(float m[4][4]);
 /* -- end declarations -- */
 
@@ -158,7 +158,7 @@ void BrCarPlaceWheels(int n)
 void BrCarDrawWheels(BrCar *car)
 {
   int i;
-  char *m;
+  Mtx *m;
 
   if (BE32(D_8028AB08->dl2[0][0]) != 0) {
     for (i = 0; i < 4; i++) {
@@ -174,19 +174,16 @@ void BrCarDrawWheels(BrCar *car)
       }
       guScaleF(D_8031AB50, 0.003921569f, 0.003921569f, 0.003921569f);
       guMtxCatF(D_8031AB50, car->wheelMtx[i], D_80351CC0);
-      m = (char *)BrMtxAlloc();
+      m = BrMtxAlloc();
       do {
       } while (0);
-      guMtxF2L(D_80351CC0, (void *)m);
+      guMtxF2L(D_80351CC0, m);
       gSPMatrix(D_8028A858++, m, 6);
       guMtxCatF(D_80351CC0, D_8031AA50, D_8031AB10);
       BrMat4FitRange(D_8031AB10);
-      m = (char *)BrMtxAlloc();
-      guMtxF2L(D_8031AB10, (void *)m);
-      gSPForceMatrixQuarter(D_8028A858++, 0x9e, m);
-      gSPForceMatrixQuarter(D_8028A858++, 0x98, m + 0x10);
-      gSPForceMatrixQuarter(D_8028A858++, 0x9a, m + 0x20);
-      gSPForceMatrixQuarter(D_8028A858++, 0x9c, m + 0x30);
+      m = BrMtxAlloc();
+      guMtxF2L(D_8031AB10, m);
+      gSPForceMatrix(D_8028A858++, m);
       gSPTexture(D_8028A858++, 0xffff, 0xffff, 0, 0, 1);
       gSPClearGeometryMode(D_8028A858++, 0xc0000);
       gDPTileSync(D_8028A858++);
@@ -241,8 +238,8 @@ void BrCarVisibility(BrCar *car)
 }
 
 /* -- declarations: BrCarDrawBody -- */
-extern unsigned int D_80351CA0[];       /* per slot: the car's model matrix */
-extern unsigned int D_80351CB0[];       /* per slot: the car's lighting matrix */
+extern Mtx *D_80351CA0[];               /* per slot: the car's model matrix */
+extern Mtx *D_80351CB0[];               /* per slot: the car's lighting matrix */
 extern GfxData D_8028A9C8[];                /* the car setup display list */
 extern char D_8028A9F0[];               /* the two lights */
 extern char D_8028A9F8[];
@@ -436,12 +433,12 @@ void BrCarDraw(BrCar *car, int lodBias)
   }
   guScaleF(D_8031AB50, D_802A9ED4, D_802A9ED4, D_802A9ED4);
   guMtxCatF(D_8031AB50, car->mtx0, D_80351CC0);
-  D_80351CA0[car->slot] = tgr_addr32(BrMtxAlloc());
-  guMtxF2L(D_80351CC0, TGR_PTR(void *, D_80351CA0[car->slot]));
+  D_80351CA0[car->slot] = BrMtxAlloc();
+  guMtxF2L(D_80351CC0, D_80351CA0[car->slot]);
   guMtxCatF(D_80351CC0, D_8031AA50, D_8031AB10);
   BrMat4FitRange(D_8031AB10);
-  D_80351CB0[car->slot] = tgr_addr32(BrMtxAlloc());
-  guMtxF2L(D_8031AB10, TGR_PTR(void *, D_80351CB0[car->slot]));
+  D_80351CB0[car->slot] = BrMtxAlloc();
+  guMtxF2L(D_8031AB10, D_80351CB0[car->slot]);
   if (car == D_8028AAF0 && (TGR_PTR(BrCarCam *, car->cam) == &car->cams[0] || TGR_PTR(BrCarCam *, car->cam) == &car->cam4) && D_8028AA70 == 0) {
     return;
   }
@@ -595,10 +592,7 @@ void BrCarDraw(BrCar *car, int lodBias)
   if (car->colour[3] == 2) {
     BrCarDrawWheels(car);
   }
-  gSPForceMatrixQuarter(D_8028A858++, 0x9E, D_80351CB0[car->slot]);
-  gSPForceMatrixQuarter(D_8028A858++, 0x98, D_80351CB0[car->slot] + 0x10);
-  gSPForceMatrixQuarter(D_8028A858++, 0x9A, D_80351CB0[car->slot] + 0x20);
-  gSPForceMatrixQuarter(D_8028A858++, 0x9C, D_80351CB0[car->slot] + 0x30);
+  gSPForceMatrix(D_8028A858++, D_80351CB0[car->slot]);
   gDPSetTextureImage(D_8028A858++, 0, 2, 1, &D_8028C340);
   gDPTileSync(D_8028A858++);
   gDPSetTile(D_8028A858++, 0, 0, 0, 0x1E0, 7, 0, 0, 0, 0, 0, 0, 0);
@@ -878,10 +872,7 @@ void BrCarDrawBody(BrCar *car)
     D_8028AB08 = (BrCarModel *)TGR_PTR(char *, car->model);
     gSPMatrix(D_8028A858++, D_80351CA0[car->slot], 6);
     gSPMatrix(D_8028A858++, D_8028A878, 3);
-    gSPForceMatrixQuarter(D_8028A858++, 0x9e, D_80351CB0[car->slot]);
-    gSPForceMatrixQuarter(D_8028A858++, 0x98, D_80351CB0[car->slot] + 0x10);
-    gSPForceMatrixQuarter(D_8028A858++, 0x9a, D_80351CB0[car->slot] + 0x20);
-    gSPForceMatrixQuarter(D_8028A858++, 0x9c, D_80351CB0[car->slot] + 0x30);
+    gSPForceMatrix(D_8028A858++, D_80351CB0[car->slot]);
     gSPDisplayList(D_8028A858++, D_8028A9C8);
     BrTexLoad(5, BEPTR(void *, D_8028AB08->parts));
     gDPPipeSync(D_8028A858++);
