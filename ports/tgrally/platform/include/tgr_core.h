@@ -9,7 +9,6 @@
 #include <string.h>
 #include <stdio.h>
 #endif
-#include "tgr_addr.h"
 #endif
 
 #ifndef TGR_CORE_HELPERS
@@ -117,11 +116,9 @@ static inline void bef_wr(bef_t *p, float v)      { tgr_wrf(p, v); }
 #define BE16(f)        _Generic((f), be16_t: be16_rd(&(f)))
 #define BES16(f)       ((int16_t)_Generic((f), be16_t: be16_rd(&(f))))
 #define BEF(f)         _Generic((f), bef_t: bef_rd(&(f)))
-#define BEPTR(T, f)    ((T)tgr_ptr32(_Generic((f), be32_t: be32_rd(&(f)))))
 #define SET32(f, v)    _Generic((f), be32_t: be32_wr(&(f), (uint32_t)(v)))
 #define SET16(f, v)    _Generic((f), be16_t: be16_wr(&(f), (uint16_t)(v)))
 #define SETF(f, v)     _Generic((f), bef_t: bef_wr(&(f), (v)))
-#define SETPTR(f, p)   _Generic((f), be32_t: be32_wr(&(f), tgr_addr32(p)))
 
 /* A float to an unsigned integer as the game's code does it.  IDO converts
  * through the FPU with exceptions checked: a value outside [0, 2^32)

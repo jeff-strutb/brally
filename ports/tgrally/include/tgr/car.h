@@ -307,7 +307,7 @@ void BrCtlAi(BrCar *car);
 /* A car's model file (0x60 bytes each), a table at 0x8028AE0C: cartridge
  * data, lifted as it stands (its name an address in the N64's layout). */
 typedef struct BrCarModelRec {
-    TgrAddr name;               /* 0x00  the car's name (char *) */
+    const char *name;           /* 0x00  the car's name */
     int x04[4];                 /* 0x04 */
     int rom;                    /* 0x14  ROM address of the model file */
     int present;                /* 0x18  non-zero when the car is in this build */

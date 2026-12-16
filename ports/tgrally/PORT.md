@@ -29,8 +29,8 @@ byte for byte), so `tools/sync.py` merges its progress in: each `src/tgrally`
 file changed since the fork commit is merged three ways (base: the fork
 commit, theirs: `src/tgrally` at HEAD, ours: the port's file). Conflicts are
 resolved by hand, keeping the decomp's new code and the port's conversions;
-`sync.py --resolved` then runs `tools/errfix.py` and `tools/abicheck.py` over
-the merged files and moves the stamp. After a sync, rebuild and run the
+`sync.py --resolved` then runs `tools/abicheck.py` over the merged files and
+moves the stamp. After a sync, rebuild and run the
 suite. `src/tgrally` itself is never edited for the port.
 
 A function M2 restructures (arms swapped, blocks moved) is better rebuilt

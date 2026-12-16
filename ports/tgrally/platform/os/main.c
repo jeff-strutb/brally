@@ -63,7 +63,6 @@ int main(int argc, char **argv)
         return 1;
     }
     tgr_pak_init();
-    tgr_addr_init();
     tgr_lift();
     tgr_sin_init();
     tgr_gfx_init();

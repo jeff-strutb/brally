@@ -10,7 +10,6 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "tgr_os.h"
-#include "tgr_addr.h"
 
 /* ---- the run ---------------------------------------------------------------- */
 typedef struct TgrConfig {
@@ -35,7 +34,6 @@ int tgr_romdata_load(void);                         /* 1 when the data is in pla
 void tgr_rom_read(uint32_t off, void *dst, uint32_t n);
 void tgr_sin_init(void);                    /* libultra's sine table, from the data (os/io.c) */
 
-void tgr_addr_init(void);                    /* the native tables' pages (os/addr.c) */
 void tgr_lift(void);                        /* the cartridge's data into the objects (os/lift.c) */
 /* the native memory the original address a names in the cartridge's data or
  * a fixed area: what the addresses in the cartridge's display lists mean */

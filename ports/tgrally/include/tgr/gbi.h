@@ -124,9 +124,9 @@ Vtx *gx_vtx_native(const void *v);       /* the native vertex a loaded model's f
  * are read (gx_mesh_end); a second call with the same addr replaces. */
 void gx_mesh_base(uint32_t addr, const void *mem, uint32_t size);
 
-typedef struct {
-    be16_t vscale[4];
-    be16_t vtrans[4];
+typedef struct {                /* the viewport: scale and translation, in quarter pixels */
+    int16_t vscale[4];
+    int16_t vtrans[4];
 } Vp_t;
 
 typedef union {

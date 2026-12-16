@@ -47,7 +47,7 @@ if grep -q '^FAIL' $OUT/compile.txt; then
   exit 1
 fi
 $CC -c $PFLAGS -fno-builtin -w $OUT/gen/tgr_syms.c -o $OUT/plat/tgr_syms.o
-$CC -c $OUT/gen/arena.s -o $OUT/plat/arena.o
+$CC -c $OUT/gen/objects.s -o $OUT/plat/objects.o
 ROMDATA=${ROMDATA:-embed}
 if [ "$ROMDATA" = embed ]; then
   ${PYTHON:-.venv/bin/python} ports/tgrally/tools/assets.py $OUT/assets
@@ -58,7 +58,7 @@ else
   BLOB=
 fi
 
-SRCS="$P/os/addr.c $P/os/romdata.c $P/os/lift.c $P/os/thread.c $P/os/io.c $P/os/si.c $P/os/main.c \
+SRCS="$P/os/romdata.c $P/os/lift.c $P/os/thread.c $P/os/io.c $P/os/si.c $P/os/main.c \
       $P/audio/mixer.c $P/audio/out.c $P/gfx/gfx.c $P/gfx/rcp.c $P/libc/xprintf.c $P/libc/bstring.c \
       ports/brally/platform/render/brr_png.c"
 # the OS layer under the host: Windows or POSIX (Linux: POSIX)
@@ -156,9 +156,9 @@ if [ "$HOST" = lib ]; then
   # the target's own archiver (the system one cannot index Windows objects)
   # (the Mac's own ar indexes Mach-O only; mingw-w64's reads ELF too)
   case "$EXE$LINUX" in .exe|1) AR=${AR:-x86_64-w64-mingw32-ar};; *) AR=${AR:-ar};; esac
-  $AR rcs $OUT/libtgrally.a $CORE $OUT/plat/tgr_syms.o $OUT/plat/arena.o $BLOB $OBJS
+  $AR rcs $OUT/libtgrally.a $CORE $OUT/plat/tgr_syms.o $OUT/plat/objects.o $BLOB $OBJS
   echo "archived $OUT/libtgrally.a (host $HOST, renderer $RENDER)"
   exit 0
 fi
-$LD ${LDFLAGS_TGR} -o $OUT/tgrally$EXE $CORE $OUT/plat/tgr_syms.o $OUT/plat/arena.o $BLOB $OBJS $LIBS $VKLIBS $D3DLIBS $GLLIBS $OSLIBS
+$LD ${LDFLAGS_TGR} -o $OUT/tgrally$EXE $CORE $OUT/plat/tgr_syms.o $OUT/plat/objects.o $BLOB $OBJS $LIBS $VKLIBS $D3DLIBS $GLLIBS $OSLIBS
 echo "linked $OUT/tgrally$EXE (host $HOST, renderer $RENDER)"

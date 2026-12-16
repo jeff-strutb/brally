@@ -1516,6 +1516,20 @@ static const Mtx *data_mtx(const uint8_t *p)
     return m;
 }
 
+/* a viewport a model's list names, in the cartridge's byte order, as the native one */
+static const Vp *data_vp(const uint8_t *p)
+{
+    Vp *v = (Vp *)malloc(sizeof *v);
+    int i;
+    if (!v)
+        return NULL;
+    for (i = 0; i < 4; i++) {
+        v->vp.vscale[i] = (int16_t)be16(p + 2 * i);
+        v->vp.vtrans[i] = (int16_t)be16(p + 8 + 2 * i);
+    }
+    return v;
+}
+
 /* one of a data list's F3DEX commands, as the native command it says (the texture
    loads are folded: read_cmd) */
 static void read_plain(Gfx *g, uint32_t w0, uint32_t w1)
@@ -1531,8 +1545,10 @@ static void read_plain(Gfx *g, uint32_t w0, uint32_t w1)
     case 0x03: {
         int idx = (w0 >> 16) & 0xFF;
         g->p = word_ptr(w1);
-        if (idx == 0x80)
+        if (idx == 0x80) {
             g->op = GX_VIEWPORT;
+            g->p = g->p ? data_vp((const uint8_t *)g->p) : NULL;
+        }
         else if (idx == 0x82 || idx == 0x84) {
             g->op = GX_LOOKAT;
             g->x = idx == 0x82;
@@ -1778,13 +1794,13 @@ static void run(const Gfx *g)
             break;
         }
         case GX_VIEWPORT: {
-            const uint8_t *a = (const uint8_t *)c->p;
-            s_vp.sx = (int16_t)be16(a) / 4.0f;
-            s_vp.sy = (int16_t)be16(a + 2) / 4.0f;
-            s_vp.sz = (int16_t)be16(a + 4) / 4.0f;
-            s_vp.tx = (int16_t)be16(a + 8) / 4.0f;
-            s_vp.ty = (int16_t)be16(a + 10) / 4.0f;
-            s_vp.tz = (int16_t)be16(a + 12) / 4.0f;
+            const Vp_t *v = &((const Vp *)c->p)->vp;
+            s_vp.sx = v->vscale[0] / 4.0f;
+            s_vp.sy = v->vscale[1] / 4.0f;
+            s_vp.sz = v->vscale[2] / 4.0f;
+            s_vp.tx = v->vtrans[0] / 4.0f;
+            s_vp.ty = v->vtrans[1] / 4.0f;
+            s_vp.tz = v->vtrans[2] / 4.0f;
             if (s_log)
                 fprintf(stderr, "viewport scale %g %g %g trans %g %g %g\n", s_vp.sx, s_vp.sy, s_vp.sz, s_vp.tx, s_vp.ty, s_vp.tz);
             break;

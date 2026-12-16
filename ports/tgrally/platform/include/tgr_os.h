@@ -6,15 +6,11 @@
  * Every core TU is compiled with this header forced in, so a TU's own
  * declaration of one of these that disagrees with it is an error.
  *
- * The objects the game allocates (the Controller Pak's handle, the pads'
- * state) live in game memory at their original addresses, so they keep the
- * layout they had on the N64: an address in them is a 4-byte original address
- * (TgrAddr). */
+ * The Controller Pak's handle keeps the layout it has on the pak's side (its
+ * reserved word is the libultra struct's, unused). */
 #ifndef TGR_OS_H
 #define TGR_OS_H
 #include <stdint.h>
-
-typedef uint32_t TgrAddr;           /* an original address (tgr_addr.h) */
 
 typedef struct {                    /* one controller's state, as the game keeps it */
     uint16_t button;
@@ -31,7 +27,7 @@ typedef struct {                    /* what is plugged into a controller port */
 
 typedef struct {                    /* 0x68 bytes */
     int32_t status;
-    TgrAddr reserved;
+    uint32_t reserved;
     int32_t channel;
     uint8_t id[32];
     uint8_t label[32];

@@ -139,13 +139,10 @@ def main():
 
 
 def finish(to, files):
-    """the decomp's spellings the arena model must convert (raw display-list
-    words, pointer casts) are rewritten where the compiler flags them; then
-    the stamp moves"""
-    paths = [os.path.join(SRC, f) for f in files if f.endswith('.c')]
-    paths = [p for p in paths if os.path.exists(p)]   # a file the decomp deleted
-    if paths:
-        subprocess.run([sys.executable, os.path.join(ROOT, 'ports/tgrally/tools/errfix.py')] + paths, cwd=ROOT)
+    """the merged files' layouts are checked; then the stamp moves.  (The
+    decomp's addresses, raw display-list words and big-endian reads are the
+    port's to convert by hand, natively: there is no arena to rewrite them
+    for.)"""
     subprocess.run([sys.executable, os.path.join(ROOT, 'ports/tgrally/tools/abicheck.py')], cwd=ROOT)
     open(STAMP, 'w').write(to + '\n')
     if os.path.exists(STAMP + '.pending'):

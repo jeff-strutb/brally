@@ -20,7 +20,6 @@
 #include "tgr/vec.h"
 #include "tgr/gbi.h"
 
-typedef struct { bef_t x, y, z; } BrVec3be;    /* a BrVec3 in cartridge data left as loaded (a car model's) */
 
 /* a track object */
 typedef struct BrTrackObj {
@@ -172,106 +171,35 @@ extern unsigned char tgr_trackblob[BR_TRACK_BLOB];
 
 #define D_80025C00          tgr_track           /* the decomp's name for it, for the files not yet converted */
 
-/* Vectors and matrices of cartridge data left as loaded (a car model's),
- * as native floats.  Each helper takes either those or native ones. */
-static inline void br_vec3_from_be(float *out, const BrVec3be *v)
-{
-    out[0] = BEF(v->x);
-    out[1] = BEF(v->y);
-    out[2] = BEF(v->z);
-}
-static inline void br_vec3_from_f(float *out, const BrVec3 *v)
+/* Vectors and matrices as the vector routines take them: a BrVec3 is three
+ * floats, read and written in place. */
+static inline void br_vec3_from(float *out, const BrVec3 *v)
 {
     out[0] = v->x;
     out[1] = v->y;
     out[2] = v->z;
 }
-#define br_vec3_from(out, v) _Generic((v), BrVec3be *: br_vec3_from_be, const BrVec3be *: br_vec3_from_be, \
-                                      default: br_vec3_from_f)(out, v)
-/* a vector read natively, for code that hands it to the vector routines: a
- * short-lived copy of one left as loaded (one of 32 in turn), never written
- * through; one already native is itself */
-static inline BrVec3 *brv_be(const BrVec3be *p)
-{
-    static BrVec3 ring[32];
-    static int k;
-    BrVec3 *v = &ring[k++ & 31];
-    v->x = BEF(p->x);
-    v->y = BEF(p->y);
-    v->z = BEF(p->z);
-    return v;
-}
-static inline BrVec3 *brv_f(BrVec3 *p) { return p; }
-#define BRV(p) _Generic((p), BrVec3be *: brv_be, const BrVec3be *: brv_be, default: brv_f)(p)
-/* the same for a few floats (posts, rows: up to 4) and matrices */
-static inline float *brf_be(const bef_t *p)
-{
-    static float ring[32][4];
-    static int k;
-    float *v = ring[k++ & 31];
-    v[0] = BEF(p[0]);
-    v[1] = BEF(p[1]);
-    v[2] = BEF(p[2]);
-    v[3] = BEF(p[3]);
-    return v;
-}
-static inline float *brf_f(float *p) { return p; }
-#define BRF(p) _Generic((p), bef_t *: brf_be, const bef_t *: brf_be, default: brf_f)(p)
-static inline float (*brm_be(const bef_t (*m)[4]))[4]
-{
-    static float ring[8][4][4];
-    static int k;
-    float (*v)[4] = ring[k++ & 7];
-    int i, j;
-    for (i = 0; i < 4; i++)
-        for (j = 0; j < 4; j++)
-            v[i][j] = BEF(m[i][j]);
-    return v;
-}
-static inline float (*brm_f(float (*m)[4]))[4] { return m; }
-#define BRM(m) _Generic((m), bef_t (*)[4]: brm_be, const bef_t (*)[4]: brm_be, default: brm_f)(m)
-static inline void br_vec3_to_be(BrVec3be *v, const float *in)
-{
-    SETF(v->x, in[0]);
-    SETF(v->y, in[1]);
-    SETF(v->z, in[2]);
-}
-static inline void br_vec3_to_f(BrVec3 *v, const float *in)
+#define BRV(p) (p)
+#define BRF(p) (p)
+#define BRM(m) (m)
+static inline void br_vec3_to(BrVec3 *v, const float *in)
 {
     v->x = in[0];
     v->y = in[1];
     v->z = in[2];
 }
-#define br_vec3_to(v, in) _Generic((v), BrVec3be *: br_vec3_to_be, default: br_vec3_to_f)(v, in)
-static inline void br_mat4_to_be(bef_t (*m)[4], float (*in)[4])
-{
-    int i, j;
-    for (i = 0; i < 4; i++)
-        for (j = 0; j < 4; j++)
-            SETF(m[i][j], in[i][j]);
-}
-static inline void br_mat4_to_f(float (*m)[4], float (*in)[4])
+static inline void br_mat4_to(float (*m)[4], float (*in)[4])
 {
     int i, j;
     for (i = 0; i < 4; i++)
         for (j = 0; j < 4; j++)
             m[i][j] = in[i][j];
 }
-#define br_mat4_to(m, in) _Generic((m), bef_t (*)[4]: br_mat4_to_be, default: br_mat4_to_f)(m, in)
-static inline void br_mat4_from_be(float (*out)[4], const bef_t (*m)[4])
-{
-    int i, j;
-    for (i = 0; i < 4; i++)
-        for (j = 0; j < 4; j++)
-            out[i][j] = BEF(m[i][j]);
-}
-static inline void br_mat4_from_f(float (*out)[4], const float (*m)[4])
+static inline void br_mat4_from(float (*out)[4], const float (*m)[4])
 {
     int i, j;
     for (i = 0; i < 4; i++)
         for (j = 0; j < 4; j++)
             out[i][j] = m[i][j];
 }
-#define br_mat4_from(out, m) _Generic((m), bef_t (*)[4]: br_mat4_from_be, const bef_t (*)[4]: br_mat4_from_be, \
-                                      default: br_mat4_from_f)(out, m)
 #endif

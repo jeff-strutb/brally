@@ -437,30 +437,30 @@ void BrViewportSet(int x, int y, int w, int h, int scissor)
   }
   if (w < 0) {
     if (D_8028A8AC != 0) {
-      SET16(D_80318CD0[D_8028AB60].vp.vscale[0], (short)(int)(w * -2));
+      D_80318CD0[D_8028AB60].vp.vscale[0] = (short)(int)(w * -2);
     } else {
-      SET16(D_80318CD0[D_8028AB60].vp.vscale[0], (short)(int)(w * 2));
+      D_80318CD0[D_8028AB60].vp.vscale[0] = (short)(int)(w * 2);
     }
     w = -w;
     D_8028A8A8 = 1;
   } else {
     if (D_8028A8AC != 0) {
-      SET16(D_80318CD0[D_8028AB60].vp.vscale[0], (short)(int)(w * -2));
+      D_80318CD0[D_8028AB60].vp.vscale[0] = (short)(int)(w * -2);
     } else {
-      SET16(D_80318CD0[D_8028AB60].vp.vscale[0], (short)(int)(w * 2));
+      D_80318CD0[D_8028AB60].vp.vscale[0] = (short)(int)(w * 2);
     }
     D_8028A8A8 = 0;
   }
-  SET16(D_80318CD0[D_8028AB60].vp.vscale[1], (short)(int)(h * 2));
-  SET16(D_80318CD0[D_8028AB60].vp.vscale[2], (short)(int)(0x1ff));
-  SET16(D_80318CD0[D_8028AB60].vp.vscale[3], (short)(int)(0));
-  SET16(D_80318CD0[D_8028AB60].vp.vtrans[0], (short)(int)((x * 2 + w) * 2));
-  SET16(D_80318CD0[D_8028AB60].vp.vtrans[1], (short)(int)((y * 2 + h) * 2));
-  SET16(D_80318CD0[D_8028AB60].vp.vtrans[2], (short)(int)(0x1ff));
-  SET16(D_80318CD0[D_8028AB60].vp.vtrans[3], (short)(int)(0));
+  D_80318CD0[D_8028AB60].vp.vscale[1] = (short)(int)(h * 2);
+  D_80318CD0[D_8028AB60].vp.vscale[2] = (short)(int)(0x1ff);
+  D_80318CD0[D_8028AB60].vp.vscale[3] = (short)(int)(0);
+  D_80318CD0[D_8028AB60].vp.vtrans[0] = (short)(int)((x * 2 + w) * 2);
+  D_80318CD0[D_8028AB60].vp.vtrans[1] = (short)(int)((y * 2 + h) * 2);
+  D_80318CD0[D_8028AB60].vp.vtrans[2] = (short)(int)(0x1ff);
+  D_80318CD0[D_8028AB60].vp.vtrans[3] = (short)(int)(0);
   gSPViewport(D_8028A858++, &D_80318CD0[D_8028AB60]);
-  D_8028AB64 = BES16(D_80318CD0[D_8028AB60].vp.vscale[2]);
-  D_8028AB68 = BES16(D_80318CD0[D_8028AB60].vp.vtrans[2]);
+  D_8028AB64 = D_80318CD0[D_8028AB60].vp.vscale[2];
+  D_8028AB68 = D_80318CD0[D_8028AB60].vp.vtrans[2];
 }
 
 /* WHAT IT DOES: Take the next viewport in the ring and set it to the
@@ -476,17 +476,17 @@ void BrViewportFull(int x, int y, int w, int h, int scissor)
     BrScissorSet(x, y, w < 0 ? -w : w, h);
   }
   D_8028A8A8 = 0;
-  SET16(D_80318CD0[D_8028AB60].vp.vscale[0], (short)(int)(0x280));
-  SET16(D_80318CD0[D_8028AB60].vp.vscale[1], (short)(int)(0x1e0));
-  SET16(D_80318CD0[D_8028AB60].vp.vscale[2], (short)(int)(0x1ff));
-  SET16(D_80318CD0[D_8028AB60].vp.vscale[3], (short)(int)(0));
-  SET16(D_80318CD0[D_8028AB60].vp.vtrans[0], (short)(int)(0x280));
-  SET16(D_80318CD0[D_8028AB60].vp.vtrans[1], (short)(int)(0x1e0));
-  SET16(D_80318CD0[D_8028AB60].vp.vtrans[2], (short)(int)(0x1ff));
-  SET16(D_80318CD0[D_8028AB60].vp.vtrans[3], (short)(int)(0));
+  D_80318CD0[D_8028AB60].vp.vscale[0] = (short)(int)(0x280);
+  D_80318CD0[D_8028AB60].vp.vscale[1] = (short)(int)(0x1e0);
+  D_80318CD0[D_8028AB60].vp.vscale[2] = (short)(int)(0x1ff);
+  D_80318CD0[D_8028AB60].vp.vscale[3] = (short)(int)(0);
+  D_80318CD0[D_8028AB60].vp.vtrans[0] = (short)(int)(0x280);
+  D_80318CD0[D_8028AB60].vp.vtrans[1] = (short)(int)(0x1e0);
+  D_80318CD0[D_8028AB60].vp.vtrans[2] = (short)(int)(0x1ff);
+  D_80318CD0[D_8028AB60].vp.vtrans[3] = (short)(int)(0);
   gSPViewport(D_8028A858++, &D_80318CD0[D_8028AB60]);
-  D_8028AB64 = BES16(D_80318CD0[D_8028AB60].vp.vscale[2]);
-  D_8028AB68 = BES16(D_80318CD0[D_8028AB60].vp.vtrans[2]);
+  D_8028AB64 = D_80318CD0[D_8028AB60].vp.vscale[2];
+  D_8028AB68 = D_80318CD0[D_8028AB60].vp.vtrans[2];
 }
 
 /* WHAT IT DOES: Load the current viewport into the display list and keep
@@ -495,8 +495,8 @@ void BrViewportFull(int x, int y, int w, int h, int scissor)
 void BrViewportApply(void)
 {
   gSPViewport(D_8028A858++, &D_80318CD0[D_8028AB60]);
-  D_8028AB64 = BES16(D_80318CD0[D_8028AB60].vp.vscale[2]);
-  D_8028AB68 = BES16(D_80318CD0[D_8028AB60].vp.vtrans[2]);
+  D_8028AB64 = D_80318CD0[D_8028AB60].vp.vscale[2];
+  D_8028AB68 = D_80318CD0[D_8028AB60].vp.vtrans[2];
 }
 
 /* WHAT IT DOES: Draw a one-pixel outline round the w by h rectangle at
