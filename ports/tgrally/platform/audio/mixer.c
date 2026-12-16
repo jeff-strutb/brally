@@ -140,12 +140,6 @@ void BrMixBlock(void *music, int count, void *sfx, int second)
 }
 
 /* ---- not sound: the helpers the original's assembly kept with the mixer ------- */
-/* BrCopy16: two doublewords, from an original address */
-void BrCopy16(void *dst, unsigned int src)
-{
-    memcpy(dst, TGR_PTR(void *, src), 16);
-}
-
 /* BrFill64: the value doubled into a doubleword, 64 bytes at a time */
 void BrFill64(void *dst, int n, int value)
 {
