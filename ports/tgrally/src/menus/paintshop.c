@@ -1343,7 +1343,7 @@ void BrPaintFillRect(int sx0, int sy0, int sx1, int sy1)
   int t;
   int y;
 
-  tgr_dash_slot = (TGR_VA(8028DB60) >> 16) & 0xFF;  /* the saved s3's second byte (see tgr_dash_slot) */
+  tgr_dash_slot = 0x28;  /* the saved s3's second byte (see tgr_dash_slot) */
   x0 = (sx0 - D_8028DB94.x) >> 2; sy0 = (D_8028DB94.y + D_8028DB94.h - sy0) >> 2;
   x1 = (sx1 - D_8028DB94.x) >> 2; y1 = (D_8028DB94.y + D_8028DB94.h - sy1) >> 2;
   if (x1 < x0) {

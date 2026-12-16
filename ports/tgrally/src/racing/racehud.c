@@ -1,8 +1,10 @@
 /* racehud.c -- the race's frame hook: extra layers drawn over the 3-D view
  */
 #include "tgr/common.h"
+#include "tgr/load.h"
 #include "tgr/car.h"
 #include "tgr/gbi.h"
+#include "tgr/romimage.h"
 
 /* -- declarations -- */
 void BrSceneAnimate(void);
@@ -72,15 +74,6 @@ extern Gfx *D_8028A858;
 extern int D_8028A850;
 extern int D_8028A898;                 /* the texture filter mode */
 void BrTexSizeBits(int n, int *shift, int *mask);
-typedef struct BrHudImg {       /* an image record for the image drawer (0x14 bytes) */
-  char pad00[8];
-  TgrAddr data;         /* unsigned short * -- 0x08 */
-  unsigned short w;             /* 0x0C */
-  unsigned short h;             /* 0x0E */
-  char pad10[4];
-} BrHudImg;
-extern BrHudImg D_8028C7A8[2];         /* each view's rev counter face */
-extern BrHudImg D_8028C7D0[2];         /* and its rev-lamp frame */
 extern unsigned int D_8028C790[2];     /* the face loaded for each view: car | night << 8 */
 extern int D_8028C798[2];              /* the lamp frame loaded for each view */
 extern be16_t D_80361530[2][0x100];          /* each view's dial palette, as the RSP reads it */
@@ -88,9 +81,6 @@ extern be16_t D_80361930[0x100];     /* a dial palette as read from ROM */
 extern Vtx D_80361B30[2][2][4];   /* the needle quad, per frame buffer and view */
 extern int D_8028A85C;                 /* the frame buffer being built */
 extern int D_8028AA80;                 /* night */
-void BrRomRead(void *dst, int rom, int size);
-void BrRomImageDraw(BrHudImg *img, int x, int y, int w, int h, int a, int b, int c, int d,
-                   int e, int f, int g, int k, int l);
 unsigned int BrRandStep(void);
 float cosf(float a);
 float sinf(float a);
@@ -141,7 +131,7 @@ void BrHudDialDraw(void)
   int lit;
   be16_t *src;
   be16_t *dst;
-  BrHudImg *img;
+  BrRomImage *img;
   int lx;
   int ly;
   int lw;
@@ -149,8 +139,8 @@ void BrHudDialDraw(void)
   int dh;
   int u0[3];                   /* unused, like fx, fy, lit, src and dst: the frame has them */
 
-  x = 296 - D_8028C7A8[D_8028AAEC].w;
-  y = D_8031B2C8[D_8028AAEC].y + D_8031B2C8[D_8028AAEC].h - D_8028C7A8[D_8028AAEC].h - 4;
+  x = 296 - BrHudDial[D_8028AAEC].w;
+  y = D_8031B2C8[D_8028AAEC].y + D_8031B2C8[D_8028AAEC].h - BrHudDial[D_8028AAEC].h - 4;
   if (0.0f <= D_8028AAF0->xe38) {
     frame = D_8028AAF0->xe40 + 1;
   } else {
@@ -158,47 +148,47 @@ void BrHudDialDraw(void)
   }
   key = D_8028AAF0->kind | D_8028AA80 << 8;
   if (key != D_8028C790[D_8028AAEC]) {
-    D_8028C7A8[D_8028AAEC].w = D_8028AE0C[D_8028AAF0->kind].dialW;
-    D_8028C7A8[D_8028AAEC].h = D_8028AE0C[D_8028AAF0->kind].dialH;
-    BrRomRead(TGR_PTR(unsigned short *, D_8028C7A8[D_8028AAEC].data), D_8028AE0C[D_8028AAF0->kind].dialRom + 0x400,
-              D_8028C7A8[D_8028AAEC].w * D_8028C7A8[D_8028AAEC].h);
+    BrHudDial[D_8028AAEC].w = D_8028AE0C[D_8028AAF0->kind].dialW;
+    BrHudDial[D_8028AAEC].h = D_8028AE0C[D_8028AAF0->kind].dialH;
+    BrRomRead(BrHudDial[D_8028AAEC].file.data, D_8028AE0C[D_8028AAF0->kind].dialRom + 0x400,
+              BrHudDial[D_8028AAEC].w * BrHudDial[D_8028AAEC].h);
     BrRomRead(D_80361530[D_8028AAEC], D_8028AE0C[D_8028AAF0->kind].dialRom + D_8028AA80 * 0x200,
               0x200);
-    D_8028C7D0[D_8028AAEC].w = D_8028AE0C[D_8028AAF0->kind].lampW;
-    D_8028C7D0[D_8028AAEC].h = D_8028AE0C[D_8028AAF0->kind].lampH;
+    BrHudLamp[D_8028AAEC].w = D_8028AE0C[D_8028AAF0->kind].lampW;
+    BrHudLamp[D_8028AAEC].h = D_8028AE0C[D_8028AAF0->kind].lampH;
     D_8028C790[D_8028AAEC] = key;
     goto read;
   }
   if (frame != D_8028C798[D_8028AAEC]) {
   read:
-    BrRomRead(TGR_PTR(unsigned short *, D_8028C7D0[D_8028AAEC].data),
-              D_8028C7D0[D_8028AAEC].h * D_8028C7D0[D_8028AAEC].w * frame +
-                  (D_8028AE0C[D_8028AAF0->kind].dialRom + D_8028C7A8[D_8028AAEC].w * D_8028C7A8[D_8028AAEC].h) + 0x400,
-              D_8028C7D0[D_8028AAEC].h * D_8028C7D0[D_8028AAEC].w);
+    BrRomRead(BrHudLamp[D_8028AAEC].file.data,
+              BrHudLamp[D_8028AAEC].h * BrHudLamp[D_8028AAEC].w * frame +
+                  (D_8028AE0C[D_8028AAF0->kind].dialRom + BrHudDial[D_8028AAEC].w * BrHudDial[D_8028AAEC].h) + 0x400,
+              BrHudLamp[D_8028AAEC].h * BrHudLamp[D_8028AAEC].w);
     D_8028C798[D_8028AAEC] = frame;
   }
   gDPPipeSync(D_8028A858++);
   gxPalette(D_8028A858++, 0, 256, D_80361530[D_8028AAEC]);       /* the dial's 256 colours */
   gDPPipeSync(D_8028A858++);
   if (D_8028AB0C == 1) {
-    img = &D_8028C7A8[D_8028AAEC];
+    img = &BrHudDial[D_8028AAEC];
     BrRomImageDraw(img, x, y, img->w, img->h, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0);
     lx = D_8028AE0C[D_8028AAF0->kind].lampX + x;
     ly = D_8028AE0C[D_8028AAF0->kind].lampY + y;
-    lh = D_8028C7D0[D_8028AAEC].h;
-    BrRomImageDraw(&D_8028C7D0[D_8028AAEC], lx, ly, D_8028C7D0[D_8028AAEC].w, lh, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF,
+    lh = BrHudLamp[D_8028AAEC].h;
+    BrRomImageDraw(&BrHudLamp[D_8028AAEC], lx, ly, BrHudLamp[D_8028AAEC].w, lh, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF,
                   0xFF, 0);
   } else {
-    x += D_8028C7A8[D_8028AAEC].w / 4;
-    y += D_8028C7A8[D_8028AAEC].h / 4;
-    lw = D_8028C7A8[D_8028AAEC].w * 3 / 4;
-    dh = D_8028C7A8[D_8028AAEC].h * 3 / 4;
-    BrRomImageDraw(&D_8028C7A8[D_8028AAEC], x, y, lw, dh, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0);
+    x += BrHudDial[D_8028AAEC].w / 4;
+    y += BrHudDial[D_8028AAEC].h / 4;
+    lw = BrHudDial[D_8028AAEC].w * 3 / 4;
+    dh = BrHudDial[D_8028AAEC].h * 3 / 4;
+    BrRomImageDraw(&BrHudDial[D_8028AAEC], x, y, lw, dh, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0);
     lx = D_8028AE0C[D_8028AAF0->kind].lampX * 3 / 4 + x;
     ly = D_8028AE0C[D_8028AAF0->kind].lampY * 3 / 4 + y;
-    lw = D_8028C7D0[D_8028AAEC].w * 3 / 4;
-    lh = D_8028C7D0[D_8028AAEC].h * 3 / 4;
-    BrRomImageDraw(&D_8028C7D0[D_8028AAEC], lx, ly, lw, lh, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0);
+    lw = BrHudLamp[D_8028AAEC].w * 3 / 4;
+    lh = BrHudLamp[D_8028AAEC].h * 3 / 4;
+    BrRomImageDraw(&BrHudLamp[D_8028AAEC], lx, ly, lw, lh, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0);
   }
   {
     float rev;

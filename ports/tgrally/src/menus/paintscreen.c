@@ -360,7 +360,7 @@ void BrPaintShopScreen(void)
       BrAllocPaintShopGfxMem(BrImgsStyleRect[i]);
       BrAllocPaintShopGfxMem(BrImgsStyleOval[i]);
     }
-    tgr_dash_slot = (TGR_VA(8028DB44) >> 16) & 0xFF;  /* BrRomUnpack saved s2, &BrImgsStyleOval (paintshop.c) */
+    tgr_dash_slot = 0x28;  /* BrRomUnpack saved s2, &BrImgsStyleOval (paintshop.c) */
     D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].tex;
     D_8028DB7C = D_8028AB08->mask[D_8028DB68];
     D_8028DB88 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].w;

@@ -313,8 +313,6 @@ void BrFogSetup(void);
 void BrFrameTintSetup(void);
 void BrPerfMark(int bar, int r, int g, int b, int a);
 void BrZBufferClear(void);
-void BrRomImageDraw(BrRomFile *f, int x, int y, int w, int h, int a, int b, int c, int d,
-                   int r, int g, int bl, int e, int f2);
 int BrFadeAtTarget(void);
 int BrFadeIsOut(void);
 int BrFadeIsIn(void);

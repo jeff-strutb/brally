@@ -13,7 +13,6 @@ void BrTextHighlightOff(void);
 void BrTextAlignLeft(void);
 void BrTextSetFont(int param_1);
 void BrTextPrint(char *s, int x, int y);
-void BrRomImageDraw(void *, int, int, int, int, int, int, int, int, int, int, int, int, int);
 extern int D_8028AAB4;
 extern int D_80271FD0;
 extern BrRomImage *D_80271FB0;           /* the screen's panel, and where it goes */

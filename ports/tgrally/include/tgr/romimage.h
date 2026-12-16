@@ -14,6 +14,10 @@ typedef struct BrRomImage {
     unsigned char siz;          /* 0 4-bit, 1 8-bit, 2 16-bit */
 } BrRomImage;
 
+/* draw a picture w by h at (x, y): tinted from the (pr, pg, pb, pa) at the top to the (er, eg, eb, ea) at the bottom, by mode */
+void BrRomImageDraw(BrRomImage *img, int x, int y, int w, int h, int pr, int pg, int pb, int pa,
+                    int er, int eg, int eb, int ea, int mode);
+
 extern BrRomImage BrRomImgBackground;   /* the menu background */
 extern BrRomImage BrRomImgPanel;   /* the title bar */
 extern BrRomImage BrRomImgMainPanel;   /* the main menu's panel */
@@ -27,5 +31,8 @@ extern BrRomImage BrRomImgWheel;   /* the steering wheel */
 #if TGR_REGION_JPN
 extern BrRomImage BrRomImgJpnTitle;     /* the Japanese title picture */
 #endif
+
+extern BrRomImage BrHudDial[2];   /* the race's rev counter faces, one a view */
+extern BrRomImage BrHudLamp[2];   /* and their rev-lamp frames */
 
 #endif

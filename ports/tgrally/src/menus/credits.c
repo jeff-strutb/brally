@@ -81,8 +81,6 @@ void BrCreditsDrawCars(void);
 extern int D_8028A884;
 void BrScreenBlank(void);
 void BrFrameEnd(void);
-void BrRomImageDraw(BrRomImage *img, int x, int y, int w, int h, int pr, int pg, int pb, int pa,
-                    int er, int eg, int eb, int ea, int mode);
 void BrScreenDim(float level);
 void BrScreenFlush2Layout0(void);
 #define INTRO_BLANK BrScreenBlank

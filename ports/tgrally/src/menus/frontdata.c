@@ -331,3 +331,15 @@ const char *const BrCarNames[13] = {
 #endif
   "Milk Truck", "CUPRA", "Beach Ball",
 };
+
+/* the race's rev counter: each view's dial face and its rev-lamp frame, 64 by 64 texels of 8 bits,
+ * each in a buffer of its own */
+static unsigned char s_dialBuf[4][0x1000];
+BrRomImage BrHudDial[2] = {
+  { { 0, 0, s_dialBuf[0] }, 64, 64, 2, 1 },
+  { { 0, 0, s_dialBuf[1] }, 64, 64, 2, 1 },
+};
+BrRomImage BrHudLamp[2] = {
+  { { 0, 0, s_dialBuf[2] }, 64, 64, 2, 1 },
+  { { 0, 0, s_dialBuf[3] }, 64, 64, 2, 1 },
+};

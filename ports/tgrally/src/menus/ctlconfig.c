@@ -13,7 +13,6 @@ void BrTextAlignLeft(void);
 void BrTextAlignRight(void);
 void BrTextSetFont(int param_1);
 void BrTextPrint(char *s, int x, int y);
-void BrRomImageDraw(void *, int, int, int, int, int, int, int, int, int, int, int, int, int);
 void BrFrontMenuEnter(MenuItem **items, int *count);
 int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int, int, int, int, int, int);
 void BrModeSet(void (*fn)(void));
