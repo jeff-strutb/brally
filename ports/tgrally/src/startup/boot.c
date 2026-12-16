@@ -565,6 +565,134 @@ void *BrModelLoad(void *buf, int rom)
   return buf;
 }
 
+/* The loaded track is cartridge data, big-endian as unpacked.  Its header,
+ * objects, path segments and their points, camera checkpoints and the
+ * airplane's path are turned to host order here, once, as the track loads;
+ * the rest (vertices, triangles, the grid and trigger tables, display lists
+ * and textures) stays as loaded and is read through the be*_t accessors.  A
+ * word or halfword is swapped at most once (a path's point after its last may
+ * be read, so a neighbour's field can be reached twice). */
+#define TRK_SIZE 0x171400
+_Static_assert(sizeof(BrTrackHdr) == 0x230, "the track header");
+_Static_assert(sizeof(BrTrackObj) == 0x54, "a track object");
+_Static_assert(sizeof(BrPathPt) == 0x28, "a path point");
+_Static_assert(sizeof(BrSpecial) == 12, "a special");
+static unsigned char s_trkDone[TRK_SIZE / 2 / 8];
+
+static int trk_half_at(const void *p)
+{
+  long o = (const unsigned char *)p - (const unsigned char *)&D_80025C00;
+  return o < 0 || o + 2 > TRK_SIZE ? -1 : (int)(o / 2);
+}
+
+static void trk_w(void *p)
+{
+  int h = trk_half_at(p);
+  unsigned int v;
+
+  if (h < 0 || trk_half_at((unsigned char *)p + 2) < 0) {
+    return;
+  }
+  if ((s_trkDone[h >> 3] >> (h & 7) & 1) && (s_trkDone[(h + 1) >> 3] >> ((h + 1) & 7) & 1)) {
+    return;
+  }
+  s_trkDone[h >> 3] |= 1 << (h & 7);
+  s_trkDone[(h + 1) >> 3] |= 1 << ((h + 1) & 7);
+  v = tgr_rd32(p);
+  memcpy(p, &v, 4);
+}
+
+static void trk_h(void *p)
+{
+  int h = trk_half_at(p);
+  unsigned short v;
+
+  if (h < 0 || (s_trkDone[h >> 3] >> (h & 7) & 1)) {
+    return;
+  }
+  s_trkDone[h >> 3] |= 1 << (h & 7);
+  v = tgr_rd16(p);
+  memcpy(p, &v, 2);
+}
+
+/* a path segment: the links, the counts, the points */
+static void trk_seg(BrPathSeg *seg)
+{
+  int h = seg ? trk_half_at(&seg->count) : -1;
+  int j, k, n;
+
+  if (h < 0 || (s_trkDone[h >> 3] >> (h & 7) & 1)) {
+    return;
+  }
+  trk_w(&seg->next);
+  trk_w(&seg->alt);
+  trk_h(&seg->count);
+  trk_h(&seg->flags);
+  n = seg->count;
+  for (j = 0; j < n; j++) {
+    for (k = 0; k < 10; k++) {
+      trk_w((float *)&seg->pt[j] + k);
+    }
+  }
+  trk_w(&seg->pt[n].dist);   /* read by the location search past the last point */
+}
+
+void BrTrackHostOrder(void)
+{
+  unsigned char *hdr = (unsigned char *)&D_80025C00;
+  BrTrackObj *objs;
+  TgrAddr *segs;
+  unsigned char *p;
+  int i, k, n, planeN = 0;
+
+  memset(s_trkDone, 0, sizeof(s_trkDone));
+  for (i = 0; i < 0x230; i += 4) {
+    if (i == 0x80 || (i >= 0x164 && i < 0x224 && (i - 0x164) % 12 == 8)) {
+      continue;   /* the fog colour bytes; a special's kind byte */
+    }
+    trk_w(hdr + i);
+  }
+  n = D_80025C00.nObjs > 0x800 ? 0x800 : (int)D_80025C00.nObjs;
+  objs = BR_TRACKOBJS();
+  for (i = 0; i < n; i++) {
+    p = (unsigned char *)&objs[i];
+    for (k = 0; k < 0x48; k += 4) {
+      trk_w(p + k);
+    }
+    for (k = 0x48; k < 0x54; k += 2) {
+      trk_h(p + k);
+    }
+  }
+  segs = TGR_PTR(TgrAddr *, D_80025C00.segs);
+  n = D_80025C00.nSegs > 0x1000 ? 0x1000 : (int)D_80025C00.nSegs;
+  for (i = 0; segs != 0 && i < n; i++) {
+    trk_w(&segs[i]);
+  }
+  for (i = 0; segs != 0 && i < n; i++) {
+    trk_seg(TGR_PTR(BrPathSeg *, segs[i]));
+  }
+  trk_seg(TGR_PTR(BrPathSeg *, D_80025C00.path));
+  p = TGR_PTR(unsigned char *, D_80025C00.cams);
+  n = D_80025C00.nCams > 0x1000 ? 0x1000 : (int)D_80025C00.nCams;
+  for (i = 0; p != 0 && i < n * 3; i++) {
+    trk_w(p + 4 * i);
+  }
+  n = D_80025C00.nSpecials > 16 ? 16 : (int)D_80025C00.nSpecials;
+  for (i = 0; i < n; i++) {
+    if (D_80025C00.specials[i].kind == 4) {
+      planeN = (int)D_80025C00.specials[i].arg.n;
+    }
+  }
+  for (i = 0; i < n; i++) {
+    if (D_80025C00.specials[i].kind == 4 || D_80025C00.specials[i].kind == 5) {
+      p = TGR_PTR(unsigned char *, D_80025C00.specials[i].obj);   /* the airplane's path: BrVec3[count] */
+      for (k = 0; p != 0 && k < planeN * 3; k++) {
+        trk_w(p + 4 * k);
+      }
+    }
+  }
+}
+
 /* WHAT IT DOES: Load a track: read its packed size (fatal if over 0x171400),
  * unpack it to 0x80025C00, load the two 0x20-byte headed blocks after it,
  * note its ROM offset and texture base, reset the texture state, then give
@@ -583,15 +711,16 @@ void BrTrackLoad(int track)
   float m[4][4];
   BrTrackObj *objs;
 
-  SET32(D_80025C00.x00, BrRomReadSize(D_80270854[track].x14));
-  if (BE32(D_80025C00.x00) > 0x171400) {
-    sprintf(buf, "Track %d too big (%d vs. %d)", track, BE32(D_80025C00.x00), 0x171400);
+  D_80025C00.x00 = BrRomReadSize(D_80270854[track].x14);
+  if (D_80025C00.x00 > 0x171400) {
+    sprintf(buf, "Track %d too big (%d vs. %d)", track, D_80025C00.x00, 0x171400);
     BrFatal(buf);
   } else {
-    tgr_print("Loading track %d (%d / %d)\n", track, BE32(D_80025C00.x00), 0x171400);
+    tgr_print("Loading track %d (%d / %d)\n", track, D_80025C00.x00, 0x171400);
   }
   BrRomUnpack((unsigned char *)&D_80025C00, D_80270854[track].x14, 0);
   tgr_print("hmm = %04x %04x\n", tgr_rd16(TGR_PTR(void *, TGR_VA(80029560))), tgr_rd16(TGR_PTR(void *, TGR_VA(80029568))));
+  BrTrackHostOrder();
   BrRomRead(D_80373EB0, D_80270854[track].x1c, 0x20);
   BrRomUnpack((unsigned char *)D_803736B0, D_80270854[track].x1c + 0x20, 0);
   BrRomRead(D_803746D0, D_80270854[track].x24, 0x20);
@@ -602,35 +731,35 @@ void BrTrackLoad(int track)
   D_8028AA88 = -1;
   n = 0;
   objs = BR_TRACKOBJS();
-  for (track = 0; track < BES32(D_80025C00.nObjs); track++) {
+  for (track = 0; track < (int)D_80025C00.nObjs; track++) {
     v[0] = 1.0f;
     v[1] = 0.0f;
     v[2] = 0.0f;
-    br_mat4_from(m, (const bef_t (*)[4])objs[track].m);
+    br_mat4_from(m, objs[track].m);
     BrMat4RotateDir(v, v, m);
     len = BrVec3Length(v);
     if (len != 0) {
       len = 1.0f / len;
       if (1.0f == m[0][0] * len && 1.0f == m[1][1] * len && 1.0f == m[2][2] * len) {
         n++;
-        SET16(objs[track].flags, BE16(objs[track].flags) | 0x2000);
+        objs[track].flags = objs[track].flags | 0x2000;
       }
-      SETF(objs[track].scale, len);
+      objs[track].scale = len;
     }
   }
-  tgr_print("Scalars: %d/%d\n", n, BES32(D_80025C00.nObjs));
-  if (BES32(D_80025C00.nObjs) > 0x800) {
-    sprintf(buf2, "ERROR: instances (%d) > MAX_INSTANCES (%d)", BES32(D_80025C00.nObjs), 0x800);
+  tgr_print("Scalars: %d/%d\n", n, (int)D_80025C00.nObjs);
+  if ((int)D_80025C00.nObjs > 0x800) {
+    sprintf(buf2, "ERROR: instances (%d) > MAX_INSTANCES (%d)", (int)D_80025C00.nObjs, 0x800);
     BrFatal(buf2);
   }
-  if (BES32(D_80025C00.hdrSize) != 0x230) {
-    sprintf(buf3, "ERROR: Track header size mismatch! (%d!=%d)", BES32(D_80025C00.hdrSize), 0x230);
+  if ((int)D_80025C00.hdrSize != 0x230) {
+    sprintf(buf3, "ERROR: Track header size mismatch! (%d!=%d)", (int)D_80025C00.hdrSize, 0x230);
     BrFatal(buf3);
   }
   gx_mesh_begin(&D_80025C00, (char *)&D_80025C00 + 0x171400);   /* the track's models, read natively */
-  gx_mesh_list(BEPTR(const GfxData *, D_80025C00.x50));
-  for (track = 0; track < BES32(D_80025C00.nObjs); track++) {
-    gx_mesh_list(BEPTR(const GfxData *, objs[track].dl));
+  gx_mesh_list(TGR_PTR(const GfxData *, D_80025C00.x50));
+  for (track = 0; track < (int)D_80025C00.nObjs; track++) {
+    gx_mesh_list(TGR_PTR(const GfxData *, objs[track].dl));
   }
   gx_mesh_end();
   BrScenePassRun();

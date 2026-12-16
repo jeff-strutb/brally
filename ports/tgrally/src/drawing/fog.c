@@ -95,7 +95,7 @@ void BrFogSetup(void)
       D_8028AB34 = 0x401;
     }
   } else if (D_8028AA78 != 0) {
-    a = (D_8028AAF0->mtx0[3][2] - BEF(D_80025C00.fogLo)) / (BEF(D_80025C00.fogHi) - BEF(D_80025C00.fogLo)) * 255.0f;
+    a = (D_8028AAF0->mtx0[3][2] - D_80025C00.fogLo) / (D_80025C00.fogHi - D_80025C00.fogLo) * 255.0f;
     if (a < 0) {
       a = 0;
     } else if (a > 255) {

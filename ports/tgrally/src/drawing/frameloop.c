@@ -755,8 +755,8 @@ void BrTexAnimUpdate(void)
   BrTexSlot *slot;
 
   night = D_8028AA84 != 0 && D_8028B940 != 2 && D_8028B940 != 7;
-  for (i = 0; i < BES32(D_80025C00.nTex); i++) {
-    slot = &BEPTR(BrTexSlot *, D_80025C00.tex)[i];
+  for (i = 0; i < (int)D_80025C00.nTex; i++) {
+    slot = &TGR_PTR(BrTexSlot *, D_80025C00.tex)[i];
     if (BE32(slot->dst) == 0) {
       continue;
     }
@@ -1180,12 +1180,12 @@ void BrRaceFlagsApply(void)
   BrTrackObj *objs = BR_TRACKOBJS();
 
   flag = D_8028B940 != 2 && D_8028B940 != 7;
-  for (i = 0; i < BES32(D_80025C00.nObjs); i++) {
-    if ((BE16(objs[i].flags) & 4) == 0) {
+  for (i = 0; i < (int)D_80025C00.nObjs; i++) {
+    if ((objs[i].flags & 4) == 0) {
       D_8028ADE8 = flag;
     }
-    if (BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, objs[i].dl)), D_8028ABA8)) {
-      SET16(objs[i].flags, BE16(objs[i].flags) | 8);
+    if (BrDlRaceKindPatch(gx_data_list(TGR_PTR(const GfxData *, objs[i].dl)), D_8028ABA8)) {
+      objs[i].flags = objs[i].flags | 8;
     }
   }
   for (n = 0; n < D_8028B7F4; n++) {

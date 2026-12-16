@@ -177,8 +177,8 @@ void BrSceneModelDraw(void)
   BrPathSeg *seg;
 
   if (D_8026FF5C != 0) {
-    if (BE32(D_80025C00.path) != 0) {
-      seg = BEPTR(BrPathSeg *, D_80025C00.path);
+    if (D_80025C00.path != 0) {
+      seg = TGR_PTR(BrPathSeg *, D_80025C00.path);
       br_vec3_from(pos, &seg->pt[0].pos);          /* the segment at 0x4C and 0x58 */
       br_vec3_from(right, &seg->pt[0].right);
       m[0][3] = 0.0f;

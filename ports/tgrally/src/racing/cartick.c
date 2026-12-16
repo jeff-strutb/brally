@@ -24,7 +24,7 @@ short BrCollGridCellAcquire(float, float);
 void BrVec3Negate(BrVec3 *out, BrVec3 *v);
 void BrVec3MulAdd(BrVec3 *out, BrVec3 *a, BrVec3 *b, float s);
 int BrTriContainsPoint(BrVec3 *pPt, BrVec3 *pA, BrVec3 *pB, BrVec3 *pC, BrVec3 *pRef);
-#define D_80025C70 BEPTR(BrPathSeg *, D_80025C00.path)   /* the track's path (0 before a track loads) */
+#define D_80025C70 TGR_PTR(BrPathSeg *, D_80025C00.path)   /* the track's path (0 before a track loads) */
 int BrFloatToInt(float f);
 int BrCarTrackLocate(BrCar *car);
 int BrSeg2SideTest(float *a, float *b, float *c, float *d);
@@ -125,7 +125,7 @@ int BrCarTrackLocate(BrCar *car)
     cy = 0x19;
     check = 0;
   }
-  dist = car->xfa8 - BEF(D_80025C70->pt[0].dist) * car->xf7c;
+  dist = car->xfa8 - D_80025C70->pt[0].dist * car->xf7c;
   if (check &&
       !BrSeg2SideTest(BRF(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].left.x), BRF(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].right.x),
                       &car->posPrev.x, car->mtx0[3]) &&
@@ -135,33 +135,33 @@ int BrCarTrackLocate(BrCar *car)
     seg = TGR_PTR(BrPathSeg *, car->xf5c);
     j = car->xf60;
   } else {
-    bestD = BEF(D_80025C00.x2c) - BEF(D_80025C00.x28);
+    bestD = D_80025C00.x2c - D_80025C00.x28;
     bestD *= bestD;
-    for (k = 0; k < BES32(D_80025C00.nSegs); k++) {
-      if (car->slot < D_8026FF08 || D_8026FF18 == 2 || !(BES16(BEPTR(BrPathSeg *, BEPTR(be32_t *, D_80025C00.segs)[k])->flags) & 1)) {
-        seg = BEPTR(BrPathSeg *, BEPTR(be32_t *, D_80025C00.segs)[k]);
+    for (k = 0; k < (int)D_80025C00.nSegs; k++) {
+      if (car->slot < D_8026FF08 || D_8026FF18 == 2 || !(TGR_PTR(BrPathSeg *, TGR_PTR(TgrAddr *, D_80025C00.segs)[k])->flags & 1)) {
+        seg = TGR_PTR(BrPathSeg *, TGR_PTR(TgrAddr *, D_80025C00.segs)[k]);
         if (cx < seg->x0 || cx > seg->x1 || cy < seg->y0 || cy > seg->y1) {
           continue;
         }
         if (check) {
-          if ((BEF(D_80025C70->pt[0].dist) - BEF(seg->pt[0].dist)) - dist > 1000.f) {
+          if ((D_80025C70->pt[0].dist - seg->pt[0].dist) - dist > 1000.f) {
             continue;
           }
-          if (dist - (BEF(D_80025C70->pt[0].dist) - BEF(seg->pt[BE16(seg->count)].dist)) > 1000.0f) {
+          if (dist - (D_80025C70->pt[0].dist - seg->pt[seg->count].dist) > 1000.0f) {
             continue;
           }
         }
-        n = BES16(seg->count);
+        n = (short)seg->count;
         for (j = 0, p = seg->pt; j < n; j++, p++) {
-          d = BEF(p->pos.x) - x;
+          d = p->pos.x - x;
           d *= d;
-          e = BEF(p->pos.y) - y;
+          e = p->pos.y - y;
           d += e * e;
-          e = BEF(p->pos.z) - z;
+          e = p->pos.z - z;
           d += e * e;
           if (d < bestD) {
-            dir.x = BEF(p->left.y) - BEF(p->right.y);
-            dir.y = BEF(p->right.x) - BEF(p->left.x);
+            dir.x = p->left.y - p->right.y;
+            dir.y = p->right.x - p->left.x;
             dir.z = 0.0f;
             BrVec3Sub(&rel, (BrVec3 *)car->mtx0[3], BRV(&p->pos));
             if (BrVec3Dot(&dir, &rel) >= 0.0f) {
@@ -176,16 +176,16 @@ int BrCarTrackLocate(BrCar *car)
     if (best == -1) {
       goto none;
     }
-    seg = BEPTR(BrPathSeg *, BEPTR(be32_t *, D_80025C00.segs)[bestSeg]);
+    seg = TGR_PTR(BrPathSeg *, TGR_PTR(TgrAddr *, D_80025C00.segs)[bestSeg]);
     j = best;
   }
-  across.x = BEF(seg->pt[j].left.y) - BEF(seg->pt[j].right.y);
-  across.y = BEF(seg->pt[j].right.x) - BEF(seg->pt[j].left.x);
+  across.x = seg->pt[j].left.y - seg->pt[j].right.y;
+  across.y = seg->pt[j].right.x - seg->pt[j].left.x;
   across.z = 0.0f;
   BrVec3Normalise(&across);
   BrVec3Sub(&off, (BrVec3 *)car->mtx0[3], BRV(&seg->pt[j].pos));
   p = &seg->pt[j];
-  step = BrVec3Dot(&across, &off) + (BEF(D_80025C70->pt->dist) * (car->xf7c + 1) - BEF(p->dist));
+  step = BrVec3Dot(&across, &off) + (D_80025C70->pt->dist * (car->xf7c + 1) - p->dist);
   step -= car->xfa8;
   if (!check || (-1000.0f < step && step < 1000.0f)) {
     car->xfa8 += step;
@@ -298,7 +298,7 @@ int BrGroundRay(BrVec3 *pPosOut, BrVec3 *pNormOut, BrVec3 *pEye, unsigned short 
   bestNearNorm = D_8028B324;
   bestFarHitZ = pEye->z;
   bestNearHitZ = pEye->z;
-  dt = BEF(D_80025C00.fogHi) - BEF(D_80025C00.fogLo);    /* x3c - x38 */
+  dt = D_80025C00.fogHi - D_80025C00.fogLo;    /* x3c - x38 */
   bestNearDist = bestFarDist = dt * dt + 1.0f;
   farFaceVal = 0;
   farFaceIdx = 0;
@@ -347,30 +347,30 @@ int BrGroundRay(BrVec3 *pPosOut, BrVec3 *pNormOut, BrVec3 *pEye, unsigned short 
         if (nearCount < 32) {
           pNearIds[nearCount++] = pNearIds[0];
         }
-        pNearIds[0] = BES16(BEPTR(BrTrackTri *, D_80025C00.tris)[pP->tri].surface) + 1;
+        pNearIds[0] = BES16(TGR_PTR(BrTrackTri *, D_80025C00.tris)[pP->tri].surface) + 1;
         if (dist < 5.0f) {
-          ci = BES16(BEPTR(be16_t *, D_80025C00.triTrigger)[pP->tri]);
-          if (BES16(BEPTR(be16_t *, D_80025C00.triggers)[ci]) != 0) {
+          ci = BES16(TGR_PTR(be16_t *, D_80025C00.triTrigger)[pP->tri]);
+          if (BES16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]) != 0) {
             do {
               if (farCount < 32) {
                 pFarIds[farCount++] = pFarIds[0];
               }
-              pFarIds[0] = BE16(BEPTR(be16_t *, D_80025C00.triggers)[ci]);
+              pFarIds[0] = BE16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]);
               ci++;
-            } while (BES16(BEPTR(be16_t *, D_80025C00.triggers)[ci]) != 0);
+            } while (BES16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]) != 0);
           }
         }
       } else if (nearCount < 32) {
-        pNearIds[nearCount++] = BES16(BEPTR(BrTrackTri *, D_80025C00.tris)[pP->tri].surface) + 1;
+        pNearIds[nearCount++] = BES16(TGR_PTR(BrTrackTri *, D_80025C00.tris)[pP->tri].surface) + 1;
         if (dist < 5.0f) {
-          ci = BES16(BEPTR(be16_t *, D_80025C00.triTrigger)[pP->tri]);
-          if (BES16(BEPTR(be16_t *, D_80025C00.triggers)[ci]) != 0) {
+          ci = BES16(TGR_PTR(be16_t *, D_80025C00.triTrigger)[pP->tri]);
+          if (BES16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]) != 0) {
             do {
               if (farCount < 32) {
-                pFarIds[farCount++] = BE16(BEPTR(be16_t *, D_80025C00.triggers)[ci]);
+                pFarIds[farCount++] = BE16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]);
               }
               ci++;
-            } while (BES16(BEPTR(be16_t *, D_80025C00.triggers)[ci]) != 0);
+            } while (BES16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]) != 0);
           }
         }
       }
@@ -379,7 +379,7 @@ int BrGroundRay(BrVec3 *pPosOut, BrVec3 *pNormOut, BrVec3 *pEye, unsigned short 
     if (!(dist <= 0.0f && dist < bestFarDist)) {
       continue;
     }
-    farFaceVal = BES16(BEPTR(BrTrackTri *, D_80025C00.tris)[pP->tri].surface) + 1;
+    farFaceVal = BES16(TGR_PTR(BrTrackTri *, D_80025C00.tris)[pP->tri].surface) + 1;
     if (-1.0f < dist) {
       bestFarDist = dist;
       farFaceIdx = pP->tri;
@@ -404,12 +404,12 @@ int BrGroundRay(BrVec3 *pPosOut, BrVec3 *pNormOut, BrVec3 *pEye, unsigned short 
       pNormOut->z = bestNearNorm.z;
     }
   } else {
-    ci = BES16(BEPTR(be16_t *, D_80025C00.triTrigger)[farFaceIdx]);
-    while (BES16(BEPTR(be16_t *, D_80025C00.triggers)[ci]) != 0) {
+    ci = BES16(TGR_PTR(be16_t *, D_80025C00.triTrigger)[farFaceIdx]);
+    while (BES16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]) != 0) {
       if (farCount < 32) {
-        pFarIds[farCount++] = BE16(BEPTR(be16_t *, D_80025C00.triggers)[ci]);
+        pFarIds[farCount++] = BE16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]);
       } else {
-        pFarIds[31] = BE16(BEPTR(be16_t *, D_80025C00.triggers)[ci]);
+        pFarIds[31] = BE16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]);
         break;
       }
       ci++;

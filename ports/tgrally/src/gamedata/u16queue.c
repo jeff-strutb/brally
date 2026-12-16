@@ -5,9 +5,9 @@
 
 /* -- declarations -- */
 /* the loaded track's tables (cartridge data, big-endian) */
-#define D_80025C20 BEPTR(be16_t *, D_80025C00.gridEntries)
-#define D_80025C24 BEPTR(be16_t *, D_80025C00.gridCells)   /* per 64x64 grid cell: first entry (the next cell's is the end) */
-#define D_80025C68 BEPTR(be16_t *, D_80025C00.queue2)      /* the second queue table */
+#define D_80025C20 TGR_PTR(be16_t *, D_80025C00.gridEntries)
+#define D_80025C24 TGR_PTR(be16_t *, D_80025C00.gridCells)   /* per 64x64 grid cell: first entry (the next cell's is the end) */
+#define D_80025C68 TGR_PTR(be16_t *, D_80025C00.queue2)      /* the second queue table */
 /* -- end declarations -- */
 
 /* WHAT IT DOES: BrGridCellRange for a world position: the grid cell under

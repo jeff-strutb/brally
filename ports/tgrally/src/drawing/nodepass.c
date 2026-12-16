@@ -14,7 +14,7 @@ typedef struct BrNode {        /* a scene-tree node: a path segment (cartridge d
 } BrNode;
 void BrNodeMarkPass(BrNode *n);
 void BrNodeClearMarkPass(BrNode *n);
-#define D_80025C70 BEPTR(BrNode *, D_80025C00.path)
+#define D_80025C70 TGR_PTR(BrNode *, D_80025C00.path)
 extern int D_8028B940;
 /* -- end declarations -- */
 

@@ -5,7 +5,7 @@
 /* -- declarations -- */
 
 #include "tgr/track.h"
-#define D_80025C6C BEPTR(be16_t *, D_80025C00.x6c)   /* the loaded track's table (big-endian) */
+#define D_80025C6C TGR_PTR(be16_t *, D_80025C00.x6c)   /* the loaded track's table (big-endian) */
 /* -- end declarations -- */
 
 /* WHAT IT DOES: BrTrackGridCell for a world position: the track grid cell

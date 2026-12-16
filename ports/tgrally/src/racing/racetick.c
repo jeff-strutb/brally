@@ -341,8 +341,8 @@ void tgr_exit_game(void);
 
 #define PAD(i) TGR_PTR(BrPadRec *, D_8031B760[i].pad)
 #define OBJ(n) (&BR_TRACKOBJS()[n])
-#define LEFT TGR_PTR(BrVec3be *, PLANE->left)     /* the plane's path: cartridge data */
-#define RIGHT TGR_PTR(BrVec3be *, PLANE->right)
+#define LEFT TGR_PTR(BrVec3 *, PLANE->left)       /* the plane's path */
+#define RIGHT TGR_PTR(BrVec3 *, PLANE->right)
 
 /* WHAT IT DOES: One frame of the race (the game mode function while a race
  * runs).  The first call sets the race up: how many cars and entities, the
@@ -560,31 +560,31 @@ void BrRaceTick(void)
       PLANE->segLen = 0.0f;
       PLANE->point = 0;
       PLANE->count = 0;
-      tgr_print("specials: %d\n", BES32(D_80025C00.nSpecials));
+      tgr_print("specials: %d\n", (int)D_80025C00.nSpecials);
       D_802707C4 = 0;
-      for (i = 0; i < BES32(D_80025C00.nSpecials); i++) {
+      for (i = 0; i < (int)D_80025C00.nSpecials; i++) {
         switch (D_80025C00.specials[i].kind) {
         case 4:
-          PLANE->count = BES32(D_80025C00.specials[i].arg);
+          PLANE->count = D_80025C00.specials[i].arg.n;
           tgr_print("airplanePathLeft = %08x\n",
-                       PLANE->left = BES32(D_80025C00.specials[i].obj));
+                       PLANE->left = (int)D_80025C00.specials[i].obj);
           break;
         case 5:
-          PLANE->right = BES32(D_80025C00.specials[i].obj);
+          PLANE->right = (int)D_80025C00.specials[i].obj;
           tgr_print("airplanePathRight = %08x\n", PLANE->right);
           break;
         case 3:
-          PLANE->obj = BES32(D_80025C00.specials[i].obj);
+          PLANE->obj = (int)D_80025C00.specials[i].obj;
           tgr_print("airplane = %d\n", PLANE->obj);
           break;
         case 6:
-          PLANE->trigger = BES32(D_80025C00.specials[i].obj);
+          PLANE->trigger = (int)D_80025C00.specials[i].obj;
           tgr_print("airplanetrigger = %d\n", PLANE->trigger);
           break;
         case 7:
-          D_80315DF8[D_802707C4].obj = BES32(D_80025C00.specials[i].obj);
+          D_80315DF8[D_802707C4].obj = (int)D_80025C00.specials[i].obj;
           D_802707C4++;
-          tgr_print("waterfall = %d\n", BES32(D_80025C00.specials[i].obj));
+          tgr_print("waterfall = %d\n", (int)D_80025C00.specials[i].obj);
           break;
         }
       }
@@ -598,7 +598,7 @@ void BrRaceTick(void)
         (&v)[0][0] = vx;
         (&v)[0][1] = vy;
         (&v)[0][2] = vz;
-        br_mat4_from(om, (const bef_t (*)[4])OBJ(PLANE->obj)->m);
+        br_mat4_from(om, OBJ(PLANE->obj)->m);
         BrMat4ProjectPoint(v, v, om);
         PLANE->scale = BrVec3Length((BrVec3 *)v);
       }
@@ -990,21 +990,21 @@ draw:
       }
     }
     /* the track's moving objects */
-    for (i = 0; i < BES32(D_80025C00.nSpecials); i++) {
+    for (i = 0; i < (int)D_80025C00.nSpecials; i++) {
       switch (D_80025C00.specials[i].kind) {
       case 0:
-        guRotateF(D_8031AB10, tgr_rdf(&D_80025C00.specials[i].arg), 0.0f, 0.0f, 1.0f);
+        guRotateF(D_8031AB10, D_80025C00.specials[i].arg.f, 0.0f, 0.0f, 1.0f);
         goto spin;
       case 1:
-        guRotateF(D_8031AB10, tgr_rdf(&D_80025C00.specials[i].arg), 1.0f, 0.0f, 0.0f);
+        guRotateF(D_8031AB10, D_80025C00.specials[i].arg.f, 1.0f, 0.0f, 0.0f);
         goto spin;
       case 2:
-        guRotateF(D_8031AB10, tgr_rdf(&D_80025C00.specials[i].arg), 0.0f, 1.0f, 0.0f);
+        guRotateF(D_8031AB10, D_80025C00.specials[i].arg.f, 0.0f, 1.0f, 0.0f);
       spin:
-        br_mat4_from(om, (const bef_t (*)[4])OBJ(BES32((D_80025C00.specials + i)->obj))->m);
+        br_mat4_from(om, OBJ(D_80025C00.specials[i].obj)->m);
         guMtxCatF(D_8031AB10, om, om);
-        br_mat4_to(OBJ(BES32((D_80025C00.specials + i)->obj))->m, om);
-        SET16(OBJ(BES32((D_80025C00.specials + i)->obj))->flags, BE16(OBJ(BES32((D_80025C00.specials + i)->obj))->flags) & 0xDFFF);
+        br_mat4_to(OBJ(D_80025C00.specials[i].obj)->m, om);
+        OBJ(D_80025C00.specials[i].obj)->flags = OBJ(D_80025C00.specials[i].obj)->flags & 0xDFFF;
         break;
       case 3:
         if (PLANE->obj == 0 || PLANE->sent == 0) {
@@ -1065,7 +1065,7 @@ draw:
         if (PLANE->obj != 0) {
           f = PLANE->dist / PLANE->segLen;
           /* the object's rows natively, written back to the cartridge data */
-          br_mat4_from(om, (const bef_t (*)[4])OBJ(PLANE->obj)->m);
+          br_mat4_from(om, OBJ(PLANE->obj)->m);
           br_vec3_from(&pl.x, &LEFT[PLANE->point]);
           br_vec3_from(&pr.x, &LEFT[PLANE->point - 1]);
           BrVec3Lerp(&a, &pl, &pr, f);
@@ -1101,11 +1101,11 @@ draw:
     D_8028AAF0 = &D_8031B760[D_8031B2C8[j].car];
     D_8028AAF4 = TGR_PTR(BrCarCam *, D_8028AAF0->cam);
     if (PLANE->obj != 0 && PLANE->sent != 0) {
-      br_vec3_from(&pl.x, (const BrVec3be *)OBJ(PLANE->obj)->m[3]);   /* copied by the offer */
+      br_vec3_from(&pl.x, OBJ(PLANE->obj)->m[3]);   /* copied by the offer */
       BrSndNearestOfferTrack(PLANE->obj, &pl, D_8028AAF4);
     }
     for (i = 0; D_8028AAF4 != 0 && i < D_802707C4; i++) {
-      br_vec3_from(&pl.x, (const BrVec3be *)OBJ((D_80315DF8 + i)->obj)->m[3]);
+      br_vec3_from(&pl.x, OBJ((D_80315DF8 + i)->obj)->m[3]);
       BrSndNearestOfferDefault(PLANE->obj, &pl, D_8028AAF4);
     }
     BrStub8022BA98(tgr_addr32(D_8028AAF4));

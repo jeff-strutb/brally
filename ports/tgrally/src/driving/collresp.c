@@ -945,13 +945,13 @@ short BrCollGridCellAcquire(float x, float y)
   cur[0] = packed;
   if (packed != 0) {
     while ((tri = BrU16QueuePop(cur)) != 0) {
-      t0 = (unsigned short *)(BEPTR(char *, D_80025C00.tris) + tri * 8);
-      ((unsigned int *)p)[4] = tgr_addr32(&BEPTR(BrVec3be *, D_80025C00.verts)[tgr_rd16(&t0[0])]);
-      t1 = (unsigned short *)(BEPTR(char *, D_80025C00.tris) + tri * 8);
-      ((unsigned int *)p)[5] = tgr_addr32(&BEPTR(BrVec3be *, D_80025C00.verts)[tgr_rd16(&t1[1])]);
-      t2 = (unsigned short *)(BEPTR(char *, D_80025C00.tris) + tri * 8);
-      ((unsigned int *)p)[6] = tgr_addr32(&BEPTR(BrVec3be *, D_80025C00.verts)[tgr_rd16(&t2[2])]);
-      ((unsigned char *)p)[0x1e] = BEPTR(unsigned char *, D_80025C00.surf)[tri] & 7;
+      t0 = (unsigned short *)(TGR_PTR(char *, D_80025C00.tris) + tri * 8);
+      ((unsigned int *)p)[4] = tgr_addr32(&TGR_PTR(BrVec3be *, D_80025C00.verts)[tgr_rd16(&t0[0])]);
+      t1 = (unsigned short *)(TGR_PTR(char *, D_80025C00.tris) + tri * 8);
+      ((unsigned int *)p)[5] = tgr_addr32(&TGR_PTR(BrVec3be *, D_80025C00.verts)[tgr_rd16(&t1[1])]);
+      t2 = (unsigned short *)(TGR_PTR(char *, D_80025C00.tris) + tri * 8);
+      ((unsigned int *)p)[6] = tgr_addr32(&TGR_PTR(BrVec3be *, D_80025C00.verts)[tgr_rd16(&t2[2])]);
+      ((unsigned char *)p)[0x1e] = TGR_PTR(unsigned char *, D_80025C00.surf)[tri] & 7;
       *(unsigned short *)(p + 7) = tri;
       v0 = BRV(TGR_PTR(BrVec3be *, ((unsigned int *)p)[4]));   /* the corners natively */
       v1 = BRV(TGR_PTR(BrVec3be *, ((unsigned int *)p)[5]));
