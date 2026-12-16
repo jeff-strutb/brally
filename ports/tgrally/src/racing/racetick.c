@@ -128,11 +128,11 @@ extern int D_802723D0;          /* music volume */
 extern int D_802723D4;          /* effects volume */
 extern unsigned char D_802724F4;
 extern short D_802A4C04;
-#define D_000AD400 TGR_VA(000AD400)        /* a ROM offset */
-#define D_000AD740 TGR_VA(000AD740)        /* a ROM offset */
-#define D_000ADB00 TGR_VA(000ADB00)        /* a ROM offset */
-#define D_001CB410 TGR_VA(001CB410)        /* a ROM offset */
-#define D_001D9CF0 TGR_VA(001D9CF0)        /* a ROM offset */
+#define D_000AD400 TGR_AT(000AD400)        /* a ROM offset */
+#define D_000AD740 TGR_AT(000AD740)        /* a ROM offset */
+#define D_000ADB00 TGR_AT(000ADB00)        /* a ROM offset */
+#define D_001CB410 TGR_AT(001CB410)        /* a ROM offset */
+#define D_001D9CF0 TGR_AT(001D9CF0)        /* a ROM offset */
 
 #if TGR_REGION_JPN
 void BrScreenBlank(void);

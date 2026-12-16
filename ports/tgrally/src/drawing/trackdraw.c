@@ -63,7 +63,7 @@ extern float D_8031AB10[4][4];    /* an object's matrix times the view */
 extern int D_8031B360[4];
 extern int D_8026FF18;          /* the game mode */
 extern int D_8028B940;          /* the track */
-#define D_8031C5BC TGR_PTR(BrSeason *, *TGR_PTR(TgrAddr *, TGR_VA(8031C5BC)))   /* car 0\'s season (a member of D_8031B760) */    /* player one's season */
+#define D_8031C5BC (D_8031B760[0].season)   /* player one's season */
 float BrMat4MaxAbs(float m[16]);
 void BrFogSetup(void);
 void BrViewportApply(void);

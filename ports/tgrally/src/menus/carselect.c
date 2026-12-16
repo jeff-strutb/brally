@@ -291,8 +291,8 @@ extern int D_80270850;
 extern unsigned char D_802724F4;
 extern int D_80271FA0;          /* the paint shop's player */
 extern BrRound D_8028B944[];
-#define D_001BF480 TGR_VA(001BF480)       /* a ROM offset */
-#define D_001BFEC0 TGR_VA(001BFEC0)       /* a ROM offset */
+#define D_001BF480 TGR_AT(001BF480)       /* a ROM offset */
+#define D_001BFEC0 TGR_AT(001BFEC0)       /* a ROM offset */
 typedef struct BrViewRect { int x; int y; int w; int h; int x10; } BrViewRect;
 extern BrViewRect D_8031B2C8[2];  /* the two views; x10 is the car each follows */
 void BrCarDefaultColour(BrCar *car);

@@ -98,7 +98,7 @@ extern BrVec3 D_8031B730;               /* aim point */
 extern BrVec3 D_8031B740;               /* half-depth look-ahead point */
 void BrAiInputClear(short *);
 typedef struct BrMenuPick { char pad00[4]; unsigned char b4; unsigned char b5; } BrMenuPick;
-#define D_8031C5BC TGR_PTR(BrMenuPick *, *TGR_PTR(TgrAddr *, TGR_VA(8031C5BC)))   /* car 0\'s season (a member of D_8031B760) */          /* player one's season: its two option bytes */
+#define D_8031C5BC TGR_PTR(BrMenuPick *, *TGR_PTR(TgrAddr *, TGR_AT(8031C5BC)))   /* car 0\'s season (a member of D_8031B760) */          /* player one's season: its two option bytes */
 extern float D_8028B9F0[][4][2];        /* the AI's pace, by options and entrant */
 extern BrVec3 D_8028BAB0;               /* (0, 0, 1) */
 extern float D_8028AAD8;                /* seconds this frame */

@@ -26,7 +26,7 @@ void BrMusicInit(unsigned char *, unsigned char *);
 void BrMainLoop(void);
 extern int D_80270784;
 extern char D_80307F00[];
-#define BR_ROM_MODULES TGR_VA(000EBC00)         /* the front end's music module */
+#define BR_ROM_MODULES TGR_AT(000EBC00)         /* the front end's music module */
 extern char D_802AC400[];
 void BrMusicStop(void);
 void BrMusicStart(unsigned char *, unsigned char *);

@@ -85,7 +85,7 @@ void tgr_sin_init(void)
 {
     uint8_t raw[2 * 0x400];
     int i;
-    tgr_rom_read(TGR_DATA_ROM + (TGR_VA(802A4C10) - TGR_DATA_VA), raw, sizeof raw);
+    tgr_rom_read(TGR_DATA_ROM + (TGR_AT(802A4C10) - TGR_DATA_VA), raw, sizeof raw);
     for (i = 0; i < 0x400; i++)
         s_sin[i] = (int16_t)tgr_rd16(raw + 2 * i);
 }

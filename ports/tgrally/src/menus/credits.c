@@ -24,15 +24,15 @@ extern int D_8028A868;                  /* the camera: set, near and far */
 extern float D_8028A86C;
 extern float D_8028A870;
 extern float D_8031AB10[4][4];
-#define D_001B5440 TGR_VA(001B5440)        /* a ROM offset */
-#define D_001B93C0 TGR_VA(001B93C0)        /* a ROM offset */
-#define D_001DA030 TGR_VA(001DA030)        /* a ROM offset */
-#define D_001DBA40 TGR_VA(001DBA40)        /* a ROM offset */
-#define D_001DCD70 TGR_VA(001DCD70)        /* a ROM offset */
-#define D_001E09F0 TGR_VA(001E09F0)        /* a ROM offset */
-#define D_001E1CA0 TGR_VA(001E1CA0)        /* a ROM offset */
-#define D_001E2B40 TGR_VA(001E2B40)        /* a ROM offset */
-#define D_001E3DB0 TGR_VA(001E3DB0)        /* a ROM offset */
+#define D_001B5440 TGR_AT(001B5440)        /* a ROM offset */
+#define D_001B93C0 TGR_AT(001B93C0)        /* a ROM offset */
+#define D_001DA030 TGR_AT(001DA030)        /* a ROM offset */
+#define D_001DBA40 TGR_AT(001DBA40)        /* a ROM offset */
+#define D_001DCD70 TGR_AT(001DCD70)        /* a ROM offset */
+#define D_001E09F0 TGR_AT(001E09F0)        /* a ROM offset */
+#define D_001E1CA0 TGR_AT(001E1CA0)        /* a ROM offset */
+#define D_001E2B40 TGR_AT(001E2B40)        /* a ROM offset */
+#define D_001E3DB0 TGR_AT(001E3DB0)        /* a ROM offset */
 extern char D_802ABBE0[];               /* the build date */
 void BrFadeTo(float level, float seconds);
 void BrSfxFadeTo(float level, float seconds);

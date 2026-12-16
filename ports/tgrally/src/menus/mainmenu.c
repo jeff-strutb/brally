@@ -41,7 +41,7 @@ extern int D_80272070;
 extern int D_80272380;
 extern unsigned char D_802724F4;
 extern int D_80316380;
-#define D_000EBC00 TGR_VA(000EBC00)        /* a ROM offset */
+#define D_000EBC00 TGR_AT(000EBC00)        /* a ROM offset */
 extern char D_802AC400[];
 extern int D_8028AAB0;                  /* the screen's width */
 void BrTextSetFont(int size);

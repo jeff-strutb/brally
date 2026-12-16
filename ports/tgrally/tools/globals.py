@@ -50,7 +50,7 @@ the decomp does; each is placed at its home in the region's cartridge
 through config/tgrally/<region>/addrmap.csv.  A name only that region has
 (eur_D_80XXXXXX, or a name in config/tgrally/<region>/symbols_tgr.csv) is at
 its own address.  gen/tgr_region.h gives the core and the platform the
-region's image bounds and TGR_VA(80XXXXXX): a USA address written in the
+region's image bounds and TGR_AT(80XXXXXX): a USA address written in the
 port's code, at its home in the region.
 """
 import bisect
@@ -92,7 +92,7 @@ PLATFORM = {'osTvType', 'osClockRate', 'osRomBase', 'osResetType', 'osMemSize', 
 # its span (the original addresses it covers) and its native size; the
 # microcode's addresses (rspbootTextStart ...) the game never took are gone.
 #   D_80000400  the Z buffer: low resolution's span, high resolution's storage
-#   D_80025C00  the track's area, up to the ghost's buffer (TGR_VA(80197000))
+#   D_80025C00  the track's area, up to the ghost's buffer (TGR_AT(80197000))
 #   D_801B5000  the two low-resolution frame buffers D_801B5000 and D_801DA800,
 #               with the 6 buffers' room the high-resolution layout takes before them
 #   D_803C8000  the four cars' model buffers, D_803D5F88 the second's
@@ -404,11 +404,11 @@ def implemented():
     return out
 
 
-VA_USE = re.compile(r'\bTGR_VA\(([0-9A-Fa-f]{8})\)')
+VA_USE = re.compile(r'\bTGR_AT\(([0-9A-Fa-f]{8})\)')
 
 
 def region_header():
-    """gen/tgr_region.h: the image bounds and every TGR_VA(80XXXXXX) the
+    """gen/tgr_region.h: the image bounds and every TGR_AT(80XXXXXX) the
     port's code writes, at its home in the region's cartridge."""
     used = set()
     for top in ('ports/tgrally/src', 'ports/tgrally/include', 'ports/tgrally/platform'):
@@ -425,21 +425,21 @@ def region_header():
              '#define TGR_DATA_END  0x%Xu' % R.DATA_E,
              '#define TGR_BSS_LO    0x%08Xu' % R.BSS_S,
              '#define TGR_BSS_HI    0x%08Xu' % R.BSS_E,
-             '#define TGR_VA(usa) TGR_VA_##usa     /* a USA address, at its home here */']
+             '#define TGR_AT(usa) TGR_AT_##usa     /* a place in the USA cartridge (a ROM offset or data address), at its home in this one */']
     missing = []
     for v in sorted(used):
         h = R.to_region(v)
         if h is None:
             missing.append(v)
             continue
-        lines.append('#define TGR_VA_%08X 0x%08Xu' % (v, h))
+        lines.append('#define TGR_AT_%08X 0x%08Xu' % (v, h))
     lines += ['#endif', '']
     os.makedirs(GEN, exist_ok=True)
     p = os.path.join(GEN, 'tgr_region.h')
     txt = '\n'.join(lines)
     if not os.path.exists(p) or open(p).read() != txt:
         open(p, 'w').write(txt)
-    return ['TGR_VA(%08X): no home in %s' % (v, R.REGION) for v in missing]
+    return ['TGR_AT(%08X): no home in %s' % (v, R.REGION) for v in missing]
 
 
 def declare(spelling, name, count=None):

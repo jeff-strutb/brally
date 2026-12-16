@@ -25,7 +25,7 @@ extern BrMode D_8031B320;               /* and again at its very end */
 #endif
 
 /* where the demo recordings sit in the cartridge */
-#define BR_ROM_DEMOS TGR_VA(000AD400)
+#define BR_ROM_DEMOS TGR_AT(000AD400)
 
 void BrFatal(char *msg);
 #endif
