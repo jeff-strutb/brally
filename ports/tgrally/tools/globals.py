@@ -77,6 +77,10 @@ if 'apple' in NATIVE:
         ['xcrun', '--show-sdk-path'], capture_output=True, text=True).stdout.strip()]
 elif 'linux' in NATIVE:      # (ports/brally/tools/linuxcc.sh's sysroot)
     SYSROOT = ['--sysroot', os.environ.get('LINUX_SYSROOT') or os.path.join(ROOT, 'tools/toolchains/linux/sysroot')]
+elif 'w64' in NATIVE or 'mingw' in NATIVE:      # (ports/brally/tools/wincc.sh's: mingw-w64's headers)
+    _mg = subprocess.run(['x86_64-w64-mingw32-gcc', '-print-sysroot'], capture_output=True,
+                         text=True).stdout.strip() + '/x86_64-w64-mingw32'
+    SYSROOT = ['--sysroot', _mg, '-isystem', _mg + '/include']
 
 # the region's image: .text, .data/.rodata, .bss (tools/tgrally/region.py)
 TEXT_LO, DATA_LO, BSS_LO, BSS_HI = R.BASE, R.DATA_VA, R.BSS_S, R.BSS_E

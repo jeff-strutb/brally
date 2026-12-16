@@ -164,7 +164,7 @@ extern int D_8028A8A8;                  /* mirror flags: they differ when the vi
 typedef struct BrContStatus {   /* an OSContStatus */
   unsigned short type;
   unsigned char status;
-  unsigned char errno;
+  unsigned char err;            /* (OSContStatus.errno: a name the host libc defines) */
 } BrContStatus;
 typedef struct { char raw[0x68]; } BrPfs;   /* an OSPfs */
 void BrStub802607AC(void);
@@ -1228,7 +1228,7 @@ void BrSchedInit(void)
   BrStub802607AC();
   for (i = 0; i < 4; i++) {
     D_8031B1E8[i] = 0;
-    if ((bits >> i & 1) && !(D_8031A3D0[i].errno & 8) && (D_8031A3D0[i].type & 4) &&
+    if ((bits >> i & 1) && !(D_8031A3D0[i].err & 8) && (D_8031A3D0[i].type & 4) &&
         (D_8031A3D0[i].status & 1)) {
       r = tgr_pak_open(&D_8031A3F8[i], i);
       if (r != 0 && (r == 10 || r == 11)) {
