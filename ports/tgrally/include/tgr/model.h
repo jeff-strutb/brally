@@ -1,11 +1,12 @@
 /* model.h -- models and their morph animations.
  *
- * A model's file is read from the cartridge into a buffer its caller owns
- * (BrModelLoad, BrModelReadRaw) and stays there: its display lists' texels
- * and its animations' keys are read from it.  Loading builds the model
- * itself, natively, once: its parts with their lists read into native
+ * A model's file is converted once, by the builder (tgr --convert, in
+ * boot.c: BrModelRebase): its parts with their lists read into native
  * commands (gx_mesh_*), its animations with their keys in host order and the
- * native vertices they move.  Callers keep the BrModel the load returns.
+ * native vertices they move, all in the pack together with the file's bytes
+ * its lists draw texels from.  The game's BrModelLoad and BrModelReadRaw
+ * install the pack's model again as converted; callers keep the BrModel they
+ * return.
  */
 #ifndef TGR_MODEL_H
 #define TGR_MODEL_H

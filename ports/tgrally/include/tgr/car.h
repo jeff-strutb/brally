@@ -112,9 +112,11 @@ typedef struct BrSkidPt {
     char pad0c[0x18 - 0x0C];
 } BrSkidPt;
 
-/* A loaded car model: the native header built when its file is loaded, over
- * the file's data (display lists, vertices, textures, palettes), which is as
- * the cartridge has it for the drawer (gbi.h).  See BrCarModelBuild. */
+/* A car's model: the native structure the builder converted from its file
+ * (tgr --convert, BrCarModelConvert in boot.c) and the pack holds: its parts,
+ * its display lists as native commands, and the file's own bytes for the
+ * textures, palettes and masks the drawer and the paint shop read.  The game
+ * installs it into a slot (BrCarModelInstall) without converting anything. */
 typedef struct BrCarModelPart {     /* a texture's load record (0x24 bytes in the file) */
     unsigned char *tex;         /* 0x00  the texels, as the RSP reads them */
     unsigned short *pal;        /* 0x04  the palette (RGBA5551, as the RSP reads it) of a 4-bit texture */
@@ -134,9 +136,9 @@ typedef struct BrCarModel {
     int polys;                  /* the polygons it draws (the frame's count takes it) */
     int nParts;
     BrCarModelPart *parts;      /* its texture records */
-    const GfxData *dl[3][10];   /* display lists by level of detail */
+    Gfx *dl[3][10];             /* display lists by level of detail (their commands) */
     float cam[3];               /* 0xB0  the chase camera's offsets along the car's x, x again and z axes */
-    const GfxData *dl2[3][3];   /* wheel display lists (0 when the model has none) */
+    Gfx *dl2[3][3];             /* wheel display lists (0 when the model has none) */
     float mount[4][3];          /* wheel mounts in the body's frame: [1] the rear wheels' x, y; [2] the front's */
     union {
         unsigned char decalPart[12];    /* six paint slots, two parts each */
@@ -149,12 +151,11 @@ typedef struct BrCarModel {
     unsigned char *mask[12];  /* each decal slot's mask: the pixels it keeps (NULL for all) */
 } BrCarModel;
 
-/* a car slot's model: the header and the file it was built from */
-#define BR_CARMODEL_FILE 0xdf88
+/* a car slot's model: the header of the car's model in the pack (which holds
+ * everything it points to; BrCarModelInstall) */
+#define BR_CARMODEL_FILE 0xdf88         /* the largest model file */
 typedef struct BrCarModelSlot {
     BrCarModel hdr;
-    BrCarModelPart part[BR_CARPART_MAX];
-    unsigned char raw[BR_CARMODEL_FILE];    /* the unpacked file (also the replay's scratch space) */
 } BrCarModelSlot;
 extern BrCarModelSlot BrCarModels[4];
 
