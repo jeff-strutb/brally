@@ -1,10 +1,12 @@
 /* sfxsrc.c -- short sound-effect triggers
  */
 #include "tgr/common.h"
+#include "tgr/mixer.h"
+#include "tgr/car.h"
 
 /* -- declarations -- */
 void BrSfxSrcTrigger(int param_1);
-void BrSfxVoiceStart(short param_1,int param_2,int param_3,int param_4);
+void BrSfxVoiceStart(short v, const signed char *start, unsigned int len, unsigned int loop);
 extern int D_8028B7EC;
 typedef struct BrSfxSrc {       /* a car sound sample, 0x18 bytes */
   TgrAddr data;          /* unsigned char * -- 0x00  where it was unpacked */
@@ -18,7 +20,7 @@ extern BrSfxSrc D_8028BC04[16];
 int BrRomReadSize(int rom);
 unsigned int BrRomUnpack(void *dst, int rom, unsigned int *out);
 void BrFatal(char *msg);
-void BrSfxVoicePlay(short v, unsigned int start, unsigned int end, unsigned int loop);
+void BrSfxVoicePlay(short v, const signed char *start, unsigned int end, unsigned int loop);
 extern int D_8028B7F4;                  /* player count */
 extern unsigned char D_80324550[];      /* the car sound buffer, 0x29FE0 bytes */
 typedef struct BrSndVec { float x, y, z; } BrSndVec;
@@ -46,20 +48,8 @@ float BrVec3Dot(float a[3], float b[3]);
 float BrVec3Length(float v[3]);
 void BrVec3DivBy(float v[3], float d);
 extern float D_8028AAD8;                /* seconds this frame */
-typedef struct BrSndVoice {     /* a mixer voice, 0x18 bytes */
-  unsigned int pos;
-  int x4;
-  unsigned long long rate;      /* 0x08  32.32 step, 0 = silent */
-  int vol;                      /* 0x10 */
-  unsigned int baseVol;         /* 0x14  packed left << 16 | right */
-} BrSndVoice;
-extern BrSndVoice D_802A4920[6];
-extern unsigned int D_802A497C;
-typedef struct BrSndCarLink { char pad00[0x68]; unsigned int flags; } BrSndCarLink;
 typedef struct BrSndView { int x, y, w, h; int car; } BrSndView;
 extern BrSndView D_8031B2C8[2];         /* the players' views */
-typedef struct BrSndCar { char pad0000[0xED0]; TgrAddr link; char padED4[0xF48 - 0xED4]; int camMode; char padf4c[0x2090 - 0xF4C]; } BrSndCar;
-extern BrSndCar D_8031B760[4];
 extern int D_8028AB0C;                  /* number of players */
 void BrSndPan(float pos[3], float m[4][4], float *left, float *right, int *vol, int narrow);
 float BrSndDoppler(float l[3], float lPrev[3], float s[3], float sPrev[3]);
@@ -180,7 +170,7 @@ void BrSndNearestCommit(void)
   float unused2[6];
   float *p;
 
-  if (TGR_PTR(BrSndCarLink *, D_8031B760[0].link)->flags & 1)
+  if (D_8031B760[0].link->flags & 1)
     return;
   if (D_8028B7EC != -1) {
     if (D_802A4920[3].rate != 0)
@@ -213,14 +203,14 @@ skip:
     vol >>= 8;
     if (D_8028B7A0.fA0 == 0) {
       D_8028B7A0.fA0 = 1;
-      BrSfxVoicePlay(3, (unsigned int)D_8028BC04[D_8028B7A0.f84].data, D_8028BC04[D_8028B7A0.f84].size,
+      BrSfxVoicePlay(3, TGR_PTR(const signed char *, D_8028BC04[D_8028B7A0.f84].data), D_8028BC04[D_8028B7A0.f84].size,
                      D_8028BC04[D_8028B7A0.f84].loop);
     }
-    if ((D_8031B2C8[0].car + D_8031B760)->camMode == 0
-        && (D_8028AB0C == 1 || (D_8031B2C8[1].car + D_8031B760)->camMode == 0)) {
+    if ((D_8031B2C8[0].car + D_8031B760)->xf48 == 0
+        && (D_8028AB0C == 1 || (D_8031B2C8[1].car + D_8031B760)->xf48 == 0)) {
       D_802A4920[3].rate = tgr_f2ull((double)(ratio * (1.0f / 11000.0f)) * 4294967296.0);
       if (D_802A4920[3].baseVol == 0) {
-        D_802A497C = ((int)((float)((int)(vol * gainA) << 16) + gainB * vol) >> 1) & 0x7FFF7FFF;
+        D_802A4920[3].baseVol = ((int)((float)((int)(vol * gainA) << 16) + gainB * vol) >> 1) & 0x7FFF7FFF;
       } else {
         D_802A4920[3].baseVol = tgr_f2u((float)((int)(vol * gainA) << 16) + gainB * vol);
       }
@@ -263,7 +253,7 @@ void BrSfxSrcBeep2(void)
 /* @implements 0x8022B370 tgr BrSfxSrcTrigger */
 void BrSfxSrcTrigger(int n)
 {
-  BrSfxVoiceStart(3, (int)D_8028BC04[n].data, D_8028BC04[n].size, D_8028BC04[n].loop);
+  BrSfxVoiceStart(3, TGR_PTR(const signed char *, D_8028BC04[n].data), D_8028BC04[n].size, D_8028BC04[n].loop);
   D_8028B7EC = n;
 }
 
@@ -404,11 +394,11 @@ void BrCarSfxLoad(void)
   if (pos - base > BR_CAR_SFX_SPACE) {
     BrFatal("Car sound effect overflow");
   }
-  BrSfxVoicePlay(0, (unsigned int)s->data, s->size, s->loop);
+  BrSfxVoicePlay(0, TGR_PTR(const signed char *, s->data), s->size, s->loop);
   if (D_8028B7F4 > 1) {
-    BrSfxVoicePlay(2, (unsigned int)s->data, s->size, s->loop);
+    BrSfxVoicePlay(2, TGR_PTR(const signed char *, s->data), s->size, s->loop);
   }
   if (D_8028B7F4 > 2) {
-    BrSfxVoicePlay(4, (unsigned int)s->data, s->size, s->loop);
+    BrSfxVoicePlay(4, TGR_PTR(const signed char *, s->data), s->size, s->loop);
   }
 }

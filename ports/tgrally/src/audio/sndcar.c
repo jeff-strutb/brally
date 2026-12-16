@@ -2,16 +2,10 @@
  * the one-shot knocks and the surface loop
  */
 #include "tgr/common.h"
+#include "tgr/mixer.h"
 #include "tgr/car.h"
 
 /* -- declarations -- */
-typedef struct BrRaceSnd {      /* a sound channel (0x18 bytes) */
-  TgrAddr p;  /* void * */
-  int x4;
-  unsigned long long pitch;     /* 0x08  32.32 playback ratio */
-  int x10;
-  unsigned int level;           /* 0x14  left << 16 | right */
-} BrRaceSnd;
 typedef struct BrViewRec { int x; int y; int w; int h; int car; } BrViewRec;
 #include "tgr/track.h"
 typedef struct BrSurfSnd {      /* a surface loop (0x18 bytes) */
@@ -22,7 +16,6 @@ typedef struct BrSurfSnd {      /* a surface loop (0x18 bytes) */
   int loop;                     /* 0x10 */
   int x14;
 } BrSurfSnd;
-extern BrRaceSnd D_802A4920[6];         /* six sound channels, two per car */
 extern int D_802A49B0;                  /* the engine channel's override rate */
 extern BrViewRec D_8031B2C8[2];         /* the views and the car each follows */
 extern BrCar D_8031B760[];
@@ -40,7 +33,7 @@ extern short D_802A4BFC[2];
 extern short D_802A4C00[2];
 float BrSndDoppler(BrVec3 *pos, BrVec3 *prev, BrVec3 *lst, BrVec3 *lstPrev);
 void BrSndPan(BrVec3 *pos, BrCarCam *lst, float *l, float *r, int *vol, int x);
-void BrSfxVoicePlay(short v, int start, int len, int loop);
+void BrSfxVoicePlay(short v, const signed char *start, int len, int loop);
 float BrVec3Length(BrVec3 *v);
 /* -- end declarations -- */
 
@@ -84,23 +77,23 @@ void BrSndCarStep(BrCar *car)
   int n;
   int m;
   BrVec3 *pos;
-  BrRaceSnd *ch;
+  BrMixVoice *ch;
   float *p;
   view = &D_8031B760[D_8031B2C8[0].car];
   k = car->slot << 1;
   if (D_8026FF10 != 0 || car->link == 0) {
-    D_802A4920[k].level = 0;
-    D_802A4920[k].pitch = 0;
+    D_802A4920[k].baseVol = 0;
+    D_802A4920[k].rate = 0;
     return;
   }
   remote = 0;
   if (D_8028AB0C == 1) {
-    lst = TGR_PTR(BrCarCam *, view->cam);
+    lst = view->cam;
     if (car->xf48 != 0 || D_8031B760[D_8031B2C8[0].car].xf48 != 0) {
       remote = 1;
     }
   } else {
-    lst = TGR_PTR(BrCarCam *, car->cam);
+    lst = car->cam;
     if (car->xf48 != 0 || D_8031B760[D_8031B2C8[0].car].xf48 != 0 || D_8031B760[D_8031B2C8[1].car].xf48 != 0) {
       remote = 1;
     }
@@ -127,13 +120,13 @@ void BrSndCarStep(BrCar *car)
     }
   }
   if (remote == 0) {
-    D_802A4920[k].pitch = tgr_f2ull(f * 9.090909e-05f * 4294967296.0);
+    D_802A4920[k].rate = tgr_f2ull(f * 9.090909e-05f * 4294967296.0);
     f = vol;
-    D_802A4920[k].level = tgr_f2u(((int)(f * r) << 16) + l * f);
+    D_802A4920[k].baseVol = tgr_f2u(((int)(f * r) << 16) + l * f);
   }
   ch = &D_802A4920[k];
   prev = car->xf38;
-  if (ch[1].pitch == 0 || (car->sndImpact == 0 && car->xf38 >= 4 && car->xf38 < 8)) {
+  if (ch[1].rate == 0 || (car->sndImpact == 0 && car->xf38 >= 4 && car->xf38 < 8)) {
     car->xf38 = 0;
     car->xf3c = 0;
     car->xf40 = 0;
@@ -307,8 +300,8 @@ void BrSndCarStep(BrCar *car)
   }
   if (car->xf38 == 0) {
     if (ch == &D_802A4920[0]) {
-      D_802A4920[k + 1].level = 0;
-      D_802A4920[k + 1].pitch = 0;
+      D_802A4920[k + 1].baseVol = 0;
+      D_802A4920[k + 1].rate = 0;
     }
   } else {
     f = car->xf44 * 11000.0f;
@@ -318,23 +311,23 @@ void BrSndCarStep(BrCar *car)
       f = 0;
     }
     if (car->xf38 != prev && k == 0) {
-      BrSfxVoicePlay(k + 1, D_8028BC04[car->xf38].start, D_8028BC04[car->xf38].len,
+      BrSfxVoicePlay(k + 1, TGR_PTR(const signed char *, D_8028BC04[car->xf38].start), D_8028BC04[car->xf38].len,
                      D_8028BC04[car->xf38].loop);
     }
     if (remote == 0 && ch == &D_802A4920[0]) {
       n = (car->xf3c * vol) >> 7;
-      D_802A4920[k + 1].pitch = tgr_f2ull(f * 9.090909e-05f * 4294967296.0);
+      D_802A4920[k + 1].rate = tgr_f2ull(f * 9.090909e-05f * 4294967296.0);
       f = n;
-      D_802A4920[k + 1].level = tgr_f2u(((int)(f * r) << 16) + l * f);
+      D_802A4920[k + 1].baseVol = tgr_f2u(((int)(f * r) << 16) + l * f);
     }
   }
   if (D_8028AB0C == 1) {
-    p = TGR_PTR(BrCarCam *, view->cam)->mtx[3];
+    p = view->cam->mtx[3];
     car->posStart.x = p[0];
     car->posStart.y = p[1];
     car->posStart.z = p[2];
   } else {
-    p = TGR_PTR(BrCarCam *, car->cam)->mtx[3];
+    p = car->cam->mtx[3];
     car->posStart.x = p[0];
     car->posStart.y = p[1];
     car->posStart.z = p[2];

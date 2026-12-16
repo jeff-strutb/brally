@@ -1,6 +1,7 @@
 /* music.c -- the module music player
  */
 #include "tgr/common.h"
+#include "tgr/mixer.h"
 
 /* -- declarations -- */
 typedef struct BrModChan {      /* one module channel, 0x18 bytes */
@@ -18,34 +19,19 @@ typedef struct BrModChan {      /* one module channel, 0x18 bytes */
   unsigned char arpOn;          /* 0x16 */
   char pad17;
 } BrModChan;
-typedef struct BrMixVoice {     /* one mixer voice, 0x18 bytes */
-  unsigned int pos;             /* 0x00 */
-  int x4;                       /* that overruns its sample mixes these bytes */
-  unsigned long long rate;      /* 0x08  0 = silent */
-  int vol;                      /* 0x10  scaled volume */
-  int baseVol;                  /* 0x14 */
-} BrMixVoice;
 typedef struct BrModState {
   unsigned short x0;                   /* 0x00  ticks per row */
   unsigned short x2;                   /* 0x02  ticks left in the row */
   unsigned short x4;                   /* 0x04  rows left in the pattern */
   char pad06[2];
-  TgrAddr order;         /* unsigned char * -- 0x08  the order list */
-  TgrAddr row;           /* unsigned char * -- 0x0C  the next packed row */
-  unsigned char x10;            /* 0x10  order position */
-  unsigned char len;            /* 0x11  orders in the song */
-  unsigned char restart;        /* 0x12 */
+  unsigned char *order;         /* the order list */
+  unsigned char *row;           /* the next packed row */
+  unsigned char x10;            /* order position */
+  unsigned char len;            /* orders in the song */
+  unsigned char restart;
 } BrModState;
 extern BrModChan D_80378DD0[];
 extern BrModState D_80378FA0;
-extern BrMixVoice D_802A4798[];
-typedef struct BrSampleLoop {   /* 0x0C bytes */
-  unsigned int x0;
-  unsigned int x4;
-  unsigned int loop;            /* 0 = the sample does not loop */
-} BrSampleLoop;
-extern BrSampleLoop D_80378F50[];
-extern BrMixVoice D_802A4920[6];
 void BrModLoad(unsigned char *xm, unsigned char *buf);
 unsigned char *BrModRowRead(unsigned char *p);
 void BrModReset(void);
@@ -55,9 +41,9 @@ extern unsigned char *D_803789D0[];     /* the module's patterns (row count at +
 extern int D_80378F98;
 extern float D_802A49D4[12];
 typedef struct BrSample {       /* a module instrument's sample header; 8-bit data follows at +0x28 */
-  be32_t len;                   /* 0x00  big-endian, as the N64 stored it: a voice */
+  unsigned int len;             /* 0x00  the sample's length */
   int x4;                       /* that overruns its sample mixes these bytes */
-  be32_t loopLen;               /* 0x08 */
+  unsigned int loopLen;         /* 0x08 */
   unsigned char vol;            /* 0x0C  0..64 */
   char pad0d;
   unsigned char loops;          /* 0x0E */
@@ -66,7 +52,6 @@ typedef struct BrSample {       /* a module instrument's sample header; 8-bit da
 } BrSample;
 extern BrSample *D_803787D0[];  /* by instrument number - 1 */
 extern unsigned long long D_80379568[10][12];
-extern short D_802A4A08[];              /* silence: where idle sound voices point */
 extern unsigned long long tgr_clock_rate;
 void BrMixStart(void);
 void BrMixBlock(void *music, int count, void *sfx, int second);   /* platform/audio/mixer.c */
@@ -109,7 +94,6 @@ void BrModLoad(unsigned char *xm, unsigned char *buf)
   unsigned int npat;
   unsigned int ninst;
   unsigned int j;
-  unsigned int hdr;
   int acc;
   unsigned char type;
   unsigned int len;
@@ -117,7 +101,7 @@ void BrModLoad(unsigned char *xm, unsigned char *buf)
   unsigned char *start;
 
   start = buf;
-  D_80378FA0.order = tgr_addr32(buf);
+  D_80378FA0.order = buf;
   D_80378FA0.len = xm[0x40];
   src = xm + 0x50;
   D_80378FA0.x0 = xm[0x4c];
@@ -125,7 +109,7 @@ void BrModLoad(unsigned char *xm, unsigned char *buf)
   for (i = 0; i < D_80378FA0.len; i++) {
     *buf++ = *src++;
   }
-  buf = TGR_PTR(unsigned char *, (tgr_addr32((buf + 3)) & ~3));
+  buf = (unsigned char *)(((uintptr_t)buf + 3) & ~(uintptr_t)3);
   tgr_print("Length = %d\n", D_80378FA0.len);
   D_80378FB2 = xm[0x42];
   tgr_print("Restartfrom = %d\n", D_80378FA0.restart);
@@ -133,8 +117,7 @@ void BrModLoad(unsigned char *xm, unsigned char *buf)
   tgr_print("%d Patterns found\n", npat);
   ninst = xm[0x48];
   tgr_print("%d Instruments found\n", ninst);
-  hdr = tgr_rd32(xm + 0x3c);              /* the word as the N64 loaded it */
-  pat = xm + 0x3c + (((hdr >> 24) & 0xff) + ((hdr >> 16) & 0xff) * 0x100 + ((hdr >> 8) & 0xff) * 0x10000 + ((hdr & 0xff) << 24));
+  pat = xm + 0x3c + LE32(xm + 0x3c);
   for (i = 0; i < npat; i++) {
     D_803789D0[i] = buf;
     len = LE16(pat + 7) + LE32(pat);
@@ -145,7 +128,7 @@ void BrModLoad(unsigned char *xm, unsigned char *buf)
     pat = pat + (LE16(pat + 7) + LE32(pat));
   }
   p = pat;
-  buf = TGR_PTR(unsigned char *, (tgr_addr32((buf + 3)) & ~3));
+  buf = (unsigned char *)(((uintptr_t)buf + 3) & ~(uintptr_t)3);
   tgr_print("Now doSamples");
   for (i = 0; i < ninst; i++) {
     tgr_print(".");
@@ -156,8 +139,8 @@ void BrModLoad(unsigned char *xm, unsigned char *buf)
       for (src = q, j = 0; j < 0x28; j++) {
         *buf++ = *src++;
       }
-      SET32(D_803787D0[i]->len, LE32(q));
-      SET32(D_803787D0[i]->loopLen, LE32(q + 8));
+      D_803787D0[i]->len = LE32(q);
+      D_803787D0[i]->loopLen = LE32(q + 8);
       src = q + 0x28;
       acc = 0;
       for (j = 0; j < len; j++) {
@@ -179,7 +162,7 @@ void BrModLoad(unsigned char *xm, unsigned char *buf)
         tgr_print("WANKER fuck off no 16bit, no Ping fucking pong\n");
         break;
       }
-      buf = TGR_PTR(unsigned char *, (tgr_addr32((buf + 3)) & ~3));
+      buf = (unsigned char *)(((uintptr_t)buf + 3) & ~(uintptr_t)3);
       p = q + len + 0x28;
     } else {
       D_803787D0[i] = 0;
@@ -219,17 +202,17 @@ void BrMusicLoopSamples(void)
 {
   int i;
   int n;
-  unsigned int end;
+  const signed char *end;
 
   for (i = 0; i < D_802A49C0; i++) {
     n = D_80378DD0[i].smp;
     if (n != 0) {
-      end = tgr_addr32(D_803787D0[n - 1]) + BE32(D_803787D0[n - 1]->len) + 0x28;
+      end = (const signed char *)D_803787D0[n - 1] + D_803787D0[n - 1]->len + 0x28;
       if (end < D_802A4798[i].pos) {
         if (D_803787D0[n - 1]->loops == 0) {
           D_802A4798[i].rate = 0;
         } else {
-          D_802A4798[i].pos -= BE32(D_803787D0[n - 1]->loopLen);
+          D_802A4798[i].pos -= D_803787D0[n - 1]->loopLen;
         }
       }
     }
@@ -369,9 +352,9 @@ unsigned char *BrModRowRead(unsigned char *p)
     if (note != 0) {
       v = &D_802A4798[i];
       D_80378DD0[i].arpIdx = 0;
-      v->x4 = 0;
+      v->frac = 0;
       inst = D_80378DD0[i].smp = D_80378DD0[i].inst;
-      v->pos = tgr_addr32(D_803787D0[inst - 1]) + 0x28;
+      v->pos = (const signed char *)D_803787D0[inst - 1] + 0x28;
       n = D_80378DD0[i].note + D_803787D0[inst - 1]->relNote;
       smp = D_80378DD0[i].smp;
       v->rate = (&D_80379568[0][0])[n & 0xffff];
@@ -434,12 +417,12 @@ void BrModTick(void)
       if (++D_80378FA0.x10 == D_80378FA0.len) {
         D_80378FA0.x10 = D_80378FA0.restart;
       }
-      pat = D_803789D0[TGR_PTR(unsigned char *, D_80378FA0.order)[D_80378FA0.x10]];
-      D_80378FA0.row = tgr_addr32(pat + 9);
+      pat = D_803789D0[D_80378FA0.order[D_80378FA0.x10]];
+      D_80378FA0.row = pat + 9;
       D_80378FA0.x4 = pat[5];
     }
     D_80378FA0.x4--;
-    D_80378FA0.row = tgr_addr32(BrModRowRead(TGR_PTR(unsigned char *, D_80378FA0.row)));
+    D_80378FA0.row = BrModRowRead(D_80378FA0.row);
   }
   for (i = 0; i < D_802A49C0; i++) {
     smp = D_80378DD0[i].smp;
@@ -489,24 +472,24 @@ void BrModTick(void)
  * and note-rate tables, reset the module player, start the mixer's clock and
  * the mixer thread. */
 /* @implements 0x802575C4 tgr BrMusicInit */
-void BrMusicInit(int param_1, char *param_2)
+void BrMusicInit(unsigned char *xm, unsigned char *buf)
 {
   int i;
   int j;
 
   tgr_audio_tick(10000);
   for (i = 0; i < D_802A49C0; i++) {
-    D_802A4798[i].pos = tgr_addr32(D_802A4A08);
+    D_802A4798[i].pos = (const signed char *)D_802A4A08;
     D_802A4798[i].rate = 0;
     D_802A4798[i].baseVol = 0x20;
   }
   for (j = 0; j < 6; j++) {
-    D_802A4920[j].pos = tgr_addr32(D_802A4A08);
+    D_802A4920[j].pos = (const signed char *)D_802A4A08;
     D_802A4920[j].rate = 0;
     D_802A4920[j].baseVol = 0x20;
   }
   tgr_print("Creating I entries\n");
-  BrModLoad(TGR_PTR(unsigned char *, param_1), param_2);
+  BrModLoad(xm, buf);
   tgr_print("Creating Note Frequency entries\n");
   BrNoteRatesInit();
   tgr_print("Starting Mod\n");
@@ -525,7 +508,7 @@ void BrMusicStop(void)
 
   D_80378F98 = 0;
   for (i = 0; i < D_802A49C0; i++) {
-    D_802A4798[i].pos = tgr_addr32(D_802A4A08);
+    D_802A4798[i].pos = (const signed char *)D_802A4A08;
     D_802A4798[i].rate = 0;
     D_802A4798[i].baseVol = 0;
     D_80378DD0[i].smp = 0;
@@ -535,12 +518,12 @@ void BrMusicStop(void)
 /* WHAT IT DOES: Start a piece of music: builds its instrument entries,
  * starts the module player and sets every channel to its starting volume. */
 /* @implements 0x80257964 tgr BrMusicStart */
-void BrMusicStart(int param_1,int param_2)
+void BrMusicStart(unsigned char *xm, unsigned char *buf)
 {
   int i;
 
   tgr_print("Creating I entries\n");
-  BrModLoad(TGR_PTR(unsigned char *, param_1),TGR_PTR(unsigned char *, param_2));
+  BrModLoad(xm, buf);
   tgr_print("Starting Mod\n");
   BrModReset();
   D_80378F98 = 1;
@@ -568,14 +551,14 @@ short BrSfxFreeVoice(void)
  * sample's start, length and loop length, and set the voice playing from the
  * start at rate 1.0 (32.32 fixed point), volume 0, both pans 0x20. */
 /* @implements 0x80257B04 tgr BrSfxVoiceStart */
-void BrSfxVoiceStart(short v, unsigned int start, unsigned int len, unsigned int loop)
+void BrSfxVoiceStart(short v, const signed char *start, unsigned int len, unsigned int loop)
 {
-  D_80378F50[v].x0 = start;
-  D_80378F50[v].x4 = len;
+  D_80378F50[v].start = start;
+  D_80378F50[v].len = len;
   D_80378F50[v].loop = loop;
   D_802A4920[v].vol = 0;
   D_802A4920[v].pos = start;
-  D_802A4920[v].x4 = 0;
+  D_802A4920[v].frac = 0;
   D_802A4920[v].baseVol = 0x200020;
   D_802A4920[v].rate = 0x100000000LL;
 }
@@ -584,15 +567,15 @@ void BrSfxVoiceStart(short v, unsigned int start, unsigned int len, unsigned int
  * start, end and loop, point the voice at the start, silent, at the normal
  * rate (1.0 in 32.32). */
 /* @implements 0x80257B78 tgr BrSfxVoicePlay */
-void BrSfxVoicePlay(short v, unsigned int start, unsigned int end, unsigned int loop)
+void BrSfxVoicePlay(short v, const signed char *start, unsigned int end, unsigned int loop)
 {
-  D_80378F50[v].x0 = start;
-  D_80378F50[v].x4 = end;
+  D_80378F50[v].start = start;
+  D_80378F50[v].len = end;
   D_80378F50[v].loop = loop;
   D_802A4920[v].baseVol = 0;
   D_802A4920[v].vol = 0;
   D_802A4920[v].pos = start;
-  D_802A4920[v].x4 = 0;
+  D_802A4920[v].frac = 0;
   D_802A4920[v].rate = 0x100000000ULL;
 }
 
@@ -620,14 +603,14 @@ void BrSfxLoopSamples(void)
   int i;
 
   for (i = 0; i < 6; i += 2) {
-    if (D_802A4920[i].rate != 0 && D_802A4920[i].pos >= D_80378F50[i].x0 + D_80378F50[i].x4) {
+    if (D_802A4920[i].rate != 0 && D_802A4920[i].pos >= D_80378F50[i].start + D_80378F50[i].len) {
       if (D_80378F50[i].loop != 0) {
         D_802A4920[i].pos -= D_80378F50[i].loop;
       } else {
         D_802A4920[i].rate = 0;
       }
     }
-    if (D_802A4920[i + 1].rate != 0 && D_802A4920[i + 1].pos >= D_80378F50[i + 1].x0 + D_80378F50[i + 1].x4) {
+    if (D_802A4920[i + 1].rate != 0 && D_802A4920[i + 1].pos >= D_80378F50[i + 1].start + D_80378F50[i + 1].len) {
       if (D_80378F50[i + 1].loop != 0) {
         D_802A4920[i + 1].pos -= D_80378F50[i + 1].loop;
       } else {

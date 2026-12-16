@@ -8,12 +8,13 @@
 #include "tgr/pad.h"
 #include "tgr/car.h"
 #endif
+#include "tgr/track.h"
 
 /* -- declarations -- */
 void BrModeSet(void (*fn)(void));
 void BrFrontMenuEnter(MenuItem **items, int *count);
 int BrMenu(void *, int, void *, void *, void *, int, int, int, int, int, int);
-void BrMusicStart(int, int);
+void BrMusicStart(unsigned char *, unsigned char *);
 #include "tgr/load.h"
 void BrMusicStop(void);
 void BrSeasonPickRace(void);
@@ -53,7 +54,6 @@ void BrTextPrint(char *s, int x, int y);
 int tgr_exit_shown(void);               /* port: Exit Game (platform/os/si.c, tgr_keys.h) */
 void tgr_exit_menu_frame(void);
 #if TGR_REGION_JPN || TGR_REGION_EUR
-void BrPadConsume(BrPadRec *pad, unsigned int bits);
 #endif
 /* -- end declarations -- */
 
@@ -106,8 +106,8 @@ void BrMainMenu(void)
     BrFrontMenuEnter(D_80272360, &D_80316380);
     if (D_802A49C0 < 8) {
       BrMusicStop();
-      BrRomUnpack(TGR_PTR(unsigned char *, TGR_VA(80025C00)), D_000EBC00, 0);
-      BrMusicStart(TGR_VA(80025C00), tgr_addr32(D_802AC400));
+      BrRomUnpack((unsigned char *)&D_80025C00, D_000EBC00, 0);
+      BrMusicStart((unsigned char *)&D_80025C00, (unsigned char *)D_802AC400);
     }
     D_80271FB0 = &D_802722C0;
     D_80271FB4 = 25;
@@ -186,9 +186,9 @@ void BrMainMenu(void)
       tgr_print("BANG!\n");
       BrPadConsume(&D_8036A8E0[0], 0x200);
       if (++bangs == 3) {
-        TGR_PTR(BrSeason *, D_8031B760[0].season)->xce = 0xffff;
-        TGR_PTR(BrSeason *, D_8031B760[0].season)->unlocked = 0xffff;
-        TGR_PTR(BrSeason *, D_8031B760[0].season)->xd0 = 0xffff;
+        D_8031B760[0].season->xce = 0xffff;
+        D_8031B760[0].season->unlocked = 0xffff;
+        D_8031B760[0].season->xd0 = 0xffff;
       }
     }
   } else {

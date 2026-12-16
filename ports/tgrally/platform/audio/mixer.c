@@ -17,6 +17,7 @@
 #include <string.h>
 #include "plat.h"
 #include "tgr_core.h"
+#include "tgr/mixer.h"
 
 #define MIX_RATE   21998            /* output samples a second: the rates in the voices are in these */
 #define MIX_CHUNK  1024             /* output samples mixed at a time */
@@ -24,51 +25,55 @@
 #define MUSIC_MAX  16               /* the music voice table's size */
 #define SFX_VOICES 5                /* the effects voices that sound (a sixth is kept, unmixed) */
 
-typedef struct {            /* a mixer voice in game memory (0x18 bytes) */
-    uint32_t pos;           /* 0x00  sample address: the accumulator's high word */
-    uint32_t frac;          /* 0x04  its low word */
-    uint64_t rate;          /* 0x08 */
-    int32_t  vol;           /* 0x10  music: the level; effects: left << 16 | right */
-    int32_t  baseVol;       /* 0x14 */
-} Voice;
-
-static inline uint64_t acc_of(const Voice *v) { return (uint64_t)v->pos << 32 | v->frac; }
-static inline void acc_set(Voice *v, uint64_t a) { v->pos = (uint32_t)(a >> 32); v->frac = (uint32_t)a; }
-static inline int32_t smp_at(uint32_t addr) { return (int8_t)*TGR_PTR(uint8_t *, addr); }
-static inline int32_t smp(uint64_t a) { return smp_at((uint32_t)(a >> 32)); }
+typedef BrMixVoice Voice;
 
 static uint32_t s_last;             /* the clock when the last block was mixed */
 static uint64_t s_owed;             /* ticks * MIX_RATE not yet made a whole sample */
 static int s_sfx_odd;               /* the next output sample is the second of an effects step */
 static int32_t s_sfx_l, s_sfx_r;    /* the effects' current step */
 
+/* a voice's position moved on by its rate: whole samples into the pointer,
+ * the fraction kept (the old 32.32 accumulator, with a pointer for its high word) */
+static inline void advance(const int8_t **p, uint32_t *f, uint64_t rate)
+{
+    uint64_t t = (uint64_t)*f + (uint32_t)rate;
+    *f = (uint32_t)t;
+    *p += (rate >> 32) + (t >> 32);
+}
+
 /* the music voices of one channel, added into acc (stereo, interleaved) */
 static void music_voices(int32_t *acc, int n, Voice *v, int count)
 {
     int k, i;
     for (k = 0; k < count; k++) {
-        uint64_t a;
+        const int8_t *p;
+        uint32_t f;
         int32_t vol;
         if (v[k].rate == 0)
             continue;
-        a = acc_of(&v[k]);
+        p = v[k].pos;
+        f = v[k].frac;
         vol = v[k].vol;
         for (i = 0; i < n; i++) {
-            a += v[k].rate;
-            acc[2 * i + (k & 1)] += vol * smp(a);
+            advance(&p, &f, v[k].rate);
+            acc[2 * i + (k & 1)] += vol * *p;
         }
-        acc_set(&v[k], a);
+        v[k].pos = p;
+        v[k].frac = f;
     }
 }
 
 /* the effects voices: the first voice may have a second sample read
  * `second` bytes from its own and added to it (the engine's layers) */
-static void sfx_voices(int32_t *acc, int n, Voice *v, uint32_t second)
+static void sfx_voices(int32_t *acc, int n, Voice *v, int second)
 {
-    uint64_t a[SFX_VOICES];
+    const int8_t *p[SFX_VOICES];
+    uint32_t f[SFX_VOICES];
     int k, i;
-    for (k = 0; k < SFX_VOICES; k++)
-        a[k] = acc_of(&v[k]);
+    for (k = 0; k < SFX_VOICES; k++) {
+        p[k] = v[k].pos;
+        f[k] = v[k].frac;
+    }
     for (i = 0; i < n; i++) {
         if (!s_sfx_odd) {
             int32_t l = 0, r = 0;
@@ -76,10 +81,10 @@ static void sfx_voices(int32_t *acc, int n, Voice *v, uint32_t second)
                 int32_t s;
                 if (v[k].rate == 0)
                     continue;
-                a[k] += v[k].rate;
-                s = smp(a[k]);
+                advance(&p[k], &f[k], v[k].rate);
+                s = *p[k];
                 if (k == 0 && second != 0)
-                    s += smp_at(second + (uint32_t)(a[0] >> 32));
+                    s += p[0][second];
                 l += (int32_t)((uint32_t)v[k].vol >> 16) * s;
                 r += (int32_t)((uint32_t)v[k].vol & 0xFFFF) * s;
             }
@@ -90,8 +95,10 @@ static void sfx_voices(int32_t *acc, int n, Voice *v, uint32_t second)
         acc[2 * i] += s_sfx_l;
         acc[2 * i + 1] += s_sfx_r;
     }
-    for (k = 0; k < SFX_VOICES; k++)
-        acc_set(&v[k], a[k]);
+    for (k = 0; k < SFX_VOICES; k++) {
+        v[k].pos = p[k];
+        v[k].frac = f[k];
+    }
 }
 
 void BrMixStart(void)
@@ -122,7 +129,7 @@ void BrMixBlock(void *music, int count, void *sfx, int second)
         int n = frames < MIX_CHUNK ? frames : MIX_CHUNK;
         memset(acc, 0, (size_t)n * 2 * sizeof acc[0]);
         music_voices(acc, n, (Voice *)music, count);
-        sfx_voices(acc, n, (Voice *)sfx, (uint32_t)second);
+        sfx_voices(acc, n, (Voice *)sfx, second);
         for (i = 0; i < 2 * n; i++) {
             int32_t s = acc[i];
             lr[i] = (s < -32768 ? -32768 : s > 32767 ? 32767 : s) / 32768.0f;
