@@ -49,7 +49,7 @@ extern int D_8028C750;          /* render mode, cycle 2 */
 extern int D_8028C754;          /* the object hidden by the selector */
 extern int D_8028C758;          /* the selector is on */
 extern unsigned short D_8028C770;
-extern int D_8028C774;          /* the lights' block */
+extern char *D_8028C774;        /* the lights' block */
 extern int D_8028C778;
 extern int D_8028C77C;
 extern int D_8028C780;
@@ -661,8 +661,8 @@ full:
   if (lx == 0.0 && ly == 0.0) {
     lx = D_802AA00C;
   }
-  D_8028C774 = tgr_addr32(BrVpAlloc());
-  guLookAtReflectF((float (*)[4])D_8031AB10, TGR_PTR(void *, D_8028C774), lx * 50.0f, ly * 50.0f, 0.0f, 0, 0, 0, 0, 0, 1.0f);
+  D_8028C774 = BrVpAlloc();
+  guLookAtReflectF((float (*)[4])D_8031AB10, D_8028C774, lx * 50.0f, ly * 50.0f, 0.0f, 0, 0, 0, 0, 0, 1.0f);
   if (D_8028AA80 != 0) {
     D_8035D510.x = D_8028AAF0->mtx0[2][0] + D_8028AAF0->mtx0[0][0] * -4.0f;
     D_8035D510.y = D_8028AAF0->mtx0[2][1] + D_8028AAF0->mtx0[0][1] * -4.0f;
