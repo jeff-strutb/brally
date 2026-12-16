@@ -1,6 +1,6 @@
 --- a/platform/render/vulkan/rdr_vulkan.c
 +++ b/platform/render/vulkan/rdr_vulkan.c
-@@ -147,6 +147,7 @@
+@@ -163,6 +163,7 @@
  }
  
  int rdr_covers(void) { return 0; }
@@ -8,7 +8,7 @@
  int rdr_presents(void) { return 1; }
  void rdr_vi(uint32_t ctrl) { s_gamma = (ctrl & 0x08) != 0; }
  
-@@ -1019,6 +1020,8 @@
+@@ -1029,6 +1030,8 @@
  }
  
  /* ---- the window ---------------------------------------------------------------------------- */
@@ -17,7 +17,7 @@
  static void swap_destroy(void)
  {
      uint32_t i;
-@@ -1041,7 +1044,24 @@
+@@ -1051,7 +1054,24 @@
      s_swap_view = NULL;
      s_swap_fb = NULL;
      s_nswap = 0;
@@ -42,7 +42,7 @@
  
  /* the window's size in pixels (0 x 0 when minimised or there is none) */
  static void window_size(uint32_t *w, uint32_t *h)
-@@ -1087,10 +1107,10 @@
+@@ -1097,10 +1117,10 @@
      /* the game keeps its own time (os/thread.c paces the retraces): a
       * present must not wait for the display when it need not */
      ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
@@ -57,8 +57,8 @@
      ci.surface = s_surface;
      ci.minImageCount = caps.minImageCount + 1;
      if (caps.maxImageCount && ci.minImageCount > caps.maxImageCount)
-@@ -1416,7 +1436,13 @@
-         vkCmdEndRenderPass(s_cmd);
+@@ -1515,7 +1535,13 @@
+         vkCmdEndRenderPass(s_fr->cmd);
          s_in_pass = 0;
      }
 +#ifdef __linux__
@@ -71,7 +71,7 @@
          window_size(&ww, &wh);
          if (s_swap && (ww != s_swap_w || wh != s_swap_h))
              swap_destroy();
-@@ -1556,4 +1582,104 @@
+@@ -1654,4 +1680,104 @@
      *w = s_tw;
      *h = s_th;
      return s_pixels;
@@ -108,16 +108,16 @@
 +    if (!s_swap)
 +        return 0;
 +    frame_wait();
-+    r = vkAcquireNextImageKHR(s_dev, s_swap, UINT64_MAX, s_sem_acquire, VK_NULL_HANDLE, &img);
++    r = vkAcquireNextImageKHR(s_dev, s_swap, UINT64_MAX, s_fr->acquire, VK_NULL_HANDLE, &img);
 +    if (r == VK_ERROR_OUT_OF_DATE_KHR) {
 +        swap_destroy();
 +        return 0;
 +    }
 +    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR)
 +        return 0;
-+    vkResetCommandBuffer(s_cmd, 0);
++    vkResetCommandBuffer(s_fr->cmd, 0);
 +    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-+    vkBeginCommandBuffer(s_cmd, &bi);
++    vkBeginCommandBuffer(s_fr->cmd, &bi);
 +    if ((long)s_swap_w * s_th > (long)s_swap_h * s_tw)
 +        sx = (float)((double)s_swap_h * s_tw / ((double)s_swap_w * s_th));
 +    else
@@ -125,7 +125,7 @@
 +    memset(&c, 0, sizeof c);
 +    c.phys = s_phys;
 +    c.dev = s_dev;
-+    c.cmd = s_cmd;
++    c.cmd = s_fr->cmd;
 +    c.scene = s_color_view;
 +    c.scene_w = s_tw;
 +    c.scene_h = s_th;
@@ -151,21 +151,21 @@
 +        rb.renderArea.extent.height = s_swap_h;
 +        rb.clearValueCount = 1;
 +        rb.pClearValues = &black;
-+        vkCmdBeginRenderPass(s_cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
-+        vkCmdEndRenderPass(s_cmd);
++        vkCmdBeginRenderPass(s_fr->cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
++        vkCmdEndRenderPass(s_fr->cmd);
 +    }
-+    vkEndCommandBuffer(s_cmd);
++    vkEndCommandBuffer(s_fr->cmd);
 +    si.commandBufferCount = 1;
-+    si.pCommandBuffers = &s_cmd;
++    si.pCommandBuffers = &s_fr->cmd;
 +    si.waitSemaphoreCount = 1;
-+    si.pWaitSemaphores = &s_sem_acquire;
++    si.pWaitSemaphores = &s_fr->acquire;
 +    si.pWaitDstStageMask = &wait_st;
 +    si.signalSemaphoreCount = 1;
 +    si.pSignalSemaphores = &s_sem_done[img];
-+    vkResetFences(s_dev, 1, &s_fence);
-+    if (!VK_OK(vkQueueSubmit(s_queue, 1, &si, s_fence)))
++    vkResetFences(s_dev, 1, &s_fr->fence);
++    if (!VK_OK(vkQueueSubmit(s_queue, 1, &si, s_fr->fence)))
 +        return 0;
-+    s_submitted = 1;
++    s_fr->submitted = 1;
 +    pr.waitSemaphoreCount = 1;
 +    pr.pWaitSemaphores = &s_sem_done[img];
 +    pr.swapchainCount = 1;

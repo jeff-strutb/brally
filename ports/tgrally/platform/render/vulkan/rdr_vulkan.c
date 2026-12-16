@@ -10,12 +10,14 @@
  * are fixed-function blends; a finished frame is scaled into the window,
  * letterboxed, through the VI's gamma when it is on.
  *
- * Plain Vulkan 1.0. A draw's state goes through a dynamic uniform buffer, its
- * vertices through a ring, both reset each frame; its ten textures through a
- * descriptor set from a pool reset each frame. Depth test, depth write and
- * blend are pipeline state: one pipeline per combination, made on first use.
- * One frame is in flight; a texture freed while a frame may still read it is
- * destroyed once that frame has finished.
+ * Plain Vulkan 1.0. The draws that follow one another with the same state are
+ * one (rdr_batch.h). A draw's state goes through a dynamic uniform buffer, its
+ * vertices through a ring, its ten textures through a descriptor set from a
+ * pool; depth test, depth write and blend are pipeline state: one pipeline per
+ * combination, made on first use. Two frames are in flight, each with its
+ * command buffers, rings and pool, so the game's thread does not wait for the
+ * GPU to finish one before it records the next; a texture freed while a frame
+ * may still read it is destroyed once that frame has finished.
  *
  * The window surface is the one OS-specific part: an HWND on Windows, the
  * host's CAMetalLayer on macOS, the SDL window on Linux (host/linux makes it). Without a window (headless) frames are drawn
@@ -30,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../rdr.h"
+#include "../rdr_batch.h"
 #include "host.h"
 #include "rdr_vk_spv.h"
 
@@ -72,10 +75,27 @@ _Static_assert(offsetof(U, prim) == 64 && offsetof(U, plod) == 128 && offsetof(U
 #define FMT       VK_FORMAT_B8G8R8A8_UNORM
 #define RING_SIZE (16u << 20)
 #define MAX_SETS  4096                                /* draws with their own textures, a frame */
-#define NTEX      10
+#define NTEX      RDR_NTEX
+#define FRAMES    2                                   /* in flight */
 
 typedef struct vtex { VkImage image; VkDeviceMemory mem; VkImageView view; int w, h; } vtex;
 typedef struct ring { VkBuffer buf; VkDeviceMemory mem; uint8_t *map; VkDeviceSize used; } ring;
+typedef struct upstage { VkBuffer b; VkDeviceMemory m; } upstage;
+
+/* what one frame in flight holds */
+typedef struct vframe {
+    VkCommandBuffer cmd, upcmd;                       /* its drawing, its texture uploads */
+    VkFence         fence;
+    VkSemaphore     acquire;
+    int             submitted;                        /* the fence is to be waited for */
+    ring            ubo, vtx;
+    VkDescriptorPool pool;                            /* its draws' texture sets */
+    VkDescriptorSet set_ubo;
+    vtex           *dead;                             /* textures freed, and uploads' staging buffers: */
+    int             ndead, capdead;                   /* destroyed once it has finished */
+    upstage        *upst;
+    int             nupst, capupst;
+} vframe;
 
 static VkInstance       s_inst;
 static VkPhysicalDevice s_phys;
@@ -87,9 +107,10 @@ static VkDeviceSize     s_ubo_align;
 static int              s_depth_clamp;
 
 static VkCommandPool    s_pool;
-static VkCommandBuffer  s_cmd;
-static VkFence          s_fence;
-static int              s_recording, s_in_pass, s_submitted;
+static vframe           s_f[FRAMES];
+static vframe          *s_fr = s_f;                   /* the one being filled, or filled last */
+static int              s_open;                       /* s_fr is being filled: waited for, emptied */
+static int              s_recording, s_in_pass;
 
 /* the targets: s_ms (multisampled colour) and s_dep resolve into s_color */
 static VkImage          s_ms, s_dep, s_color;
@@ -104,8 +125,8 @@ static float            s_scale = 1, s_sx = 1, s_sy = 1;   /* target pixels per 
 
 static VkDescriptorSetLayout s_lay_ubo, s_lay_tex, s_lay_blit;
 static VkPipelineLayout s_playout, s_blit_layout;
-static VkDescriptorPool s_pool_fixed, s_pool_frame;
-static VkDescriptorSet  s_set_ubo, s_set_blit, s_set_last;
+static VkDescriptorPool s_pool_fixed;
+static VkDescriptorSet  s_set_blit, s_set_last;
 static int              s_last_tex[NTEX];
 static VkSampler        s_nearest, s_linear;
 static VkShaderModule   s_vs, s_fs, s_bvs, s_bfs;
@@ -116,11 +137,6 @@ static VkRenderPass     s_blit_pass;
 
 static vtex            *s_tex;                        /* handle -> texture; [0]: the empty 1x1 */
 static int              s_ntex, s_captex;
-static vtex            *s_dead;                       /* freed: destroyed once their frame is done */
-static int              s_ndead, s_capdead, s_ndead_frame;
-
-static ring             s_ubo, s_vtx;
-
 static void            *s_window;                     /* the host's window (rdr_window) */
 static VkSurfaceKHR     s_surface;
 static VkSwapchainKHR   s_swap;
@@ -128,7 +144,7 @@ static VkImage         *s_swap_img;
 static VkImageView     *s_swap_view;
 static VkFramebuffer   *s_swap_fb;
 static uint32_t         s_nswap, s_swap_w, s_swap_h;
-static VkSemaphore      s_sem_acquire, *s_sem_done;   /* done: one per swapchain image, as a present may still hold it */
+static VkSemaphore     *s_sem_done;                   /* one per swapchain image, as a present may still hold it */
 static int              s_gamma;
 static uint32_t         s_frames;                     /* the noise's seed */
 
@@ -308,7 +324,7 @@ static void tex_destroy(vtex *t)
     memset(t, 0, sizeof *t);
 }
 
-static void frame_wait(void);
+static void frame_open(void);
 
 /* ---- the frame's texture uploads ---------------------------------------------------------- */
 /* A texture's upload is recorded into a command buffer of its own and
@@ -316,54 +332,31 @@ static void frame_wait(void);
  * submission a frame, where a submission and a wait for the whole queue a
  * texture held the game's thread for every texture it met.  The staging
  * buffers are freed once the frame that carried them has finished. */
-typedef struct upstage { VkBuffer b; VkDeviceMemory m; } upstage;
-static VkCommandBuffer  s_upcmd;
-static int              s_up_rec;                 /* s_upcmd is recording */
-static upstage         *s_upst;                   /* [0, s_nupfly) submitted, then this frame's */
-static int              s_nupst, s_capupst, s_nupfly;
+static int              s_up_rec;                 /* s_fr->upcmd is recording */
 
 static VkCommandBuffer up_begin(void)
 {
-    VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     if (s_up_rec)
-        return s_upcmd;
-    if (!s_upcmd) {
-        ai.commandPool = s_pool;
-        ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        ai.commandBufferCount = 1;
-        vkAllocateCommandBuffers(s_dev, &ai, &s_upcmd);
-    }
-    frame_wait();                                   /* (the last frame's submission had it) */
-    vkResetCommandBuffer(s_upcmd, 0);
+        return s_fr->upcmd;
+    frame_open();
+    vkResetCommandBuffer(s_fr->upcmd, 0);
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(s_upcmd, &bi);
+    vkBeginCommandBuffer(s_fr->upcmd, &bi);
     s_up_rec = 1;
-    return s_upcmd;
+    return s_fr->upcmd;
 }
 
 static void up_keep(VkBuffer b, VkDeviceMemory m)
 {
-    if (s_nupst == s_capupst) {
-        s_capupst = s_capupst ? s_capupst * 2 : 64;
-        s_upst = (upstage *)realloc(s_upst, sizeof *s_upst * (size_t)s_capupst);
+    vframe *f = s_fr;
+    if (f->nupst == f->capupst) {
+        f->capupst = f->capupst ? f->capupst * 2 : 64;
+        f->upst = (upstage *)realloc(f->upst, sizeof *f->upst * (size_t)f->capupst);
     }
-    s_upst[s_nupst].b = b;
-    s_upst[s_nupst].m = m;
-    s_nupst++;
-}
-
-/* the submitted staging buffers, once their frame has finished */
-static void up_reap(void)
-{
-    int i;
-    for (i = 0; i < s_nupfly; i++) {
-        vkDestroyBuffer(s_dev, s_upst[i].b, NULL);
-        vkFreeMemory(s_dev, s_upst[i].m, NULL);
-    }
-    memmove(s_upst, s_upst + s_nupfly, sizeof *s_upst * (size_t)(s_nupst - s_nupfly));
-    s_nupst -= s_nupfly;
-    s_nupfly = 0;
+    f->upst[f->nupst].b = b;
+    f->upst[f->nupst].m = m;
+    f->nupst++;
 }
 
 static int tex_make(vtex *t, const uint8_t *rgba, int w, int h)
@@ -423,28 +416,34 @@ int rdr_texture(const uint8_t *rgba, int w, int h)
     return i;
 }
 
+static void flush(void);
+
 void rdr_texture_free(int tex)
 {
+    vframe *f = s_fr;
     if (tex <= 0 || tex >= s_ntex || !s_tex[tex].image)
         return;
-    if (s_ndead == s_capdead) {
-        s_capdead = s_capdead ? s_capdead * 2 : 64;
-        s_dead = (vtex *)realloc(s_dead, sizeof *s_dead * (size_t)s_capdead);
+    flush();                                         /* its handle may be another texture's next */
+    if (f->ndead == f->capdead) {
+        f->capdead = f->capdead ? f->capdead * 2 : 64;
+        f->dead = (vtex *)realloc(f->dead, sizeof *f->dead * (size_t)f->capdead);
     }
-    s_dead[s_ndead++] = s_tex[tex];                  /* this frame may still read it */
+    f->dead[f->ndead++] = s_tex[tex];                /* this frame may still read it */
     memset(&s_tex[tex], 0, sizeof s_tex[tex]);
     s_set_last = VK_NULL_HANDLE;
 }
 
-/* the textures freed before the last frame was submitted, once it is done */
-static void reap(void)
+/* a finished frame's freed textures and staging buffers */
+static void reap(vframe *f)
 {
     int i;
-    for (i = 0; i < s_ndead_frame; i++)
-        tex_destroy(&s_dead[i]);
-    memmove(s_dead, s_dead + s_ndead_frame, sizeof *s_dead * (size_t)(s_ndead - s_ndead_frame));
-    s_ndead -= s_ndead_frame;
-    s_ndead_frame = 0;
+    for (i = 0; i < f->ndead; i++)
+        tex_destroy(&f->dead[i]);
+    for (i = 0; i < f->nupst; i++) {
+        vkDestroyBuffer(s_dev, f->upst[i].b, NULL);
+        vkFreeMemory(s_dev, f->upst[i].m, NULL);
+    }
+    f->ndead = f->nupst = 0;
 }
 
 /* ---- targets ------------------------------------------------------------------------------ */
@@ -897,6 +896,7 @@ static int make_layouts(void)
     VkDescriptorPoolCreateInfo pi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
     VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
     VkDescriptorBufferInfo bi;
+    int f;
     VkWriteDescriptorSet wr = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
     VkSamplerCreateInfo si = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
     VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
@@ -935,10 +935,10 @@ static int make_layouts(void)
         return 0;
 
     ps[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-    ps[0].descriptorCount = 1;
+    ps[0].descriptorCount = FRAMES;
     ps[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     ps[1].descriptorCount = 1;
-    pi.maxSets = 2;
+    pi.maxSets = FRAMES + 1;
     pi.poolSizeCount = 2;
     pi.pPoolSizes = ps;
     if (!VK_OK(vkCreateDescriptorPool(s_dev, &pi, NULL, &s_pool_fixed)))
@@ -947,25 +947,28 @@ static int make_layouts(void)
     ps[0].descriptorCount = MAX_SETS * NTEX;
     pi.maxSets = MAX_SETS;
     pi.poolSizeCount = 1;
-    if (!VK_OK(vkCreateDescriptorPool(s_dev, &pi, NULL, &s_pool_frame)))
-        return 0;
+    for (f = 0; f < FRAMES; f++)
+        if (!VK_OK(vkCreateDescriptorPool(s_dev, &pi, NULL, &s_f[f].pool)))
+            return 0;
 
     da.descriptorPool = s_pool_fixed;
     da.descriptorSetCount = 1;
-    da.pSetLayouts = &s_lay_ubo;
-    if (!VK_OK(vkAllocateDescriptorSets(s_dev, &da, &s_set_ubo)))
-        return 0;
-    da.pSetLayouts = &s_lay_blit;
-    if (!VK_OK(vkAllocateDescriptorSets(s_dev, &da, &s_set_blit)))
-        return 0;
-    bi.buffer = s_ubo.buf;
     bi.offset = 0;
     bi.range = sizeof(U);
-    wr.dstSet = s_set_ubo;
     wr.descriptorCount = 1;
     wr.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
     wr.pBufferInfo = &bi;
-    vkUpdateDescriptorSets(s_dev, 1, &wr, 0, NULL);
+    da.pSetLayouts = &s_lay_ubo;
+    for (f = 0; f < FRAMES; f++) {
+        if (!VK_OK(vkAllocateDescriptorSets(s_dev, &da, &s_f[f].set_ubo)))
+            return 0;
+        bi.buffer = s_f[f].ubo.buf;
+        wr.dstSet = s_f[f].set_ubo;
+        vkUpdateDescriptorSets(s_dev, 1, &wr, 0, NULL);
+    }
+    da.pSetLayouts = &s_lay_blit;
+    if (!VK_OK(vkAllocateDescriptorSets(s_dev, &da, &s_set_blit)))
+        return 0;
 
     si.magFilter = si.minFilter = VK_FILTER_NEAREST;   /* the RDP's texels are fetched, not sampled */
     si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
@@ -993,6 +996,7 @@ int rdr_init(void)
     VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
     VkSemaphoreCreateInfo si = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
     static const uint8_t none[4] = { 0, 0, 0, 0 };
+    int f;
     if (!make_instance())
         return 0;
     if (!make_surface())
@@ -1006,11 +1010,17 @@ int rdr_init(void)
     if (!VK_OK(vkCreateCommandPool(s_dev, &pi, NULL, &s_pool)))
         return 0;
     ai.commandPool = s_pool;
-    if (!VK_OK(vkAllocateCommandBuffers(s_dev, &ai, &s_cmd)) || !VK_OK(vkCreateFence(s_dev, &fi, NULL, &s_fence)) ||
-        !VK_OK(vkCreateSemaphore(s_dev, &si, NULL, &s_sem_acquire)))
-        return 0;
-    if (!make_ring(&s_ubo, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) || !make_ring(&s_vtx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT) ||
-        !make_layouts() || !make_passes())
+    for (f = 0; f < FRAMES; f++) {
+        vframe *fr = &s_f[f];
+        if (!VK_OK(vkAllocateCommandBuffers(s_dev, &ai, &fr->cmd)) ||
+            !VK_OK(vkAllocateCommandBuffers(s_dev, &ai, &fr->upcmd)) ||
+            !VK_OK(vkCreateFence(s_dev, &fi, NULL, &fr->fence)) ||
+            !VK_OK(vkCreateSemaphore(s_dev, &si, NULL, &fr->acquire)) ||
+            !make_ring(&fr->ubo, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) ||
+            !make_ring(&fr->vtx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT))
+            return 0;
+    }
+    if (!make_layouts() || !make_passes())
         return 0;
     s_captex = 256;
     s_tex = (vtex *)calloc((size_t)s_captex, sizeof *s_tex);
@@ -1158,14 +1168,52 @@ static void target_size(float fb_w, float fb_h, int *tw, int *th)
         *th = (int)dh;
 }
 
-/* the last frame done with: its rings, sets and freed textures can go */
-static void frame_wait(void)
+static void fence_wait(vframe *f)
 {
-    if (s_submitted) {
-        vkWaitForFences(s_dev, 1, &s_fence, VK_TRUE, UINT64_MAX);
-        s_submitted = 0;
+    if (f->submitted) {
+        vkWaitForFences(s_dev, 1, &f->fence, VK_TRUE, UINT64_MAX);
+        f->submitted = 0;
     }
 }
+
+/* every frame submitted has finished */
+static void frame_wait(void)
+{
+    int i;
+    for (i = 0; i < FRAMES; i++)
+        fence_wait(&s_f[i]);
+}
+
+/* the next frame to fill, once it is done with: the older of the two */
+static void frame_open(void)
+{
+    if (!s_open) {
+        s_fr = &s_f[(s_fr - s_f + 1) % FRAMES];
+        fence_wait(s_fr);
+        reap(s_fr);
+        s_open = 1;
+    }
+    fence_wait(s_fr);
+}
+
+/* what the frame's command buffer has bound, and the draw being gathered
+ * (count 0: none) */
+static struct {
+    VkPipeline pipe;
+    VkDescriptorSet set;
+    long uo;                                          /* the uniforms bound, -1: none */
+    int sc[4], vtx;
+    U u;                                              /* those last written to the ring */
+    long ulast;                                       /* at this offset, -1: none yet */
+} s_bound;
+
+static struct {
+    int mode, sc[4], tex[NTEX];
+    U u;
+    int first, count;                                 /* vertices in the frame's ring */
+    RdrState st;                                      /* the state of the last draw added, */
+    int depth;                                        /* and whether it tested depth */
+} s_b;
 
 static void pass_begin(int load_color)
 {
@@ -1181,13 +1229,13 @@ static void pass_begin(int load_color)
     rb.renderArea.extent.height = (uint32_t)s_th;
     rb.clearValueCount = 3;
     rb.pClearValues = cv;
-    vkCmdBeginRenderPass(s_cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdBeginRenderPass(s_fr->cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
     v.x = v.y = 0;
     v.width = (float)s_tw;
     v.height = (float)s_th;
     v.minDepth = 0;
     v.maxDepth = 1;
-    vkCmdSetViewport(s_cmd, 0, 1, &v);
+    vkCmdSetViewport(s_fr->cmd, 0, 1, &v);
     s_in_pass = 1;
 }
 
@@ -1200,12 +1248,13 @@ void rdr_frame_begin(float fb_w, float fb_h)
     s_frames++;
     s_fb_w = fb_w;
     s_fb_h = fb_h;
-    frame_wait();
-    reap();
-    up_reap();
-    s_ubo.used = s_vtx.used = 0;
-    vkResetDescriptorPool(s_dev, s_pool_frame, 0);
+    frame_open();
+    s_fr->ubo.used = s_fr->vtx.used = 0;
+    vkResetDescriptorPool(s_dev, s_fr->pool, 0);
     s_set_last = VK_NULL_HANDLE;
+    memset(&s_bound, 0, sizeof s_bound);
+    s_bound.uo = s_bound.ulast = -1;
+    s_b.count = 0;
     target_size(fb_w, fb_h, &tw, &th);
     if (!s_color || tw != s_tw || th != s_th)
         if (!targets_make(tw, th))
@@ -1213,9 +1262,9 @@ void rdr_frame_begin(float fb_w, float fb_h)
     s_sx = (float)s_tw / fb_w;
     s_sy = (float)s_th / fb_h;
     s_scale = s_sy;
-    vkResetCommandBuffer(s_cmd, 0);
+    vkResetCommandBuffer(s_fr->cmd, 0);
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(s_cmd, &bi);
+    vkBeginCommandBuffer(s_fr->cmd, &bi);
     s_recording = 1;
     pass_begin(!s_first);
     s_first = 0;
@@ -1270,22 +1319,17 @@ static void uniforms(const RdrState *st, U *u)
     }
 }
 
-/* the draw's ten textures (an unused slot reads the empty one) */
-static VkDescriptorSet tex_set(const RdrState *st)
+/* ten textures' set (an unused slot reads the empty one) */
+static VkDescriptorSet tex_set(const int h[NTEX])
 {
     VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
     VkDescriptorImageInfo di[NTEX];
     VkWriteDescriptorSet wr = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
     VkDescriptorSet set;
-    int h[NTEX], k;
-    for (k = 0; k < NTEX; k++) {
-        h[k] = k < 2 ? st->tile[k].tex : (k - 2 < st->lod_levels ? st->lod[k - 2].tex : 0);
-        if (h[k] <= 0 || h[k] >= s_ntex || !s_tex[h[k]].view)
-            h[k] = 0;
-    }
-    if (s_set_last && !memcmp(h, s_last_tex, sizeof h))
+    int k;
+    if (s_set_last && !memcmp(h, s_last_tex, sizeof s_last_tex))
         return s_set_last;
-    da.descriptorPool = s_pool_frame;
+    da.descriptorPool = s_fr->pool;
     da.descriptorSetCount = 1;
     da.pSetLayouts = &s_lay_tex;
     if (vkAllocateDescriptorSets(s_dev, &da, &set) != VK_SUCCESS)
@@ -1300,56 +1344,109 @@ static VkDescriptorSet tex_set(const RdrState *st)
     wr.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     wr.pImageInfo = di;
     vkUpdateDescriptorSets(s_dev, 1, &wr, 0, NULL);
-    memcpy(s_last_tex, h, sizeof h);
+    memcpy(s_last_tex, h, sizeof s_last_tex);
     s_set_last = set;
     return set;
+}
+
+/* the gathered draw, into the command buffer */
+static void flush(void)
+{
+    VkCommandBuffer c = s_fr->cmd;
+    VkDescriptorSet sets[2];
+    VkPipeline p;
+    int m = s_b.mode, n = s_b.count;
+    long uo;
+    uint32_t dyn;
+    s_b.count = 0;
+    if (!n || !s_in_pass)
+        return;
+    p = pipe_for(m >> 3, m >> 2 & 1, m >> 1 & 1, m & 1);
+    if (!p || !(sets[1] = tex_set(s_b.tex)))
+        return;
+    uo = s_bound.ulast;
+    if (uo < 0 || memcmp(&s_b.u, &s_bound.u, sizeof s_b.u)) {
+        uo = ring_take(&s_fr->ubo, sizeof s_b.u, s_ubo_align);
+        if (uo < 0)
+            return;                                   /* the frame's ring is used up */
+        memcpy(s_fr->ubo.map + uo, &s_b.u, sizeof s_b.u);
+        memcpy(&s_bound.u, &s_b.u, sizeof s_b.u);
+        s_bound.ulast = uo;
+    }
+    if (memcmp(s_b.sc, s_bound.sc, sizeof s_b.sc)) {
+        VkRect2D sc;
+        sc.offset.x = s_b.sc[0];
+        sc.offset.y = s_b.sc[1];
+        sc.extent.width = (uint32_t)(s_b.sc[2] - s_b.sc[0]);
+        sc.extent.height = (uint32_t)(s_b.sc[3] - s_b.sc[1]);
+        vkCmdSetScissor(c, 0, 1, &sc);
+        memcpy(s_bound.sc, s_b.sc, sizeof s_b.sc);
+    }
+    if (p != s_bound.pipe) {
+        vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+        s_bound.pipe = p;
+    }
+    if (sets[1] != s_bound.set || uo != s_bound.uo) {
+        sets[0] = s_fr->set_ubo;
+        dyn = (uint32_t)uo;
+        vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, s_playout, 0, 2, sets, 1, &dyn);
+        s_bound.set = sets[1];
+        s_bound.uo = uo;
+    }
+    if (!s_bound.vtx) {                               /* the whole ring: a draw starts at its first vertex */
+        VkDeviceSize off = 0;
+        vkCmdBindVertexBuffers(c, 0, 1, &s_fr->vtx.buf, &off);
+        s_bound.vtx = 1;
+    }
+    vkCmdDraw(c, (uint32_t)n, 1, (uint32_t)s_b.first, 0);
+}
+
+/* n vertices after the ones already taken (the ring holds only vertices, so a
+ * batch's are one run): the first one's number, or -1 when the ring is full */
+static long put_vertices(const RdrVtx *v, int n)
+{
+    long vo = ring_take(&s_fr->vtx, (VkDeviceSize)n * sizeof *v, sizeof *v);
+    if (vo < 0)
+        return -1;
+    memcpy(s_fr->vtx.map + vo, v, (size_t)n * sizeof *v);
+    return vo / (long)sizeof *v;
 }
 
 static void draw(const RdrState *st, const RdrVtx *v, int n, int depth)
 {
     U u;
-    long uo, vo;
-    uint32_t dyn;
-    VkDescriptorSet sets[2];
-    VkDeviceSize off;
-    VkRect2D sc;
-    int x0, y0, x1, y1, b;
-    VkPipeline p;
+    int sc[4], h[NTEX], mode, k, same;
+    long first;
     if (!s_in_pass || n <= 0)
         return;
-    x0 = (int)(st->scissor[0] * s_sx + 0.5f);
-    y0 = (int)(st->scissor[1] * s_sy + 0.5f);
-    x1 = (int)(st->scissor[2] * s_sx + 0.5f);
-    y1 = (int)(st->scissor[3] * s_sy + 0.5f);
-    x0 = x0 < 0 ? 0 : x0;
-    y0 = y0 < 0 ? 0 : y0;
-    x1 = x1 > s_tw ? s_tw : x1;
-    y1 = y1 > s_th ? s_th : y1;
-    if (x1 <= x0 || y1 <= y0)
-        return;
-    b = st->aa && st->cvg_x_alpha && !st->force_bl ? 4 : st->blend_mode & 3;
-    p = depth ? pipe_for(b, st->z_test != 0, st->z_write != 0, st->z_decal != 0) : pipe_for(b, 0, 0, 0);
-    if (!p || !(sets[1] = tex_set(st)))
-        return;
-    uo = ring_take(&s_ubo, sizeof u, s_ubo_align);
-    vo = ring_take(&s_vtx, (VkDeviceSize)n * sizeof *v, 16);
-    if (uo < 0 || vo < 0)
-        return;                                       /* the frame's rings are used up */
-    uniforms(st, &u);
-    memcpy(s_ubo.map + uo, &u, sizeof u);
-    memcpy(s_vtx.map + vo, v, (size_t)n * sizeof *v);
-    sc.offset.x = x0;
-    sc.offset.y = y0;
-    sc.extent.width = (uint32_t)(x1 - x0);
-    sc.extent.height = (uint32_t)(y1 - y0);
-    vkCmdSetScissor(s_cmd, 0, 1, &sc);
-    vkCmdBindPipeline(s_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
-    sets[0] = s_set_ubo;
-    dyn = (uint32_t)uo;
-    vkCmdBindDescriptorSets(s_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_playout, 0, 2, sets, 1, &dyn);
-    off = (VkDeviceSize)vo;
-    vkCmdBindVertexBuffers(s_cmd, 0, 1, &s_vtx.buf, &off);
-    vkCmdDraw(s_cmd, (uint32_t)n, 1, 0, 0);
+    same = s_b.count && depth == s_b.depth && !memcmp(st, &s_b.st, sizeof *st);
+    if (!same) {
+        if (!rdr_scissor(st, s_sx, s_sy, s_tw, s_th, sc))
+            return;
+        mode = rdr_mode(st, depth);
+        uniforms(st, &u);
+        rdr_handles(st, h);
+        for (k = 0; k < NTEX; k++)
+            if (h[k] <= 0 || h[k] >= s_ntex || !s_tex[h[k]].view)
+                h[k] = 0;
+        same = s_b.count && mode == s_b.mode && !memcmp(sc, s_b.sc, sizeof sc) && !memcmp(h, s_b.tex, sizeof h) &&
+               !memcmp(&u, &s_b.u, sizeof u);
+        if (!same) {
+            flush();
+            s_b.mode = mode;
+            memcpy(s_b.sc, sc, sizeof sc);
+            memcpy(s_b.tex, h, sizeof h);
+            memcpy(&s_b.u, &u, sizeof u);
+        }
+        memcpy(&s_b.st, st, sizeof *st);
+        s_b.depth = depth;
+    }
+    first = put_vertices(v, n);
+    if (first < 0)
+        return;                                       /* the frame's ring is used up */
+    if (!s_b.count)
+        s_b.first = (int)first;
+    s_b.count += n;
 }
 
 void rdr_triangles(const RdrState *st, const RdrVtx *v, int n)
@@ -1398,7 +1495,8 @@ void rdr_clear_depth(void)
 {
     if (!s_in_pass)
         return;
-    vkCmdEndRenderPass(s_cmd);
+    flush();
+    vkCmdEndRenderPass(s_fr->cmd);
     pass_begin(1);
 }
 
@@ -1413,7 +1511,8 @@ void rdr_frame_end(void)
     if (!s_recording)
         return;
     if (s_in_pass) {
-        vkCmdEndRenderPass(s_cmd);
+        flush();
+        vkCmdEndRenderPass(s_fr->cmd);
         s_in_pass = 0;
     }
     if (s_surface) {
@@ -1423,7 +1522,7 @@ void rdr_frame_end(void)
         if (!s_swap && ww && wh)
             swap_make();
         if (s_swap) {
-            VkResult r = vkAcquireNextImageKHR(s_dev, s_swap, UINT64_MAX, s_sem_acquire, VK_NULL_HANDLE, &img);
+            VkResult r = vkAcquireNextImageKHR(s_dev, s_swap, UINT64_MAX, s_fr->acquire, VK_NULL_HANDLE, &img);
             if (r == VK_ERROR_OUT_OF_DATE_KHR)
                 swap_destroy();
             else if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR)
@@ -1445,7 +1544,7 @@ void rdr_frame_end(void)
         rb.renderArea.extent.height = s_swap_h;
         rb.clearValueCount = 1;
         rb.pClearValues = &black;
-        vkCmdBeginRenderPass(s_cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
+        vkCmdBeginRenderPass(s_fr->cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
         if ((long)s_swap_w * s_th > (long)s_swap_h * s_tw)   /* letterbox to the frame's shape */
             sx = (float)((double)s_swap_h * s_tw / ((double)s_swap_w * s_th));
         else
@@ -1463,38 +1562,37 @@ void rdr_frame_end(void)
         sc.offset.x = sc.offset.y = 0;
         sc.extent.width = s_swap_w;
         sc.extent.height = s_swap_h;
-        vkCmdSetViewport(s_cmd, 0, 1, &v);
-        vkCmdSetScissor(s_cmd, 0, 1, &sc);
-        vkCmdBindPipeline(s_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_blit);
-        vkCmdBindDescriptorSets(s_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_blit_layout, 0, 1, &s_set_blit, 0, NULL);
-        vkCmdPushConstants(s_cmd, s_blit_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+        vkCmdSetViewport(s_fr->cmd, 0, 1, &v);
+        vkCmdSetScissor(s_fr->cmd, 0, 1, &sc);
+        vkCmdBindPipeline(s_fr->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_blit);
+        vkCmdBindDescriptorSets(s_fr->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_blit_layout, 0, 1, &s_set_blit, 0, NULL);
+        vkCmdPushConstants(s_fr->cmd, s_blit_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof pc, &pc);
-        vkCmdDraw(s_cmd, 4, 1, 0, 0);
-        vkCmdEndRenderPass(s_cmd);
+        vkCmdDraw(s_fr->cmd, 4, 1, 0, 0);
+        vkCmdEndRenderPass(s_fr->cmd);
     }
-    vkEndCommandBuffer(s_cmd);
+    vkEndCommandBuffer(s_fr->cmd);
     s_recording = 0;
     if (s_up_rec) {                                   /* the textures made for it, first */
-        vkEndCommandBuffer(s_upcmd);
+        vkEndCommandBuffer(s_fr->upcmd);
         s_up_rec = 0;
-        s_nupfly = s_nupst;
-        cmds[ncmd++] = s_upcmd;
+        cmds[ncmd++] = s_fr->upcmd;
     }
-    cmds[ncmd++] = s_cmd;
+    cmds[ncmd++] = s_fr->cmd;
     si.commandBufferCount = ncmd;
     si.pCommandBuffers = cmds;
     if (show) {
         si.waitSemaphoreCount = 1;
-        si.pWaitSemaphores = &s_sem_acquire;
+        si.pWaitSemaphores = &s_fr->acquire;
         si.pWaitDstStageMask = &wait_st;
         si.signalSemaphoreCount = 1;
         si.pSignalSemaphores = &s_sem_done[img];
     }
-    vkResetFences(s_dev, 1, &s_fence);
-    if (!VK_OK(vkQueueSubmit(s_queue, 1, &si, s_fence)))
+    vkResetFences(s_dev, 1, &s_fr->fence);
+    if (!VK_OK(vkQueueSubmit(s_queue, 1, &si, s_fr->fence)))
         return;
-    s_submitted = 1;
-    s_ndead_frame = s_ndead;                          /* freed up to now: reaped after this frame */
+    s_fr->submitted = 1;
+    s_open = 0;
     if (show) {
         VkPresentInfoKHR pr = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
         VkResult r;
