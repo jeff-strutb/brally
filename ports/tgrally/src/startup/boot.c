@@ -464,8 +464,8 @@ void BrAnimUpdate(BrAnimSet *set)
 
 /* The models loaded and not yet given up: a load into memory one of them was
  * read into ends it (the caller's buffer has been reused). */
-static BrModel *s_models[64];
-static int s_nmodels;
+static BrModel **s_models;              /* every model built, until memory it was built from is loaded over */
+static int s_nmodels, s_capmodels;
 
 static void model_free_over(const unsigned char *lo, const unsigned char *hi)
 {
@@ -591,9 +591,9 @@ BrModel *BrModelRebase(unsigned char *raw, unsigned int size)
       }
     }
   }
-  if (s_nmodels == (int)(sizeof s_models / sizeof s_models[0])) {
-    free(s_models[0]);                    /* (the oldest: its memory has long been reused) */
-    s_models[0] = s_models[--s_nmodels];
+  if (s_nmodels == s_capmodels) {
+    s_capmodels = s_capmodels ? 2 * s_capmodels : 64;
+    s_models = (BrModel **)realloc(s_models, s_capmodels * sizeof *s_models);
   }
   s_models[s_nmodels++] = m;
   return m;

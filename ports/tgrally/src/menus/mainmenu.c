@@ -104,8 +104,8 @@ void BrMainMenu(void)
     BrFrontMenuEnter(BrMenuMain, &D_80316380);
     if (D_802A49C0 < 8) {
       BrMusicStop();
-      BrRomUnpack((unsigned char *)&D_80025C00, D_000EBC00, 0);
-      BrMusicStart((unsigned char *)&D_80025C00, (unsigned char *)D_802AC400);
+      BrRomUnpack(tgr_trackblob, D_000EBC00, 0);         /* (staged where the track file goes) */
+      BrMusicStart(tgr_trackblob, (unsigned char *)D_802AC400);
     }
     D_80271FB0 = &BrRomImgMainPanel;
     D_80271FB4 = 25;
