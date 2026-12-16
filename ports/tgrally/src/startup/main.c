@@ -6,6 +6,7 @@
 #include "tgr/load.h"
 #include "tgr/model.h"
 #include "tgr/track.h"
+#include "tgr/textures.h"
 #include "../../platform/os/pack.h"
 
 /* -- declarations -- */
@@ -26,7 +27,7 @@ void BrVolumesApply(void);
 void BrMusicInit(const void *);
 void BrMainLoop(void);
 extern int D_80270784;
-extern char D_80307F00[];
+extern char D_80307F00[0xDE5C];         /* the saved time-attack ghost: the room for the biggest the game unpacks */
 #define BR_ROM_MODULES TGR_AT(000EBC00)         /* the front end's music module */
 void BrMusicStop(void);
 void BrMusicStart(const void *);
@@ -141,14 +142,16 @@ static void BrStartupListsPack(void)
 }
 
 /* The builder (tgr --convert, after the initialised data is lifted): everything the game
- * would convert once at start-up -- the display lists in its initialised data, and the
- * music modules (the menus' tune and every track's). */
+ * would convert once at start-up -- the display lists in its initialised data, the textures
+ * and palettes it binds itself (startup/textures.c), and the music modules (the menus' tune
+ * and every track's). */
 void tgr_conv_startup(void)
 {
   int i;
   int k;
 
   BrStartupListsPack();
+  tgr_conv_textures();
   BrModPack(BR_ROM_MODULES);
   for (i = 0; i < 12; i++) {
     for (k = 0; k < i && D_8026FF24[k] != D_8026FF24[i]; k++) {
@@ -191,9 +194,10 @@ void BrMainThread(void *arg)
   BrModeSet(BrIntroScreen);
   {
     int demoSize;
+    const unsigned char *demo = BrFrontFile(BR_ROM_DEMOS, &demoSize);
 
-    /* the first demo's header: the saved time-attack ghost starts as it (the length marks it as none) */
-    memcpy(D_80307F00, BrFrontFile(BR_ROM_DEMOS, &demoSize), 8);
+    /* the saved time-attack ghost starts as the first demo (its length, D_80270784, marks it as none) */
+    memcpy(D_80307F00, demo, demoSize < (int)sizeof D_80307F00 ? (size_t)demoSize : sizeof D_80307F00);
   }
   D_80270784 = 8;
   BrIfaceMemReset();
