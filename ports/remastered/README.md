@@ -40,6 +40,13 @@ the seconds before the start are the race's own fly-by and countdown. Boss
 Rally's replay after a finish is not run (`race_handoff.c`): the race goes back
 to the menus that started it.
 
+**Attract demos.** Any key or controller button leaves one, to the main menu.
+A press while a demo is still on its way counts too: in the title's fade-out
+it goes to the main menu as the rest of the title does (`credits.c`, a
+patch: the cartridge stopped reading the pads there), and while Boss Rally
+starts up or loads the demo, the demo is left before it shows
+(`race_handoff.c`, the presses counted in `platform/mux.c`).
+
 **Pause screen.** Escape, or any controller's Menu button, opens it over
 either game, in Top Gear Rally's menus or in a race, and shuts it again
 (`platform/pause.c`); the games' own pauses are not used. The game under it is

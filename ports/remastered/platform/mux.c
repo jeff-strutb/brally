@@ -107,6 +107,23 @@ static int qpop(int g, host_event *e)
     return 1;
 }
 
+/* Boss Rally's presses since it came to the front: each key pressed and each
+ * button newly held on the first controller (race_handoff.c: an attract demo
+ * pressed for while it is still on its way, the player starting the game from
+ * the title, is left before it shows) */
+static volatile unsigned s_br_presses;
+static unsigned s_br_pad_prev;          /* the buttons last read (all, at the switch: held ones wait) */
+
+unsigned rm_br_presses(void) { return s_br_presses; }
+
+static void br_pad_seen(unsigned b)
+{
+    b &= 0xFFFF;
+    if (b & ~s_br_pad_prev)
+        s_br_presses++;
+    s_br_pad_prev = b;
+}
+
 void mux_front(int g)
 {
     int i, was;
@@ -125,6 +142,10 @@ void mux_front(int g)
                 qpush(was, &k);
             }
         s_front = g;
+        if (g == MUX_BR) {
+            s_br_presses = 0;
+            s_br_pad_prev = ~0u;
+        }
         music_targets(1);               /* the other game's music at once, not faded */
     }
     host_cond_broadcast(s_c);
@@ -348,6 +369,8 @@ void br_race_click(float nx, float ny);  /* race_handoff.c: Boss Rally's pause m
 static void route(const host_event *e)
 {
     static int down;
+    if (e->type == HOST_EV_KEY && e->down && s_front == MUX_BR && !rm_pause_open())
+        s_br_presses++;
     if (rm_pause_event(e))              /* Escape, and everything while the pause screen is open */
         return;
     if (e->type == HOST_EV_MOUSE) {     /* a click on Boss Rally's pause menu chooses */
@@ -444,6 +467,8 @@ static int pad_read(int g, host_pad *p)
     if (s_front == g) {
         int r = host_pad_read(p);
         p->buttons &= ~rm_pause_pad_mask(0);
+        if (g == MUX_BR)
+            br_pad_seen(r ? p->buttons : 0);
         return r;
     }
     memset(p, 0, sizeof *p);
@@ -459,6 +484,8 @@ static int pad_read_n(int g, int i, host_pad *p)
     if (s_front == g) {
         int r = i == 0 ? host_pad_read(p) : host_pad_read_n(i, p);
         p->buttons &= ~rm_pause_pad_mask(i);
+        if (g == MUX_BR && i == 0)
+            br_pad_seen(r ? p->buttons : 0);
         return r;
     }
     memset(p, 0, sizeof *p);

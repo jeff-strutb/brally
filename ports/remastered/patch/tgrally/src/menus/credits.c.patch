@@ -1,6 +1,6 @@
 --- a/src/menus/credits.c
 +++ b/src/menus/credits.c
-@@ -103,6 +103,11 @@
+@@ -103,6 +103,26 @@
  #define INTRO_BLANK BrVideoBlank
  #define INTRO_LOGO_SCALE 0.03125f
  #endif
@@ -9,10 +9,33 @@
 +void rm_title_group_end(void);
 +void rm_title_scissor(int x, int y, int w, int h);
 +void rm_title_logos(int on);
++/* Remastered: a press while the title fades out is still the player's.  The
++ * cartridge stops reading the pads once the fade starts, so a Start pressed
++ * then fell through to the attract demo; the fade ends at the main menu */
++static void rm_intro_fade_press(void)
++{
++  extern int D_80315ED4;
++  int i;
++
++  for (i = 0; i != 2; i++) {
++    if (D_8036A8E0[i].pressed & 0xC010) {
++      BrPadConsume(&D_8036A8E0[i], 0xC010);
++      D_80315ED4 = 1;
++    }
++  }
++}
  /* -- end declarations -- */
  
  #if TGR_REGION_JPN
-@@ -607,6 +612,7 @@
+@@ -497,6 +517,7 @@
+   BrFrameSetHook(BrCreditsDrawCars);
+   BrFrameEnd();
+   if (BrFadeIsOut() != 0) {
++    rm_intro_fade_press();             /* Remastered */
+     if (BrFadeAtTarget() != 0) {
+       D_80270810 = 0;
+       D_802A4920[0].level = D_802A4920[0].pitch = 0;
+@@ -607,6 +628,7 @@
      D_80315ED0 = 0;
      D_80315ECC = 0;
      D_80315ED4 = 0;
@@ -20,7 +43,7 @@
      D_80270810 = 1;
      D_80315E9C = 0.0f;
    }
-@@ -828,6 +834,7 @@
+@@ -828,6 +850,7 @@
      }
    }
  
@@ -28,7 +51,7 @@
    if (D_80315E9C > 12.0f) {
      gSPNumLights(D_8028A858++, 1);
      gSPLight(D_8028A858++, D_80271F90, 1);
-@@ -842,7 +849,7 @@
+@@ -842,7 +865,7 @@
      gSPMatrix(D_8028A858++, mtx, G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
      D_80271D98 = 1;
      if (D_80315E9C > 15.0f) {
@@ -37,7 +60,7 @@
      }
      BrMenuIconDrawScaled(D_80315E8C,
                           0.0f,
-@@ -851,7 +858,7 @@
+@@ -851,7 +874,7 @@
                           sqrtf(D_80315E9C - 12.0f) * 0.01f + -1.5707964f,
                           0.05f);
      gSPPopMatrix(D_8028A858++, 0);
@@ -46,7 +69,7 @@
    }
    if (D_80315E9C > 13.0f) {
      D_80271D98 = 1;
-@@ -878,6 +885,8 @@
+@@ -878,6 +901,8 @@
                           -1.5707964f,
                           0.083333336f);
    }
@@ -55,3 +78,11 @@
    if (D_80315E9C > 17.2f) {
      int a;
  
+@@ -910,6 +935,7 @@
+   BrFrameSetHook(BrCreditsDrawCars);
+   BrFrameEnd();
+   if (BrFadeIsOut() != 0) {
++    rm_intro_fade_press();             /* Remastered */
+     if (BrFadeAtTarget() != 0) {
+       D_80270810 = 0;
+       D_802A4920[0].level = D_802A4920[0].pitch = 0;

@@ -996,6 +996,7 @@ static void race_shots(void)
 int  rm_pause_poll(int where);
 int  rm_pause_frame(void);
 int  rm_pause_take(void);
+unsigned rm_br_presses(void);           /* the app's (mux.c): keys and buttons since this game came to the front */
 void br_os_clock_hold(int on);
 void host_sleep_ms(uint32_t ms);
 int  brr_overlay_present(void);         /* (render/brr.h) */
@@ -1077,6 +1078,22 @@ void plat_race_frame(void)
                 return;
             }
             host_mutex_unlock(s_m);
+            if (s_req.mode == HOST_RACE_ATTRACT) {
+                host_pad p;
+                host_pad_read(&p);       /* (a button newly held counts: mux.c) */
+                if (rm_br_presses() != 0) {
+                    /* a key or button pressed while the demo was on its way (the
+                       title's fade, this game starting up): the player starting
+                       the game, not watching; left before it shows, as a skip */
+                    if (getenv("RM_LOG"))
+                        fprintf(stderr, "handoff: demo left before it began (a press on its way)\n");
+                    rm_pause_take();     /* (an Escape among them: not the menus' pause screen) */
+                    memset(&s_res, 0, sizeof s_res);
+                    s_res.outcome = HOST_RACE_LEFT;
+                    finish();
+                    return;
+                }
+            }
         }
         configure(&s_req);
         ((BrPhase_ *)g_brPAA29B8)->f68 = 0;
@@ -1103,6 +1120,8 @@ void plat_race_frame(void)
         s_quit_req = 0;
         s_restart_req = 0;
         s_key = -1;
+        if (s_req.mode == HOST_RACE_ATTRACT && !s_test && rm_br_presses() != 0)
+            s_key = BR_KEY_ENTER;    /* (pressed while it loaded: skipped once it can be) */
         s_frames = 0;
         s_raced_track = g_Br0B380C;
         s_raced_weather = DAT_104b15e8;
