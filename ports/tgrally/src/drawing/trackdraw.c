@@ -797,8 +797,8 @@ void BrTrackDraw(int pass)
     gSPMatrix(g_, &tgr_identity_mtx, 6);
   }
   gDPNoOp(D_8028A858++);
-  gSPLookAtX(D_8028A858++, TGR_PTR(const void *, D_8028C774));
-  gSPLookAtY(D_8028A858++, TGR_PTR(const void *, D_8028C774 + 0x10));
+  gSPLookAtX(D_8028A858++, D_8028C774);
+  gSPLookAtY(D_8028A858++, D_8028C774 + 0x10);
   gSPNumLights(D_8028A858++, 1);
   gSPLight(D_8028A858++, &D_8028C640[D_8028C6A0].l, 1);
   gSPLight(D_8028A858++, &D_8028C640[D_8028C6A0], 2);
@@ -1077,7 +1077,7 @@ void BrTrackDraw(int pass)
     }
     if (D_8028C788 < i && i < D_8028C78C) {
       gSPTexture(D_8028A858++, 0xffff, 0xffff, 2, 0, 1);
-      gSPDisplayList(D_8028A858++, TGR_PTR(const GfxData *, o->dl));
+      gSPDisplayList(D_8028A858++, o->dl);
       D_8028AA10 += (short)o->vtxs;
       D_8028AA08 += (short)o->tris;
       D_8028AA38 += (short)o->x52;
