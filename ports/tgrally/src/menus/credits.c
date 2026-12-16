@@ -4,6 +4,7 @@
 #include "tgr/load.h"
 #include "tgr/mixer.h"
 #include "tgr/gbi.h"
+#include "tgr/model.h"
 #include "tgr/pad.h"
 
 /* -- declarations -- */
@@ -44,7 +45,6 @@ int BrFadeAtTarget(void);
 void BrFadeBarsDraw(void);
 void BrIfaceMemReset(void);
 void *BrIfaceMemAlloc(int size);
-void * BrModelLoad(void *, int);
 void BrAnimSetLoop(void *);
 short BrSfxFreeVoice(void);
 void BrSfxVoiceStart(short, const signed char *, unsigned int, unsigned int);
@@ -179,27 +179,19 @@ void BrIntroScreen(void)
     BrSfxFadeTo(1.0f, 0.2f);
     BrIfaceMemReset();
 #if TGR_REGION_EUR
-    D_80315E88 = BrIfaceMemAlloc(BrRomReadSize(eur_D_001DB870));
-    BrModelLoad(D_80315E88, eur_D_001DB870);
-    D_80315E84 = BrIfaceMemAlloc(BrRomReadSize(eur_D_001DA840));
-    BrModelLoad(D_80315E84, eur_D_001DA840);
-    D_80315E8C = BrIfaceMemAlloc(BrRomReadSize(D_001E09F0));
-    BrModelLoad(D_80315E8C, D_001E09F0);
+    D_80315E88 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(eur_D_001DB870)), eur_D_001DB870);
+    D_80315E84 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(eur_D_001DA840)), eur_D_001DA840);
+    D_80315E8C = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(D_001E09F0)), D_001E09F0);
     BrAnimSetLoop(D_80315E8C);
-    D_80315E90 = BrIfaceMemAlloc(BrRomReadSize(D_001E3DB0));
-    BrModelLoad(D_80315E90, D_001E3DB0);
+    D_80315E90 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(D_001E3DB0)), D_001E3DB0);
     BrAnimSetLoop(D_80315E90);
-    D_80315E94 = BrIfaceMemAlloc(BrRomReadSize(D_001E1CA0));
-    BrModelLoad(D_80315E94, D_001E1CA0);
+    D_80315E94 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(D_001E1CA0)), D_001E1CA0);
     BrAnimSetLoop(D_80315E94);
-    D_80315E98 = BrIfaceMemAlloc(BrRomReadSize(D_001E2B40));
-    BrModelLoad(D_80315E98, D_001E2B40);
+    D_80315E98 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(D_001E2B40)), D_001E2B40);
     BrAnimSetLoop(D_80315E98);
 #else
-    D_80315E88 = BrIfaceMemAlloc(BrRomReadSize(D_001DCD70));
-    BrModelLoad(D_80315E88, D_001DCD70);
-    D_80315E84 = BrIfaceMemAlloc(BrRomReadSize(D_001DBA40));
-    BrModelLoad(D_80315E84, D_001DBA40);
+    D_80315E88 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(D_001DCD70)), D_001DCD70);
+    D_80315E84 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(D_001DBA40)), D_001DBA40);
     BrRomFileUnpack(&BrRomImgJpnTitle.file, BrIfaceMemAlloc);
     BrRomUnpack((unsigned char *)D_80315E8C, jpn_D_001F5EA0, 0);   /* the palette as the cartridge has it */
 #endif
@@ -561,23 +553,16 @@ void BrIntroScreen(void)
     BrMusicFadeTo(1.0f, 0.2f);
     BrSfxFadeTo(1.0f, 0.2f);
     BrIfaceMemReset();
-    D_80315E88 = BrIfaceMemAlloc(BrRomReadSize((int)D_001DCD70));
-    BrModelLoad(D_80315E88, (int)D_001DCD70);
-    D_80315E84 = BrIfaceMemAlloc(BrRomReadSize((int)D_001DBA40));
-    BrModelLoad(D_80315E84, (int)D_001DBA40);
-    D_80315E80 = BrIfaceMemAlloc(BrRomReadSize((int)D_001DA030));
-    BrModelLoad(D_80315E80, (int)D_001DA030);
-    D_80315E8C = BrIfaceMemAlloc(BrRomReadSize((int)D_001E09F0));
-    BrModelLoad(D_80315E8C, (int)D_001E09F0);
+    D_80315E88 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize((int)D_001DCD70)), (int)D_001DCD70);
+    D_80315E84 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize((int)D_001DBA40)), (int)D_001DBA40);
+    D_80315E80 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize((int)D_001DA030)), (int)D_001DA030);
+    D_80315E8C = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize((int)D_001E09F0)), (int)D_001E09F0);
     BrAnimSetLoop(D_80315E8C);
-    D_80315E90 = BrIfaceMemAlloc(BrRomReadSize((int)D_001E3DB0));
-    BrModelLoad(D_80315E90, (int)D_001E3DB0);
+    D_80315E90 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize((int)D_001E3DB0)), (int)D_001E3DB0);
     BrAnimSetLoop(D_80315E90);
-    D_80315E94 = BrIfaceMemAlloc(BrRomReadSize((int)D_001E1CA0));
-    BrModelLoad(D_80315E94, (int)D_001E1CA0);
+    D_80315E94 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize((int)D_001E1CA0)), (int)D_001E1CA0);
     BrAnimSetLoop(D_80315E94);
-    D_80315E98 = BrIfaceMemAlloc(BrRomReadSize((int)D_001E2B40));
-    BrModelLoad(D_80315E98, (int)D_001E2B40);
+    D_80315E98 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize((int)D_001E2B40)), (int)D_001E2B40);
     BrAnimSetLoop(D_80315E98);
     D_80315EA0 = BrRomReadSize((int)D_001B5440);
     D_80315EA4 = BrIfaceMemAlloc(D_80315EA0 + 0x100);

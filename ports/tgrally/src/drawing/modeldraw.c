@@ -85,35 +85,35 @@ void BrModelDraw(BrModel *model, float m[4][4])
   int pass;
 
   for (pass = 0; pass != 2; pass++) {
-    for (i = 0; i < BE32(model->nDl); i++) {
-      if (!(BES16(model->dls[i].flags) & 8) != !pass) {
+    for (i = 0; i < model->nDl; i++) {
+      if (!(model->dls[i].flags & 8) != !pass) {
         continue;
       }
-      if (BES32(model->dls[i].dl) != 0) {
-        if (BES16(model->dls[i].flags) & 0x400) {
+      if (model->dls[i].dl != 0) {
+        if (model->dls[i].flags & 0x400) {
           gSPLightColor(D_8028A858++, 1, 0);
-          gSPLightColor(D_8028A858++, 2, D_80271D9C[BE16(model->dls[i].flags) & 3]);
+          gSPLightColor(D_8028A858++, 2, D_80271D9C[model->dls[i].flags & 3]);
         }
-        if (BES16(model->dls[i].flags) & 4) {
+        if (model->dls[i].flags & 4) {
           gSPClearGeometryMode(D_8028A858++, 0x3000);
         }
-        if ((BES16(model->dls[i].flags) & 0x80) && D_8028AA48 != 0) {
+        if ((model->dls[i].flags & 0x80) && D_8028AA48 != 0) {
           gSPClearGeometryMode(D_8028A858++, 0x200);
         }
         gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
         mtx = BrMtxAlloc();
-        guTranslateF(D_8031AB10, BEF(model->dls[i].pos[0]), BEF(model->dls[i].pos[1]), BEF(model->dls[i].pos[2]));
+        guTranslateF(D_8031AB10, model->dls[i].pos[0], model->dls[i].pos[1], model->dls[i].pos[2]);
         guMtxF2L(D_8031AB10, mtx);
         gSPMatrix(D_8028A858++, mtx, G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
-        gSPDisplayList(D_8028A858++, TGR_PTR(const GfxData *, BE32(model->dls[i].dl)));
+        gSPCallList(D_8028A858++, model->dls[i].dl);
         gSPPopMatrix(D_8028A858++, 0);
-        if ((BES16(model->dls[i].flags) & 0x80) && D_8028AA48 != 0) {
+        if ((model->dls[i].flags & 0x80) && D_8028AA48 != 0) {
           gSPSetGeometryMode(D_8028A858++, 0x200);
         }
-        if (BES16(model->dls[i].flags) & 4) {
+        if (model->dls[i].flags & 4) {
           gSPSetGeometryMode(D_8028A858++, D_8028A8A8 - D_8028A8AC ? 0x1000 : 0x2000);
         }
-        if (BES16(model->dls[i].flags) & 0x400) {
+        if (model->dls[i].flags & 0x400) {
           gSPLightColor(D_8028A858++, 1, 0xFFFFFF00);
           gSPLightColor(D_8028A858++, 2, 0x40404000);
         }

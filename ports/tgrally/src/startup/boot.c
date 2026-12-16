@@ -13,6 +13,8 @@
  * matches.  Where those files declared one symbol with different types the
  * types are unified (BrFatal takes a message).
  */
+#include <stdlib.h>
+#include <string.h>
 #include "tgr/common.h"
 
 /* -- declarations -- */
@@ -22,15 +24,12 @@
 #include "tgr/track.h"
 extern int D_8031B328;
 extern int D_8031B330;
-void BrModelRebase(BrModel *m);
 int BrInflate(unsigned char *dst, int *dstLen, unsigned char *src, unsigned int srcLen);
 extern unsigned char D_802F7F00[];
 extern void *D_80368AC0;
 extern void *D_80368AC4;
 extern char D_80324550[];
 extern char D_8033CBF0[];
-void BrDlRebaseWord(be32_t *slot, unsigned int lo, unsigned int hi, unsigned int base);
-void BrDlRebase(GfxData *dl, unsigned int lo, unsigned int hi, unsigned int base);
 
 #include "tgr/car.h"
 
@@ -93,43 +92,6 @@ extern int jpn_D_8028C844;
 /* -- end declarations -- */
 
 BrCarModelSlot BrCarModels[4];          /* each car slot's model: the file as loaded and the header built from it */
-
-/* WHAT IT DOES: Correct one address inside data just loaded from ROM: if it
- * points into the old block [lo, hi) it is moved to the same offset from
- * the new base, otherwise it is left alone. */
-/* @implements 0x8021D070 tgr BrDlRebaseWord */
-void BrDlRebaseWord(be32_t *slot, unsigned int lo, unsigned int hi, unsigned int base)
-{
-  unsigned int v;
-
-  v = BE32(*slot);
-  if ((lo <= v) && (v < hi)) {
-    SET32(*slot, (v - lo) + base);
-  }
-}
-
-
-/* WHAT IT DOES: Walk a display list loaded from ROM and correct every
- * address in it that pointed into the old block (vertex and texture-image
- * commands) so it points at the new copy; stops at the end of the list. */
-/* @implements 0x8021D098 tgr BrDlRebase */
-void BrDlRebase(GfxData *dl, unsigned int lo, unsigned int hi, unsigned int base)
-{
-  if (dl == 0) {
-    return;
-  }
-  for (;;) {
-    switch ((unsigned char)(BE32(dl->words.w0) >> 24)) {
-    case 0x04:
-    case 0xfd:
-      BrDlRebaseWord(&dl->words.w1, lo, hi, base);
-      break;
-    case 0xb8:
-      return;
-    }
-    dl++;
-  }
-}
 
 /* WHAT IT DOES: Paint a car model in a colour (5 bits a channel): each of
  * the six paint slots names two parts, and every one of those parts with a
@@ -324,24 +286,14 @@ int BrCarModelPresent(int param_1)
 }
 
 /* WHAT IT DOES: Set and clear playback-mode bits on every animation in a
- * set (a set with no list is left alone). */
+ * set (a set with no animations is left alone). */
 /* @implements 0x8021D6DC tgr BrAnimSetFlags */
 void BrAnimSetFlags(BrAnimSet *set, int on, int off)
 {
   int i;
-  int n;
-  BrAnimList *list;
-  BrAnim *a;
 
-  off = ~off;
-  if (BE32(set->anims) != 0) {
-    list = BEPTR(BrAnimList *, set->anims);
-    n = BES32(list->n);
-    for (i = 0; i < n; i++) {
-      a = BEPTR(BrAnim *, list->anim[i]);
-      SET16(a->flags, BE16(a->flags) | on);
-      SET16(a->flags, BE16(a->flags) & off);
-    }
+  for (i = 0; i < set->nAnims; i++) {
+    set->anims[i].flags = (set->anims[i].flags | on) & ~off;
   }
 }
 
@@ -369,30 +321,28 @@ void BrAnimSetPingPong(BrAnimSet *set)
   BrAnimSetFlags(set,3,0);
 }
 
+/* a key's time */
+static float key_time(const unsigned char *k)
+{
+  float t;
+
+  memcpy(&t, k, sizeof t);
+  return t;
+}
+
 /* WHAT IT DOES: Advance every animation in the set by the frame time and
  * morph its vertices: find the two keys either side of the time and blend
  * their positions and colours (12-bit fraction).  Before the start the
  * first key is shown; past the end the last key, unless repeating, when the
  * time wraps back (or, bouncing, turns round and runs backwards to the
  * start).  Written in the ROM's block order: the search and blend sit inside
- * the backwards branch; the time doubles as the blend fraction; `* 2` is an
- * integer so IDO keeps the multiply (a float 2.0f becomes x + x).
- * Source facts: the wrap period is written out as a->end - a->start each
- * time it is used (before the bounce test, in the plain arm and in the final
- * t -= ...), as the PC twin's unoptimised code has it; uopt makes it one
- * common subexpression (f16) and step a copy of it (f14) that copy
- * propagation never sees.  The search region has j = a->nKeys; if (j) {}:
- * the empty test emits nothing but keeps j live, which gives a enough
- * interference to be coloured before the outer loop's values (a in t1).
- * The animation list is walked with an explicit byte offset, mentioned
- * first (fl = off, dead) so it is numbered before i and takes t2.  The
- * blend writes the model's native Vtx fields (ob, cn); the colour pointers are
- * computed from the position pointers (nv * 3 shorts on). */
+ * the backwards branch, and the time doubles as the blend fraction.  The
+ * blend writes the model's native Vtx fields (ob, cn); a key's colours
+ * follow its positions (nv * 3 shorts on). */
 /* @implements 0x8021D84C tgr BrAnimUpdate */
 void BrAnimUpdate(BrAnimSet *set)
 {
   int i;
-  int n;
   BrAnim *a;
   float t;
   float step;
@@ -400,212 +350,272 @@ void BrAnimUpdate(BrAnimSet *set)
   int k;
   unsigned char *ka;
   unsigned char *kb;
-  be16_t *pa;                   /* the keys are cartridge data, big-endian */
-  be16_t *pb;
-  signed char *ca;
-  signed char *cb;
+  const short *pa;
+  const short *pb;
+  const signed char *ca;
+  const signed char *cb;
   Vtx *out;
-  int j;
   int f;
   int nv;
   int fl;
-  int off;
-  BrAnimList *list;
 
-  if (BE32(set->anims) != 0) {
-    list = BEPTR(BrAnimList *, set->anims);
-    n = BES32(list->n);
-    for (i = 0, off = 0; i < n; i++, off += 4) {
-      a = BEPTR(BrAnim *, *(be32_t *)((char *)list->anim + off));
-      if (BE16(a->flags) & 4) {
-        SETF(a->time, BEF(a->time) - D_8028AAD8);
-        t = BEF(a->time);
-        if (BEF(a->start) <= t) {
-        } else {
-          goto back_to_start;
+  for (i = 0; i < set->nAnims; i++) {
+    a = &set->anims[i];
+    if (a->flags & 4) {
+      a->time -= D_8028AAD8;
+      t = a->time;
+      if (!(a->start <= t)) {
+        goto back_to_start;
+      }
+      if (!(t < a->end)) {
+        continue;
+      }
+    search:
+      nv = a->nKeys;
+      for (k = a->key; k < nv; k++) {
+        if (t < key_time(a->keys[k])) {
+          break;
         }
-        if (!(t < BEF(a->end))) {
-          continue;
-        }
-      search:
-        j = BES32(a->nKeys);
-        if (j) {
-        }
-        nv = BES32(a->nKeys);
-        for (k = BE16(a->key); k < nv; k++) {
-          if (t < tgr_rdf(BEPTR(unsigned char *, a->keys[k]))) {
-            break;
-          }
-        }
-        kb = BEPTR(unsigned char *, a->keys[k]);
-        k--;
-        ka = BEPTR(unsigned char *, a->keys[k]);
-        t = (t - tgr_rdf(ka)) / (tgr_rdf(kb) - tgr_rdf(ka));
-        k = 0;
-      blend:
-        f = t * 4096.0f;
-        nv = BES32(a->n);
-        pa = (be16_t *)(ka + 4);
-        pb = (be16_t *)(kb + 4);
-        ca = (signed char *)(pa + nv * 3);
-        cb = (signed char *)(pb + nv * 3);
-        out = gx_vtx_native(BEPTR(void *, a->out));   /* the model's native vertices */
-        for (k = 0; out != 0 && k < nv; k++) {
-          out[k].ob[0] = ((BES16(pb[0]) - BES16(pa[0])) * f >> 12) + BES16(pa[0]);
-          out[k].ob[1] = ((BES16(pb[1]) - BES16(pa[1])) * f >> 12) + BES16(pa[1]);
-          out[k].ob[2] = ((BES16(pb[2]) - BES16(pa[2])) * f >> 12) + BES16(pa[2]);
-          out[k].cn[0] = ((cb[0] - ca[0]) * f >> 12) + ca[0];
-          out[k].cn[1] = ((cb[1] - ca[1]) * f >> 12) + ca[1];
-          out[k].cn[2] = ((cb[2] - ca[2]) * f >> 12) + ca[2];
-          pa += 3;
-          pb += 3;
-          ca += 3;
-          cb += 3;
+      }
+      kb = a->keys[k];
+      k--;
+      ka = a->keys[k];
+      t = (t - key_time(ka)) / (key_time(kb) - key_time(ka));
+    blend:
+      f = t * 4096.0f;
+      nv = a->n;
+      pa = (const short *)(ka + 4);
+      pb = (const short *)(kb + 4);
+      ca = (const signed char *)(pa + nv * 3);
+      cb = (const signed char *)(pb + nv * 3);
+      out = a->out;
+      for (k = 0; out != 0 && k < nv; k++) {
+        out[k].ob[0] = ((pb[0] - pa[0]) * f >> 12) + pa[0];
+        out[k].ob[1] = ((pb[1] - pa[1]) * f >> 12) + pa[1];
+        out[k].ob[2] = ((pb[2] - pa[2]) * f >> 12) + pa[2];
+        out[k].cn[0] = ((cb[0] - ca[0]) * f >> 12) + ca[0];
+        out[k].cn[1] = ((cb[1] - ca[1]) * f >> 12) + ca[1];
+        out[k].cn[2] = ((cb[2] - ca[2]) * f >> 12) + ca[2];
+        pa += 3;
+        pb += 3;
+        ca += 3;
+        cb += 3;
+      }
+      continue;
+    back_to_start:
+      fl = a->flags;
+      if (!(fl & 1)) {
+        continue;
+      }
+      a->flags = fl & ~4;
+      a->key = 0;
+      t = a->start * 2 - t;
+      a->time = t;
+      goto search;
+    } else {
+      a->time += D_8028AAD8;
+      t = a->time;
+      if (t < a->start) {
+        t = 0.0f;
+        kb = ka = a->keys[0];
+        goto blend;
+      }
+      if (t < a->end) {
+        if (a->start <= t) {
+          goto search;
         }
         continue;
-      back_to_start:
-        fl = BE16(a->flags);
-        if (!(fl & 1)) {
-          continue;
+      }
+      if (a->flags & 1) {
+        if (a->flags & 2) {
+          step = (a->end - a->start) * 2;
+          lim = a->end + step;
+          while (lim < t) {
+            t -= step;
+          }
+          step *= 0.5f;
+          lim -= step;
+          if (lim < t) {
+            goto wrap;
+          }
+          a->flags |= 4;
+          t = a->end * 2 - t;
+          a->time = t;
+        } else {
+          step = a->end - a->start;
+          lim = a->end + step;
+        wrap:
+          while (lim < t) {
+            t -= step;
+          }
+          t -= a->end - a->start;
+          a->time = t;
         }
-        SET16(a->flags, fl & ~4);
-        SET16(a->key, 0);
-        t = BEF(a->start) * 2 - t;
-        SETF(a->time, t);
+        a->key = 0;
         goto search;
       } else {
-        SETF(a->time, BEF(a->time) + D_8028AAD8);
-        t = BEF(a->time);
-        if (t < BEF(a->start)) {
-          t = 0.0f;
-          kb = ka = BEPTR(unsigned char *, a->keys[0]);
-          k = 0;
-          goto blend;
-        }
-        if (t < BEF(a->end)) {
-          if (BEF(a->start) <= t) {
-            goto search;
-          }
-          continue;
-        }
-        if (BE16(a->flags) & 1) {
-          step = BEF(a->end) - BEF(a->start);
-          lim = BEF(a->end) + step;
-          if (BE16(a->flags) & 2) {
-            step = (BEF(a->end) - BEF(a->start)) * 2;
-            lim = BEF(a->end) + step;
-            while (lim < t) {
-              t -= step;
-            }
-            step *= 0.5f;
-            lim -= step;
-            if (lim < t) {
-              goto wrap;
-            }
-            SET16(a->flags, BE16(a->flags) | 4);
-            t = BEF(a->end) * 2 - t;
-            SETF(a->time, t);
-          } else {
-            step = BEF(a->end) - BEF(a->start);
-            lim = BEF(a->end) + step;
-          wrap:
-            while (lim < t) {
-              t -= step;
-            }
-            t -= BEF(a->end) - BEF(a->start);
-            SETF(a->time, t);
-          }
-          SET16(a->key, 0);
-          goto search;
-        } else {
-          t = 0.0f;
-          kb = ka = BEPTR(unsigned char *, a->keys[BES32(a->nKeys) - 1]);
-          k = 0;
-          goto blend;
-        }
+        t = 0.0f;
+        kb = ka = a->keys[a->nKeys - 1];
+        goto blend;
       }
     }
   }
 }
 
+/* The models loaded and not yet given up: a load into memory one of them was
+ * read into ends it (the caller's buffer has been reused). */
+static BrModel *s_models[64];
+static int s_nmodels;
 
-/* A model just loaded and rebased: read its parts' display lists and its
- * animations' vertices into native commands and vertices (gx_mesh_*), so the
- * drawer and the animation play on those. */
-static void BrModelMeshLoad(BrModel *m)
+static void model_free_over(const unsigned char *lo, const unsigned char *hi)
 {
   int i;
-  BrAnimList *list;
-  BrAnim *a;
 
-  gx_mesh_begin(0, 0);
-  for (i = 0; i < BE32(m->nDl); i++) {
-    gx_mesh_list(BEPTR(const GfxData *, m->dls[i].dl));
+  for (i = 0; i < s_nmodels; i++) {
+    BrModel *m = s_models[i];
+    if (m->raw < hi && lo < m->raw + m->size) {
+      free(m);
+      s_models[i--] = s_models[--s_nmodels];
+    }
   }
-  if (BE32(m->anims) != 0) {
-    list = BEPTR(BrAnimList *, m->anims);
-    for (i = 0; i < BES32(list->n); i++) {
-      a = BEPTR(BrAnim *, list->anim[i]);
-      gx_mesh_vertices(BEPTR(void *, a->out), BES32(a->n));
+}
+
+/* a place in the file, from an offset the file stores (0: none) */
+static unsigned char *model_at(unsigned char *raw, unsigned int size, unsigned int off)
+{
+  if (off == 0 || off >= size) {
+    return NULL;
+  }
+  return raw + off;
+}
+
+/* WHAT IT DOES: Build the model a file just read into raw holds: its parts'
+ * display lists read into native commands (the file's addresses are offsets
+ * from its start) and its animations, their keys put in host order where they
+ * lie and their vertices the native ones the lists draw.  The model replaces
+ * any read before into the same memory. */
+/* @implements 0x8021DC34 tgr BrModelRebase */
+BrModel *BrModelRebase(unsigned char *raw, unsigned int size)
+{
+  BrModel *m;
+  unsigned char *list;
+  unsigned char *rec;
+  unsigned char *key;
+  unsigned char **keys;
+  int nDl;
+  int nAnims;
+  int nKeys;
+  int i;
+  int j;
+  int v;
+
+  model_free_over(raw, raw + size);
+  nDl = (int)tgr_rd32(raw);
+  list = model_at(raw, size, tgr_rd32(raw + 4));
+  nAnims = list ? (int)tgr_rd32(list) : 0;
+  nKeys = 0;
+  for (i = 0; i < nAnims; i++) {
+    rec = model_at(raw, size, tgr_rd32(list + 4 + 4 * i));
+    nKeys += rec ? (int)tgr_rd32(rec + 0x0C) : 0;
+  }
+  m = (BrModel *)calloc(1, sizeof *m + nDl * sizeof(BrModelDl) + nAnims * sizeof(BrAnim) +
+                           nKeys * sizeof(unsigned char *));
+  if (m == NULL) {
+    BrFatal("Out of memory for a model");
+    return NULL;
+  }
+  m->raw = raw;
+  m->size = size;
+  m->nDl = nDl;
+  m->dls = (BrModelDl *)(m + 1);
+  m->nAnims = nAnims;
+  m->anims = (BrAnim *)(m->dls + nDl);
+  keys = (unsigned char **)(m->anims + nAnims);
+
+  gx_mesh_base(0, raw, size);             /* the lists' addresses are offsets into the file */
+  gx_mesh_begin(raw, raw + size);         /* (what this memory held before is gone) */
+  for (i = 0; i < nDl; i++) {
+    rec = raw + 8 + 0x14 * i;
+    gx_mesh_list((const GfxData *)model_at(raw, size, tgr_rd32(rec)));
+  }
+  for (i = 0; i < nAnims; i++) {
+    rec = model_at(raw, size, tgr_rd32(list + 4 + 4 * i));
+    if (rec) {
+      gx_mesh_vertices(model_at(raw, size, tgr_rd32(rec + 0x04)), (int)tgr_rd32(rec));
     }
   }
   gx_mesh_end();
-}
+  gx_mesh_base(0, NULL, 0);               /* the file's offsets mean nothing once it is read */
 
-/* WHAT IT DOES: Turn the offsets stored in a model just loaded from ROM
- * into real addresses: its part table, each part's geometry and each part's
- * display list. */
-/* @implements 0x8021DC34 tgr BrModelRebase */
-void BrModelRebase(BrModel *m)
-{
-  int i;
-  int j;
-  unsigned int base = tgr_addr32(m);
-  BrAnimList *list;
-  BrAnim *a;
+  for (i = 0; i < nDl; i++) {
+    rec = raw + 8 + 0x14 * i;
+    key = model_at(raw, size, tgr_rd32(rec));
+    m->dls[i].dl = key ? gx_data_list((const GfxData *)key) : NULL;
+    m->dls[i].flags = tgr_rd16(rec + 0x04);
+    m->dls[i].pos[0] = tgr_rdf(rec + 0x08);
+    m->dls[i].pos[1] = tgr_rdf(rec + 0x0C);
+    m->dls[i].pos[2] = tgr_rdf(rec + 0x10);
+  }
+  for (i = 0; i < nAnims; i++) {
+    BrAnim *a = &m->anims[i];
 
-  if (BE32(m->anims) != 0) {
-    BrDlRebaseWord(&m->anims, 0, 0x7fffffff, base);
-    list = BEPTR(BrAnimList *, m->anims);
-    for (i = 0; i < BES32(list->n); i++) {
-      BrDlRebaseWord(&list->anim[i], 0, 0x7fffffff, base);
-      a = BEPTR(BrAnim *, list->anim[i]);
-      BrDlRebaseWord(&a->out, 0, 0x7fffffff, base);
-      BrDlRebaseWord(&a->x8, 0, 0x7fffffff, base);
-      for (j = 0; j < BES32(a->nKeys); j++) {
-        BrDlRebaseWord(&a->keys[j], 0, 0x7fffffff, base);
+    rec = model_at(raw, size, tgr_rd32(list + 4 + 4 * i));
+    if (rec == NULL) {
+      continue;
+    }
+    a->n = (int)tgr_rd32(rec);
+    a->out = gx_vtx_native(model_at(raw, size, tgr_rd32(rec + 0x04)));
+    a->nKeys = (int)tgr_rd32(rec + 0x0C);
+    a->flags = tgr_rd16(rec + 0x10);
+    a->key = tgr_rd16(rec + 0x12);
+    a->start = tgr_rdf(rec + 0x14);
+    a->end = tgr_rdf(rec + 0x18);
+    a->time = tgr_rdf(rec + 0x1C);
+    a->keys = keys;
+    keys += a->nKeys;
+    for (j = 0; j < a->nKeys; j++) {
+      key = model_at(raw, size, tgr_rd32(rec + 0x20 + 4 * j));
+      a->keys[j] = key;
+      if (key == NULL) {
+        continue;
+      }
+      /* the key in host order, where it lies: its time, then n xyz shorts
+         (its n rgb bytes need nothing) */
+      {
+        float t = tgr_rdf(key);
+        memcpy(key, &t, sizeof t);
+      }
+      for (v = 0; v < 3 * a->n; v++) {
+        short s = (short)tgr_rd16(key + 4 + 2 * v);
+        memcpy(key + 4 + 2 * v, &s, sizeof s);
       }
     }
   }
-  for (i = 0; i < BE32(m->nDl); i++) {
-    BrDlRebaseWord(&m->dls[i].dl, 0, 0x7fffffff, base);
-    if (BE32(m->dls[i].dl) != 0) {
-      BrDlRebaseWord(&m->dls[i].dl, 0, 0x7fffffff, base);
-      BrDlRebase(BEPTR(GfxData *, m->dls[i].dl), 0, 0x7fffffff, base);
-    }
+  if (s_nmodels == (int)(sizeof s_models / sizeof s_models[0])) {
+    free(s_models[0]);                    /* (the oldest: its memory has long been reused) */
+    s_models[0] = s_models[--s_nmodels];
   }
-  BrModelMeshLoad(m);
+  s_models[s_nmodels++] = m;
+  return m;
 }
 
 /* WHAT IT DOES: Copy an unpacked model straight out of ROM, from start to
- * end, into buf and turn its stored offsets into real addresses. Returns
- * buf. */
+ * end, into buf, and build the model it holds. */
 /* @implements 0x8021DDFC tgr BrModelReadRaw */
-void *BrModelReadRaw(void *buf, int rom, int end)
+BrModel *BrModelReadRaw(void *buf, int rom, int end)
 {
   BrRomRead(buf, rom, end - rom);
-  BrModelRebase((BrModel *)buf);
-  return buf;
+  return BrModelRebase((unsigned char *)buf, (unsigned int)(end - rom));
 }
 
-/* WHAT IT DOES: Unpack a packed model from ROM into buf and turn its stored
- * offsets into real addresses. Returns buf. */
+/* WHAT IT DOES: Unpack a packed model from ROM into buf and build the model
+ * it holds. */
 /* @implements 0x8021DE2C tgr BrModelLoad */
-void *BrModelLoad(void *buf, int rom)
+BrModel *BrModelLoad(void *buf, int rom)
 {
-  BrRomUnpack((unsigned char *)buf, rom, 0);
-  BrModelRebase((BrModel *)buf);
-  return buf;
+  unsigned int size = BrRomUnpack((unsigned char *)buf, rom, 0);
+
+  return BrModelRebase((unsigned char *)buf, size);
 }
 
 /* The track.  The cartridge's file is unpacked into tgr_trackblob as it is

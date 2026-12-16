@@ -6,7 +6,6 @@
 void BrRomRead(void *dst, unsigned int rom, int n);
 extern int D_8031B328;
 extern int D_8031B330;
-void BrModelRebase(void *);
 #include "tgr/unpack.h"
 unsigned int BrRomUnpack(unsigned char *dst, unsigned int rom, BrUnpack *s);
 int BrInflate(unsigned char *dst, int *dstLen, unsigned char *src, unsigned int srcLen);
@@ -15,8 +14,6 @@ extern void *D_80368AC0;
 extern void *D_80368AC4;
 extern char D_80324550[];
 extern char D_8033CBF0[];
-void BrDlRebaseWord(unsigned int *param_1,unsigned int param_2,unsigned int param_3,int param_4);
-void BrDlRebase(unsigned int *dl, unsigned int lo, unsigned int hi, int base);
 extern int D_8021DC94;
 extern int D_8021DC98;
 

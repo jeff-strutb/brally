@@ -1,6 +1,7 @@
 /* frontflow.c -- moving between front-end screens and into races
  */
 #include "tgr/common.h"
+#include "tgr/model.h"
 #include "tgr/load.h"
 #include "tgr/menu.h"
 #include "tgr/car.h"
@@ -24,7 +25,6 @@ void BrFrameBeginLayout0(void);
 void BrFrameBeginLayout1(void);
 void BrFrameEnd(void);
 void *BrIfaceMemAlloc(int size);
-void * BrModelLoad(void *, int);
 extern int D_8028A850;
 extern int D_8028A884;
 void BrIfaceMemReset(void);
@@ -161,8 +161,8 @@ void BrMenuLoadItems(MenuItem **items, int *count)
         }
       }
       if (i == *count) {
-        items[*count]->icon = BrIfaceMemAlloc(BrRomReadSize(items[*count]->iconRomStart));
-        BrModelLoad(items[*count]->icon, items[*count]->iconRomStart);
+        items[*count]->icon = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(items[*count]->iconRomStart)),
+                                          items[*count]->iconRomStart);
       }
     }
   }

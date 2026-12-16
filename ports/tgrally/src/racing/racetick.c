@@ -13,6 +13,7 @@
  */
 /* n64-cflags: -O2 */
 #include "tgr/common.h"
+#include "tgr/model.h"
 #include "tgr/car.h"
 #include "tgr/pad.h"
 #include "tgr/mixer.h"
@@ -194,7 +195,6 @@ int BrRomReadSize(int rom);
 unsigned int BrRomUnpack(void *, unsigned int, void *);
 void BrEntPaintTexture(void *, unsigned int, unsigned int, int);
 void BrAnimSetOnce(void *);
-void * BrModelReadRaw(void *, int, int);
 void BrTrackLoad(int track);
 int BrGroundRay(void *, void *, void *, void *, void *, void *, void *, void *, void *);
 void BrEntLoadRecord(BrCar *car, int slot, int kind);
@@ -687,8 +687,7 @@ void BrRaceTick(void)
     BrMusicFadeTo(1.0f, 0.2f);
     D_80315E38 = 2;
     D_802707C8 = 1;
-    D_8026FF54 = D_802F7F00;
-    BrModelReadRaw(D_802F7F00, D_001CB410, D_001D9CF0);
+    D_8026FF54 = BrModelReadRaw(D_802F7F00, D_001CB410, D_001D9CF0);
     BrAnimSetOnce(D_8026FF54);
     BrParticleReset();
     BrTriCacheReset();
