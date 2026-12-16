@@ -1,10 +1,9 @@
-/* out.c: the audio interface's buffers to the host's output.
+/* out.c: the mixer's output to the host.
  *
- * The audio interface (os/io.c) hands over what it has played of the
- * buffers the game queued: 16-bit stereo, big-endian as the N64's RAM held
- * it, at the rate the game set.  It goes into a ring the host's audio
- * callback drains, resampled to the device's rate.  The game paces itself on the modelled interface (os/io.c), never on
- * this ring, so audio cannot change what the game does.
+ * The mixer (mixer.c) hands over what it has mixed, stereo floats at its own
+ * rate.  It goes into a ring the host's audio callback drains, resampled to
+ * the device's rate.  The game never waits on this ring, so audio cannot
+ * change what the game does.
  *
  * The resampling is band-limited, as the N64's own output was (its DAC and
  * the analog filter after it): each output sample is the ring's signal
@@ -142,7 +141,7 @@ int tgr_audio_buffered_ms(void)
 
 /* TGR_WAVDUMP=FILE@F0: what the game plays from retrace F0 on, raw 16-bit stereo
  * (little-endian) at its rate, for tools */
-static void wav_dump(const uint8_t *b, int frames)
+static void wav_dump(const float *lr, int frames)
 {
     static FILE *f;
     static int init;
@@ -157,16 +156,15 @@ static void wav_dump(const uint8_t *b, int frames)
     if (!f || tgr_frame() < from)
         return;
     for (i = 0; i < 2 * frames; i++) {
-        int16_t v = (int16_t)(b[2 * i] << 8 | b[2 * i + 1]);
+        int16_t v = (int16_t)(lr[i] * 32768.0f);
         fwrite(&v, 2, 1, f);
     }
 }
 
-void tgr_audio_buffer(const int16_t *lr, int frames, int rate)
+void tgr_audio_buffer(const float *lr, int frames, int rate)
 {
-    const uint8_t *b = (const uint8_t *)lr;
     int i;
-    wav_dump(b, frames);
+    wav_dump(lr, frames);
     if (!s_open || rate <= 0)
         return;
     host_mutex_lock(s_m);
@@ -181,8 +179,8 @@ void tgr_audio_buffer(const int16_t *lr, int frames, int rate)
         if (s_w - s_r >= RING - TAPS)    /* (the sinc reads 15 samples behind the read point) */
             break;
         k = s_w & (RING - 1);
-        s_ring[k][0] = (int16_t)(b[4 * i] << 8 | b[4 * i + 1]) / 32768.0f;
-        s_ring[k][1] = (int16_t)(b[4 * i + 2] << 8 | b[4 * i + 3]) / 32768.0f;
+        s_ring[k][0] = lr[2 * i];
+        s_ring[k][1] = lr[2 * i + 1];
         s_w++;
     }
     host_mutex_unlock(s_m);

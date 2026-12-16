@@ -1,12 +1,16 @@
-/* mixer.c: the game's software mixer (src/tgrally/audio/mixer.s, hand-written
- * MIPS III) in C, instruction for instruction in what it computes.
+/* mixer.c: the game's sound mixer, natively.
  *
- * A voice's position is a 32.32 accumulator whose high word is the address
- * of its current 8-bit sample (an original address); natively the voice
- * keeps the two words as libultra-era code wrote them, high word first.
- * The output ring (16 KB of 16-bit stereo) is kept big-endian, as the N64's
- * RAM held it and the audio interface read it; BrMixSfx adds into it as the
- * original did, four samples at a time in one 64-bit register. */
+ * The music player (src/audio/music.c) keeps its voices in game memory: a
+ * position, a rate (a 32.32 step per output sample, 0 for an idle voice),
+ * and a volume, over 8-bit samples that lie in the game's data.  Each time
+ * its thread wakes it calls BrMixBlock, which mixes what has played since
+ * the last call (the elapsed time at the mixer's rate) straight into the
+ * host's output: the music voices (even ones the left channel, odd ones the
+ * right) and the effects voices, summed and clamped to 16 bits.  There is no
+ * buffer the game shares with the output, and no hardware to read it.
+ *
+ * The effects voices step once for every two output samples, so a sample
+ * at rate 1.0 is an 11 kHz sample held for two. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,21 +18,121 @@
 #include "plat.h"
 #include "tgr_core.h"
 
+#define MIX_RATE   21998            /* output samples a second: the rates in the voices are in these */
+#define MIX_CHUNK  1024             /* output samples mixed at a time */
+#define MIX_MAX    8192             /* the longest stretch mixed in one go (a stall is not caught up) */
+#define MUSIC_MAX  16               /* the music voice table's size */
+#define SFX_VOICES 5                /* the effects voices that sound (a sixth is kept, unmixed) */
+
 typedef struct {            /* a mixer voice in game memory (0x18 bytes) */
     uint32_t pos;           /* 0x00  sample address: the accumulator's high word */
     uint32_t frac;          /* 0x04  its low word */
     uint64_t rate;          /* 0x08 */
-    int32_t  vol;           /* 0x10 */
+    int32_t  vol;           /* 0x10  music: the level; effects: left << 16 | right */
     int32_t  baseVol;       /* 0x14 */
 } Voice;
 
 static inline uint64_t acc_of(const Voice *v) { return (uint64_t)v->pos << 32 | v->frac; }
 static inline void acc_set(Voice *v, uint64_t a) { v->pos = (uint32_t)(a >> 32); v->frac = (uint32_t)a; }
-static inline int32_t smp(uint64_t a) { return (int8_t)*TGR_PTR(uint8_t *, (uint32_t)(a >> 32)); }
+static inline int32_t smp_at(uint32_t addr) { return (int8_t)*TGR_PTR(uint8_t *, addr); }
+static inline int32_t smp(uint64_t a) { return smp_at((uint32_t)(a >> 32)); }
 
-#define MUSIC   TGR_VA(802A4790)     /* u16 ring position, then six voices from +8 */
-#define SFX     TGR_VA(802A4918)     /* u64 lane mask, five voices from +8, a second source at +0x98 */
+static uint32_t s_last;             /* the clock when the last block was mixed */
+static uint64_t s_owed;             /* ticks * MIX_RATE not yet made a whole sample */
+static int s_sfx_odd;               /* the next output sample is the second of an effects step */
+static int32_t s_sfx_l, s_sfx_r;    /* the effects' current step */
 
+/* the music voices of one channel, added into acc (stereo, interleaved) */
+static void music_voices(int32_t *acc, int n, Voice *v, int count)
+{
+    int k, i;
+    for (k = 0; k < count; k++) {
+        uint64_t a;
+        int32_t vol;
+        if (v[k].rate == 0)
+            continue;
+        a = acc_of(&v[k]);
+        vol = v[k].vol;
+        for (i = 0; i < n; i++) {
+            a += v[k].rate;
+            acc[2 * i + (k & 1)] += vol * smp(a);
+        }
+        acc_set(&v[k], a);
+    }
+}
+
+/* the effects voices: the first voice may have a second sample read
+ * `second` bytes from its own and added to it (the engine's layers) */
+static void sfx_voices(int32_t *acc, int n, Voice *v, uint32_t second)
+{
+    uint64_t a[SFX_VOICES];
+    int k, i;
+    for (k = 0; k < SFX_VOICES; k++)
+        a[k] = acc_of(&v[k]);
+    for (i = 0; i < n; i++) {
+        if (!s_sfx_odd) {
+            int32_t l = 0, r = 0;
+            for (k = 0; k < SFX_VOICES; k++) {
+                int32_t s;
+                if (v[k].rate == 0)
+                    continue;
+                a[k] += v[k].rate;
+                s = smp(a[k]);
+                if (k == 0 && second != 0)
+                    s += smp_at(second + (uint32_t)(a[0] >> 32));
+                l += (int32_t)((uint32_t)v[k].vol >> 16) * s;
+                r += (int32_t)((uint32_t)v[k].vol & 0xFFFF) * s;
+            }
+            s_sfx_l = l;
+            s_sfx_r = r;
+        }
+        s_sfx_odd ^= 1;
+        acc[2 * i] += s_sfx_l;
+        acc[2 * i + 1] += s_sfx_r;
+    }
+    for (k = 0; k < SFX_VOICES; k++)
+        acc_set(&v[k], a[k]);
+}
+
+void BrMixStart(void)
+{
+    s_last = tgr_clock();
+    s_owed = 0;
+    s_sfx_odd = 0;
+    s_sfx_l = s_sfx_r = 0;
+}
+
+/* mix the time since the last call: music voices (count of them), effects
+ * voices, the effects' second source (0: none) */
+void BrMixBlock(void *music, int count, void *sfx, int second)
+{
+    uint32_t now = tgr_clock();
+    int32_t acc[2 * MIX_CHUNK];
+    float lr[2 * MIX_CHUNK];
+    int frames, i;
+    s_owed += (uint64_t)(uint32_t)(now - s_last) * MIX_RATE;
+    s_last = now;
+    frames = (int)(s_owed / 46875000ull);
+    s_owed %= 46875000ull;
+    if (frames > MIX_MAX)
+        frames = MIX_MAX;
+    if (count > MUSIC_MAX)
+        count = MUSIC_MAX;
+    while (frames > 0) {
+        int n = frames < MIX_CHUNK ? frames : MIX_CHUNK;
+        memset(acc, 0, (size_t)n * 2 * sizeof acc[0]);
+        music_voices(acc, n, (Voice *)music, count);
+        sfx_voices(acc, n, (Voice *)sfx, (uint32_t)second);
+        for (i = 0; i < 2 * n; i++) {
+            int32_t s = acc[i];
+            lr[i] = (s < -32768 ? -32768 : s > 32767 ? 32767 : s) / 32768.0f;
+        }
+        tgr_audio_buffer(lr, n, MIX_RATE);
+        frames -= n;
+    }
+}
+
+/* ---- not sound: the helpers the original's assembly kept with the mixer ------- */
 /* BrCopy16: two doublewords, from an original address */
 void BrCopy16(void *dst, unsigned int src)
 {
@@ -53,202 +157,4 @@ int BrFloatToInt(float f)
     if (!(f > -2147483648.0f && f < 2147483648.0f))
         return 0x7FFFFFFF;
     return (int)f;
-}
-
-/* the ring position and the chunk split at the ring's end */
-static uint8_t *ring_start(short *buf, int bytes, int32_t *first, int32_t *second)
-{
-    uint16_t pos = *TGR_PTR(uint16_t *, MUSIC);     /* the game keeps it natively (a short) */
-    int32_t over;
-    over = (int32_t)pos + bytes - 0x4000;
-    if (over <= 0)
-        over = 0;
-    *first = bytes - over;
-    *second = over;
-    return (uint8_t *)buf + pos;
-}
-
-void BrMixMusic(short *buf, int bytes)
-{
-    Voice *v = TGR_PTR(Voice *, MUSIC + 8);
-
-    uint64_t a0 = acc_of(&v[0]), a1 = acc_of(&v[1]), a2 = acc_of(&v[2]);
-    uint64_t a3 = acc_of(&v[3]), a4 = acc_of(&v[4]), a5 = acc_of(&v[5]);
-    int32_t n, rest;
-    uint8_t *p = ring_start(buf, bytes, &n, &rest);
-    for (;;) {
-        if (n != 0) {
-            do {
-                int32_t l, r;
-                a0 += v[0].rate; a2 += v[2].rate; a1 += v[1].rate;
-                a3 += v[3].rate; a4 += v[4].rate; a5 += v[5].rate;
-                n -= 4;
-                l = v[0].vol * smp(a0) + v[2].vol * smp(a2) + v[4].vol * smp(a4);
-                tgr_wr16(p, (uint16_t)l);
-                r = v[1].vol * smp(a1) + v[3].vol * smp(a3) + v[5].vol * smp(a5);
-                tgr_wr16(p + 2, (uint16_t)r);
-                p += 4;
-            } while (n > 0);
-        }
-        if (rest == 0)
-            break;
-        n = rest;
-        p -= 0x4000;
-        rest = 0;
-    }
-    acc_set(&v[0], a0); acc_set(&v[2], a2); acc_set(&v[1], a1);
-    acc_set(&v[3], a3); acc_set(&v[4], a4); acc_set(&v[5], a5);
-    *TGR_PTR(uint16_t *, MUSIC) = (uint16_t)(p - (uint8_t *)buf);
-}
-
-void BrMixMusicVoice(short *buf, int bytes, int voice)
-{
-    Voice *v = TGR_PTR(Voice *, MUSIC + 0x98 + voice);      /* this voice, and the next for the right */
-    uint64_t a = acc_of(&v[0]), b = acc_of(&v[1]);
-    int32_t n, rest;
-    uint8_t *p = ring_start(buf, bytes, &n, &rest);
-    for (;;) {
-        if (n != 0) {
-            do {
-                int32_t l, r;
-                a += v[0].rate;
-                b += v[1].rate;
-                n -= 4;
-                l = v[0].vol * smp(a);
-                r = v[1].vol * smp(b);
-                tgr_wr16(p, (uint16_t)((int16_t)tgr_rd16(p) + l));
-                tgr_wr16(p + 2, (uint16_t)((int16_t)tgr_rd16(p + 2) + r));
-                p += 4;
-            } while (n > 0);
-        }
-        if (rest == 0)
-            break;
-        n = rest;
-        p -= 0x4000;
-        rest = 0;
-    }
-    acc_set(&v[0], a);
-    acc_set(&v[1], b);
-    *TGR_PTR(uint16_t *, MUSIC) = (uint16_t)(p - (uint8_t *)buf);
-}
-
-static inline uint64_t rd64(const uint8_t *p) { return (uint64_t)tgr_rd32(p) << 32 | tgr_rd32(p + 4); }
-static inline void wr64(uint8_t *p, uint64_t v) { tgr_wr32(p, (uint32_t)(v >> 32)); tgr_wr32(p + 4, (uint32_t)v); }
-
-/* TGR_SNDDUMP=FILE: the effects voices once a retrace, for tools: 'F' frame, the
- * effects level and fade, the lane mask, the second source, then six voices
- * (pos, rate, baseVol, and the sample's start, length and loop); 'S' start
- * length and the sample's bytes (and 0x800 after) the first time a start is seen;
- * 'M' after each 'F': the music player */
-static void snd_dump(void)
-{
-    static FILE *f;
-    static int init;
-    static uint32_t last = 0xFFFFFFFF, seen[256];
-    static int nseen;
-    uint8_t *blk = TGR_PTR(uint8_t *, SFX);
-    const uint32_t *loops = TGR_PTR(const uint32_t *, TGR_VA(80378F50));
-    Voice *v = (Voice *)(blk + 8);
-    uint32_t fr = tgr_frame(), w[8];
-    int i, k;
-    if (!init) {
-        init = 1;
-        if (getenv("TGR_SNDDUMP"))
-            f = fopen(getenv("TGR_SNDDUMP"), "wb");
-    }
-    if (!f || fr == last)
-        return;
-    last = fr;
-    for (i = 0; i < 6; i++) {
-        uint32_t st = loops[i * 3];
-        for (k = 0; k < nseen && seen[k] != st; k++)
-            ;
-        if (k == nseen && st && nseen < 256) {
-            uint32_t len = loops[i * 3 + 1] + 0x800;
-            seen[nseen++] = st;
-            fputc('S', f);
-            fwrite(&st, 4, 1, f);
-            fwrite(&len, 4, 1, f);
-            fwrite(TGR_PTR(uint8_t *, st), 1, len, f);
-        }
-    }
-    fputc('F', f);
-    w[0] = fr;
-    w[1] = *TGR_PTR(uint8_t *, TGR_VA(802A49CC));
-    w[2] = *TGR_PTR(uint8_t *, TGR_VA(802A49D0));
-    w[3] = *(uint32_t *)blk;
-    w[4] = *(uint32_t *)(blk + 4);
-    w[5] = *(uint32_t *)(blk + 0x98);
-    fwrite(w, 4, 6, f);
-    for (i = 0; i < 6; i++) {
-        w[0] = v[i].pos;
-        w[1] = v[i].frac;
-        w[2] = (uint32_t)(v[i].rate >> 32);
-        w[3] = (uint32_t)v[i].rate;
-        w[4] = (uint32_t)v[i].baseVol;
-        w[5] = loops[i * 3];
-        w[6] = loops[i * 3 + 1];
-        w[7] = loops[i * 3 + 2];
-        fwrite(w, 4, 8, f);
-    }
-    /* 'M': the music player as it stands: its six channels, its state, its six
-       voices, the instrument and pattern tables (32 each), as the game holds them */
-    fputc('M', f);
-    fwrite(TGR_PTR(uint8_t *, TGR_VA(80378DD0)), 1, 6 * 0x18, f);
-    fwrite(TGR_PTR(uint8_t *, TGR_VA(80378FA0)), 1, 0x14, f);
-    fwrite(TGR_PTR(uint8_t *, MUSIC + 8), 1, 6 * 0x18, f);
-    fwrite(TGR_PTR(uint8_t *, TGR_VA(803787D0)), 1, 32 * 4, f);
-    fwrite(TGR_PTR(uint8_t *, TGR_VA(803789D0)), 1, 32 * 4, f);
-}
-
-void BrMixSfx(short *buf, unsigned int bytes, unsigned int pos)
-{
-    snd_dump();
-    {
-    uint8_t *blk = TGR_PTR(uint8_t *, SFX);
-    Voice *v = (Voice *)(blk + 8);
-    uint64_t a0 = acc_of(&v[0]), a1 = acc_of(&v[1]), a2 = acc_of(&v[2]);
-    uint64_t a3 = acc_of(&v[3]), a4 = acc_of(&v[4]);
-    uint64_t mask = (uint64_t)*(uint32_t *)blk << 32 | *(uint32_t *)(blk + 4);   /* the u64 as two native words, high first */
-    uint32_t second = *(uint32_t *)(blk + 0x98);
-    int32_t n, rest, over;
-    uint8_t *p;
-    over = (int32_t)(pos + bytes) - 0x4000;
-    if (over <= 0)
-        over = 0;
-    n = (int32_t)bytes - over;
-    rest = over;
-    p = (uint8_t *)buf + pos;
-    for (;;) {
-        if (n != 0) {
-            do {
-                int32_t s, t;
-                uint64_t old, sum;
-                a0 += v[0].rate; a1 += v[1].rate; a2 += v[2].rate; a3 += v[3].rate; a4 += v[4].rate;
-                old = rd64(p);
-                t = 0;
-                if (second != 0)
-                    t = (int8_t)*TGR_PTR(uint8_t *, second + (uint32_t)(a0 >> 32));
-                s = v[0].vol * (t + smp(a0));
-                s += v[1].vol * smp(a1);
-                s += v[2].vol * smp(a2);
-                s += v[3].vol * smp(a3);
-                s += v[4].vol * smp(a4);
-                /* and $24,$24,$14 on the sign-extended 32-bit sum */
-                sum = (uint64_t)(int64_t)s & mask;
-                sum = (sum << 32) + sum;
-                sum = (sum + (old & mask)) & mask;
-                n -= 8;
-                wr64(p, sum);
-                p += 8;
-            } while (n > 0);
-        }
-        if (rest == 0)
-            break;
-        n = rest;
-        p -= 0x4000;
-        rest = 0;
-    }
-    acc_set(&v[0], a0); acc_set(&v[1], a1); acc_set(&v[2], a2); acc_set(&v[3], a3); acc_set(&v[4], a4);
-    }
 }

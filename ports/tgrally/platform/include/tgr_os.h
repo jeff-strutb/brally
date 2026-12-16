@@ -213,11 +213,6 @@ int32_t  tgr_eeprom_long_write(TgrMsgQueue *mq, uint8_t address, uint8_t *buffer
 void     tgr_task_load(TgrTask *task);
 void     tgr_task_run(TgrTask *task);
 
-int32_t  tgr_audio_rate(uint32_t frequency);
-int32_t  tgr_audio_queue(void *buf, uint32_t size);
-uint32_t tgr_audio_status(void);
-uint32_t tgr_audio_left(void);
-
 void     tgr_print(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 TgrAddr  tgr_faulted_thread(void);
 

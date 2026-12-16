@@ -66,17 +66,15 @@ typedef struct BrSample {       /* a module instrument's sample header; 8-bit da
 } BrSample;
 extern BrSample *D_803787D0[];  /* by instrument number - 1 */
 extern unsigned long long D_80379568[10][12];
-extern int D_802A4918;                 /* the mixer's state block (mixer.s): */
-extern unsigned int D_802A491C;        /* its first two words differ in type */
 extern TgrMsgQueue D_803746F0;          /* the music timer's message queue */
 extern char D_80374708[];               /* its two messages */
 extern char D_80374710[];               /* the music timer */
-extern be16_t D_803747D0[];             /* the music output buffer (0x4000 bytes), as the AI reads it */
 extern short D_802A4A08[];              /* silence: where idle sound voices point */
 extern char D_80378FB8[];               /* the mixer thread */
-extern unsigned short D_802A4790;
 extern unsigned long long tgr_clock_rate;
-void BrMixMusic(short *buf, int bytes);
+void BrMixStart(void);
+void BrMixBlock(void *music, int count, void *sfx, int second);   /* platform/audio/mixer.c */
+extern int D_802A49B0;                  /* the engine sound's second sample source, bytes from the first (0: none) */
 void BrNoteRatesInit(void);
 void BrMusicThread(void *arg);
 extern unsigned char D_802A49C4;        /* music volume */
@@ -85,8 +83,6 @@ extern unsigned char D_802A49CC;        /* effects volume */
 extern unsigned char D_802A49D0;        /* effects fade */
 void BrMusicLoopSamples(void);
 void BrModTick(void);
-void BrMixMusicVoice(short *buf, int bytes, int voice);
-void BrMixSfx(short *buf, unsigned int bytes, unsigned int pos);   /* pos: the effects write position */
 void BrSfxLoopSamples(void);
 void BrRumbleUpdate(int);
 /* -- end declarations -- */
@@ -492,29 +488,21 @@ void BrModTick(void)
   }
 }
 
-/* WHAT IT DOES: Bring up the music player: set the audio interface to
- * 21998 Hz, start a 10 ms timer on the music queue, silence every music and
- * sound voice, time one test mix, build the instrument and note-rate
- * tables, reset the module player, queue the first buffer and start the
- * mixer thread.  The two 0xFFFEFFFE stores go to globals of different
- * types, so they are two constants: one int and one unsigned.  If they were
- * one constant, IDO would hold it in v0 across the entry block, which shifts
- * every register in the voice loop below. */
+/* WHAT IT DOES: Bring up the music player: start a 10 ms timer on the music
+ * queue, silence every music and sound voice, build the instrument and
+ * note-rate tables, reset the module player, start the mixer's clock and
+ * the mixer thread. */
 /* @implements 0x802575C4 tgr BrMusicInit */
 void BrMusicInit(int param_1, char *param_2)
 {
   int i;
   int j;
-  unsigned int t;
 
-  D_802A4918 = 0xfffefffe;
-  D_802A491C = 0xfffefffe;
-  tgr_print("Real Frequency is = %d\n", tgr_audio_rate(21998));
   tgr_mq_init(&D_803746F0, D_80374708, 2);
   tgr_timer(D_80374710, (unsigned long long)10000 * tgr_clock_rate / 1000000,
              (unsigned long long)10000 * tgr_clock_rate / 1000000, &D_803746F0, 0);
   for (i = 0; i < D_802A49C0; i++) {
-    D_802A4798[i].pos = tgr_addr32(D_803747D0);
+    D_802A4798[i].pos = tgr_addr32(D_802A4A08);
     D_802A4798[i].rate = 0;
     D_802A4798[i].baseVol = 0x20;
   }
@@ -523,11 +511,6 @@ void BrMusicInit(int param_1, char *param_2)
     D_802A4920[j].rate = 0;
     D_802A4920[j].baseVol = 0x20;
   }
-  D_802A4790 = 0;
-  t = -tgr_clock();
-  BrMixMusic((short *)D_803747D0, 0x4000);
-  t += tgr_clock();
-  tgr_print("%1.7f", (double)t / 46875500.0);
   tgr_print("Creating I entries\n");
   BrModLoad(TGR_PTR(unsigned char *, param_1), param_2);
   tgr_print("Creating Note Frequency entries\n");
@@ -535,7 +518,7 @@ void BrMusicInit(int param_1, char *param_2)
   tgr_print("Starting Mod\n");
   BrModReset();
   D_80378F98 = 1;
-  tgr_audio_queue((short *)D_803747D0, 0x4000);
+  BrMixStart();
   tgr_thread_new(D_80378FB8, 7, BrMusicThread, 0, D_80379568, 0x7f);
   tgr_thread_start(D_80378FB8);
 }
@@ -663,31 +646,15 @@ void BrSfxLoopSamples(void)
 
 /* WHAT IT DOES: The mixer thread, woken by the music timer: scale every
  * music voice's volume by the music level and fade, and every effect
- * voice's two channel volumes by the effects level and fade; queue the
- * output buffer if the AI can take it; work out how far the AI has read
- * and mix that much music (stepping the module on alternate wake-ups),
- * the remaining voices in pairs, and the effects; then update rumble.
- * The six counters/positions only this thread uses are function-local
- * statics (the ROM re-materialises their addresses).  Source facts: the
- * two range checks after the wrap have empty bodies; their blocks raise
- * uopt's callee-saved register cost (a quarter of the block count) above the
- * saving of keeping 0x80000000 and &D_80378F98 in saved registers, so those
- * stay out of the loop as in the ROM.  readPos takes aiPos before the wrap
- * of bytes, D_802A4790 is unsigned short, and the effects length is
- * rounded with / 8 * 8 of an unsigned length. */
+ * voice's two channel volumes by the effects level and fade; keep the music
+ * samples looping and step the module on alternate wake-ups; mix what has
+ * played since the last wake-up (the music voices, then the effects), keep
+ * the effects samples looping, then update rumble. */
 /* @implements 0x80257D3C tgr BrMusicThread */
 void BrMusicThread(void *arg)
 {
   extern int D_802A4A0C;            /* 0x802A4A0C: the module steps on alternate wake-ups */
-  extern int D_802A4A10;        /* 0x802A4A10: where the AI was reading last time */
-  extern unsigned int D_802A4A14; /* 0x802A4A14: the effects write position */
-  extern int D_80379930;             /* 0x80379930: bytes to mix this time */
-  extern int D_80379934;             /* 0x80379934: where the AI will be reading */
   extern int D_80379938;                 /* 0x80379938: voice counter */
-  int i;
-  unsigned int len;
-  unsigned short save;
-  unsigned int n;
   unsigned int lo;
   unsigned int hi;
 
@@ -704,49 +671,12 @@ void BrMusicThread(void *arg)
       hi = D_802A49CC * hi * D_802A49D0 >> 16;
       D_802A4920[D_80379938].vol = (hi << 16) + lo;
     }
-    D_80379930 = tgr_audio_status();
-    if (!(D_80379930 & 0x80000000)) {
-      D_80379930 = tgr_audio_queue((short *)D_803747D0, 0x4000);
-    }
-    len = tgr_audio_left();
-    D_80379934 = len - 0x1000;
-    if (D_80379934 < 0) {
-      D_80379934 += 0x4000;
-    }
-    D_80379930 = D_802A4A10 - D_80379934;
-    D_802A4A10 = D_80379934;
-    if (D_80379930 < 0) {
-      D_80379930 += 0x4000;
-    }
-    if (len > 0x4000) {
-    }
-    if (D_80379930 > 0x4000) {
-    }
     BrMusicLoopSamples();
     if (D_802A4A0C != 0 && D_80378F98 != 0) {
       BrModTick();
     }
-    save = D_802A4790;
-    BrMixMusic((short *)D_803747D0, D_80379930);
-    for (D_80379938 = 6; D_80379938 < D_802A49C0; D_80379938 += 2) {
-      D_802A4790 = save;
-      BrMixMusicVoice((short *)D_803747D0, D_80379930, D_80379938 * sizeof(BrMixVoice) - 0x90);
-    }
-    n = (0x5000 - len) / 8 * 8 - D_802A4A14;
-    if ((int)n < 0) {                   /* port: woken late across the start of the next buffer
-                                           (a host thread can be; the N64's never was): what
-                                           played, counted round the buffer as the music's is */
-      n += 0x4000;
-    }
-    if (n > 0x4000) {
-      n -= 0x4000;
-    }
-    BrMixSfx((short *)D_803747D0, n, D_802A4A14);
+    BrMixBlock(D_802A4798, D_802A49C0, D_802A4920, D_802A49B0);
     BrSfxLoopSamples();
-    D_802A4A14 += n;
-    if (D_802A4A14 > 0x4000) {
-      D_802A4A14 -= 0x4000;
-    }
     BrRumbleUpdate(0);
   }
 }

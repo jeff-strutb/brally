@@ -119,10 +119,10 @@ its definition exactly (`tools/abicheck.py`, `tools/protofix.py`).
 
 | | |
 |---|---|
-| `platform/os/` | libultra's API, natively: threads (one runs at a time, scheduled at OS calls, as the VR4300 ran them), message queues and events, the video retrace, PI DMA from the cartridge's data built into the executable, the controllers and Controller Pak, timers, the audio interface, RCP tasks |
+| `platform/os/` | libultra's API, natively: threads (one runs at a time, scheduled at OS calls, as the VR4300 ran them), message queues and events, the video retrace, PI DMA from the cartridge's data built into the executable, the controllers and Controller Pak, timers, RCP tasks |
 | `platform/gfx/` | the drawer: it runs the list of typed drawing commands the game builds each frame (`include/tgr/gbi.h`: an operation and its operands, native pointers, no packed words), transforming and lighting the vertices and decoding each texture from the game's own image, onto a renderer with the combiner and blender state. The game's data lists (the cartridge's models, F3DEX words) are read into commands once each, as a model file is read |
 | `platform/render/` | renderers behind `rdr.h`: Metal (draws at the window's resolution: the frame scaled to the largest area of its shape the window holds, the N64's 4:3 or the whole window when a race fills it, `TGR_SCALE` without a window; 4x multisampling stands in for the RDP's coverage, alpha to coverage for texture edges, the VI's gamma), soft (the N64's own resolution, the reference: 8-sample coverage kept per pixel, 5-bit colour dithered as the RDP dithers, and the VI's anti-aliasing, dither filter, divot filter and gamma on each finished frame), null (headless) |
-| `platform/audio/` | the game's software mixer (`mixer.s` in the decomp) in C, and the audio interface's buffers out to the host |
+| `platform/audio/` | the sound mixer: once a wake-up the music player (`src/audio/music.c`) calls `BrMixBlock`, which mixes the music and effects voices over the time elapsed straight into floats for the host's output (`out.c`: the sinc resampler to the device's rate); no buffer shared with an audio interface |
 | host | `ports/brally/platform/host/` (window, input, audio out, time, files) |
 
 ## Playing
@@ -167,8 +167,7 @@ races, the iPhone's touch controls. None of that is here.
 
 Time is the console's: 60 retraces a second against the wall clock, the
 N64's count advancing exactly a retrace's worth (781,250) each, and audio
-played as the audio interface reads it from RAM (the game mixes into one ring
-only 46 ms ahead of the DMA, so a buffer is not final when it is queued),
+mixed for the time that has passed at each wake-up of the mixer's thread, played
 60 ms behind, trimmed by up to 0.2% to the output device's clock. `TGR_STATS=1` reports, each second, the
 retraces and the N64 time they covered, frames drawn (and, with the Metal renderer, how many the screen showed), the worst gap between
 retraces, the time spent presenting and the audio buffered.
