@@ -61,8 +61,10 @@ number of window pixels to one where the window allows (two at 1080p).
 Its rows: Resume; Controls (below); Full Screen (not on the iPhone); Show FPS;
 Music Volume and Sound Volume, 0 to 10 (Top Gear Rally's own steps, Boss
 Rally's CD and effects a tenth a step); Soundtrack, USA, Japan or PC; Units,
-mph or km/h (both games' speeds); Quit Race in a race and Quit Game (not on the
-iPhone), each asked once more. Up and down move, left and right change a
+mph or km/h (both games' speeds); Restart Race and Quit Race in a race (a
+restart leaves the race and starts it again from the grid, as it was set up,
+without going back to the menus) and Quit Game (not on the iPhone), each asked
+once more. Up and down move, left and right change a
 value, Return or a controller's bottom face button chooses, Backspace or its
 right face button goes back. What the screen took is held back from the game
 until let go. The choices are kept (`platform/options.c`, `remaster.cfg` in

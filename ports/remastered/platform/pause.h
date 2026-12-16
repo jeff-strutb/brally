@@ -26,7 +26,9 @@ int  rm_pause_open(void);
 struct host_event;
 int  rm_pause_event(const struct host_event *e);
 
-/* the race's end from the pause screen (race_handoff.c) */
+/* the race's end from the pause screen (race_handoff.c): left, or run again
+ * from the start with the same settings */
 void br_race_quit(void);
+void br_race_restart(void);
 
 #endif

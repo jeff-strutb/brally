@@ -21,6 +21,8 @@
  *     Soundtrack      USA / Japan / PC: Top Gear Rally's music with either
  *                     cartridge's front-end tune, or Boss Rally's CD
  *     Units           mph / km/h
+ *     Restart Race    in a race: asks once more, then the race starts again
+ *                     from the grid, as it was set up
  *     Quit Race       in a race: asks once more, then the race is left
  *     Quit Game       asks once more, then the app closes (not on the iPhone)
  *
@@ -188,8 +190,8 @@ static int s_ask_wait;                  /* what chose it not yet let go */
 
 /* ---- the pages ------------------------------------------------------------------------ */
 enum { P_MAIN, P_CONTROLS };
-enum { R_RESUME, R_CONTROLS, R_FULLSCREEN, R_FPS, R_MUSICVOL, R_SFXVOL, R_SOUNDTRACK, R_UNITS, R_QUITRACE,
-       R_QUITGAME, R_COUNT };
+enum { R_RESUME, R_CONTROLS, R_FULLSCREEN, R_FPS, R_MUSICVOL, R_SFXVOL, R_SOUNDTRACK, R_UNITS, R_RESTART,
+       R_QUITRACE, R_QUITGAME, R_COUNT };
 static int s_page, s_row, s_confirm = -1, s_dirty = 1;
 static int s_player, s_crow, s_ccol;    /* the controls page: whose, the row, the cell */
 
@@ -205,7 +207,7 @@ static int row_shown(int r)
 {
     if (r == R_FULLSCREEN || r == R_QUITGAME)
         return !PHONE;
-    if (r == R_QUITRACE)
+    if (r == R_RESTART || r == R_QUITRACE)
         return s_where == RM_PAUSE_RACE;
     return 1;
 }
@@ -287,6 +289,7 @@ static void main_input(int act)
             s_crow = 1;
             s_ccol = PHONE || s_pad_last ? 1 : 0;
             break;
+        case R_RESTART:
         case R_QUITRACE:
         case R_QUITGAME:
             if (s_confirm != s_row) {
@@ -297,7 +300,10 @@ static void main_input(int act)
                 rm_option_set(RM_OPT_FULLSCREEN, host_window_fullscreen_now());   /* kept as it is */
                 rm_quit();
             } else {
-                br_race_quit();
+                if (s_row == R_RESTART)
+                    br_race_restart();
+                else
+                    br_race_quit();
                 shut();
             }
             break;
@@ -432,9 +438,13 @@ static void bar(UiCanvas *c, int x, int y, int v)
 static void draw_main(UiCanvas *c)
 {
     static const char *const label[R_COUNT] = { "Resume", "Controls", "Full Screen", "Show FPS", "Music Volume",
-                                                "Sound Volume", "Soundtrack", "Units", "Quit Race", "Quit Game" };
+                                                "Sound Volume", "Soundtrack", "Units", "Restart Race", "Quit Race",
+                                                "Quit Game" };
     static const char *const track[3] = { "USA", "Japan", "PC" };
-    int r, y = 112;
+    int r, y = 112, n = 0, dy;
+    for (r = 0; r < R_COUNT; r++)
+        n += row_shown(r);
+    dy = n > 10 ? 30 : 33;              /* (eleven rows in a race: closer, clear of the hint) */
     ui_text(c, PW / 2, 62, 40, UI_CENTRE, &UI_INK_TITLE, "PAUSED");
     for (r = 0; r < R_COUNT; r++) {
         const UiInk *ink;
@@ -457,8 +467,9 @@ static void draw_main(UiCanvas *c)
         case R_UNITS: snprintf(v, sizeof v, "%s", rm_option(RM_OPT_UNITS) == RM_UNITS_MPH ? "mph" : "km/h"); break;
         }
         if (s_confirm == r)
-            ui_text(c, PW / 2, y, 20, UI_CENTRE, ink, r == R_QUITRACE ? "Really quit the race?" : "Really quit?");
-        else if (r == R_RESUME || r == R_CONTROLS || r == R_QUITRACE || r == R_QUITGAME)
+            ui_text(c, PW / 2, y, 20, UI_CENTRE, ink,
+                    r == R_RESTART ? "Really restart the race?" : r == R_QUITRACE ? "Really quit the race?" : "Really quit?");
+        else if (r == R_RESUME || r == R_CONTROLS || r == R_RESTART || r == R_QUITRACE || r == R_QUITGAME)
             ui_text(c, PW / 2, y, 20, UI_CENTRE, ink, label[r]);
         else {
             ui_text(c, 96, y, 20, UI_LEFT, ink, label[r]);
@@ -469,7 +480,7 @@ static void draw_main(UiCanvas *c)
             }
             ui_text(c, PW - 96, y, 20, UI_RIGHT, ink, v);
         }
-        y += 33;
+        y += dy;
     }
 }
 

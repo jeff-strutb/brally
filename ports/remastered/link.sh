@@ -110,7 +110,7 @@ lump tgrally-jpn $T/$LIB/tgrally-jpn/libtgrally.a tgrp tgrp_main tgrp_race_engin
     tgrp_race_speed tgrp_music_mute tgrp_other_engine tgrp_boot_to_menu
 lump brally $T/$LIB/brally/libbrally.a br br_main br_race_serve br_race_run br_menus_run br_race_driving br_race_key \
     br_race_tap br_race_click br_flag_set br_view_set br_music_gain br_effects_quiet br_music_volume br_effects_gain br_race_quit \
-    rm_sign_texel_aspect
+    br_race_restart rm_sign_texel_aspect
 
 # ---- the host and the process -----------------------------------------------------------
 SRCS="$R/mux.c $R/main.c $R/options.c $R/controls.c $R/progress.c $R/pause.c $R/saves.c $R/overlay.c $R/ui.c $R/brlogo.c $R/signlogos.c $T/ports/brally/platform/render/brr_png.c"

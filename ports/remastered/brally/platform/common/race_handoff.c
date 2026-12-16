@@ -990,16 +990,20 @@ static void race_shots(void)
  * it is open the race does nothing, its clock stands still (br_os_clock_hold:
  * no time passes for it) and each display frame is the screen's, over the
  * race's last picture (brr_overlay_present).  Its Quit Race leaves the race as
- * Boss Rally's own pause menu's Quit did (br_race_quit). */
+ * Boss Rally's own pause menu's Quit did (br_race_quit); its Restart Race
+ * leaves it the same way and, the menus built again, starts the same request
+ * at once, the caller none the wiser (br_race_restart: no result goes back). */
 int  rm_pause_poll(int where);
 int  rm_pause_frame(void);
 int  rm_pause_take(void);
 void br_os_clock_hold(int on);
 void host_sleep_ms(uint32_t ms);
 int  brr_overlay_present(void);         /* (render/brr.h) */
-static volatile int s_quit_req;
+static volatile int s_quit_req, s_restart_req;
+static int s_restart;                   /* the race left to run again: the menus start it at once */
 
 void br_race_quit(void) { s_quit_req = 1; }
+void br_race_restart(void) { s_restart_req = 1; s_quit_req = 1; }
 
 static void pause_hold(void)
 {
@@ -1048,7 +1052,11 @@ void plat_race_frame(void)
         /* the menus are up (state 4, a phase built) */
         if (state != 4 || g_brPAA29B8 == 0)
             return;
-        if (!test_request()) {
+        if (s_restart) {
+            s_restart = 0;            /* (s_req as it was: the same race again) */
+            if (getenv("RM_LOG"))
+                fprintf(stderr, "handoff: race restarted\n");
+        } else if (!test_request()) {
             host_mutex_lock(s_m);
             if (!s_serving) {
                 host_mutex_unlock(s_m);
@@ -1093,6 +1101,7 @@ void plat_race_frame(void)
         }
         s_skip = 0;
         s_quit_req = 0;
+        s_restart_req = 0;
         s_key = -1;
         s_frames = 0;
         s_raced_track = g_Br0B380C;
@@ -1220,7 +1229,10 @@ void plat_race_frame(void)
                 DAT_105ccb68[9] = 0;
             return;
         }
-        if (PLAYBACK) {
+        if (s_restart_req && !PLAYBACK) {   /* the pause screen's Restart Race: no result */
+            s_restart_req = 0;
+            s_restart = 1;
+        } else if (PLAYBACK) {
             memset(&s_res, 0, sizeof s_res);
             s_res.outcome = s_skip ? HOST_RACE_LEFT : HOST_RACE_FINISHED;
         } else if (!s_got) {         /* left from the pause menu */
@@ -1236,7 +1248,8 @@ void plat_race_frame(void)
         if (state != 4 || g_brPAA29B8 == 0)
             return;                  /* the session restarts, the menus are built */
         s_phase = IDLE;
-        finish();
+        if (!s_restart)              /* (a restart: the menus start it again, the caller waits on) */
+            finish();
         return;
     }
 }
