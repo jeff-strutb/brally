@@ -42,9 +42,7 @@ int BrFadeIsOut(void);
 int BrFadeAtTarget(void);
 void BrFadeBarsDraw(void);
 void BrIfaceMemReset(void);
-unsigned int BrIfaceMemAlloc(int size);
-int BrRomReadSize(int rom);
-unsigned int BrRomUnpack(void *, unsigned int, void *);
+void *BrIfaceMemAlloc(int size);
 void * BrModelLoad(void *, int);
 void BrAnimSetLoop(void *);
 short BrSfxFreeVoice(void);
@@ -61,7 +59,7 @@ Mtx *BrMtxAlloc(void);
 void guTranslateF(float mf[4][4], float x, float y, float z);
 void guRotateF(float mf[4][4], float a, float x, float y, float z);
 void guMtxF2L(float mf[4][4], Mtx *m);
-void BrMenuIconDrawScaled(int icon, float x, float y, float z, float spin, float scale);
+void BrMenuIconDrawScaled(void *icon, float x, float y, float z, float spin, float scale);
 void BrTextSetColours(int r1, int g1, int b1, int r2, int g2, int b2);
 void BrTextHighlightOff(void);
 void BrTextSetFont(int font);
@@ -78,12 +76,10 @@ void BrDemoRaceStartA(void);
 void BrCreditsDrawCars(void);
 #if TGR_REGION_JPN
 #include "tgr/romimage.h"
-extern BrRomImage jpn_D_802722A0;       /* the Japanese title picture */
 #define jpn_D_001F5EA0 0x001F5EA0           /* its palette in ROM */
 extern int D_8028A884;
 void BrScreenBlank(void);
 void BrFrameEnd(void);
-void BrRomFileUnpack(void *file, unsigned int (*alloc)(int));
 void BrRomImageDraw(BrRomImage *img, int x, int y, int w, int h, int pr, int pg, int pb, int pa,
                     int er, int eg, int eb, int ea, int mode);
 void BrScreenDim(float level);
@@ -104,24 +100,24 @@ void BrScreenFlush2Layout0(void);
 /* -- end declarations -- */
 
 #if TGR_REGION_JPN
-extern int D_80315E84;                  /* the two publisher logos */
-extern int D_80315E88;
+extern void *D_80315E84;                  /* the two publisher logos */
+extern void *D_80315E88;
 extern unsigned short D_80315E8C[256];  /* the title picture's palette */
 #elif TGR_REGION_EUR
-extern int D_80315E84;                  /* the two publisher logos, */
-extern int D_80315E88;
-extern int D_80315E8C;                  /* then the four title-card models */
-extern int D_80315E90;
-extern int D_80315E94;
-extern int D_80315E98;
+extern void *D_80315E84;                  /* the two publisher logos, */
+extern void *D_80315E88;
+extern void *D_80315E8C;                  /* then the four title-card models */
+extern void *D_80315E90;
+extern void *D_80315E94;
+extern void *D_80315E98;
 #else
-extern int D_80315E80;                  /* the three publisher logos, */
-extern int D_80315E84;
-extern int D_80315E88;
-extern int D_80315E8C;                  /* then the four title-card models */
-extern int D_80315E90;
-extern int D_80315E94;
-extern int D_80315E98;
+extern void *D_80315E80;                  /* the three publisher logos, */
+extern void *D_80315E84;
+extern void *D_80315E88;
+extern void *D_80315E8C;                  /* then the four title-card models */
+extern void *D_80315E90;
+extern void *D_80315E94;
+extern void *D_80315E98;
 #endif
 
 /* WHAT IT DOES: Draw the three car models the credits sequence shows
@@ -129,10 +125,10 @@ extern int D_80315E98;
 /* @implements 0x80206830 tgr BrCreditsDrawCars */
 void BrCreditsDrawCars(void)
 {
-  BrAnimUpdate(TGR_PTR(void *, D_80315E88));
+  BrAnimUpdate(D_80315E88);
 #if !TGR_REGION_JPN
-  BrAnimUpdate(TGR_PTR(void *, D_80315E8C));
-  BrAnimUpdate(TGR_PTR(void *, D_80315E90));
+  BrAnimUpdate(D_80315E8C);
+  BrAnimUpdate(D_80315E90);
 #endif
 }
 
@@ -184,35 +180,35 @@ void BrIntroScreen(void)
     BrSfxFadeTo(1.0f, 0.2f);
     BrIfaceMemReset();
 #if TGR_REGION_EUR
-    D_80315E88 = (int)BrIfaceMemAlloc(BrRomReadSize(eur_D_001DB870));
-    BrModelLoad(TGR_PTR(void *, D_80315E88), eur_D_001DB870);
-    D_80315E84 = (int)BrIfaceMemAlloc(BrRomReadSize(eur_D_001DA840));
-    BrModelLoad(TGR_PTR(void *, D_80315E84), eur_D_001DA840);
-    D_80315E8C = (int)BrIfaceMemAlloc(BrRomReadSize(D_001E09F0));
-    BrModelLoad(TGR_PTR(void *, D_80315E8C), D_001E09F0);
-    BrAnimSetLoop(TGR_PTR(void *, D_80315E8C));
-    D_80315E90 = (int)BrIfaceMemAlloc(BrRomReadSize(D_001E3DB0));
-    BrModelLoad(TGR_PTR(void *, D_80315E90), D_001E3DB0);
-    BrAnimSetLoop(TGR_PTR(void *, D_80315E90));
-    D_80315E94 = (int)BrIfaceMemAlloc(BrRomReadSize(D_001E1CA0));
-    BrModelLoad(TGR_PTR(void *, D_80315E94), D_001E1CA0);
-    BrAnimSetLoop(TGR_PTR(void *, D_80315E94));
-    D_80315E98 = (int)BrIfaceMemAlloc(BrRomReadSize(D_001E2B40));
-    BrModelLoad(TGR_PTR(void *, D_80315E98), D_001E2B40);
-    BrAnimSetLoop(TGR_PTR(void *, D_80315E98));
+    D_80315E88 = BrIfaceMemAlloc(BrRomReadSize(eur_D_001DB870));
+    BrModelLoad(D_80315E88, eur_D_001DB870);
+    D_80315E84 = BrIfaceMemAlloc(BrRomReadSize(eur_D_001DA840));
+    BrModelLoad(D_80315E84, eur_D_001DA840);
+    D_80315E8C = BrIfaceMemAlloc(BrRomReadSize(D_001E09F0));
+    BrModelLoad(D_80315E8C, D_001E09F0);
+    BrAnimSetLoop(D_80315E8C);
+    D_80315E90 = BrIfaceMemAlloc(BrRomReadSize(D_001E3DB0));
+    BrModelLoad(D_80315E90, D_001E3DB0);
+    BrAnimSetLoop(D_80315E90);
+    D_80315E94 = BrIfaceMemAlloc(BrRomReadSize(D_001E1CA0));
+    BrModelLoad(D_80315E94, D_001E1CA0);
+    BrAnimSetLoop(D_80315E94);
+    D_80315E98 = BrIfaceMemAlloc(BrRomReadSize(D_001E2B40));
+    BrModelLoad(D_80315E98, D_001E2B40);
+    BrAnimSetLoop(D_80315E98);
 #else
-    D_80315E88 = (int)BrIfaceMemAlloc(BrRomReadSize(D_001DCD70));
-    BrModelLoad(TGR_PTR(void *, D_80315E88), D_001DCD70);
-    D_80315E84 = (int)BrIfaceMemAlloc(BrRomReadSize(D_001DBA40));
-    BrModelLoad(TGR_PTR(void *, D_80315E84), D_001DBA40);
-    BrRomFileUnpack(&jpn_D_802722A0, BrIfaceMemAlloc);
+    D_80315E88 = BrIfaceMemAlloc(BrRomReadSize(D_001DCD70));
+    BrModelLoad(D_80315E88, D_001DCD70);
+    D_80315E84 = BrIfaceMemAlloc(BrRomReadSize(D_001DBA40));
+    BrModelLoad(D_80315E84, D_001DBA40);
+    BrRomFileUnpack(&BrRomImgJpnTitle.file, BrIfaceMemAlloc);
     BrRomUnpack((unsigned char *)D_80315E8C, jpn_D_001F5EA0, 0);   /* the palette as the cartridge has it */
 #endif
     D_80315EA0 = BrRomReadSize(D_001B5440);
-    D_80315EA4 = TGR_PTR(unsigned char *, BrIfaceMemAlloc(D_80315EA0 + 0x100));
+    D_80315EA4 = BrIfaceMemAlloc(D_80315EA0 + 0x100);
     BrRomUnpack(D_80315EA4, D_001B5440, 0);
     D_80315EA8 = BrRomReadSize(D_001B93C0);
-    D_80315EAC = TGR_PTR(unsigned char *, BrIfaceMemAlloc(D_80315EA8 + 0x100));
+    D_80315EAC = BrIfaceMemAlloc(D_80315EA8 + 0x100);
     BrRomUnpack(D_80315EAC, D_001B93C0, 0);
     for (i = 0; i != 0x100; i++) {
       D_80315EA4[D_80315EA0 + i] = 0;
@@ -455,7 +451,7 @@ void BrIntroScreen(void)
     gDPPipeSync(D_8028A858++);
     gxPalette(D_8028A858++, 0, 256, D_80315E8C);
     gDPPipeSync(D_8028A858++);
-    BrRomImageDraw(&jpn_D_802722A0, 60, 36, 200, 150, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0);
+    BrRomImageDraw(&BrRomImgJpnTitle, 60, 36, 200, 150, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0);
     if (D_80315E9C - 8.5f < 1.0f) {
       BrScreenDim(D_80315E9C - 8.5f);
     }
@@ -567,28 +563,28 @@ void BrIntroScreen(void)
     BrSfxFadeTo(1.0f, 0.2f);
     BrIfaceMemReset();
     D_80315E88 = BrIfaceMemAlloc(BrRomReadSize((int)D_001DCD70));
-    BrModelLoad(TGR_PTR(void *, D_80315E88), (int)D_001DCD70);
+    BrModelLoad(D_80315E88, (int)D_001DCD70);
     D_80315E84 = BrIfaceMemAlloc(BrRomReadSize((int)D_001DBA40));
-    BrModelLoad(TGR_PTR(void *, D_80315E84), (int)D_001DBA40);
+    BrModelLoad(D_80315E84, (int)D_001DBA40);
     D_80315E80 = BrIfaceMemAlloc(BrRomReadSize((int)D_001DA030));
-    BrModelLoad(TGR_PTR(void *, D_80315E80), (int)D_001DA030);
+    BrModelLoad(D_80315E80, (int)D_001DA030);
     D_80315E8C = BrIfaceMemAlloc(BrRomReadSize((int)D_001E09F0));
-    BrModelLoad(TGR_PTR(void *, D_80315E8C), (int)D_001E09F0);
-    BrAnimSetLoop(TGR_PTR(void *, D_80315E8C));
+    BrModelLoad(D_80315E8C, (int)D_001E09F0);
+    BrAnimSetLoop(D_80315E8C);
     D_80315E90 = BrIfaceMemAlloc(BrRomReadSize((int)D_001E3DB0));
-    BrModelLoad(TGR_PTR(void *, D_80315E90), (int)D_001E3DB0);
-    BrAnimSetLoop(TGR_PTR(void *, D_80315E90));
+    BrModelLoad(D_80315E90, (int)D_001E3DB0);
+    BrAnimSetLoop(D_80315E90);
     D_80315E94 = BrIfaceMemAlloc(BrRomReadSize((int)D_001E1CA0));
-    BrModelLoad(TGR_PTR(void *, D_80315E94), (int)D_001E1CA0);
-    BrAnimSetLoop(TGR_PTR(void *, D_80315E94));
+    BrModelLoad(D_80315E94, (int)D_001E1CA0);
+    BrAnimSetLoop(D_80315E94);
     D_80315E98 = BrIfaceMemAlloc(BrRomReadSize((int)D_001E2B40));
-    BrModelLoad(TGR_PTR(void *, D_80315E98), (int)D_001E2B40);
-    BrAnimSetLoop(TGR_PTR(void *, D_80315E98));
+    BrModelLoad(D_80315E98, (int)D_001E2B40);
+    BrAnimSetLoop(D_80315E98);
     D_80315EA0 = BrRomReadSize((int)D_001B5440);
-    D_80315EA4 = TGR_PTR(unsigned char *, BrIfaceMemAlloc(D_80315EA0 + 0x100));
+    D_80315EA4 = BrIfaceMemAlloc(D_80315EA0 + 0x100);
     BrRomUnpack(D_80315EA4, (int)D_001B5440, 0);
     D_80315EA8 = BrRomReadSize((int)D_001B93C0);
-    D_80315EAC = TGR_PTR(unsigned char *, BrIfaceMemAlloc(D_80315EA8 + 0x100));
+    D_80315EAC = BrIfaceMemAlloc(D_80315EA8 + 0x100);
     BrRomUnpack(D_80315EAC, (int)D_001B93C0, 0);
     for (i = 0; i != 0x100; i++) {
       D_80315EA4[D_80315EA0 + i] = 0;

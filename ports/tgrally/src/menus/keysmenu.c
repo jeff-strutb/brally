@@ -37,7 +37,6 @@ extern int D_80271FB4;
 extern int D_80271FB8;
 extern int D_80271FBC;
 extern int D_80271FC0;
-extern BrRomImage D_8027205C;
 /* -- end declarations -- */
 
 #define CTL_ROW 3                       /* the options screen's controller row */
@@ -59,7 +58,7 @@ MenuItem **tgr_keys_items(MenuItem **game)
   if (!tgr_keys_shown()) {
     return game;
   }
-  s_opt.label = tgr_addr32("Keys and Pad");
+  s_opt.label = "Keys and Pad";
   s_opt.flags = game[CTL_ROW]->flags;   /* a row like the controller's: A chooses it */
   s_opt.iconRomStart = game[CTL_ROW]->iconRomStart;
   s_opt.iconRomEnd = game[CTL_ROW]->iconRomEnd;
@@ -98,9 +97,9 @@ static void labels(void)
   int i;
 
   for (i = 0; i < TGR_KEYS_COUNT; i++) {
-    s_row[i].label = tgr_addr32(tgr_keys_name(i));
+    s_row[i].label = tgr_keys_name(i);
   }
-  s_row[ROWS - 1].label = tgr_addr32("Reset");
+  s_row[ROWS - 1].label = "Reset";
 }
 
 /* the selected row's line, and the awaited press */
@@ -140,7 +139,7 @@ void tgr_keys_screen(void)
     D_80271FA4 = -1;
     labels();
     BrFrontMenuEnter(s_items, &s_count);
-    D_80271FB0 = &D_8027205C;
+    D_80271FB0 = &BrRomImgPanel;
     D_80271FB4 = 22;
     D_80271FB8 = 9;
     D_80271FBC = 280;

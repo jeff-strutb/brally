@@ -6,12 +6,11 @@
 
 /* -- declarations -- */
 #include "tgr/image.h"
+#include "tgr/paint.h"
 extern Gfx *D_8028A858;
 extern int D_8028A850;
 extern int D_8028A898;                  /* the texture filter mode */
 void BrSwapBytes(unsigned char *a, unsigned char *b);
-extern BrImage D_8028CB40;               /* the 4-bit image drawn with its own combiner */
-extern BrImage D_8028CB70;               /* the 16-bit image loaded as IA */
 void BrTexSizeBits(unsigned int v, int *mask, int *bits);
 #if TGR_REGION_JPN
 void BrTextAlignCentre(void);
@@ -41,7 +40,7 @@ void BrImageDrawPart(BrImage *img, int s, int t, int sw, int th, int x, int y, i
   gDPSetCombine(D_8028A858++, 0xffffff, 0xfffdf2f9);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, 0x504240);
   /* the 4-bit image's rows are img->w / 2 bytes; the part starts at byte s / 2 of row t */
-  gxBindTexture(D_8028A858++, 0, TGR_PTR(unsigned char *, img->data) + t * (img->w >> 1) + (s >> 1), G_IM_FMT_I, 0,
+  gxBindTexture(D_8028A858++, 0, img->data + t * (img->w >> 1) + (s >> 1), G_IM_FMT_I, 0,
                 img->w >> 1, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, 0, 0, 0, 0, s << 2, t << 2,
                 lrs - s + 1, lrt - t + 1);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
@@ -93,7 +92,7 @@ void BrImageDraw(BrImage *img)
   n = img->h / img->stripH;
   step = img->drawH / n;
   for (i = 1; i <= n; i++) {
-    BrImageStrip(img, TGR_PTR(unsigned char *, img->data) + total - strip * i, STRIP_TLUT(tlut) img->w, img->stripH, img->x,
+    BrImageStrip(img, img->data + total - strip * i, STRIP_TLUT(tlut) img->w, img->stripH, img->x,
                  img->y + step * (i - 1), img->drawW, step, 0, 0, 0);
   }
 }
@@ -118,7 +117,7 @@ void BrImageDrawAt(BrImage *img, int x, int y)
   n = img->h / img->stripH;
   step = img->drawH / n;
   for (i = 1; i <= n; i++) {
-    BrImageStrip(img, TGR_PTR(unsigned char *, img->data) + total - strip * i, STRIP_TLUT(0) img->w, img->stripH, x, y + step * (i - 1),
+    BrImageStrip(img, img->data + total - strip * i, STRIP_TLUT(0) img->w, img->stripH, x, y + step * (i - 1),
                  img->drawW, step, 0, 0, 0);
   }
 }
@@ -144,7 +143,7 @@ void BrImageDrawTinted(BrImage *img, unsigned char r, unsigned char g, unsigned 
   n = img->h / img->stripH;
   step = img->drawH / n;
   for (i = 1; i <= n; i++) {
-    BrImageStrip(img, TGR_PTR(unsigned char *, img->data) + total - strip * i, STRIP_TLUT(0) img->w, img->stripH, img->x,
+    BrImageStrip(img, img->data + total - strip * i, STRIP_TLUT(0) img->w, img->stripH, img->x,
                  img->y + step * (i - 1), img->drawW, step, r, g, b);
   }
 }
@@ -171,14 +170,14 @@ void BrImageDrawRect(BrImage *img, int x, int y, int w, int h, unsigned char r, 
   n = img->h / img->stripH;
   step = h / n;
   for (i = 1; i <= n; i++) {
-    BrImageStrip(img, TGR_PTR(unsigned char *, img->data) + total - strip * i, STRIP_TLUT(0) img->w, img->stripH, x, y + step * (i - 1),
+    BrImageStrip(img, img->data + total - strip * i, STRIP_TLUT(0) img->w, img->stripH, x, y + step * (i - 1),
                  w, step, r, g, b);
   }
 }
 
 /* WHAT IT DOES: Draw one strip of an image: bind its w by h texels (4-bit
  * intensity, 8-bit intensity-alpha or 16-bit RGBA, the last as IA for
- * D_8028CB70; a 4-bit image with its own palette in Europe and Japan) as a
+ * BrImg_CB70; a 4-bit image with its own palette in Europe and Japan) as a
  * texture with the image's combiner, then draw it as a dw by dh textured
  * rectangle at (x, y) tinted r, g, b -- mirrored left to right when dw is
  * negative, upside down always.  Coordinates are halved on a low-res screen.
@@ -224,7 +223,7 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
     } else {
 #endif
     fmt = G_IM_FMT_I;
-    if (img == &D_8028CB40) {
+    if (img == &BrImg_CB40) {
       gDPSetCombine(D_8028A858++, 0x309861, 0x5532ff7f);
       gDPSetRenderMode(D_8028A858++, 0x0f0a4000, 0);
     } else {
@@ -249,7 +248,7 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
     pitch = ((w * 1 + 7) >> 3) * 8;
     break;
   case 16:
-    if (img == &D_8028CB70) {
+    if (img == &BrImg_CB70) {
       fmt = G_IM_FMT_IA;
     } else {
       fmt = G_IM_FMT_RGBA;
@@ -419,25 +418,7 @@ void BrBevelPanel(int x, int y, int w, int h, int bevel, char noFill, char sunke
 /* -- saving and loading the paint shop's decals and colour palette on the
  * Controller Pak (the same translation unit in the ROM) -- */
 
-extern BrImage D_8028D0B0;      /* the A button */
-extern BrImage D_8028D0E0;      /* the B button */
 
-typedef struct BrPaintPart {    /* a model part the paint shop edits (0x24 bytes) */
-  be32_t tex;           /* unsigned char * -- 0x00  its texture, 4 bits a pixel */
-  be32_t pal;          /* unsigned short * -- 0x04  its palette */
-  char pad08[4];
-  be16_t w;             /* 0x0C */
-  be16_t h;             /* 0x0E */
-  char pad10[0x24 - 0x10];
-} BrPaintPart;
-typedef struct BrPaintModel {   /* the car model being painted */
-  char pad00[0x14];
-  be32_t parts;           /* BrPaintPart * -- 0x14 */
-  char pad18[0x110 - 0x18];
-  unsigned char decal[10];      /* 0x110  the parts holding the ten decals */
-  unsigned char paint[2];       /* 0x11A  the parts that share the palette */
-  be32_t mask;         /* unsigned char ** -- 0x11C  per decal: the pixels it keeps, 0 for all */
-} BrPaintModel;
 
 extern TgrPak D_80369EC0[4];
 extern TgrPak D_8031A3F8[4];
@@ -471,6 +452,27 @@ void BrPaintDecalCommit(void);
 #define OP_LOAD 9
 #define PAD (&D_8036A8E0[port])
 #define PFS (&D_80369EC0[port])
+
+/* The pak keeps a palette as the cartridge always has: its sixteen entries,
+ * high byte first. */
+static void pak_pal_pack(unsigned char *out, const unsigned short *pal)
+{
+  int i;
+
+  for (i = 0; i < 16; i++) {
+    out[2 * i] = (unsigned char)(pal[i] >> 8);
+    out[2 * i + 1] = (unsigned char)pal[i];
+  }
+}
+
+static void pak_pal_unpack(unsigned short *pal, const unsigned char *in)
+{
+  int i;
+
+  for (i = 0; i < 16; i++) {
+    pal[i] = (unsigned short)(in[2 * i] << 8 | in[2 * i + 1]);
+  }
+}
 
 /* WHAT IT DOES: One frame of moving the paint shop's ten decals and its
  * colour palette to or from the Controller Pak in `port` (op 9 loads, any
@@ -513,6 +515,7 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
   int w;
   int h;
   unsigned short *pal;
+  unsigned char palbuf[0x20];   /* the palette as the pak holds it */
   int k;
   int flip;
   int n;
@@ -554,7 +557,7 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
     }
     break;
   case 2:                       /* load/save? */
-    y = 0x110 - D_8028D0B0.w;
+    y = 0x110 - BrImg_D0B0.w;
 #if TGR_REGION_JPN
     BrBevelPanel(0xAA, 200, 300, 0x50, 3, 0, 0, 0x80, 0x80, 0x80);
     BrTextAlignLeft();
@@ -567,10 +570,10 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
       BrTextPrint("%j\xBB\x81(\xA8w\xB2(\xAC" "B6R1%%", 94, 116);
     }
     BrTextSetFont(10);
-    BrTextPrint("%wwOK", (D_8028D0B0.w + 0xC0U) >> 1, (y + 18) >> 1);
-    BrTextPrint("%wwCANCEL", (D_8028D0E0.w + 0x168U) >> 1, (y + 18) >> 1);
-    BrImageDrawAt(&D_8028D0B0, 0xBA, y);
-    BrImageDrawAt(&D_8028D0E0, 0x162, y);
+    BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xC0U) >> 1, (y + 18) >> 1);
+    BrTextPrint("%wwCANCEL", (BrImg_D0E0.w + 0x168U) >> 1, (y + 18) >> 1);
+    BrImageDrawAt(&BrImg_D0B0, 0xBA, y);
+    BrImageDrawAt(&BrImg_D0E0, 0x162, y);
 #else
     BrBevelPanel(0xDC, 200, 200, 0x50, 3, 0, 0, 0x80, 0x80, 0x80);
     BrTextAlignLeft();
@@ -583,10 +586,10 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
       BrTextPrint("SAVE DECALS?", 119, 116);
     }
     BrTextSetFont(10);
-    BrTextPrint("%wwOK", (D_8028D0B0.w + 0xF2U) >> 1, (y + 18) >> 1);
-    BrTextPrint("%wwCANCEL", (D_8028D0E0.w + 0x136U) >> 1, (y + 18) >> 1);
-    BrImageDrawAt(&D_8028D0B0, 0xEC, y);
-    BrImageDrawAt(&D_8028D0E0, 0x130, y);
+    BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xF2U) >> 1, (y + 18) >> 1);
+    BrTextPrint("%wwCANCEL", (BrImg_D0E0.w + 0x136U) >> 1, (y + 18) >> 1);
+    BrImageDrawAt(&BrImg_D0B0, 0xEC, y);
+    BrImageDrawAt(&BrImg_D0E0, 0x130, y);
 #endif
     if (PAD->pressed & 0x10) {
       BrPadConsume(PAD, 0x10);
@@ -728,7 +731,7 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
     BrTextSetColours(0xFF, 0xFF, 0xFF, 0xFF, 0xCA, 0);
     BrTextSetFont(14);
     BrTextPrint("%j\xDA\xE4" "AB6R1%%", 121, 113);
-    y = 0x118 - D_8028D0B0.w;
+    y = 0x118 - BrImg_D0B0.w;
 #elif TGR_REGION_EUR
     BrBevelPanel(0xD6, 0xBB, 0xD4, 0x6A, 3, 0, 0, 0x80, 0x80, 0x80);
     BrTextAlignLeft();
@@ -737,9 +740,9 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
     BrTextSetFont(13);
     BrTextPrint("OK TO OVERWRITE", 114, 108);
     BrTextPrint("SAVED DECALS?", 114, 122);
-    y = 0x11D - D_8028D0B0.w;
+    y = 0x11D - BrImg_D0B0.w;
 #else
-    y = 0x11D - D_8028D0B0.w;
+    y = 0x11D - BrImg_D0B0.w;
     BrBevelPanel(0xD6, 0xBB, 0xD4, 0x6A, 3, 0, 0, 0x80, 0x80, 0x80);
     BrTextAlignLeft();
     BrTextHighlightOff();
@@ -749,10 +752,10 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
     BrTextPrint("SAVED DECALS?", 114, 122);
 #endif
     BrTextSetFont(10);
-    BrTextPrint("%wwOK", (D_8028D0B0.w + 0xEEU) >> 1, (y + 18) >> 1);
-    BrTextPrint("%wwCANCEL", (D_8028D0E0.h + 0x13AU) >> 1, (y + 18) >> 1);
-    BrImageDrawAt(&D_8028D0B0, 0xE8, y);
-    BrImageDrawAt(&D_8028D0E0, 0x134, y);
+    BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xEEU) >> 1, (y + 18) >> 1);
+    BrTextPrint("%wwCANCEL", (BrImg_D0E0.h + 0x13AU) >> 1, (y + 18) >> 1);
+    BrImageDrawAt(&BrImg_D0B0, 0xE8, y);
+    BrImageDrawAt(&BrImg_D0E0, 0x134, y);
     if (PAD->pressed & 0x10) {
       BrPadConsume(PAD, 0x10);
       D_80369E60 = 7;
@@ -845,8 +848,8 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
       }
       if (D_80369E61 < 10) {
         n = D_80369E61;
-        w = BE16(BEPTR(BrPaintPart *, m->parts)[m->decal[D_80369E61]].w);
-        h = BE16(BEPTR(BrPaintPart *, m->parts)[m->decal[D_80369E61]].h);
+        w = m->parts[m->decal[D_80369E61]].w;
+        h = m->parts[m->decal[D_80369E61]].h;
         pfs = PFS;
         if (n == 0 || n == 1) {
           h++;
@@ -855,7 +858,7 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
         if (op == OP_LOAD) {
           D_80369E54 = tgr_pak_io(pfs, D_80369E58, 0, D_8028DCC4, D_80369E5C, D_8028DB80);
         } else {
-          D_80369E54 = tgr_pak_io(pfs, D_80369E58, 1, D_8028DCC4, D_80369E5C, BEPTR(unsigned char *, BEPTR(BrPaintPart *, m->parts)[m->decal[D_80369E61]].tex));
+          D_80369E54 = tgr_pak_io(pfs, D_80369E58, 1, D_8028DCC4, D_80369E5C, m->parts[m->decal[D_80369E61]].tex);
         }
         switch (D_80369E54) {
         case 0:
@@ -863,9 +866,8 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
 #if !TGR_REGION_EUR && !TGR_REGION_JPN
             tgr_print("Loading decal %d...\n", D_80369E61);
 #endif
-            tex = BEPTR(unsigned char *, BEPTR(BrPaintPart *, m->parts)[m->decal[D_80369E61]].tex);
-            mask = TGR_PTR(unsigned char *, tgr_rd32(BEPTR(be32_t *, m->mask) + D_80369E61));  /* a table of
-                                                   original addresses, big-endian */
+            tex = m->parts[m->decal[D_80369E61]].tex;
+            mask = m->mask[D_80369E61];
             if (mask == 0) {
               memcpy(tex, D_8028DB80, D_80369E5C);
             } else {
@@ -889,8 +891,8 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
               int i;
               int size;
 
-              size = (BE16(BEPTR(BrPaintPart *, m->parts)[m->decal[D_80369E61]].w) *
-                      BE16(BEPTR(BrPaintPart *, m->parts)[m->decal[D_80369E61]].h)) >> 1;
+              size = (m->parts[m->decal[D_80369E61]].w *
+                      m->parts[m->decal[D_80369E61]].h) >> 1;
               if (D_80369E61 == 0) {
                 tgr_print("# Format SB BitSize 8 Rows 1 Columns 1\n");
               }
@@ -947,24 +949,24 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
       tgr_print("Loading color palette...\n");
 #endif
       pfs = PFS;
-      D_80369E54 = tgr_pak_io(pfs, D_80369E58, 0, D_8028DCC4, 0x20,
-                                      (unsigned char *)BEPTR(unsigned short *, BEPTR(BrPaintPart *, m->parts)[m->decal[2]].pal));
+      D_80369E54 = tgr_pak_io(pfs, D_80369E58, 0, D_8028DCC4, 0x20, palbuf);
       if (D_80369E54 == 0) {
-        pal = BEPTR(unsigned short *, BEPTR(BrPaintPart *, m->parts)[m->decal[2]].pal);
+        pal = m->parts[m->decal[2]].pal;
+        pak_pal_unpack(pal, palbuf);
 #if TGR_REGION_EUR
         {
           /* dump the palette on the debug output, a byte a line */
           int i;
 
           for (i = 0; i < 16; i++) {
-            tgr_print("%02x\n%02x\n", tgr_rd16(&pal[i]) >> 8, tgr_rd16(&pal[i]) & 0xFF);
+            tgr_print("%02x\n%02x\n", pal[i] >> 8, pal[i] & 0xFF);
           }
         }
 #endif
-        BEPTR(unsigned short *, BEPTR(BrPaintPart *, m->parts)[m->paint[0]].pal)[0] = pal[0];
-        BEPTR(unsigned short *, BEPTR(BrPaintPart *, m->parts)[m->paint[0]].pal)[1] = pal[1];
-        BEPTR(unsigned short *, BEPTR(BrPaintPart *, m->parts)[m->paint[1]].pal)[0] = pal[0];
-        BEPTR(unsigned short *, BEPTR(BrPaintPart *, m->parts)[m->paint[1]].pal)[1] = pal[1];
+        m->parts[m->paint[0]].pal[0] = pal[0];
+        m->parts[m->paint[0]].pal[1] = pal[1];
+        m->parts[m->paint[1]].pal[0] = pal[0];
+        m->parts[m->paint[1]].pal[1] = pal[1];
         if (fromMenu == 0) {
           BrPaintPaletteLoad();
           BrPaintDecalCommit();
@@ -975,8 +977,8 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
       tgr_print("Saving color palette...\n");
 #endif
       pfs = PFS;
-      D_80369E54 = tgr_pak_io(pfs, D_80369E58, 1, D_8028DCC4, 0x20,
-                                      (unsigned char *)BEPTR(unsigned short *, BEPTR(BrPaintPart *, m->parts)[m->decal[2]].pal));
+      pak_pal_pack(palbuf, m->parts[m->decal[2]].pal);
+      D_80369E54 = tgr_pak_io(pfs, D_80369E58, 1, D_8028DCC4, 0x20, palbuf);
     }
     switch (D_80369E54) {
     case 0:
@@ -1077,7 +1079,7 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
       if (fromMenu == 1) {
         top = 0xD5;
       }
-      y = top - D_8028D0B0.w + 0x7E;
+      y = top - BrImg_D0B0.w + 0x7E;
       BrBevelPanel(200, top, 0xF0, 0x86, 3, 0, 0, 0x80, 0x80, 0x80);
       BrTextPrint("%j\xD2\xD3\x8D\x8F\xA1s", 108, (top + 32) >> 1);
       BrTextPrint("%j\xC1\xCF\xC3\xC8(\x88\x8D\x8F\xA1w", 108, ((top + 32) >> 1) + 13);
@@ -1087,7 +1089,7 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
       if (fromMenu == 1) {
         top = 200;
       }
-      y = top - D_8028D0B0.w + 0x98;
+      y = top - BrImg_D0B0.w + 0x98;
       BrBevelPanel(0x7A, top, 0x18C, 0xA0, 3, 0, 0, 0x80, 0x80, 0x80);
       BrTextPrint("PLEASE REMOVE THE RUMBLE PAK", 69, (top + 32) >> 1);
       BrTextPrint("AND INSERT THE CONTROLLER PAK", 69, ((top + 32) >> 1) + 13);
@@ -1095,10 +1097,10 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
       BrTextPrint("BUTTON WHEN READY.", 69, ((top + 32) >> 1) + 39);
 #endif
       BrTextSetFont(10);
-      BrTextPrint("%wwOK", (D_8028D0B0.w + 0xDEU) >> 1, (y + 18) >> 1);
-      BrTextPrint("%wwCANCEL", (D_8028D0E0.w + 0x14AU) >> 1, (y + 18) >> 1);
-      BrImageDrawAt(&D_8028D0B0, 0xD8, y);
-      BrImageDrawAt(&D_8028D0E0, 0x144, y);
+      BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xDEU) >> 1, (y + 18) >> 1);
+      BrTextPrint("%wwCANCEL", (BrImg_D0E0.w + 0x14AU) >> 1, (y + 18) >> 1);
+      BrImageDrawAt(&BrImg_D0B0, 0xD8, y);
+      BrImageDrawAt(&BrImg_D0E0, 0x144, y);
     }
     if (D_80369E54 != 9999) {
       if (PAD->pressed & 0x8030) {

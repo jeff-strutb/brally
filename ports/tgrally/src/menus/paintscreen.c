@@ -4,6 +4,8 @@
  * other paint-shop functions'.
  */
 #include "tgr/common.h"
+#include "tgr/paint.h"
+#include "tgr/load.h"
 #include "tgr/car.h"
 #include "tgr/pad.h"
 #include "tgr/gbi.h"
@@ -49,7 +51,6 @@ extern int D_8028C334;
 extern short D_802A4BE8;
 extern signed char D_8028DC80;        /* the screen has been set up */
 extern int D_802724F0;                  /* the Controller Pak transfer under way */
-extern BrPaintModel *D_8028AB08;        /* the car model being painted */
 extern Gfx *D_8028A858;
 extern int D_8028AA80;                  /* night */
 extern int D_8028AA98;                  /* the performance meter */
@@ -57,44 +58,9 @@ extern int D_8028AAB0;                  /* the screen size */
 extern int D_8028AAB4;
 extern unsigned char *D_8028DB80;       /* the two decal buffers */
 extern unsigned char *D_8028DB84;
-extern BrImage D_8028CB40;              /* the background */
-extern BrImage D_8028CB70;              /* the title bar */
-extern BrImage D_8028CBA0;
-extern BrImage D_8028CBD0;
-extern BrImage D_8028CC00;
-extern BrImage D_8028CC30;
-extern BrImage D_8028CC60;
-extern BrImage D_8028CC90;
-extern BrImage D_8028CCC0;
-extern BrImage D_8028CCF0;
-extern BrImage D_8028CD20;
-extern BrImage D_8028CD50;
-extern BrImage D_8028CD80;
-extern BrImage D_8028CDB0;              /* the slot frame */
-extern BrImage D_8028CDE0;              /* the slot highlight */
-extern BrImage D_8028CE10;              /* the round brush sizes */
-extern BrImage D_8028CE40;              /* the square brush sizes */
-extern BrImage D_8028D0B0;              /* the A button */
-extern BrImage D_8028D0E0;              /* the B button */
-extern BrImage D_8028D110;              /* the cursor */
-extern BrImage D_8028D140;              /* the tool cursors */
-extern BrImage D_8028D170;
-extern BrImage D_8028D1A0;
-extern BrImage D_8028D1D0;
-extern BrImage D_8028D200;
-extern BrImage D_8028D230;              /* the on-screen keyboard */
-extern BrImage D_8028D260;              /* the text box under it */
-extern BrImage D_8028D290;              /* the keyboard cursor */
-extern BrImage D_8028D2C0;              /* the font sheet */
-extern BrImage *D_8028DAD8[12];         /* the tool button pictures */
-extern BrImage *D_8028DAD4[13];
-extern BrImage D_8028CE70;
-extern BrImage *D_8028DB0C[10];         /* each decal slot's preview image */
 extern BrImage *D_8028DB08;             /* the slot's preview image */
-extern BrImage *D_8028DB34[4];          /* the four style pictures */
-extern BrImage *D_8028DB44[4];          /* the four oval style pictures */
-extern BrPaintRect D_8028D470;          /* the paint area's frame */
 extern BrPaintRect D_8028D480;          /* the palette's two halves */
+extern BrPaintRect D_8028D470;          /* the paint area's frame */
 extern BrPaintRect D_8028D490;
 extern BrPaintRect D_8028D4F0[5];       /* the brush size buttons */
 extern BrGlyph D_8028D540[50];          /* the keyboard */
@@ -129,7 +95,7 @@ void BrVec3Negate(BrVec3 *out, BrVec3 *v);
 void BrVec3Normalise(BrVec3 *v);
 void BrVec3Cross(BrVec3 *out, BrVec3 *a, BrVec3 *b);
 void BrIfaceMemReset(void);
-unsigned int BrIfaceMemAlloc(int size);
+void *BrIfaceMemAlloc(int size);
 void BrAllocPaintShopGfxMem(BrImage *img);
 void BrPaintPaletteLoad(void);
 void BrPaintPaletteDraw(void);
@@ -158,7 +124,7 @@ void BrTextSetFont(int size);
 void BrTextAlignCentre(void);
 void BrTextHighlightOff(void);
 void BrTextPrint(char *s, int x, int y);
-void BrTexLoad(int n, BrPaintPart *tbl);
+void BrTexLoad(int n, void *tbl);
 void BrTexRectFlipDraw(int tw, int th, int x, int y, int w, int h);
 void BrPaintCarView(void);
 void BrPaintReset(void);
@@ -181,7 +147,6 @@ void BrPaintExitPrompt(void);
 extern unsigned char jpn_D_8028F020[0x20];   /* the decal swatches' palette (Japan) */
 #define jpn_D_001DC050 0x1DC050              /* its ROM range */
 #define jpn_D_001DC070 0x1DC070
-void BrRomRead(void *dst, int rom, int size);
 #endif
 /* -- end declarations -- */
 
@@ -287,79 +252,79 @@ void BrPaintShopScreen(void)
 #if !TGR_REGION_JPN
     tgr_print("\nAllocating %d bytes (x2) for decal buffers...\n\n", 0x800);
 #endif
-    D_8028DB80 = TGR_PTR(unsigned char *, BrIfaceMemAlloc(0x800));
-    D_8028DB84 = TGR_PTR(unsigned char *, BrIfaceMemAlloc(0x800));
-    BrAllocPaintShopGfxMem(&D_8028CB40);
-    BrAllocPaintShopGfxMem(&D_8028CB70);
-    BrAllocPaintShopGfxMem(&D_8028CBA0);
-    D_8028CBA0.kind = 99;
-    BrAllocPaintShopGfxMem(&D_8028CBD0);
-    D_8028CC00.data = D_8028CBD0.data;
-    BrAllocPaintShopGfxMem(&D_8028CC30);
-    D_8028CC60.data = D_8028CC30.data;
-    BrAllocPaintShopGfxMem(&D_8028CC90);
-    BrAllocPaintShopGfxMem(&D_8028CCC0);
-    BrAllocPaintShopGfxMem(&D_8028CCF0);
-    D_8028CD20.data = D_8028CCF0.data;
-    BrAllocPaintShopGfxMem(&D_8028CD50);
-    BrAllocPaintShopGfxMem(&D_8028CD80);
-    BrAllocPaintShopGfxMem(&D_8028CDB0);
-    D_8028CDB0.x = D_8028CD50.x;
-    D_8028CDB0.y = D_8028CD50.y;
-    BrAllocPaintShopGfxMem(&D_8028CDE0);
-    D_8028CDE0.x = D_8028CD80.x;
-    D_8028CDE0.y = D_8028CD80.y + 8;
+    D_8028DB80 = BrIfaceMemAlloc(0x800);
+    D_8028DB84 = BrIfaceMemAlloc(0x800);
+    BrAllocPaintShopGfxMem(&BrImg_CB40);
+    BrAllocPaintShopGfxMem(&BrImg_CB70);
+    BrAllocPaintShopGfxMem(&BrImg_CBA0);
+    BrImg_CBA0.kind = 99;
+    BrAllocPaintShopGfxMem(&BrImg_CBD0);
+    BrImg_CC00.data = BrImg_CBD0.data;
+    BrAllocPaintShopGfxMem(&BrImg_CC30);
+    BrImg_CC60.data = BrImg_CC30.data;
+    BrAllocPaintShopGfxMem(&BrImg_CC90);
+    BrAllocPaintShopGfxMem(&BrImg_CCC0);
+    BrAllocPaintShopGfxMem(&BrImg_CCF0);
+    BrImg_CD20.data = BrImg_CCF0.data;
+    BrAllocPaintShopGfxMem(&BrImg_CD50);
+    BrAllocPaintShopGfxMem(&BrImg_CD80);
+    BrAllocPaintShopGfxMem(&BrImg_CDB0);
+    BrImg_CDB0.x = BrImg_CD50.x;
+    BrImg_CDB0.y = BrImg_CD50.y;
+    BrAllocPaintShopGfxMem(&BrImg_CDE0);
+    BrImg_CDE0.x = BrImg_CD80.x;
+    BrImg_CDE0.y = BrImg_CD80.y + 8;
     for (i = 0; i < 10; i++) {
       switch (i) {
       case 0:
       case 1:
-        D_80369DB0[i].x = D_8028DB0C[i]->x + 5;
-        D_80369DB0[i].y = D_8028DB0C[i]->y + 2;
-        D_80369DB0[i].w = D_8028DB0C[i]->w - 10;
-        D_80369DB0[i].h = D_8028DB0C[i]->h - 4;
+        D_80369DB0[i].x = BrImgsDecal[i]->x + 5;
+        D_80369DB0[i].y = BrImgsDecal[i]->y + 2;
+        D_80369DB0[i].w = BrImgsDecal[i]->w - 10;
+        D_80369DB0[i].h = BrImgsDecal[i]->h - 4;
         break;
       case 2:
       case 3:
-        D_80369DB0[i].x = D_8028DB0C[i]->x + 4;
-        D_80369DB0[i].y = D_8028DB0C[i]->y + 1;
-        D_80369DB0[i].w = D_8028DB0C[i]->w - 9;
-        D_80369DB0[i].h = D_8028DB0C[i]->h - 4;
+        D_80369DB0[i].x = BrImgsDecal[i]->x + 4;
+        D_80369DB0[i].y = BrImgsDecal[i]->y + 1;
+        D_80369DB0[i].w = BrImgsDecal[i]->w - 9;
+        D_80369DB0[i].h = BrImgsDecal[i]->h - 4;
         break;
       case 4:
-        D_80369DB0[i].x = D_8028DB0C[i]->x + 6;
-        D_80369DB0[i].y = D_8028DB0C[i]->y + 4;
-        D_80369DB0[i].w = D_8028DB0C[i]->w - 12;
-        D_80369DB0[i].h = D_8028DB0C[i]->h - 8;
+        D_80369DB0[i].x = BrImgsDecal[i]->x + 6;
+        D_80369DB0[i].y = BrImgsDecal[i]->y + 4;
+        D_80369DB0[i].w = BrImgsDecal[i]->w - 12;
+        D_80369DB0[i].h = BrImgsDecal[i]->h - 8;
         break;
       case 5:
-        D_80369DB0[i].x = D_8028DB0C[i]->x + 4;
-        D_80369DB0[i].y = D_8028DB0C[i]->y + 2;
-        D_80369DB0[i].w = D_8028DB0C[i]->w - 8;
-        D_80369DB0[i].h = D_8028DB0C[i]->h - 4;
+        D_80369DB0[i].x = BrImgsDecal[i]->x + 4;
+        D_80369DB0[i].y = BrImgsDecal[i]->y + 2;
+        D_80369DB0[i].w = BrImgsDecal[i]->w - 8;
+        D_80369DB0[i].h = BrImgsDecal[i]->h - 4;
         break;
       case 6:
       case 7:
-        D_80369DB0[i].x = D_8028DB0C[i]->x + 2;
-        D_80369DB0[i].y = D_8028DB0C[i]->y + 2;
-        D_80369DB0[i].w = D_8028DB0C[i]->w - 6;
-        D_80369DB0[i].h = D_8028DB0C[i]->h - 4;
+        D_80369DB0[i].x = BrImgsDecal[i]->x + 2;
+        D_80369DB0[i].y = BrImgsDecal[i]->y + 2;
+        D_80369DB0[i].w = BrImgsDecal[i]->w - 6;
+        D_80369DB0[i].h = BrImgsDecal[i]->h - 4;
         break;
       case 8:
-        D_80369DB0[i].x = D_8028DB0C[i]->x + 2;
-        D_80369DB0[i].y = D_8028DB0C[i]->y + 2;
-        D_80369DB0[i].w = D_8028DB0C[i]->w - 4;
-        D_80369DB0[i].h = D_8028DB0C[i]->h - 4;
+        D_80369DB0[i].x = BrImgsDecal[i]->x + 2;
+        D_80369DB0[i].y = BrImgsDecal[i]->y + 2;
+        D_80369DB0[i].w = BrImgsDecal[i]->w - 4;
+        D_80369DB0[i].h = BrImgsDecal[i]->h - 4;
         break;
       case 9:
-        D_80369DB0[i].x = D_8028DB0C[i]->x + 4;
-        D_80369DB0[i].y = D_8028DB0C[i]->y + 2;
-        D_80369DB0[i].w = D_8028DB0C[i]->w - 8;
-        D_80369DB0[i].h = D_8028DB0C[i]->h - 4;
+        D_80369DB0[i].x = BrImgsDecal[i]->x + 4;
+        D_80369DB0[i].y = BrImgsDecal[i]->y + 2;
+        D_80369DB0[i].w = BrImgsDecal[i]->w - 8;
+        D_80369DB0[i].h = BrImgsDecal[i]->h - 4;
         break;
       default:
         break;
       }
-      D_8028DB0C[i]->kind = 99;
+      BrImgsDecal[i]->kind = 99;
     }
     D_80369CD8[0].x = D_8028D470.x;
     D_80369CD8[0].y = D_8028D470.y + D_8028D470.h + 6;
@@ -382,63 +347,63 @@ void BrPaintShopScreen(void)
       }
       y += 0x18;
     }
-    D_8028CE10.y = D_80369CD8[0].y + 4;
-    D_8028CE40.y = D_80369CD8[0].y + 4;
-    D_8028CE10.x = D_80369CD8[0].x;
-    D_8028CE40.x = D_80369CD8[0].x;
-    BrAllocPaintShopGfxMem(&D_8028CE10);
-    BrAllocPaintShopGfxMem(&D_8028CE40);
+    BrImg_CE10.y = D_80369CD8[0].y + 4;
+    BrImg_CE40.y = D_80369CD8[0].y + 4;
+    BrImg_CE10.x = D_80369CD8[0].x;
+    BrImg_CE40.x = D_80369CD8[0].x;
+    BrAllocPaintShopGfxMem(&BrImg_CE10);
+    BrAllocPaintShopGfxMem(&BrImg_CE40);
     for (i = 1; i < 13; i++) {
-      D_8028DAD4[i]->w = 0x40;
-      D_8028DAD4[i]->h = 0xe;
-      D_8028DAD4[i]->stripH = D_8028DAD4[i]->h;
-      D_8028DAD4[i]->drawW = D_8028DAD4[i]->w;
-      D_8028DAD4[i]->drawH = D_8028DAD4[i]->h;
-      D_8028DAD4[i]->x = D_80369CD8[i].x + 4;
-      D_8028DAD4[i]->y = D_80369CD8[i].y + 4;
-      D_8028DAD4[i]->kind = 0;
-      BrAllocPaintShopGfxMem(D_8028DAD4[i]);
+      BrImgsTool[i]->w = 0x40;
+      BrImgsTool[i]->h = 0xe;
+      BrImgsTool[i]->stripH = BrImgsTool[i]->h;
+      BrImgsTool[i]->drawW = BrImgsTool[i]->w;
+      BrImgsTool[i]->drawH = BrImgsTool[i]->h;
+      BrImgsTool[i]->x = D_80369CD8[i].x + 4;
+      BrImgsTool[i]->y = D_80369CD8[i].y + 4;
+      BrImgsTool[i]->kind = 0;
+      BrAllocPaintShopGfxMem(BrImgsTool[i]);
     }
 #if TGR_REGION_JPN
     BrRomRead(jpn_D_8028F020, jpn_D_001DC050, jpn_D_001DC070 - jpn_D_001DC050);
 #endif
-    BrAllocPaintShopGfxMem(&D_8028D110);
-    BrAllocPaintShopGfxMem(&D_8028D140);
-    BrAllocPaintShopGfxMem(&D_8028D170);
-    BrAllocPaintShopGfxMem(&D_8028D1A0);
-    BrAllocPaintShopGfxMem(&D_8028D1D0);
-    BrAllocPaintShopGfxMem(&D_8028D200);
-    BrAllocPaintShopGfxMem(&D_8028D230);
-    BrAllocPaintShopGfxMem(&D_8028D260);
-    BrAllocPaintShopGfxMem(&D_8028D290);
-    BrAllocPaintShopGfxMem(&D_8028D0B0);
-    BrAllocPaintShopGfxMem(&D_8028D0E0);
-    BrAllocPaintShopGfxMem(&D_8028D2C0);
-    D_8028D260.x = D_8028D230.x + 8;
-    D_8028D260.y = D_8028D230.y + 8;
-    D_8028D260.drawW = D_8028D230.drawW - 16;
-    D_8028D260.drawH = D_8028D230.drawH - 16;
+    BrAllocPaintShopGfxMem(&BrImg_D110);
+    BrAllocPaintShopGfxMem(&BrImg_D140);
+    BrAllocPaintShopGfxMem(&BrImg_D170);
+    BrAllocPaintShopGfxMem(&BrImg_D1A0);
+    BrAllocPaintShopGfxMem(&BrImg_D1D0);
+    BrAllocPaintShopGfxMem(&BrImg_D200);
+    BrAllocPaintShopGfxMem(&BrImg_D230);
+    BrAllocPaintShopGfxMem(&BrImg_D260);
+    BrAllocPaintShopGfxMem(&BrImg_D290);
+    BrAllocPaintShopGfxMem(&BrImg_D0B0);
+    BrAllocPaintShopGfxMem(&BrImg_D0E0);
+    BrAllocPaintShopGfxMem(&BrImg_D2C0);
+    BrImg_D260.x = BrImg_D230.x + 8;
+    BrImg_D260.y = BrImg_D230.y + 8;
+    BrImg_D260.drawW = BrImg_D230.drawW - 16;
+    BrImg_D260.drawH = BrImg_D230.drawH - 16;
     for (i = 0; i < 4; i++) {
-      D_8028DB34[i]->siz = D_8028DB44[i]->siz = 4;
-      D_8028DB34[i]->w = D_8028DB44[i]->w = 0x40;
-      D_8028DB34[i]->h = D_8028DB44[i]->h = 0x2a;
-      D_8028DB34[i]->stripH = D_8028DB44[i]->stripH = D_8028DB34[i]->h;
-      D_8028DB34[i]->drawW = D_8028DB44[i]->drawW = D_8028DB34[i]->w;
-      D_8028DB34[i]->drawH = D_8028DB44[i]->drawH = D_8028DB34[i]->h;
-      BrAllocPaintShopGfxMem(D_8028DB34[i]);
-      BrAllocPaintShopGfxMem(D_8028DB44[i]);
+      BrImgsStyleRect[i]->siz = BrImgsStyleOval[i]->siz = 4;
+      BrImgsStyleRect[i]->w = BrImgsStyleOval[i]->w = 0x40;
+      BrImgsStyleRect[i]->h = BrImgsStyleOval[i]->h = 0x2a;
+      BrImgsStyleRect[i]->stripH = BrImgsStyleOval[i]->stripH = BrImgsStyleRect[i]->h;
+      BrImgsStyleRect[i]->drawW = BrImgsStyleOval[i]->drawW = BrImgsStyleRect[i]->w;
+      BrImgsStyleRect[i]->drawH = BrImgsStyleOval[i]->drawH = BrImgsStyleRect[i]->h;
+      BrAllocPaintShopGfxMem(BrImgsStyleRect[i]);
+      BrAllocPaintShopGfxMem(BrImgsStyleOval[i]);
     }
-    tgr_dash_slot = (TGR_VA(8028DB44) >> 16) & 0xFF;  /* BrRomUnpack saved s2, &D_8028DB44 (paintshop.c) */
-    D_8028DB78 = BEPTR(unsigned char *, BEPTR(BrPaintPart *, D_8028AB08->parts)[D_8028AB08->decal[D_8028DB68]].tex);
-    D_8028DB7C = TGR_PTR(unsigned char *, tgr_rd32(BEPTR(be32_t *, D_8028AB08->mask) + D_8028DB68));
-    D_8028DB88 = BE16(BEPTR(BrPaintPart *, D_8028AB08->parts)[D_8028AB08->decal[D_8028DB68]].w);
-    D_8028DB8C = BE16(BEPTR(BrPaintPart *, D_8028AB08->parts)[D_8028AB08->decal[D_8028DB68]].h);
-    D_8028DB90 = BEPTR(unsigned short *, BEPTR(BrPaintPart *, D_8028AB08->parts)[D_8028AB08->decal[D_8028DB68]].tlut);
-    D_8028DB08 = D_8028DB0C[D_8028DB68];
-    D_8028D4F0[0].x = D_8028CE10.x;
-    D_8028D4F0[0].y = D_8028CE10.y;
+    tgr_dash_slot = (TGR_VA(8028DB44) >> 16) & 0xFF;  /* BrRomUnpack saved s2, &BrImgsStyleOval (paintshop.c) */
+    D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].tex;
+    D_8028DB7C = D_8028AB08->mask[D_8028DB68];
+    D_8028DB88 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].w;
+    D_8028DB8C = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].h;
+    D_8028DB90 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].pal;
+    D_8028DB08 = BrImgsDecal[D_8028DB68];
+    D_8028D4F0[0].x = BrImg_CE10.x;
+    D_8028D4F0[0].y = BrImg_CE10.y;
     for (i = 1; i < 5; i++) {
-      D_8028D4F0[i].x = D_8028CE10.x;
+      D_8028D4F0[i].x = BrImg_CE10.x;
       D_8028D4F0[i].y = D_8028D4F0[i - 1].y + D_8028D4F0[i - 1].h;
     }
     for (i = 0; i < 2; i++) {
@@ -457,8 +422,8 @@ void BrPaintShopScreen(void)
     for (r = 0; r < 5; r++) {
       for (i = 0; i < 10; i++) {
         k = r * 10 + i;
-        D_8028D540[k].x0 = D_8028D260.x + (D_8028D290.drawW + 4) * i;
-        D_8028D540[k].x4 = D_8028D260.y + (D_8028D290.drawH + 4) * r;
+        D_8028D540[k].x0 = BrImg_D260.x + (BrImg_D290.drawW + 4) * i;
+        D_8028D540[k].x4 = BrImg_D260.y + (BrImg_D290.drawH + 4) * r;
       }
     }
     D_8028DB94.w = D_8028DB88 * 4;
@@ -478,8 +443,8 @@ void BrPaintShopScreen(void)
   BrViewportSet(0, 0, D_8028AAB0, D_8028AAB4, 1);
   BrZBufferClear();
   BrScreenClear(0, 0, 0);
-  BrImageDrawTinted(&D_8028CB40, 0x71, 0xb, 0x40);
-  BR_IMAGE_DRAW(&D_8028CB70);
+  BrImageDrawTinted(&BrImg_CB40, 0x71, 0xb, 0x40);
+  BR_IMAGE_DRAW(&BrImg_CB70);
 #if TGR_REGION_JPN
   BrTextSetFont(0x1e);
 #else
@@ -494,36 +459,36 @@ void BrPaintShopScreen(void)
 #endif
   for (i = 0; i < 10; i++) {
     if (i == D_8028DB68) {
-      BrImageDrawTinted(D_8028DB0C[i], 0x20, 200, 0xff);
+      BrImageDrawTinted(BrImgsDecal[i], 0x20, 200, 0xff);
     } else {
-      BrImageDrawTinted(D_8028DB0C[i], 0x20, 0x10, 0xff);
+      BrImageDrawTinted(BrImgsDecal[i], 0x20, 0x10, 0xff);
     }
   }
-  BrImageDrawTinted(&D_8028CDB0, 0xff, 0xff, 0xff);
-  BrImageDrawTinted(&D_8028CDE0, 0xc0, 0, 0);
+  BrImageDrawTinted(&BrImg_CDB0, 0xff, 0xff, 0xff);
+  BrImageDrawTinted(&BrImg_CDE0, 0xc0, 0, 0);
   BrFillRect(area->x, area->y, area->w, area->h, 0, 0, 0);
-  BrTexLoad(D_8028AB08->decal[D_8028DB68], BEPTR(BrPaintPart *, D_8028AB08->parts));
+  BrTexLoad(D_8028AB08->decal[D_8028DB68], D_8028AB08->parts);
   BrTexRectFlipDraw(D_8028DB88, D_8028DB8C, D_8028DB94.x, D_8028DB94.y, D_8028DB94.w, D_8028DB94.h);
   BrPaintPaletteDraw();
   BrFillRect(D_80369CD8[0].x, D_80369CD8[0].y, D_80369CD8[0].w, D_80369CD8[0].h, 0, 0, 0);
   BrFillRect(D_80369CD8[0].x + 4, D_80369CD8[0].y + 4, D_80369CD8[0].w - 8, D_80369CD8[0].h - 8, 0xff, 0xca, 0);
-  if (D_8028CE70.kind == 0) {
-    BR_IMAGE_DRAW(&D_8028CE10);
+  if (BrImg_CE70.kind == 0) {
+    BR_IMAGE_DRAW(&BrImg_CE10);
   } else {
-    BR_IMAGE_DRAW(&D_8028CE40);
+    BR_IMAGE_DRAW(&BrImg_CE40);
   }
   BrFillRect(D_8028D4F0[D_8028DAC0].x, D_8028D4F0[D_8028DAC0].y, D_8028D4F0[D_8028DAC0].w,
              D_8028D4F0[D_8028DAC0].h, 0, 0, 0);
-  if (D_8028CE70.kind == 0) {
-    BrImageDrawPart(&D_8028CE10, 0,
-                    D_8028CE10.y + D_8028CE10.h - D_8028D4F0[D_8028DAC0].y - D_8028D4F0[D_8028DAC0].h,
-                    D_8028CE10.w, D_8028D4F0[D_8028DAC0].h, D_8028CE10.x - 1, D_8028D4F0[D_8028DAC0].y,
-                    D_8028CE10.w, D_8028D4F0[D_8028DAC0].h, 0xff, 0xca, 0);
+  if (BrImg_CE70.kind == 0) {
+    BrImageDrawPart(&BrImg_CE10, 0,
+                    BrImg_CE10.y + BrImg_CE10.h - D_8028D4F0[D_8028DAC0].y - D_8028D4F0[D_8028DAC0].h,
+                    BrImg_CE10.w, D_8028D4F0[D_8028DAC0].h, BrImg_CE10.x - 1, D_8028D4F0[D_8028DAC0].y,
+                    BrImg_CE10.w, D_8028D4F0[D_8028DAC0].h, 0xff, 0xca, 0);
   } else {
-    BrImageDrawPart(&D_8028CE40, 0,
-                    D_8028CE40.y + D_8028CE40.h - D_8028D4F0[D_8028DAC0].y - D_8028D4F0[D_8028DAC0].h,
-                    D_8028CE40.w, D_8028D4F0[D_8028DAC0].h, D_8028CE40.x - 1, D_8028D4F0[D_8028DAC0].y,
-                    D_8028CE40.w, D_8028D4F0[D_8028DAC0].h, 0xff, 0xca, 0);
+    BrImageDrawPart(&BrImg_CE40, 0,
+                    BrImg_CE40.y + BrImg_CE40.h - D_8028D4F0[D_8028DAC0].y - D_8028D4F0[D_8028DAC0].h,
+                    BrImg_CE40.w, D_8028D4F0[D_8028DAC0].h, BrImg_CE40.x - 1, D_8028D4F0[D_8028DAC0].y,
+                    BrImg_CE40.w, D_8028D4F0[D_8028DAC0].h, 0xff, 0xca, 0);
   }
   for (i = 1; i < 13; i++) {
     if (i == D_8028DB60) {
@@ -533,9 +498,9 @@ void BrPaintShopScreen(void)
     }
     BrFillRect(D_80369CD8[i].x + 4, D_80369CD8[i].y + 4, D_80369CD8[i].w - 8, D_80369CD8[i].h - 8, 0xff, 0xca, 0);
 #if TGR_REGION_JPN
-    BrImageDraw(D_8028DAD4[i], jpn_D_8028F020);
+    BrImageDraw(BrImgsTool[i], jpn_D_8028F020);
 #else
-    BR_IMAGE_DRAW(D_8028DAD4[i]);
+    BR_IMAGE_DRAW(BrImgsTool[i]);
 #endif
   }
   if (D_8028DBD8 != 0) {
@@ -552,40 +517,40 @@ void BrPaintShopScreen(void)
     switch (D_8028DB60) {
     case 1:
       if (D_8028DBEC != 0) {
-        BrImageDrawAt(&D_8028D200, D_8028D110.x + 1, D_8028D110.y - 0x18);
+        BrImageDrawAt(&BrImg_D200, BrImg_D110.x + 1, BrImg_D110.y - 0x18);
       } else {
-        BrImageDrawAt(&D_8028D170, D_8028D110.x + 1, D_8028D110.y - 0x18);
+        BrImageDrawAt(&BrImg_D170, BrImg_D110.x + 1, BrImg_D110.y - 0x18);
       }
       break;
     case 3:
     case 5:
     case 6:
       if (D_8028DBEC != 0) {
-        BrImageDrawAt(&D_8028D200, D_8028D110.x, D_8028D110.y - 0x18);
+        BrImageDrawAt(&BrImg_D200, BrImg_D110.x, BrImg_D110.y - 0x18);
       } else {
-        BrImageDrawAt(&D_8028D1A0, D_8028D110.x - 8, D_8028D110.y - 8);
+        BrImageDrawAt(&BrImg_D1A0, BrImg_D110.x - 8, BrImg_D110.y - 8);
       }
       break;
     case 4:
       if (D_8028DBC4 == 0) {
         if (D_8028DBEC != 0) {
-          BrImageDrawAt(&D_8028D200, D_8028D110.x, D_8028D110.y - 0x18);
+          BrImageDrawAt(&BrImg_D200, BrImg_D110.x, BrImg_D110.y - 0x18);
         } else {
-          BrImageDrawAt(&D_8028D1D0, D_8028D110.x - (D_8028D1D0.drawW >> 1), D_8028D110.y - D_8028D1D0.drawH);
+          BrImageDrawAt(&BrImg_D1D0, BrImg_D110.x - (BrImg_D1D0.drawW >> 1), BrImg_D110.y - BrImg_D1D0.drawH);
         }
       } else {
-        BR_IMAGE_DRAW(&D_8028D110);
+        BR_IMAGE_DRAW(&BrImg_D110);
       }
       break;
     case 2:
       if (D_8028DBEC != 0) {
-        BrImageDrawAt(&D_8028D200, D_8028D110.x, D_8028D110.y - 0x18);
+        BrImageDrawAt(&BrImg_D200, BrImg_D110.x, BrImg_D110.y - 0x18);
       } else {
-        BrImageDrawAt(&D_8028D140, D_8028D110.x - 6, D_8028D110.y - 0x17);
+        BrImageDrawAt(&BrImg_D140, BrImg_D110.x - 6, BrImg_D110.y - 0x17);
       }
       break;
     default:
-      BR_IMAGE_DRAW(&D_8028D110);
+      BR_IMAGE_DRAW(&BrImg_D110);
       break;
     }
     } else {
@@ -639,7 +604,7 @@ void BrPaintShopScreen(void)
       } else {
         BrPaintClick();
         BrPaintStickMove();
-        BR_IMAGE_DRAW(&D_8028D110);
+        BR_IMAGE_DRAW(&BrImg_D110);
       }
       break;
     }
@@ -653,8 +618,8 @@ void BrPaintShopScreen(void)
   BrFrameEnd();
   if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {
     if (BrPaintCursorInRect(&D_8028DB94) && D_8028DBC0 == 0 && D_8028DBC4 == 0) {
-      i = D_8028D110.x;
-      r = D_8028D110.y;
+      i = BrImg_D110.x;
+      r = BrImg_D110.y;
       i = (i - D_8028DB94.x) >> 2;
       r = (D_8028DB94.y + D_8028DB94.h - r) >> 2;
       D_8028DB58 = BrPaintGet(i, r);

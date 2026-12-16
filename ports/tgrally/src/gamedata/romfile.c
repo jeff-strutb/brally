@@ -1,17 +1,10 @@
 /* romfile.c -- loading ROM files into memory someone else allocates; drawing image files
  */
 #include "tgr/common.h"
+#include "tgr/load.h"
 #include "tgr/gbi.h"
 
 /* -- declarations -- */
-typedef struct BrRomFile {
-  int start;                    /* 0x00  ROM range */
-  int end;                      /* 0x04 */
-  TgrAddr data;                   /* void * -- 0x08  where it was loaded */
-} BrRomFile;
-void BrRomRead(void *dst, int rom, int len);
-unsigned int BrRomReadSize(int rom);
-unsigned int BrRomUnpack(void *, unsigned int, void *);
 #include "tgr/romimage.h"
 extern Gfx *D_8028A858;
 extern int D_8028A850;                  /* hi-res screen */
@@ -22,19 +15,19 @@ void BrTexSizeBits(unsigned int v, int *mask, int *bits);
 /* WHAT IT DOES: Load a ROM file as it is: allocate its length with the
  * given allocator and copy it in. */
 /* @implements 0x8023DF00 tgr BrRomFileLoad */
-void BrRomFileLoad(BrRomFile *f, unsigned int (*alloc)(int size))
+void BrRomFileLoad(BrRomFile *f, void *(*alloc)(int size))
 {
   f->data = alloc(f->end - f->start);
-  BrRomRead(TGR_PTR(void *, f->data), f->start, f->end - f->start);
+  BrRomRead(f->data, f->start, f->end - f->start);
 }
 
 /* WHAT IT DOES: Load a compressed ROM file: allocate its unpacked size with
  * the given allocator and unpack it there. */
 /* @implements 0x8023DF4C tgr BrRomFileUnpack */
-void BrRomFileUnpack(BrRomFile *f, unsigned int (*alloc)(int size))
+void BrRomFileUnpack(BrRomFile *f, void *(*alloc)(int size))
 {
   f->data = alloc(BrRomReadSize(f->start));
-  BrRomUnpack(TGR_PTR(void *, f->data), f->start, 0);
+  BrRomUnpack(f->data, f->start, 0);
 }
 
 /* WHAT IT DOES: Draw a loaded ROM image as a w by h rectangle at (x, y)
@@ -153,17 +146,17 @@ void BrRomImageDraw(BrRomImage *img, int x, int y, int w, int h, int pr, int pg,
     /* the strip: the image's next rows, one more than it advances, its rows padded to 8 bytes */
     switch (img->siz) {
     case 0:
-      gxBindTexture(D_8028A858++, 0, TGR_PTR(unsigned char *, img->data) + line * row, img->fmt, G_IM_SIZ_4b,
+      gxBindTexture(D_8028A858++, 0, img->file.data + line * row, img->fmt, G_IM_SIZ_4b,
                     (((img->w >> 1) + 7) >> 3) * 8, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, bitsS, bitsT, 0, 0,
                     0, 0, img->w, lines + 1);
       break;
     case 1:
-      gxBindTexture(D_8028A858++, 0, TGR_PTR(unsigned char *, img->data) + line * row, img->fmt, G_IM_SIZ_8b,
+      gxBindTexture(D_8028A858++, 0, img->file.data + line * row, img->fmt, G_IM_SIZ_8b,
                     ((img->w + 7) >> 3) * 8, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, bitsS, bitsT, 0, 0,
                     0, 0, img->w, lines + 1);
       break;
     case 2:
-      gxBindTexture(D_8028A858++, 0, TGR_PTR(unsigned char *, img->data) + line * row, img->fmt, G_IM_SIZ_16b,
+      gxBindTexture(D_8028A858++, 0, img->file.data + line * row, img->fmt, G_IM_SIZ_16b,
                     ((img->w * 2 + 7) >> 3) * 8, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, bitsS, bitsT, 0, 0,
                     0, 0, img->w, lines + 1);
       break;

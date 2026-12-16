@@ -4,13 +4,14 @@
 #include "tgr/mixer.h"
 #include "tgr/gbi.h"
 #include "tgr/romimage.h"
+#include "tgr/car.h"
+#include "tgr/season.h"
 
 /* -- declarations -- */
 int BrCarModelPresent(int param_1);
 extern int D_8020C688;
 extern int D_8020C68C;
 extern int D_80272070;
-#define D_8031C5BC TGR_PTR(char *, *TGR_PTR(TgrAddr *, TGR_VA(8031C5BC)))   /* car 0\'s season (a member of D_8031B760) */
 extern char D_8028AE24;
 extern Gfx *D_8028A858;
 /* -- end declarations -- */
@@ -50,10 +51,10 @@ void BrCarStatBarDraw(int x, int y, int w, int h, float frac)
 int BrCarSelectable(int n)
 {
 #if TGR_REGION_JPN
-  return (D_80272070 == 0 || n < 9 || n == 9) && (*(unsigned short *)(D_8031C5BC + 0xcc) & (1 << n)) &&
+  return (D_80272070 == 0 || n < 9 || n == 9) && (BR_AT(BrSeason *, D_8031B760[0].season)->unlocked & (1 << n)) &&
          BrCarModelPresent(n);
 #else
-  return (D_80272070 == 0 || n < 9) && (*(unsigned short *)(D_8031C5BC + 0xcc) & (1 << n)) &&
+  return (D_80272070 == 0 || n < 9) && (BR_AT(BrSeason *, D_8031B760[0].season)->unlocked & (1 << n)) &&
          BrCarModelPresent(n);
 #endif
 }
@@ -82,8 +83,8 @@ void BrCarPlaceWheels(int n);
 int BrEntLoadModel(BrStream *s);
 int BrEntIsFree(BrStream *s);
 void BrEntSetRecord(BrCar *car, int kind);
-void BrMenuBackdropBegin(int);
-void BrMenu3DBegin(int);
+void BrMenuBackdropBegin(void *cam);
+void BrMenu3DBegin(void *cam);
 void BrMenuCarDraw(BrCar *car);
 void BrCarVisibility(BrCar *car);
 void BrCarDraw(BrCar *car, int a);
@@ -143,9 +144,9 @@ void BrCarViewDraw(BrModel *iconA, BrModel *iconB, int player, int x, int y, int
   }
   sA = &D_8031B370[kindA];
   BrEntLoadModel(sA);
-  BrMenuBackdropBegin(tgr_addr32(D_8028AAF0));
+  BrMenuBackdropBegin(D_8028AAF0);
   if (noBegin == 0 && D_80272074 == 0) {
-    BrMenu3DBegin(tgr_addr32(D_8028AAF0));
+    BrMenu3DBegin(D_8028AAF0);
   }
   if (iconA) {
     la = BrVpAlloc();
@@ -250,30 +251,18 @@ void BrTimeFormat(char *psz, float t)
 #include "tgr/pad.h"
 #include "tgr/menu.h"
 #include "tgr/season.h"
-typedef struct BrRomFile { int start; int end; TgrAddr data; } BrRomFile;
 typedef struct { char raw[0xdf88]; } BrCarModelBuf;
 extern BrCarModelBuf D_803C8000[];  /* each car's model buffer */
 extern BrStream D_8031B370[4];  /* the two players' model streams, two apiece */
-extern MenuItem *D_802720B4[];  /* the setup choices: handling, transmission, */
 extern int D_802720C4;          /* tyres, suspension, decals, and their counts */
-extern MenuItem *D_802720F0[];
 extern int D_802720FC;
-extern MenuItem *D_8027213C[];
 extern int D_8027214C;
-extern MenuItem *D_8027218C[];
 extern int D_8027219C;
-extern MenuItem *D_802721DC[];
 extern int D_802721EC;
-extern BrRomImage D_80272048;    /* the background */
-extern BrRomImage D_8027205C;    /* the title bar */
-extern BrRomImage D_80271D70;
-extern BrRomImage D_80271D84;
 extern char *D_80272030[];      /* engine layouts */
 extern char *D_8027203C[];      /* transmission names */
 extern char *D_80271FE0[];      /* places: 1st, 2nd, ... */
 extern unsigned char D_802707AC[];  /* championship points per place */
-extern BrTrack *D_80271D1C[];   /* the tracks */
-extern MenuItem *D_802722A4[];  /* the weathers */
 extern int D_80272238;          /* the screen has been set up */
 extern int D_80272074;          /* the screen shows the race results */
 extern int D_80272070;          /* the screen is the paint shop's car select */
@@ -315,10 +304,7 @@ void BrVec3Normalise(BrVec3 *pV);
 void BrVec3Cross(BrVec3 *pOut, BrVec3 *pA, BrVec3 *pB);
 void BrIfaceMemReset(void);
 void BrMenuLoadItems(MenuItem **items, int *count);
-void BrRomFileUnpack(BrRomFile *f, unsigned int (*alloc)(int size));
-unsigned int BrIfaceMemAlloc(int size);
-int BrRomReadSize(int rom);
-unsigned int BrRomUnpack(void *, unsigned int, void *);
+void *BrIfaceMemAlloc(int size);
 void BrDecalMemInit(void);
 void BrClockTick(void);
 void BrFadeStep(void);
@@ -529,7 +515,7 @@ void BrCarSelect(void)
       D_80316260[p] = 0;
       D_803162B0[p] = 0;
       CAR(p)->x2000 = 0;
-      *(int *)((char *)CAR(p) + 0x2044) = 0;
+      CAR(p)->x2044 = 0;
       D_803162B8 = 0;
     }
     if (D_80272074 == 0) {
@@ -601,20 +587,20 @@ void BrCarSelect(void)
                 (BrVec3 *)CAR(0)->cams[3].mtx[1]);
     memcpy(&CAR(1)->cams[3], &CAR(0)->cams[3], 0x44);
     BrIfaceMemReset();
-    BrMenuLoadItems(D_802720B4, &D_802720C4);
-    BrMenuLoadItems(D_802720F0, &D_802720FC);
-    BrMenuLoadItems(D_8027213C, &D_8027214C);
-    BrMenuLoadItems(D_8027218C, &D_8027219C);
-    BrMenuLoadItems(D_802721DC, &D_802721EC);
-    BrRomFileUnpack(&D_80272048, BrIfaceMemAlloc);
-    BrRomFileUnpack(&D_80271D70, BrIfaceMemAlloc);
-    BrRomFileUnpack(&D_80271D84, BrIfaceMemAlloc);
-    BrRomFileUnpack(&D_8027205C, BrIfaceMemAlloc);
+    BrMenuLoadItems(BrMenuHandling, &D_802720C4);
+    BrMenuLoadItems(BrMenuTransmission, &D_802720FC);
+    BrMenuLoadItems(BrMenuTyres, &D_8027214C);
+    BrMenuLoadItems(BrMenuSuspension, &D_8027219C);
+    BrMenuLoadItems(BrMenuPreset, &D_802721EC);
+    BrRomFileUnpack(&BrRomImgBackground.file, BrIfaceMemAlloc);
+    BrRomFileUnpack(&BrRomImgBtnA.file, BrIfaceMemAlloc);
+    BrRomFileUnpack(&BrRomImgBtnB.file, BrIfaceMemAlloc);
+    BrRomFileUnpack(&BrRomImgPanel.file, BrIfaceMemAlloc);
     D_803162A0 = BrRomReadSize((int)D_001BF480);
-    D_8031629C = TGR_PTR(unsigned char *, BrIfaceMemAlloc(D_803162A0 + 0x100));
+    D_8031629C = BrIfaceMemAlloc(D_803162A0 + 0x100);
     BrRomUnpack(D_8031629C, (int)D_001BF480, 0);
     D_803162A8 = BrRomReadSize((int)D_001BFEC0);
-    D_803162A4 = TGR_PTR(unsigned char *, BrIfaceMemAlloc(D_803162A8 + 0x100));
+    D_803162A4 = BrIfaceMemAlloc(D_803162A8 + 0x100);
     BrRomUnpack(D_803162A4, (int)D_001BFEC0, 0);
     for (p = 0; p != 0x100; p++) {
       D_8031629C[D_803162A0 + p] = 0;
@@ -623,7 +609,7 @@ void BrCarSelect(void)
     BrDecalMemInit();
     D_803162AC = 2;
     D_80272238 = 1;
-    D_80316270[0] = D_80316270[1] = D_802720B4;
+    D_80316270[0] = D_80316270[1] = BrMenuHandling;
     D_80316278[0] = D_80316278[1] = 0;
 #if TGR_REGION_JPN || TGR_REGION_EUR
     D_8028A884 = 0;
@@ -671,9 +657,9 @@ void BrCarSelect(void)
   D_803162AC = 2;
   BrZBufferClear();
   if (D_80272074 != 0) {
-    BrRomImageDraw(&D_80272048, 0, 0, 320, 240, 0, 0, 0, 0xFF, 0, 0x82, 0x8C, 0xFF, 4);
+    BrRomImageDraw(&BrRomImgBackground, 0, 0, 320, 240, 0, 0, 0, 0xFF, 0, 0x82, 0x8C, 0xFF, 4);
   } else {
-    BrRomImageDraw(&D_80272048, 0, 0, 320, 240, 0, 0, 0, 0xFF, 0x50, 0, 0, 0xFF, 4);
+    BrRomImageDraw(&BrRomImgBackground, 0, 0, 320, 240, 0, 0, 0, 0xFF, 0x50, 0, 0, 0xFF, 4);
   }
   if (D_803162AC == 0 && BrFadeAtTarget() != 0) {
     BrScissorSet(0, 0, D_8028AAB0, D_8028AAB4);
@@ -747,17 +733,17 @@ void BrCarSelect(void)
 #define ICON(p, idx) ((D_803162B0[p] == 0 || D_803162B0[p] == 6) ? 0 : D_80316270[p][D_80316278[idx]]->icon)
 #define ICON2(p, idx) ((D_803162B0[p] == 0 || D_803162B0[p] == 6) ? 0 : D_80316270[p][D_80316280[idx]]->icon)
   if (D_80272074 != 0) {
-    BrCarViewDraw(TGR_PTR(BrModel *, ICON(0, 0)), TGR_PTR(BrModel *, ICON2(0, 0)), D_80316314 == 1, 0, 0x3B, D_8028AAB0, D_8028AAB4,
+    BrCarViewDraw(ICON(0, 0), ICON2(0, 0), D_80316314 == 1, 0, 0x3B, D_8028AAB0, D_8028AAB4,
                   D_80316260[0], D_803162B0[0] == 6, D_80316258[D_80316314 == 1],
                   D_80316258[D_80316314 == 1] ^ 2, 12.0f, D_80316268[0]);
   } else {
     if (D_8026FF08 == 1) {
-      BrCarViewDraw(TGR_PTR(BrModel *, ICON(0, 0)), TGR_PTR(BrModel *, ICON2(0, 0)), 0, 0, 0x2D, D_8028AAB0, D_8028AAB4, D_80316260[0],
+      BrCarViewDraw(ICON(0, 0), ICON2(0, 0), 0, 0, 0x2D, D_8028AAB0, D_8028AAB4, D_80316260[0],
                     D_803162B0[0] == 6, D_80316258[0], D_80316258[0] ^ 2, 8.0f, D_80316268[0]);
     } else {
-      BrCarViewDraw(TGR_PTR(BrModel *, ICON(0, 0)), TGR_PTR(BrModel *, ICON2(0, 0)), 0, 0, 0, D_8028AAB0, D_8028AAB4 - 24, D_80316260[0],
+      BrCarViewDraw(ICON(0, 0), ICON2(0, 0), 0, 0, 0, D_8028AAB0, D_8028AAB4 - 24, D_80316260[0],
                     D_803162B0[0] == 6, D_80316258[0], D_80316258[0] ^ 2, 12.0f, D_80316268[0]);
-      BrCarViewDraw(TGR_PTR(BrModel *, ICON(1, 1)), TGR_PTR(BrModel *, ICON2(1, 1)), 1, 0, 0x47, D_8028AAB0, D_8028AAB4, D_80316260[1],
+      BrCarViewDraw(ICON(1, 1), ICON2(1, 1), 1, 0, 0x47, D_8028AAB0, D_8028AAB4, D_80316260[1],
                     D_803162B0[1] == 6, D_80316258[1], D_80316258[1] ^ 2, 12.0f, D_80316268[1]);
     }
   }
@@ -778,9 +764,9 @@ void BrCarSelect(void)
   /* ---- the title ---- */
   if (D_803162AC != 0 || BrFadeAtTarget() == 0) {
 #if TGR_REGION_JPN
-    BrRomImageDraw(&D_8027205C, 0x19, 0xE, 0x118, 0x20, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 2);
+    BrRomImageDraw(&BrRomImgPanel, 0x19, 0xE, 0x118, 0x20, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 2);
 #else
-    BrRomImageDraw(&D_8027205C, 0x16, 9, 0x118, 0x2A, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 2);
+    BrRomImageDraw(&BrRomImgPanel, 0x16, 9, 0x118, 0x2A, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 2);
 #endif
     BrTextHighlightOff();
     BrTextAlignCentre();
@@ -788,14 +774,14 @@ void BrCarSelect(void)
     if (D_80272074 != 0) {
       if (D_80316314 == 0 || D_80316314 == 1) {
 #if TGR_REGION_JPN
-        sprintf(buf, "%%ry%s%s %%j%c", D_80316308 >= 5 ? "M-" : "", TGR_PTR(const char *, D_80271D1C[D_80316308 >= 5 ? D_80316308 - 5 : D_80316308]->item.label), D_8031630C + 0x29);
+        sprintf(buf, "%%ry%s%s %%j%c", D_80316308 >= 5 ? "M-" : "", BrTracks[D_80316308 >= 5 ? D_80316308 - 5 : D_80316308].item.label, D_8031630C + 0x29);
 #else
-        sprintf(buf, "%%ry%s%s/%s", D_80316308 >= 5 ? "M-" : "", TGR_PTR(const char *, D_80271D1C[D_80316308 >= 5 ? D_80316308 - 5 : D_80316308]->item.label), TGR_PTR(const char *, D_802722A4[D_8031630C]->label));
+        sprintf(buf, "%%ry%s%s/%s", D_80316308 >= 5 ? "M-" : "", BrTracks[D_80316308 >= 5 ? D_80316308 - 5 : D_80316308].item.label, BrMenuWeather[D_8031630C]->label);
 #endif
 
         BrTextPrint(buf, D_8028AAB0 / 2, D_8028AAB4 / 6 - 2);
       } else {
-        sprintf(buf, "%%ry%s", TGR_PTR(char *, *(TgrAddr *)&D_8028B944[D_803162FC]));
+        sprintf(buf, "%%ry%s", BrRoundNames[D_803162FC][0]);
         BrTextPrint(buf, D_8028AAB0 / 2, D_8028AAB4 / 6 - 2);
       }
     } else if (D_80272070 != 0) {
@@ -925,10 +911,10 @@ void BrCarSelect(void)
         BrTextSetFont(13);
         BrTextPrint(D_80316318, D_8028AAB0 * 3 / 16 - x, y + 1);
         BrTextSetFont(10);
-        BrTextPrint(TGR_PTR(char *, D_80271D1C[tr]->item.label), D_8028AAB0 * 3 / 16 - x + 12, y);
+        BrTextPrint(BrTracks[tr].item.label, D_8028AAB0 * 3 / 16 - x + 12, y);
 #else
-        sprintf(D_80316318, "%s/%s", TGR_PTR(const char *, D_80271D1C[tr]->item.label),
-                TGR_PTR(const char *, D_802722A4[D_8028B944[round].races[p][1]]->label));
+        sprintf(D_80316318, "%s/%s", BrTracks[tr].item.label,
+                BrMenuWeather[D_8028B944[round].races[p][1]]->label);
         BrTextPrint(D_80316318, D_8028AAB0 * 3 / 16 - x, y);
 #endif
         BrTextAlignCentre();
@@ -957,19 +943,19 @@ void BrCarSelect(void)
     if (D_8026FF08 == 2) {
       BrTextSetFont(17);
       if (D_803162B0[0] == 0) {
-        sprintf(buf, "%%ry%%i%s", TGR_PTR(char *, D_8028AE0C[CAR(0)->x2058].name));
+        sprintf(buf, "%%ry%%i%s", BR_AT(char *, D_8028AE0C[CAR(0)->x2058].name));
       } else if (D_803162B0[0] == 6) {
         sprintf(buf, "%%ryREADY!");
       } else {
-        sprintf(buf, "%%ry%s: %%i%s", D_80316290[0], TGR_PTR(const char *, D_80316270[0][D_80316278[0]]->label));
+        sprintf(buf, "%%ry%s: %%i%s", D_80316290[0], D_80316270[0][D_80316278[0]]->label);
       }
       BrTextPrint(buf, D_8028AAB0 / 2, D_8028AAB4 / 4);
       if (D_803162B0[1] == 0) {
-        sprintf(buf, "%%ry%%i%s", TGR_PTR(char *, D_8028AE0C[CAR(1)->x2058].name));
+        sprintf(buf, "%%ry%%i%s", BR_AT(char *, D_8028AE0C[CAR(1)->x2058].name));
       } else if (D_803162B0[1] == 6) {
         sprintf(buf, "%%ryREADY!");
       } else {
-        sprintf(buf, "%%ry%s: %%i%s", D_80316290[1], TGR_PTR(const char *, D_80316270[1][D_80316278[1]]->label));
+        sprintf(buf, "%%ry%s: %%i%s", D_80316290[1], D_80316270[1][D_80316278[1]]->label);
       }
       BrTextPrint(buf, D_8028AAB0 / 2, D_8028AAB4 * 3 / 5);
 #if TGR_REGION_JPN
@@ -1011,15 +997,15 @@ void BrCarSelect(void)
         BrTextPrint("%wwAcceleration", D_8028AAB0 / 4 - 5, D_8028AAB4 / 4 + 2);
         BrTextPrint("%wwMax Speed", D_8028AAB0 / 4 - 5, D_8028AAB4 / 4 - 6);
         BrTextAlignCentre();
-        BrTextPrint(D_80272030[*(int *)((char *)&D_8028AE0C[car->x2058] + 0x40)],
+        BrTextPrint(D_80272030[D_8028AE0C[car->x2058].x40],
                     D_8028AAB0 * 3 / 4, D_8028AAB4 / 4 + 2);
-        sprintf(buf, "%%ww%d-Speed %s", *(int *)((char *)&D_8028AE0C[car->x2058] + 0x54),
-                D_8027203C[*(int *)((char *)&D_8028AE0C[car->x2058] + 0x3C)]);
+        sprintf(buf, "%%ww%d-Speed %s", D_8028AE0C[car->x2058].gears,
+                D_8027203C[D_8028AE0C[car->x2058].drive]);
         BrTextPrint(buf, D_8028AAB0 * 3 / 4, D_8028AAB4 / 4 - 6);
         BrCarStatBarDraw(D_8028AAB0 / 2, D_8028AAB4 / 2 - 23, 80, 11,
-                         *(float *)((char *)&D_8028AE0C[car->x2058] + 0x44) / 500.0);
+                         D_8028AE0C[car->x2058].maxSpeed / 500.0);
         BrCarStatBarDraw(D_8028AAB0 / 2, D_8028AAB4 / 2 - 6, 80, 11,
-                         *(float *)((char *)&D_8028AE0C[car->x2058] + 0x48) / 10.0);
+                         D_8028AE0C[car->x2058].accel / 10.0);
       }
       if (D_803162B0[1] == 0) {
         car = CAR(1);
@@ -1027,28 +1013,28 @@ void BrCarSelect(void)
         BrTextPrint("%wwAcceleration", D_8028AAB0 / 4 - 5, D_8028AAB4 * 3 / 5 + 2);
         BrTextPrint("%wwMax Speed", D_8028AAB0 / 4 - 5, D_8028AAB4 * 3 / 5 - 6);
         BrTextAlignCentre();
-        BrTextPrint(D_80272030[*(int *)((char *)&D_8028AE0C[car->x2058] + 0x40)],
+        BrTextPrint(D_80272030[D_8028AE0C[car->x2058].x40],
                     D_8028AAB0 * 3 / 4, D_8028AAB4 * 3 / 5 + 2);
-        sprintf(buf, "%%ww%d-Speed %s", *(int *)((char *)&D_8028AE0C[car->x2058] + 0x54),
-                D_8027203C[*(int *)((char *)&D_8028AE0C[car->x2058] + 0x3C)]);
+        sprintf(buf, "%%ww%d-Speed %s", D_8028AE0C[car->x2058].gears,
+                D_8027203C[D_8028AE0C[car->x2058].drive]);
         BrTextPrint(buf, D_8028AAB0 * 3 / 4, D_8028AAB4 * 3 / 5 - 6);
         BrCarStatBarDraw(D_8028AAB0 / 2, D_8028AAB4 * 6 / 5 - 23, 80, 11,
-                         *(float *)((char *)&D_8028AE0C[car->x2058] + 0x44) / 500.0);
+                         D_8028AE0C[car->x2058].maxSpeed / 500.0);
         BrCarStatBarDraw(D_8028AAB0 / 2, D_8028AAB4 * 6 / 5 - 6, 80, 11,
-                         *(float *)((char *)&D_8028AE0C[car->x2058] + 0x48) / 10.0);
+                         D_8028AE0C[car->x2058].accel / 10.0);
       }
     } else {
       BrTextSetFont(20);
       if (D_80272070 != 0) {
-        sprintf(buf, "%%ry%%i%s", TGR_PTR(char *, D_8028AE0C[CAR(0)->x2058].name));
+        sprintf(buf, "%%ry%%i%s", BR_AT(char *, D_8028AE0C[CAR(0)->x2058].name));
         BrTextPrint(buf, D_8028AAB0 / 2, D_8028AAB4 * 22 / 64);
       } else {
         if (D_803162B0[0] == 0) {
-          sprintf(buf, "%%ry%%i%s", TGR_PTR(char *, D_8028AE0C[CAR(0)->x2058].name));
+          sprintf(buf, "%%ry%%i%s", BR_AT(char *, D_8028AE0C[CAR(0)->x2058].name));
         } else if (D_803162B0[0] == 6) {
           sprintf(buf, "%%ryLET'S GO!");
         } else {
-          sprintf(buf, "%%ry%s: %%i%s", D_80316290[0], TGR_PTR(const char *, D_80316270[0][D_80316278[0]]->label));
+          sprintf(buf, "%%ry%s: %%i%s", D_80316290[0], D_80316270[0][D_80316278[0]]->label);
         }
         BrTextPrint(buf, D_8028AAB0 / 2, D_8028AAB4 * 20 / 64);
         BrTextSetFont(8);
@@ -1075,15 +1061,15 @@ void BrCarSelect(void)
           BrTextPrint("%wwMax Speed", D_8028AAB0 * 3 / 8, D_8028AAB4 * 3 / 8 - 6);
           BrTextPrint("%wwAcceleration", D_8028AAB0 * 3 / 8, D_8028AAB4 * 3 / 8 + 2);
           BrTextAlignCentre();
-          BrTextPrint(D_80272030[*(int *)((char *)&D_8028AE0C[car->x2058] + 0x40)],
+          BrTextPrint(D_80272030[D_8028AE0C[car->x2058].x40],
                       D_8028AAB0 * 11 / 16, D_8028AAB4 * 3 / 8 - 6);
-          sprintf(buf, "%%ww%d-Speed %s", *(int *)((char *)&D_8028AE0C[car->x2058] + 0x54),
-                  D_8027203C[*(int *)((char *)&D_8028AE0C[car->x2058] + 0x3C)]);
+          sprintf(buf, "%%ww%d-Speed %s", D_8028AE0C[car->x2058].gears,
+                  D_8027203C[D_8028AE0C[car->x2058].drive]);
           BrTextPrint(buf, D_8028AAB0 * 11 / 16, D_8028AAB4 * 3 / 8 + 2);
           BrCarStatBarDraw(D_8028AAB0 * 3 / 4 + 10, D_8028AAB4 * 3 / 4 - 23, 80, 11,
-                           *(float *)((char *)&D_8028AE0C[car->x2058] + 0x44) / 500.0);
+                           D_8028AE0C[car->x2058].maxSpeed / 500.0);
           BrCarStatBarDraw(D_8028AAB0 * 3 / 4 + 10, D_8028AAB4 * 3 / 4 - 6, 80, 11,
-                           *(float *)((char *)&D_8028AE0C[car->x2058] + 0x48) / 10.0);
+                           D_8028AE0C[car->x2058].accel / 10.0);
         }
       }
     }
@@ -1329,7 +1315,7 @@ void BrCarSelect(void)
                 }
               }
             }
-            BrEntPaintTexture(TGR_PTR(void *, tgr_addr32(&D_803C8000[D_80316258[p]])), CAR(p)->colour[0] >> 3, CAR(p)->colour[1] >> 3,
+            BrEntPaintTexture(&D_803C8000[D_80316258[p]], CAR(p)->colour[0] >> 3, CAR(p)->colour[1] >> 3,
                               CAR(p)->colour[2] >> 3);
           }
 #if TGR_REGION_JPN
@@ -1460,41 +1446,41 @@ void BrCarSelect(void)
               case 1:
                 D_80316278[p] = car->season->xd4;
 #if TGR_REGION_JPN
-                D_80316270[p] = D_802720B4;
+                D_80316270[p] = BrMenuHandling;
                 D_80316288[p] = D_802720C4;
                 D_80316290[p] = "Handling";
 #else
-                SETUP(p, D_802720B4, D_802720C4, "Handling");
+                SETUP(p, BrMenuHandling, D_802720C4, "Handling");
 #endif
                 break;
               case 2:
                 D_80316278[p] = car->season->xd8;
 #if TGR_REGION_JPN
-                D_80316270[p] = D_802720F0;
+                D_80316270[p] = BrMenuTransmission;
                 D_80316288[p] = D_802720FC;
                 D_80316290[p] = "Transmission";
 #else
-                SETUP(p, D_802720F0, D_802720FC, "Transmission");
+                SETUP(p, BrMenuTransmission, D_802720FC, "Transmission");
 #endif
                 break;
               case 3:
                 D_80316278[p] = car->season->xdc;
 #if TGR_REGION_JPN
-                D_80316270[p] = D_8027213C;
+                D_80316270[p] = BrMenuTyres;
                 D_80316288[p] = D_8027214C;
                 D_80316290[p] = "TIRE";
 #else
-                SETUP(p, D_8027213C, D_8027214C, TIRES_TITLE);
+                SETUP(p, BrMenuTyres, D_8027214C, TIRES_TITLE);
 #endif
                 break;
               case 4:
                 D_80316278[p] = car->season->xe0;
 #if TGR_REGION_JPN
-                D_80316270[p] = D_8027218C;
+                D_80316270[p] = BrMenuSuspension;
                 D_80316288[p] = D_8027219C;
                 D_80316290[p] = "Suspension";
 #else
-                SETUP(p, D_8027218C, D_8027219C, "Suspension");
+                SETUP(p, BrMenuSuspension, D_8027219C, "Suspension");
 #endif
                 break;
               case 5:
@@ -1513,50 +1499,50 @@ void BrCarSelect(void)
               car->kind = car->x2058;
               D_80316278[p] = car->season->xd4;
 #if TGR_REGION_JPN
-              D_80316270[p] = D_802720B4;
+              D_80316270[p] = BrMenuHandling;
               D_80316288[p] = D_802720C4;
               D_80316290[p] = "Handling";
 #else
-              SETUP(p, D_802720B4, D_802720C4, "Handling");
+              SETUP(p, BrMenuHandling, D_802720C4, "Handling");
 #endif
               break;
             case 1:
               car->season->xd4 = D_80316278[p];
               D_80316278[p] = car->season->xd8;
 #if TGR_REGION_JPN
-              D_80316270[p] = D_802720F0;
+              D_80316270[p] = BrMenuTransmission;
               D_80316288[p] = D_802720FC;
               D_80316290[p] = "Transmission";
 #else
-              SETUP(p, D_802720F0, D_802720FC, "Transmission");
+              SETUP(p, BrMenuTransmission, D_802720FC, "Transmission");
 #endif
               break;
             case 2:
               car->season->xd8 = D_80316278[p];
               D_80316278[p] = car->season->xdc;
 #if TGR_REGION_JPN
-              D_80316270[p] = D_8027213C;
+              D_80316270[p] = BrMenuTyres;
               D_80316288[p] = D_8027214C;
               D_80316290[p] = TIRES_TITLE;
 #else
-              SETUP(p, D_8027213C, D_8027214C, TIRES_TITLE);
+              SETUP(p, BrMenuTyres, D_8027214C, TIRES_TITLE);
 #endif
               break;
             case 3:
               car->season->xdc = D_80316278[p];
               D_80316278[p] = car->season->xe0;
 #if TGR_REGION_JPN
-              D_80316270[p] = D_8027218C;
+              D_80316270[p] = BrMenuSuspension;
               D_80316288[p] = D_8027219C;
               D_80316290[p] = "Suspension";
 #else
-              SETUP(p, D_8027218C, D_8027219C, "Suspension");
+              SETUP(p, BrMenuSuspension, D_8027219C, "Suspension");
 #endif
               break;
             case 4:
               car->season->xe0 = D_80316278[p];
               D_80316278[p] = 0;
-              D_80316270[p] = D_802721DC;
+              D_80316270[p] = BrMenuPreset;
 #if TGR_REGION_JPN
               if (car->kind < 9 || car->kind == 9) {
 #else

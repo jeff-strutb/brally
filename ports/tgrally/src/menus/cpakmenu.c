@@ -11,10 +11,6 @@ extern Gfx *D_8028A858;                 /* the display list */
 extern int D_802724F0;                  /* the last Controller Pak status */
 extern int D_8028AAB0;                  /* the screen width */
 extern int D_8028AAB4;                  /* and height */
-extern BrImage D_8028CB40;              /* the backdrop */
-extern BrImage D_8028CB70;              /* the title panel */
-extern BrImage D_8028D0B0;              /* the A button */
-extern BrImage D_8028D0E0;              /* the B button */
 extern BrImage D_8028DD20;              /* the START button */
 extern unsigned char D_8028DD94;        /* the manager is running */
 extern unsigned short D_8028DD98;       /* one bit per empty note */
@@ -178,10 +174,10 @@ void BrPakManager(void)
       return;
     }
     BrIfaceMemReset();
-    BrAllocPaintShopGfxMem(&D_8028CB40);
-    BrAllocPaintShopGfxMem(&D_8028CB70);
-    BrAllocPaintShopGfxMem(&D_8028D0B0);
-    BrAllocPaintShopGfxMem(&D_8028D0E0);
+    BrAllocPaintShopGfxMem(&BrImg_CB40);
+    BrAllocPaintShopGfxMem(&BrImg_CB70);
+    BrAllocPaintShopGfxMem(&BrImg_D0B0);
+    BrAllocPaintShopGfxMem(&BrImg_D0E0);
     BrAllocPaintShopGfxMem(&D_8028DD20);
     D_802724F0 = 0;
     D_8036A270 = 1;
@@ -197,8 +193,8 @@ void BrPakManager(void)
   BrViewportSet(0, 0, D_8028AAB0, D_8028AAB4, 1);
   BrZBufferClear();
   BrScreenClear(0, 0, 0);
-  BrImageDrawTinted(&D_8028CB40, 0x50, 8, 0x80);
-  BrImageDrawRect(&D_8028CB70, D_8028CB70.x + 0x18, D_8028CB70.y + 2, 0x208, 0x41, 0x80, 0x80, 0x80);
+  BrImageDrawTinted(&BrImg_CB40, 0x50, 8, 0x80);
+  BrImageDrawRect(&BrImg_CB70, BrImg_CB70.x + 0x18, BrImg_CB70.y + 2, 0x208, 0x41, 0x80, 0x80, 0x80);
   BrTextAlignCentre();
   BrTextHighlightOff();
   BrTextSetFont(22);
@@ -435,7 +431,7 @@ void BrPakManager(void)
 #if TGR_REGION_JPN
     ox = (0x280 - w) >> 1;      /* dead: numbers the box's left edge ahead of by */
 #endif
-    by = 0x110 - D_8028D0B0.h;
+    by = 0x110 - BrImg_D0B0.h;
     BrBevelPanel((0x280 - w) >> 1, 200, w, 0x50, 3, 0, 0, 0x80, 0x80, 0x80);
     BrTextAlignCentre();
     BrTextHighlightOff();
@@ -452,10 +448,10 @@ void BrPakManager(void)
     ox = ((0x280 - w) >> 1) + 0x38;
     bx = ((0x280 - w) >> 1) + w - 0x9c;
     ty = (by + 0x12) >> 1;
-    BrTextPrint("%wwOK", (ox + D_8028D0B0.w + 7U) >> 1, ty);
-    BrTextPrint("%wwCANCEL", (bx + D_8028D0E0.w + 7U) >> 1, ty);
-    BrImageDrawAt(&D_8028D0B0, ox, by);
-    BrImageDrawAt(&D_8028D0E0, bx, by);
+    BrTextPrint("%wwOK", (ox + BrImg_D0B0.w + 7U) >> 1, ty);
+    BrTextPrint("%wwCANCEL", (bx + BrImg_D0E0.w + 7U) >> 1, ty);
+    BrImageDrawAt(&BrImg_D0B0, ox, by);
+    BrImageDrawAt(&BrImg_D0E0, bx, by);
     if (D_8036A8E0[0].pressed & 0x10) {
       BrPadConsume(&D_8036A8E0[0], 0x10);
       D_8036A270 = 5;
@@ -573,8 +569,8 @@ void BrPakManager(void)
   sprintf(num, "%%yw%d", D_8036A068 >> 8);
   BrTextAlignRight();
   BrTextPrint(num, 0xfa, 0xd3);
-  BrImageDrawAt(&D_8028D0B0, 0xd6, 0x1c8 - D_8028D0B0.h);
-  BrImageDrawAt(&D_8028DD20, 0x158, 0x1c8 - D_8028D0B0.h);
+  BrImageDrawAt(&BrImg_D0B0, 0xd6, 0x1c8 - BrImg_D0B0.h);
+  BrImageDrawAt(&D_8028DD20, 0x158, 0x1c8 - BrImg_D0B0.h);
   BrTextAlignLeft();
   BrTextPrint("%wwSELECT", 0x7b, 0xe1);
   BrTextPrint("%wwEXIT", 0xbc, 0xe1);

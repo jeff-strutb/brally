@@ -16,9 +16,6 @@ extern unsigned char D_8028DBBC;        /* the controller */
 extern unsigned char D_8028DBC0;
 extern unsigned char D_8028DBCC;        /* the decal has a mirror side */
 extern unsigned char D_8028DBE0;
-extern unsigned char D_8028CFBC;        /* pending flip: 1 left-right, 2 top-bottom */
-extern BrImage D_8028D0B0;              /* the A button */
-extern BrImage D_8028D0E0;              /* the B button */
 void BrBevelPanel(int, int, int, int, int, char, char, unsigned char, unsigned char, unsigned char);
 void BrFillFrame(int x, int y, int w, int h, int t, unsigned char r, unsigned char g, unsigned char b);
 void BrTextSetFont(int size);
@@ -35,30 +32,12 @@ typedef struct BrPaintSwatch {  /* 0x14 bytes */
   unsigned char r, g, b;
 } BrPaintSwatch;
 extern BrPaintSwatch D_80369B98[16];    /* the palette */
-extern BrImage D_8028CFC0;              /* its 0x2C byte: the clear popup's choice */
 extern unsigned char D_8028DB58;        /* the chosen palette colour */
 extern unsigned char D_8028DB70;
 extern unsigned char *D_8028DB78;       /* the decal texture being painted */
 extern void *D_8028DB7C;                /* its paint mask */
 extern unsigned char D_8028DB88;        /* texture width */
 extern unsigned char D_8028DB8C;        /* texture height */
-extern BrImage *D_8028DB0C[];           /* each decal slot's preview image */
-extern BrImage D_8028CBA0;              /* the car body preview */
-typedef struct BrDecalPart {            /* a model part, as the decal code reads it (0x24) */
-  be32_t tex;  /* unsigned char * */
-  char pad04[8];
-  be16_t w;                     /* 0x0C */
-  be16_t h;                     /* 0x0E */
-  char pad10[0x24 - 0x10];
-} BrDecalPart;
-typedef struct BrDecalModel {
-  char pad00[0x14];
-  be32_t parts;                   /* BrDecalPart * -- 0x14 */
-  char pad18[0x110 - 0x18];
-  unsigned char decalPart[12];          /* 0x110  each decal slot's part */
-  be32_t masks;                         /* void ** -- 0x11C  each slot's paint mask */
-} BrDecalModel;
-extern BrDecalModel *D_8028AB08;        /* the current car's model */
 void BrImageDrawRect(BrImage *img, int x, int y, int w, int h, unsigned char r, unsigned char g, unsigned char b);
 void BrPaintDecalCommit(void);
 void BrPaintPlot(int x, int y, unsigned char c);
@@ -104,8 +83,8 @@ void BrPaintClearMenu(void)
   char *to[2] = { "TO SELECTED COLOR", "TO BODY COLOR" };
 #endif
 
-  y = 0x160 - D_8028D0B0.h;
-  bx = 0x161 - D_8028D0E0.w;
+  y = 0x160 - BrImg_D0B0.h;
+  bx = 0x161 - BrImg_D0E0.w;
   for (i = 0; i < 4; i++) {
     r[i][0] = i * 0x46 + 0xb9;
     r[i][2] = 0x3c;
@@ -114,24 +93,24 @@ void BrPaintClearMenu(void)
   }
   BrBevelPanel(0xa7, 0x78, 0x132, 0xf0, 3, 0, 0, 0x80, 0x80, 0x80);
   for (i = 0; i < 4; i++) {
-    if (i == D_8028CFC0.kind) {
+    if (i == BrImg_CFC0.kind) {
       BrFillFrame(r[i][0], r[i][1], r[i][2], r[i][3], 1, 0, 0xff, 0xff);
     } else {
       BrFillFrame(r[i][0], r[i][1], r[i][2], r[i][3], 1, 0x20, 0x20, 0x20);
     }
   }
-  dx1 = (r[0][2] - ((unsigned int)D_8028DB0C[D_8028DB68]->w >> 1)) >> 1;
-  dy1 = (r[0][3] - (D_8028DB0C[D_8028DB68]->h >> 1)) >> 1;
-  dx2 = (unsigned int)(r[2][2] - D_8028CBA0.w) >> 1;
-  dy2 = (r[2][3] - D_8028CBA0.h) >> 1;
-  BrImageDrawRect(D_8028DB0C[D_8028DB68], r[0][0] + dx1, r[0][1] + dy1, D_8028DB0C[D_8028DB68]->drawW >> 1,
-                  D_8028DB0C[D_8028DB68]->drawH >> 1, D_80369B98[D_8028DB58].r, D_80369B98[D_8028DB58].g,
+  dx1 = (r[0][2] - ((unsigned int)BrImgsDecal[D_8028DB68]->w >> 1)) >> 1;
+  dy1 = (r[0][3] - (BrImgsDecal[D_8028DB68]->h >> 1)) >> 1;
+  dx2 = (unsigned int)(r[2][2] - BrImg_CBA0.w) >> 1;
+  dy2 = (r[2][3] - BrImg_CBA0.h) >> 1;
+  BrImageDrawRect(BrImgsDecal[D_8028DB68], r[0][0] + dx1, r[0][1] + dy1, BrImgsDecal[D_8028DB68]->drawW >> 1,
+                  BrImgsDecal[D_8028DB68]->drawH >> 1, D_80369B98[D_8028DB58].r, D_80369B98[D_8028DB58].g,
                   D_80369B98[D_8028DB58].b);
-  BrImageDrawRect(&D_8028CBA0, r[2][0] + dx2, r[2][1] + dy2, D_8028CBA0.drawW, D_8028CBA0.drawH,
+  BrImageDrawRect(&BrImg_CBA0, r[2][0] + dx2, r[2][1] + dy2, BrImg_CBA0.drawW, BrImg_CBA0.drawH,
                   D_80369B98[D_8028DB58].r, D_80369B98[D_8028DB58].g, D_80369B98[D_8028DB58].b);
-  BrImageDrawRect(D_8028DB0C[D_8028DB68], r[1][0] + dx1, r[1][1] + dy1, D_8028DB0C[D_8028DB68]->drawW >> 1,
-                  D_8028DB0C[D_8028DB68]->drawH >> 1, D_80369B98[0].r, D_80369B98[0].g, D_80369B98[0].b);
-  BrImageDrawRect(&D_8028CBA0, r[3][0] + dx2, r[3][1] + dy2, D_8028CBA0.drawW, D_8028CBA0.drawH,
+  BrImageDrawRect(BrImgsDecal[D_8028DB68], r[1][0] + dx1, r[1][1] + dy1, BrImgsDecal[D_8028DB68]->drawW >> 1,
+                  BrImgsDecal[D_8028DB68]->drawH >> 1, D_80369B98[0].r, D_80369B98[0].g, D_80369B98[0].b);
+  BrImageDrawRect(&BrImg_CBA0, r[3][0] + dx2, r[3][1] + dy2, BrImg_CBA0.drawW, BrImg_CBA0.drawH,
                   D_80369B98[0].r, D_80369B98[0].g, D_80369B98[0].b);
   BrTextAlignCentre();
   BrTextHighlightOff();
@@ -141,8 +120,8 @@ void BrPaintClearMenu(void)
 #if TGR_REGION_JPN
   BrTextSetColours(0xff, 0xff, 0xff, 0xff, 0xf5, 0);
   BrTextSetFont(14);
-  BrTextPrint(msg[D_8028CFC0.kind][0], 0x9e, 0x8e);
-  BrTextPrint(msg[D_8028CFC0.kind][1], 0x9e, 0x9b);
+  BrTextPrint(msg[BrImg_CFC0.kind][0], 0x9e, 0x8e);
+  BrTextPrint(msg[BrImg_CFC0.kind][1], 0x9e, 0x9b);
 #else
 #if TGR_REGION_EUR
   BrTextSetColours(0xff, 0xff, 0xff, 0xff, 0xf5, 0);
@@ -151,40 +130,40 @@ void BrPaintClearMenu(void)
   BrTextSetFont(11);
   BrTextSetColours(0xff, 0xff, 0xff, 0xff, 0xf5, 0);
 #endif
-  BrTextPrint(what[D_8028CFC0.kind >> 1], 0x9e, 0x8e);
-  BrTextPrint(to[D_8028CFC0.kind & 1], 0x9e, 0x9b);
+  BrTextPrint(what[BrImg_CFC0.kind >> 1], 0x9e, 0x8e);
+  BrTextPrint(to[BrImg_CFC0.kind & 1], 0x9e, 0x9b);
 #endif
   BrTextSetFont(10);
   BrTextAlignLeft();
-  BrTextPrint("%wwSELECT", ((unsigned int)D_8028D0B0.w + 0xd9) >> 1, (y + 18) >> 1);
-  BrTextPrint("%wwCANCEL", (bx + (unsigned int)D_8028D0E0.w + 6) >> 1, (y + 18) >> 1);
-  BrImageDrawAt(&D_8028D0B0, 0xd3, y);
-  BrImageDrawAt(&D_8028D0E0, bx, y);
+  BrTextPrint("%wwSELECT", ((unsigned int)BrImg_D0B0.w + 0xd9) >> 1, (y + 18) >> 1);
+  BrTextPrint("%wwCANCEL", (bx + (unsigned int)BrImg_D0E0.w + 6) >> 1, (y + 18) >> 1);
+  BrImageDrawAt(&BrImg_D0B0, 0xd3, y);
+  BrImageDrawAt(&BrImg_D0E0, bx, y);
   BrPadStickToButtons(&D_8036A8E0[D_8028DBBC]);
   if (D_8036A8E0[D_8028DBBC].pressed & 4) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 4);
-    if (D_8028CFC0.kind == 0) {
-      D_8028CFC0.kind = 3;
+    if (BrImg_CFC0.kind == 0) {
+      BrImg_CFC0.kind = 3;
     } else {
-      D_8028CFC0.kind--;
+      BrImg_CFC0.kind--;
     }
   } else if (D_8036A8E0[D_8028DBBC].pressed & 1) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 1);
-    if (D_8028CFC0.kind == 3) {
-      D_8028CFC0.kind = 0;
+    if (BrImg_CFC0.kind == 3) {
+      BrImg_CFC0.kind = 0;
     } else {
-      D_8028CFC0.kind++;
+      BrImg_CFC0.kind++;
     }
   }
   if (D_8036A8E0[D_8028DBBC].pressed & 0x10) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x10);
-    switch (D_8028CFC0.kind) {
+    switch (BrImg_CFC0.kind) {
     case 0:
     case 1:
       BrPaintDecalCommit();
       for (py = 0; py < D_8028DB8C; py++) {
         for (i = 0; i < D_8028DB88; i++) {
-          if (D_8028CFC0.kind == 0) {
+          if (BrImg_CFC0.kind == 0) {
             BrPaintPlot(i, py, D_8028DB58);
           } else {
             BrPaintPlot(i, py, 0);
@@ -197,13 +176,13 @@ void BrPaintClearMenu(void)
     case 3:
       D_8028DB70 = D_8028DB68;
       for (k = 0; k < 10; k++) {
-        D_8028DB78 = BEPTR(unsigned char *, BEPTR(BrDecalPart *, D_8028AB08->parts)[D_8028AB08->decalPart[k]].tex);
-        D_8028DB7C = TGR_PTR(void *, tgr_rd32(BEPTR(be32_t *, D_8028AB08->masks) + k));
-        D_8028DB88 = BE16(BEPTR(BrDecalPart *, D_8028AB08->parts)[D_8028AB08->decalPart[k]].w);
-        D_8028DB8C = BE16(BEPTR(BrDecalPart *, D_8028AB08->parts)[D_8028AB08->decalPart[k]].h);
+        D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[k]].tex;
+        D_8028DB7C = D_8028AB08->mask[k];
+        D_8028DB88 = D_8028AB08->parts[D_8028AB08->decal[k]].w;
+        D_8028DB8C = D_8028AB08->parts[D_8028AB08->decal[k]].h;
         for (py = 0; py < D_8028DB8C; py++) {
           for (i = 0; i < D_8028DB88; i++) {
-            if (D_8028CFC0.kind == 2) {
+            if (BrImg_CFC0.kind == 2) {
               BrPaintPlot(i, py, D_8028DB58);
             } else {
               BrPaintPlot(i, py, 0);
@@ -212,22 +191,22 @@ void BrPaintClearMenu(void)
         }
       }
       D_8028DB68 = D_8028DB70;
-      D_8028DB78 = BEPTR(unsigned char *, BEPTR(BrDecalPart *, D_8028AB08->parts)[D_8028AB08->decalPart[D_8028DB68]].tex);
-      D_8028DB7C = TGR_PTR(void *, tgr_rd32(BEPTR(be32_t *, D_8028AB08->masks) + D_8028DB68));
-      D_8028DB88 = BE16(BEPTR(BrDecalPart *, D_8028AB08->parts)[D_8028AB08->decalPart[D_8028DB68]].w);
-      D_8028DB8C = BE16(BEPTR(BrDecalPart *, D_8028AB08->parts)[D_8028AB08->decalPart[D_8028DB68]].h);
+      D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].tex;
+      D_8028DB7C = D_8028AB08->mask[D_8028DB68];
+      D_8028DB88 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].w;
+      D_8028DB8C = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].h;
       BrPaintDecalCommit();
-      D_8028CFC0.kind = 0;
+      BrImg_CFC0.kind = 0;
       D_8028DB60 = D_8028DB64;
       break;
     default:
-      D_8028CFC0.kind = 0;
+      BrImg_CFC0.kind = 0;
       D_8028DB60 = D_8028DB64;
       break;
     }
   } else if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x20);
-    D_8028CFC0.kind = 0;
+    BrImg_CFC0.kind = 0;
     D_8028DB60 = D_8028DB64;
   }
 }
@@ -278,10 +257,10 @@ void BrPaintMirrorMenu(void)
   };
 #endif
 
-  y = 0x155 - D_8028D0B0.w;
-  bx = 0x163 - D_8028D0E0.w;
+  y = 0x155 - BrImg_D0B0.w;
+  bx = 0x163 - BrImg_D0E0.w;
   if (D_8028DBC0 != 0) {
-    D_8028DBB8 = D_8028CFBC;
+    D_8028DBB8 = BrImg_CF90.kind;
     D_8028DBC0 = 0;
   }
   r[0][2] = 0x66;
@@ -378,10 +357,10 @@ void BrPaintMirrorMenu(void)
 #endif
   BrTextSetFont(10);
   BrTextAlignLeft();
-  BrTextPrint("%wwSELECT", ((unsigned int)D_8028D0B0.w + 0xd9) >> 1, (y + 18) >> 1);
-  BrTextPrint("%wwCANCEL", (bx + (unsigned int)D_8028D0E0.w + 6) >> 1, (y + 18) >> 1);
-  BrImageDrawAt(&D_8028D0B0, 0xd3, y);
-  BrImageDrawAt(&D_8028D0E0, bx, y);
+  BrTextPrint("%wwSELECT", ((unsigned int)BrImg_D0B0.w + 0xd9) >> 1, (y + 18) >> 1);
+  BrTextPrint("%wwCANCEL", (bx + (unsigned int)BrImg_D0E0.w + 6) >> 1, (y + 18) >> 1);
+  BrImageDrawAt(&BrImg_D0B0, 0xd3, y);
+  BrImageDrawAt(&BrImg_D0E0, bx, y);
   BrPadStickToButtons(&D_8036A8E0[D_8028DBBC]);
   if (D_8036A8E0[D_8028DBBC].pressed & 1) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 1);
@@ -400,7 +379,7 @@ void BrPaintMirrorMenu(void)
   }
   if (D_8036A8E0[D_8028DBBC].pressed & 0x10) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x10);
-    D_8028CFBC = D_8028DBB8;
+    BrImg_CF90.kind = D_8028DBB8;
     if (D_8028DBB8 == 0) {
       if (D_8028DBCC != 0) {
         BrPaintMirrorSide();
@@ -410,7 +389,7 @@ void BrPaintMirrorMenu(void)
     }
   } else if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x20);
-    D_8028CFBC = 0;
+    BrImg_CF90.kind = 0;
     D_8028DBE0 = 0;
     D_8028DB60 = D_8028DB64;
   }

@@ -38,8 +38,6 @@ extern int D_80271FBC;
 extern int D_80271FC0;
 extern float D_80271FC4;
 extern int D_80272070;
-extern BrRomImage D_802722C0;            /* the main menu's panel */
-extern MenuItem *D_80272360[];
 extern int D_80272380;
 extern unsigned char D_802724F4;
 extern int D_80316380;
@@ -103,13 +101,13 @@ void BrMainMenu(void)
     D_80271FA4 = -1;
     D_80271FA0 = -1;
     D_8026FF08 = 2;
-    BrFrontMenuEnter(D_80272360, &D_80316380);
+    BrFrontMenuEnter(BrMenuMain, &D_80316380);
     if (D_802A49C0 < 8) {
       BrMusicStop();
       BrRomUnpack((unsigned char *)&D_80025C00, D_000EBC00, 0);
       BrMusicStart((unsigned char *)&D_80025C00, (unsigned char *)D_802AC400);
     }
-    D_80271FB0 = &D_802722C0;
+    D_80271FB0 = &BrRomImgMainPanel;
     D_80271FB4 = 25;
     D_80271FB8 = 14;
     D_80271FBC = 280;
@@ -129,7 +127,7 @@ void BrMainMenu(void)
     }
     D_80272384 = 1;
   }
-  switch (BrMenu("TOP GEAR RALLY", D_80316380, D_80272360, &D_80316384, 0, 0, 0, 0, 0x40, 0x40, 0x40)) {
+  switch (BrMenu("TOP GEAR RALLY", D_80316380, BrMenuMain, &D_80316384, 0, 0, 0, 0, 0x40, 0x40, 0x40)) {
   case 1:
     D_80272070 = 0;
     switch (D_80316384) {

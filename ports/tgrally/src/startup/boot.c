@@ -947,7 +947,7 @@ void BrTrackLoad(int track)
   BrTrackObj *objs;
   static unsigned int lists[1 + 0x800];
 
-  size = BrRomReadSize(D_80270854[track].x14);
+  size = BrRomReadSize(BrTracks[track].x14);
   if (size > BR_TRACK_BLOB) {
     sprintf(buf, "Track %d too big (%d vs. %d)", track, size, BR_TRACK_BLOB);
     BrFatal(buf);
@@ -955,14 +955,14 @@ void BrTrackLoad(int track)
     tgr_print("Loading track %d (%d / %d)\n", track, size, BR_TRACK_BLOB);
   }
   memset(tgr_trackblob, 0, sizeof tgr_trackblob);
-  BrRomUnpack(tgr_trackblob, D_80270854[track].x14, 0);
+  BrRomUnpack(tgr_trackblob, BrTracks[track].x14, 0);
   trk_build(lists);
-  BrRomRead(D_80373EB0, D_80270854[track].x1c, 0x20);
-  BrRomUnpack((unsigned char *)D_803736B0, D_80270854[track].x1c + 0x20, 0);
-  BrRomRead(D_803746D0, D_80270854[track].x24, 0x20);
-  BrRomUnpack((unsigned char *)D_80373ED0, D_80270854[track].x24 + 0x20, 0);
-  D_8028A87C = D_80270854[track].x14;
-  D_8028A880 = D_80270854[track].x14 + BrRomReadWord(D_80270854[track].x14);
+  BrRomRead(D_80373EB0, BrTracks[track].x1c, 0x20);
+  BrRomUnpack((unsigned char *)D_803736B0, BrTracks[track].x1c + 0x20, 0);
+  BrRomRead(D_803746D0, BrTracks[track].x24, 0x20);
+  BrRomUnpack((unsigned char *)D_80373ED0, BrTracks[track].x24 + 0x20, 0);
+  D_8028A87C = BrTracks[track].x14;
+  D_8028A880 = BrTracks[track].x14 + BrRomReadWord(BrTracks[track].x14);
   D_8028AA7C = -1;
   D_8028AA88 = -1;
   n = 0;
@@ -1005,7 +1005,7 @@ void BrTrackLoad(int track)
 /* @implements 0x8021E180 tgr BrTrackIsPresent */
 int BrTrackIsPresent(int n)
 {
-  return n < D_8028AE04 && D_80270854[n].present != 0;
+  return n < D_8028AE04 && BrTracks[n].present != 0;
 }
 
 /* WHAT IT DOES: Wait for the next vertical retrace. */

@@ -38,15 +38,6 @@ extern float D_80270794[];      /* countdown beep times (the state-2 timer runs 
 
 #include "tgr/track.h"
 
-typedef struct BrTimeLimit {    /* time allowed per difficulty and car class (0x1C bytes) */
-  float secs;
-  char pad04[0x18];
-} BrTimeLimit;
-typedef struct BrTrackTimes {
-  char pad00[0x44];
-  BrTimeLimit limit[4][3];      /* 0x44  [class][difficulty] */
-} BrTrackTimes;
-extern BrTrackTimes *D_80271D1C[];  /* per track (the same records as D_80270854) */
 
 typedef struct BrTip {          /* a demo caption (0x20 bytes) */
   const char *title;
@@ -510,7 +501,7 @@ void BrRaceTick(void)
     if (D_8026FF18 == 5) {
       D_8028A8AC = 0;
     } else {
-      D_8028A8AC = !!(((MenuItem *)D_80271D1C[D_8028B940])->flags & 0x10);
+      D_8028A8AC = !!(BrTracks[D_8028B940].item.flags & 0x10);
     }
     if (D_8026FF18 != 4 && D_80270788 == 0) {
       BrRumbleProbe();
@@ -795,7 +786,7 @@ void BrRaceTick(void)
           if (s > 2 || s < 0) {
             s = 0;
           }
-          car->xfa4 = D_80271D1C[D_8028B940]->limit[car->xe34][s].secs;
+          car->xfa4 = BrTracks[D_8028B940].award[car->xe34][s][6];
         }
         car->msgATime = 1.0f;
         switch (D_80315E78) {

@@ -33,8 +33,6 @@ extern unsigned char D_8028DBB4;        /* the paint shop's step */
 extern unsigned char D_8028DBBC;        /* the controller */
 extern unsigned char D_8028DBD4;        /* the mixer is open */
 extern unsigned char D_8028DCE0;         /* the channel being mixed (the arena: tools/globals.py) */
-extern BrImage D_8028D0B0;              /* the A button */
-extern BrImage D_8028D0E0;              /* the B button */
 void BrBevelPanel(int, int, int, int, int, char, char, unsigned char, unsigned char, unsigned char);
 void BrFillRect(int x, int y, int w, int h, unsigned char r, unsigned char g, unsigned char b);
 void BrTextSetFont(int size);
@@ -79,9 +77,9 @@ void BrPaintColourMix(void)
   unsigned int ch;
 
   chan = &D_8028DCE0;
-  bx = 0x151 - D_8028D0E0.w;
+  bx = 0x151 - BrImg_D0E0.w;
   step = 0;
-  yb = 0x122 - D_8028D0B0.h;
+  yb = 0x122 - BrImg_D0B0.h;
   BrBevelPanel(0xad, 0xb6, 0x126, 0x74, 3, 0, 0, 0x80, 0x80, 0x80);
   BrBevelPanel(0xbb, 0xc2, 0x3c, 0x3c, 1, 0, 1, D_80369B98[D_8028DB58].c[0], D_80369B98[D_8028DB58].c[1],
                D_80369B98[D_8028DB58].c[2]);
@@ -121,13 +119,13 @@ void BrPaintColourMix(void)
     sprintf(buf, "%d", D_80369B98[D_8028DB58].c[i]);
     BrTextPrint(buf, 0xe2, ty);
   }
-  BrImageDrawAt(&D_8028D0B0, 0xe5, yb);
-  BrImageDrawAt(&D_8028D0E0, bx, yb);
+  BrImageDrawAt(&BrImg_D0B0, 0xe5, yb);
+  BrImageDrawAt(&BrImg_D0E0, bx, yb);
   BrTextAlignLeft();
   BrTextSetFont(10);
   ty = (yb + 0x12) >> 1;
-  BrTextPrint("%wwOK", ((unsigned int)D_8028D0B0.w + 0xeb) >> 1, ty);
-  BrTextPrint("%wwCANCEL", (bx + (unsigned int)D_8028D0E0.w + 6) >> 1, ty);
+  BrTextPrint("%wwOK", ((unsigned int)BrImg_D0B0.w + 0xeb) >> 1, ty);
+  BrTextPrint("%wwCANCEL", (bx + (unsigned int)BrImg_D0E0.w + 6) >> 1, ty);
   BrPadStickRepeatPos(&D_8036A8E0[D_8028DBBC].pressed, &D_8036A8E0[D_8028DBBC].repeat[0], &D_8036A8E0[D_8028DBBC].axis[1], 8);
   BrPadStickRepeatNeg(&D_8036A8E0[D_8028DBBC].pressed, &D_8036A8E0[D_8028DBBC].repeat[1], &D_8036A8E0[D_8028DBBC].axis[1], 2);
   mag = D_8036A8E0[D_8028DBBC].axis[0] < 0.0 ? -D_8036A8E0[D_8028DBBC].axis[0] : D_8036A8E0[D_8028DBBC].axis[0];

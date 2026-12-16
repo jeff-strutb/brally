@@ -35,11 +35,7 @@ void BrEntPaintTexture(char *model, int r, int g, int b);
 void BrCarPlaceAt(BrCar *car, float m[4][4]);
 void BrCarSetVel(BrCar *car, float x, float y, float z);
 
-typedef struct BrTrackAwards {
-  char pad00[0x2C];
-  float award[4][3][7];         /* 0x2C  [car class][difficulty][checkpoint]; [6] is the start time */
-} BrTrackAwards;
-extern BrTrackAwards *D_80271D1C[];     /* per track */
+#include "tgr/menu.h"
 extern int D_8028B304;                  /* laps in the race */
 extern int D_8028B300;                  /* cars finished */
 extern int D_8028B940;                  /* the track */
@@ -503,7 +499,7 @@ void BrRaceGateStep(BrRaceEnt *drv)
         if (w >= 3 || w < 0) {
           w = 0;
         }
-        c->xfa4 += D_80271D1C[D_8028B940]->award[D_8031B760[0].xe34][w][iNext];
+        c->xfa4 += BrTracks[D_8028B940].award[D_8031B760[0].xe34][w][iNext];
         if (D_8026FF08 == 1) {
           sprintf(c->xfc0, "%%ry");
           BrTimeFormat(c->xfc0 + 3, c->xfa4);

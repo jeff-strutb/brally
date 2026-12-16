@@ -40,14 +40,11 @@ extern int D_80271FB4;
 extern int D_80271FB8;
 extern int D_80271FBC;
 extern int D_80271FC0;
-extern BrRomImage D_8027205C;
 MenuItem **tgr_keys_items(MenuItem **game);   /* port: Keys and Pad after the controller row (keysmenu.c) */
 int tgr_keys_row(int result, int row);
-extern MenuItem *D_80272468[];
 extern int D_803163A8;
 extern char D_803163B0[24];
 extern char D_803163C8[24];
-extern MenuItem D_802723DC[];
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Turn the music up one notch on the options screen (to at
@@ -162,10 +159,10 @@ void BrOptionsScreen(void)
   if (D_802724E0 <= 0) {
     D_80271FA4 = -1;
     D_80271FA0 = -1;
-    BrFrontMenuEnter(tgr_keys_items(D_80272468), &D_803163A8);   /* port: with Keys and Pad */
+    BrFrontMenuEnter(tgr_keys_items(BrMenuOptions), &D_803163A8);   /* port: with Keys and Pad */
     BrPaintShopMemInit();
     D_80271FC8 = BrOptionsDrawHelp;
-    D_80271FB0 = &D_8027205C;
+    D_80271FB0 = &BrRomImgPanel;
 #if TGR_REGION_JPN
     D_80271FB4 = 25;
     D_80271FB8 = 14;
@@ -187,23 +184,23 @@ void BrOptionsScreen(void)
   }
   sprintf(D_803163B0, "BGM Volume: %d", D_802723D0[0]);
   sprintf(D_803163C8, "SFX Volume: %d", D_802723D0[1]);
-  D_802723DC[0].label = tgr_addr32(D_803163B0);
-  D_802723DC[1].label = tgr_addr32(D_803163C8);
+  BrOptionRows[0].label = D_803163B0;
+  BrOptionRows[1].label = D_803163C8;
   if (D_802723D0[2] != 0) {
 #if TGR_REGION_JPN
-    D_802723DC[2].label = tgr_addr32("Units: MILE/H");
+    BrOptionRows[2].label = "Units: MILE/H";
 #else
-    D_802723DC[2].label = tgr_addr32("Units: mph");
+    BrOptionRows[2].label = "Units: mph";
 #endif
   } else {
 #if TGR_REGION_JPN
-    D_802723DC[2].label = tgr_addr32("Units: KM/H");
+    BrOptionRows[2].label = "Units: KM/H";
 #else
-    D_802723DC[2].label = tgr_addr32("Units: kph");
+    BrOptionRows[2].label = "Units: kph";
 #endif
   }
   {
-  int res = BrMenu("OPTIONS", D_803163A8, tgr_keys_items(D_80272468), &D_803163AC, 0, 0, 0, 0, 0x80, 0x40, 0x20);
+  int res = BrMenu("OPTIONS", D_803163A8, tgr_keys_items(BrMenuOptions), &D_803163AC, 0, 0, 0, 0, 0x80, 0x40, 0x20);
   int keep = D_803163AC;               /* port: the game's switch sees its own row numbers */
   D_803163AC = tgr_keys_row(res, keep);
   switch (D_803163AC < 0 ? 0 : res) {

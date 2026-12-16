@@ -1,6 +1,7 @@
 /* paintshop.c -- the paint shop
  */
 #include "tgr/common.h"
+#include "tgr/load.h"
 #include "tgr/car.h"
 #include "tgr/pad.h"
 #include "tgr/gbi.h"
@@ -36,11 +37,7 @@ typedef struct BrPaintBox {
   int w;                        /* 0x24  may be negative (mirrored) */
   int h;                        /* 0x28 */
 } BrPaintBox;
-extern BrPaintState D_8028D110;
-extern BrPaintBrush D_8028D290;
 int BrPaintCursorInRect(int *r);
-extern int D_8028D12C;
-extern int D_8028D130;
 extern unsigned char D_8028DBBC;
 extern unsigned char D_8028DBC4;
 extern unsigned char D_8028DBE8;
@@ -56,6 +53,7 @@ void BrFillRect(int x, int y, int w, int h, unsigned char r, unsigned char g, un
 void BrFillFrame(int x, int y, int w, int h, int t, unsigned char r, unsigned char g, unsigned char b);
 extern BrPaintRect D_8028D480;
 extern BrPaintRect D_8028D490;
+extern BrPaintRect D_8028D4A0[];
 extern BrPaintSwatch D_80369B98[16];
 extern unsigned char D_8028DB58;       /* the chosen palette colour */
 extern unsigned short *D_8028DB90;     /* the decal palette, RGBA5551 */
@@ -74,7 +72,6 @@ extern unsigned char D_8028DBD0;        /* the view is turning */
 extern unsigned char D_8028DB6C;        /* the view it turns from */
 extern unsigned char D_8028DB70;
 extern unsigned char D_8028DAC0;        /* the chosen preset */
-extern BrPaintRect D_8028D4A0[];
 extern BrPaintRect D_8028DAC4;
 extern unsigned short D_8028DBB0;       /* frames into the turn (16 in all) */
 extern BrVec3 D_8028DC08[];             /* the preset view directions */
@@ -99,8 +96,6 @@ extern void *D_8028DB08;           /* BrImage * */
 extern unsigned char D_8028DB54;
 extern unsigned char D_8028DB64;
 extern unsigned char D_8028DB60;
-extern unsigned char D_8028CF5C;
-extern unsigned char D_8028CF8C;
 extern unsigned char D_8028DBC0;
 extern unsigned char D_8028DBC8;
 extern unsigned char D_8028DBCC;
@@ -109,10 +104,8 @@ extern unsigned char D_8028DBD8;
 extern unsigned char D_8028DBE0;
 extern unsigned char D_8028DBE4;
 extern unsigned char D_8028DBEC;
-extern void *D_8028DB0C[];             /* per decal slot (BrImage *) */
 void BrPaintDecalCommit(void);
 unsigned char BrPaintPeek(unsigned char *tex, int x, int y);
-extern unsigned char D_8028CFBC;         /* pending flip: 1 left-right, 2 top-bottom */
 extern unsigned char D_80369DAB;        /* the mirrored view */
 void BrFillPoint(int x, int y, unsigned char c);
 extern unsigned char D_8028DAB8;        /* the two dash colours */
@@ -130,8 +123,6 @@ typedef struct BrGlyph {
 } BrGlyph;
 void BrImageDrawPart(BrImage *img, int s, int t, int sw, int th, int x, int y, int w, int h,
                      unsigned char r, unsigned char g, unsigned char b);
-extern unsigned char D_8028CF2C;
-extern BrImage D_8028D2C0;
 extern BrGlyph D_8028D540[50];
 extern unsigned char D_8028DB5C;
 extern unsigned char D_8028DBA8;
@@ -145,27 +136,19 @@ void BrTextHighlightOff(void);
 void BrTextSetColours(int r, int g, int b, int a, int x, int y);
 void BrTextPrint(char *s, int x, int y);
 void BrImageDrawAt(BrImage *img, int x, int y);
-extern BrImage D_8028D0B0;              /* the A button */
-extern BrImage D_8028D0E0;              /* the B button */
 extern float D_802AB260;
 extern float D_802AB264;
 void BrImageDrawRect(BrImage *img, int x, int y, int w, int h, unsigned char r, unsigned char g, unsigned char b);
 void BrTextAlignCentre(void);
 extern unsigned char D_8028DBB8;       /* the chosen decal style */
-extern BrImage *D_8028DB34[4];         /* the four style pictures */
 typedef struct { TgrAddr n[4]; } BrPaintNames;   /* char * */
 extern BrPaintNames D_8028DCF4;        /* the four style names */
-extern BrImage *D_8028DB44[4];         /* the four oval style pictures */
 extern BrPaintNames D_8028DD04;        /* and their names */
-extern BrImage D_8028D230;              /* the on-screen keyboard */
-extern BrImage D_8028D260;              /* the text box under it */
 extern unsigned char D_8028DBA4;        /* the key under the cursor */
 extern char D_80369EA8[];               /* the typed text */
 void BrImageDrawTinted(BrImage *img, unsigned char r, unsigned char g, unsigned char b);
-extern BrImage D_8028D410;              /* the round brush picture */
 typedef struct { TgrAddr n[2]; } BrPaintNames2;   /* char * */
 extern BrPaintNames2 D_8028DCE4;       /* "ROUND BRUSH", "SQUARE BRUSH" */
-extern unsigned char D_8028CE9C;        /* the chosen brush shape */
 extern unsigned char *D_8028DB84;         /* a scratch copy of the decal */
 typedef struct { int y, xl, xr, dy; } BrFillSeg;
 int BrPaintCursorInBox(BrPaintBox *);               /* defined below */
@@ -539,20 +522,20 @@ void BrPakMessage(int msg, char op, char mode)
 /* @implements 0x80244BA8 tgr BrPaintReset */
 void BrPaintReset(void)
 {
-  D_8028D110.x = 0xf4;
-  D_8028D110.y = 0x110;
+  BrImg_D110.x = 0xf4;
+  BrImg_D110.y = 0x110;
   D_8028DB68 = 2;
   D_8028DB6C = D_8028DB68;
   D_8028DB74 = D_8028DB68;
-  D_8028DB08 = D_8028DB0C[D_8028DB68];
+  D_8028DB08 = BrImgsDecal[D_8028DB68];
   D_8028DAC0 = 2;
   D_8028DB54 = 0;
   D_8028DB58 = 3;
   D_8028DB64 = 1;
   D_8028DB60 = 1;
   D_8028DBB0 = 0;
-  D_8028CF5C = 0;
-  D_8028CF8C = 0;
+  BrImg_CF30.kind = 0;
+  BrImg_CF60.kind = 0;
   D_8028DBB4 = 0;
   D_8028DBC0 = 0;
   D_8028DBC4 = 0;
@@ -641,8 +624,8 @@ void BrPaintExitPrompt(void)
       D_8028DBE8 = 1;
       BrFadeTo(0, D_802AB260);
     } else {
-      y = 285 - D_8028D0B0.w;
-      bx = 361 - D_8028D0E0.w;
+      y = 285 - BrImg_D0B0.w;
+      bx = 361 - BrImg_D0E0.w;
       BrBevelPanel(0xbf, 0xbb, 0x102, 0x6a, 3, 0, 0, 0x80, 0x80, 0x80);
 #if TGR_REGION_JPN
       BrTextHighlightOff();
@@ -668,10 +651,10 @@ void BrPaintExitPrompt(void)
       BrTextPrint("EXIT ANYWAY?", 103, 123);
 #endif
       BrTextSetFont(10);
-      BrTextPrint("%wwYES", (D_8028D0B0.drawW + 249) >> 1, (y + 18) >> 1);
-      BrTextPrint("%wwNO", (bx + D_8028D0E0.drawW + 8) >> 1, (y + 18) >> 1);
-      BrImageDrawAt(&D_8028D0B0, 243, y);
-      BrImageDrawAt(&D_8028D0E0, bx, y);
+      BrTextPrint("%wwYES", (BrImg_D0B0.drawW + 249) >> 1, (y + 18) >> 1);
+      BrTextPrint("%wwNO", (bx + BrImg_D0E0.drawW + 8) >> 1, (y + 18) >> 1);
+      BrImageDrawAt(&BrImg_D0B0, 243, y);
+      BrImageDrawAt(&BrImg_D0E0, bx, y);
       pad = &D_8036A8E0[D_8028DBBC];
       if (*pad & 0x10) {
         BrPadConsume(pad, 0x10);
@@ -712,32 +695,32 @@ void BrPaintKeyboard(void)
 
   D_8028DBD8 = 0;
   D_8028DBC8 = 0;
-  BrImageDrawTinted(&D_8028D260, 0xe0, 0xe0, 0xe0);
-  if (D_8028D290.flash != 0) {
-    D_8028D290.flash = 0;
+  BrImageDrawTinted(&BrImg_D260, 0xe0, 0xe0, 0xe0);
+  if (BrImg_D290.flash != 0) {
+    BrImg_D290.flash = 0;
     if (D_8028DBB0 > 0) {
       D_8028DBB0--;
     }
     if (D_8028DBB0 == 0) {
-      BrImageDrawTinted((BrImage *)&D_8028D290, 0x20, 200, 0xff);
+      BrImageDrawTinted((BrImage *)&BrImg_D290, 0x20, 200, 0xff);
     } else {
-      BrImageDrawTinted((BrImage *)&D_8028D290, 0xff, 0xeb, 0);
+      BrImageDrawTinted((BrImage *)&BrImg_D290, 0xff, 0xeb, 0);
     }
   }
-  BR_IMAGE_DRAW(&D_8028D230);
-  x = D_8028D230.x;
-  y = D_8028D230.y + D_8028D230.h + 32;
-  BrImageDrawRect(&D_8028D260, x, y, 200, 48, 0xe0, 0xe0, 0xe0);
+  BR_IMAGE_DRAW(&BrImg_D230);
+  x = BrImg_D230.x;
+  y = BrImg_D230.y + BrImg_D230.h + 32;
+  BrImageDrawRect(&BrImg_D260, x, y, 200, 48, 0xe0, 0xe0, 0xe0);
   BrFillFrame(x, y, 200, 48, 2, 0xff, 0xff, 0xff);
-  if (BrPaintCursorInBox((int *)&D_8028D260) != 0) {
+  if (BrPaintCursorInBox((int *)&BrImg_D260) != 0) {
     for (i = 0; i < 50; i++) {
       if (BrPaintCursorInBrush(&D_8028D540[i].x0) != 0) {
         D_8028DBA4 = i;
-        D_8028D290.flash = 1;
-        D_8028D290.x = D_8028D540[i].x0;
-        D_8028D290.y = D_8028D540[i].x4;
+        BrImg_D290.flash = 1;
+        BrImg_D290.x = D_8028D540[i].x0;
+        BrImg_D290.y = D_8028D540[i].x4;
       }
-      if (BrPaintCursorInBox((int *)&D_8028D290) != 0 && ((pad = &D_8036A8E0[D_8028DBBC])->pressed & 0x8010)) {
+      if (BrPaintCursorInBox((int *)&BrImg_D290) != 0 && ((pad = &D_8036A8E0[D_8028DBBC])->pressed & 0x8010)) {
         BrPadConsume((unsigned int *)pad, 0x8010);
         D_8028DBB0 = 3;
         if (D_8028DBA4 == 49) {
@@ -810,37 +793,37 @@ void BrPaintStickMove(void)
     if (a >= D_802AB20C) {
       if (BrPaintCursorInRect((int *)&D_8028DB94) != 0 && D_8028DBC4 == 0) {
         pad = &D_8036A8E0[D_8028DBBC];
-        D_8028D110.x += (int)(pad->axis[0] * 6.0f);
+        BrImg_D110.x += (int)(pad->axis[0] * 6.0f);
       } else {
         pad = &D_8036A8E0[D_8028DBBC];
-        D_8028D110.x += (int)(pad->axis[0] * 12.0f);
+        BrImg_D110.x += (int)(pad->axis[0] * 12.0f);
       }
     } else if (pad->pressed & 0x201) {
-      D_8028D110.x++;
+      BrImg_D110.x++;
     } else if (pad->pressed & 0x804) {
-      D_8028D110.x--;
+      BrImg_D110.x--;
     }
     a = pad->axis[1] < 0.0 ? -pad->axis[1] : pad->axis[1];
     if (a >= D_802AB210) {
       if (BrPaintCursorInRect((int *)&D_8028DB94) != 0 && D_8028DBC4 == 0) {
-        D_8028D110.y -= (int)(D_8036A8E0[D_8028DBBC].axis[1] * 6.0f);
+        BrImg_D110.y -= (int)(D_8036A8E0[D_8028DBBC].axis[1] * 6.0f);
       } else {
-        D_8028D110.y -= (int)(D_8036A8E0[D_8028DBBC].axis[1] * 12.0f);
+        BrImg_D110.y -= (int)(D_8036A8E0[D_8028DBBC].axis[1] * 12.0f);
       }
     } else if (pad->pressed & 0x402) {
-      D_8028D110.y++;
+      BrImg_D110.y++;
     } else if (pad->pressed & 0x108) {
-      D_8028D110.y--;
+      BrImg_D110.y--;
     }
-    if (D_8028D110.x >= 610) {
-      D_8028D110.x = 609;
-    } else if (D_8028D110.x < 31) {
-      D_8028D110.x = 31;
+    if (BrImg_D110.x >= 610) {
+      BrImg_D110.x = 609;
+    } else if (BrImg_D110.x < 31) {
+      BrImg_D110.x = 31;
     }
-    if (D_8028D110.y < 22) {
-      D_8028D110.y = 22;
-    } else if (D_8028D110.y > 458) {
-      D_8028D110.y = 458;
+    if (BrImg_D110.y < 22) {
+      BrImg_D110.y = 22;
+    } else if (BrImg_D110.y > 458) {
+      BrImg_D110.y = 458;
     }
   }
 }
@@ -851,7 +834,7 @@ void BrPaintStickMove(void)
 /* @implements 0x8024D374 tgr BrPaintCursorInBox */
 int BrPaintCursorInBox(BrPaintBox *b)
 {
-  if (b->x <= D_8028D110.x && D_8028D110.x <= b->x + (b->w > 0 ? b->w : -b->w) && b->y <= D_8028D110.y && D_8028D110.y <= b->y + b->h) {
+  if (b->x <= BrImg_D110.x && BrImg_D110.x <= b->x + (b->w > 0 ? b->w : -b->w) && b->y <= BrImg_D110.y && BrImg_D110.y <= b->y + b->h) {
     return 1;
   }
   return 0;
@@ -862,7 +845,7 @@ int BrPaintCursorInBox(BrPaintBox *b)
 /* @implements 0x8024D3F0 tgr BrPaintCursorInRect */
 int BrPaintCursorInRect(int *r)
 {
-  if (r[0] <= D_8028D110.x && D_8028D110.x <= r[2] + r[0] && r[1] <= D_8028D110.y && D_8028D110.y <= r[3] + r[1]) {
+  if (r[0] <= BrImg_D110.x && BrImg_D110.x <= r[2] + r[0] && r[1] <= BrImg_D110.y && BrImg_D110.y <= r[3] + r[1]) {
     return 1;
   }
   return 0;
@@ -873,7 +856,7 @@ int BrPaintCursorInRect(int *r)
 /* @implements 0x8024D45C tgr BrPaintCursorInRect2 */
 int BrPaintCursorInRect2(int *r)
 {
-  if (r[0] <= D_8028D110.x && D_8028D110.x <= r[2] + r[0] && r[1] <= D_8028D110.y && D_8028D110.y <= r[3] + r[1]) {
+  if (r[0] <= BrImg_D110.x && BrImg_D110.x <= r[2] + r[0] && r[1] <= BrImg_D110.y && BrImg_D110.y <= r[3] + r[1]) {
     return 1;
   }
   return 0;
@@ -884,7 +867,7 @@ int BrPaintCursorInRect2(int *r)
 /* @implements 0x8024D4C8 tgr BrPaintCursorInBrush */
 int BrPaintCursorInBrush(int *r)
 {
-  if (r[0] <= D_8028D110.x && D_8028D110.x <= r[0] + D_8028D290.w && r[1] <= D_8028D110.y && D_8028D110.y <= r[1] + D_8028D290.h) {
+  if (r[0] <= BrImg_D110.x && BrImg_D110.x <= r[0] + BrImg_D290.drawW && r[1] <= BrImg_D110.y && BrImg_D110.y <= r[1] + BrImg_D290.drawH) {
     return 1;
   }
   return 0;
@@ -958,11 +941,11 @@ void BrPaintBrushSelect(void)
 #if !TGR_REGION_JPN
   names = D_8028DCE4;
 #endif
-  y = 322 - D_8028D0B0.w;
-  bx = 349 - D_8028D0E0.w;
+  y = 322 - BrImg_D0B0.w;
+  bx = 349 - BrImg_D0E0.w;
   BrBevelPanel(200, 0x96, 0xf0, 0xb4, 3, 0, 0, 0x80, 0x80, 0x80);
   if (D_8028DBC0 != 0) {
-    D_8028DBB8 = D_8028CE9C;
+    D_8028DBB8 = BrImg_CE70.kind;
     D_8028DBC0 = 0;
   }
   BrTextSetFont(15);
@@ -970,14 +953,14 @@ void BrPaintBrushSelect(void)
   BrTextHighlightOff();
   BrTextPrint("%rySELECT STYLE", 159, 91);
   if (D_8028DBB8 == 0) {
-    BrImageDrawRect(&D_8028D410, 250, 200, D_8028D410.drawW, D_8028D410.drawH, 0x20, 200, 0xff);
+    BrImageDrawRect(&BrImg_D410, 250, 200, BrImg_D410.drawW, BrImg_D410.drawH, 0x20, 200, 0xff);
   } else {
-    BrImageDrawRect(&D_8028D410, 250, 200, D_8028D410.drawW, D_8028D410.drawH, 0, 0, 0);
+    BrImageDrawRect(&BrImg_D410, 250, 200, BrImg_D410.drawW, BrImg_D410.drawH, 0, 0, 0);
   }
   if (D_8028DBB8 == 1) {
-    BrFillRect(D_8028D410.drawW + 276, 202, 38, 38, 0x20, 200, 0xff);
+    BrFillRect(BrImg_D410.drawW + 276, 202, 38, 38, 0x20, 200, 0xff);
   } else {
-    BrFillRect(D_8028D410.drawW + 276, 202, 38, 38, 0, 0, 0);
+    BrFillRect(BrImg_D410.drawW + 276, 202, 38, 38, 0, 0, 0);
   }
 #if !TGR_REGION_JPN
   BrBevelPanel(0xe0, 0xff, 0xc0, 0x1e, 1, 1, 1, 0x80, 0x80, 0x80);
@@ -987,12 +970,12 @@ void BrPaintBrushSelect(void)
 #if !TGR_REGION_JPN
   BrTextPrint(TGR_PTR(char *, names.n[D_8028DBB8]), 159, 138);
 #endif
-  BrImageDrawAt(&D_8028D0B0, 216, y);
-  BrImageDrawAt(&D_8028D0E0, bx, y);
+  BrImageDrawAt(&BrImg_D0B0, 216, y);
+  BrImageDrawAt(&BrImg_D0E0, bx, y);
   BrTextSetFont(10);
   BrTextAlignLeft();
-  BrTextPrint("%wwSELECT", (unsigned int)(D_8028D0B0.w + 222) >> 1, (y + 18) >> 1);
-  BrTextPrint("%wwCANCEL", (unsigned int)(bx + D_8028D0E0.w + 6) >> 1, (y + 18) >> 1);
+  BrTextPrint("%wwSELECT", (unsigned int)(BrImg_D0B0.w + 222) >> 1, (y + 18) >> 1);
+  BrTextPrint("%wwCANCEL", (unsigned int)(bx + BrImg_D0E0.w + 6) >> 1, (y + 18) >> 1);
   BrPadStickToButtons(&D_8036A8E0[D_8028DBBC]);
   if (D_8036A8E0[D_8028DBBC].pressed & 5) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 5);
@@ -1000,7 +983,7 @@ void BrPaintBrushSelect(void)
   }
   if (D_8036A8E0[D_8028DBBC].pressed & 0x10) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x10);
-    D_8028CE9C = D_8028DBB8;
+    BrImg_CE70.kind = D_8028DBB8;
     D_8028DBE0 = 0;
   } else if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x20);
@@ -1136,33 +1119,33 @@ void BrPaintTextStamp(int sx, int sy)
     }
     u0 = D_80369E68[i]->off + g * 16;
     u1 = D_80369E68[i]->w + u0;
-    if (D_8028CF2C != 0) {
-      for (row = 0; row < D_8028D2C0.h; row++) {
+    if (BrImg_CF00.kind != 0) {
+      for (row = 0; row < BrImg_D2C0.h; row++) {
         for (u = u0; u <= u1; u++) {
           px = u - u0 + x;
           if (px >= 0 && px < D_8028DB88 && row + sy >= 0 && row + sy < D_8028DB8C) {
-            o = (u >> 1) + row * ((unsigned int)D_8028D2C0.w >> 1);
+            o = (u >> 1) + row * ((unsigned int)BrImg_D2C0.w >> 1);
             if (u & 1) {
-              if ((TGR_PTR(unsigned char *, D_8028D2C0.data)[o] & 0xf) == 0xf) {
+              if ((TGR_PTR(unsigned char *, BrImg_D2C0.data)[o] & 0xf) == 0xf) {
                 BrPaintPlot(px + 1, row + sy - 1, D_8028DB5C);
               }
-            } else if (TGR_PTR(unsigned char *, D_8028D2C0.data)[o] >> 4 == 0xf) {
+            } else if (TGR_PTR(unsigned char *, BrImg_D2C0.data)[o] >> 4 == 0xf) {
               BrPaintPlot(px + 1, row + sy - 1, D_8028DB5C);
             }
           }
         }
       }
     }
-    for (row = 0; row < D_8028D2C0.h; row++) {
+    for (row = 0; row < BrImg_D2C0.h; row++) {
       for (u = u0; u <= u1; u++) {
         px = u - u0 + x;
         if (px >= 0 && px < D_8028DB88 && row + sy >= 0 && row + sy < D_8028DB8C) {
-          o = (u >> 1) + row * ((unsigned int)D_8028D2C0.w >> 1);
+          o = (u >> 1) + row * ((unsigned int)BrImg_D2C0.w >> 1);
           if (u & 1) {
-            if ((TGR_PTR(unsigned char *, D_8028D2C0.data)[o] & 0xf) == 0xf) {
+            if ((TGR_PTR(unsigned char *, BrImg_D2C0.data)[o] & 0xf) == 0xf) {
               BrPaintPlot(px, row + sy, D_8028DB58);
             }
-          } else if (TGR_PTR(unsigned char *, D_8028D2C0.data)[o] >> 4 == 0xf) {
+          } else if (TGR_PTR(unsigned char *, BrImg_D2C0.data)[o] >> 4 == 0xf) {
             BrPaintPlot(px, row + sy, D_8028DB58);
           }
         }
@@ -1198,22 +1181,22 @@ void BrPaintStyleSelect(void)
 #if !TGR_REGION_JPN
   names = D_8028DCF4;
 #endif
-  y = 323 - D_8028D0B0.w;
-  bx = 353 - D_8028D0E0.w;
+  y = 323 - BrImg_D0B0.w;
+  bx = 353 - BrImg_D0E0.w;
   BrBevelPanel(0x9f, 0x95, 0x142, 0xb6, 3, 0, 0, 0x80, 0x80, 0x80);
   BrTextSetFont(16);
   BrTextAlignCentre();
   BrTextHighlightOff();
   BrTextPrint("%rySELECT STYLE", 159, 92);
   if (D_8028DBC0 != 0) {
-    D_8028DBB8 = D_8028CF5C;
+    D_8028DBB8 = BrImg_CF30.kind;
     D_8028DBC0 = 0;
   }
   for (i = 0; i < 4; i++) {
     if (i == D_8028DBB8) {
-      BrImageDrawRect(D_8028DB34[i], i * 76 + 175, 203, D_8028DB34[i]->drawW, D_8028DB34[i]->drawH, 0x20, 200, 0xff);
+      BrImageDrawRect(BrImgsStyleRect[i], i * 76 + 175, 203, BrImgsStyleRect[i]->drawW, BrImgsStyleRect[i]->drawH, 0x20, 200, 0xff);
     } else {
-      BrImageDrawAt(D_8028DB34[i], i * 76 + 175, 203);
+      BrImageDrawAt(BrImgsStyleRect[i], i * 76 + 175, 203);
     }
   }
 #if !TGR_REGION_JPN
@@ -1227,10 +1210,10 @@ void BrPaintStyleSelect(void)
 #endif
   BrTextSetFont(10);
   BrTextAlignLeft();
-  BrTextPrint("%wwSELECT", (unsigned int)(D_8028D0B0.w + 219) >> 1, (y + 18) >> 1);
-  BrTextPrint("%wwCANCEL", (unsigned int)(bx + D_8028D0E0.w + 6) >> 1, (y + 18) >> 1);
-  BrImageDrawAt(&D_8028D0B0, 213, y);
-  BrImageDrawAt(&D_8028D0E0, bx, y);
+  BrTextPrint("%wwSELECT", (unsigned int)(BrImg_D0B0.w + 219) >> 1, (y + 18) >> 1);
+  BrTextPrint("%wwCANCEL", (unsigned int)(bx + BrImg_D0E0.w + 6) >> 1, (y + 18) >> 1);
+  BrImageDrawAt(&BrImg_D0B0, 213, y);
+  BrImageDrawAt(&BrImg_D0E0, bx, y);
   BrPadStickToButtons(&D_8036A8E0[D_8028DBBC]);
   if (D_8036A8E0[D_8028DBBC].pressed & 4) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 4);
@@ -1249,7 +1232,7 @@ void BrPaintStyleSelect(void)
   }
   if (D_8036A8E0[D_8028DBBC].pressed & 0x10) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x10);
-    D_8028CF5C = D_8028DBB8;
+    BrImg_CF30.kind = D_8028DBB8;
     D_8028DBE0 = 0;
   } else if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x20);
@@ -1371,7 +1354,7 @@ void BrPaintPlot(int x, int y, unsigned char c)
  *   BrTextEmitString under BrPakMessage's BrTextPrint calls: the home of
  *     the string pointer, a literal at 0x802AA6xx;
  *   BrRomUnpack in the paint shop's setup: BrPaintShopScreen's s2, last
- *     &D_8028DB44.
+ *     &BrImgsStyleOval.
  * The port keeps the byte here and stores it where the ROM does. */
 unsigned char tgr_dash_slot;
 
@@ -1731,31 +1714,31 @@ void BrPaintOvalStyleSelect(void)
 #if !TGR_REGION_JPN
   names = D_8028DD04;
 #endif
-  y = 323 - D_8028D0B0.w;
-  bx = 352 - D_8028D0E0.w;
+  y = 323 - BrImg_D0B0.w;
+  bx = 352 - BrImg_D0E0.w;
   BrBevelPanel(0xb8, 0x95, 0x110, 0xb6, 3, 0, 0, 0x80, 0x80, 0x80);
   BrTextSetFont(16);
   BrTextAlignCentre();
   BrTextHighlightOff();
   BrTextPrint("%rySELECT STYLE", 160, 91);
   if (D_8028DBC0 != 0) {
-    D_8028DBB8 = D_8028CF8C;
+    D_8028DBB8 = BrImg_CF60.kind;
     for (i = 0; i * 72 + 200 < 344; i++) {
-      D_8028DB44[i]->x = i * 72 + 200;
-      D_8028DB44[i]->y = 203;
+      BrImgsStyleOval[i]->x = i * 72 + 200;
+      BrImgsStyleOval[i]->y = 203;
     }
     for (i = 0; i < 2; i++) {
-      D_8028DB44[i + 2]->x = D_8028DB44[1]->x + D_8028DB44[i]->drawW + i * 52;
-      D_8028DB44[i + 2]->y = 203;
+      BrImgsStyleOval[i + 2]->x = BrImgsStyleOval[1]->x + BrImgsStyleOval[i]->drawW + i * 52;
+      BrImgsStyleOval[i + 2]->y = 203;
     }
     D_8028DBC0 = 0;
   }
   for (i = 0; i < 4; i++) {
     if (i == D_8028DBB8) {
-      BrImageDrawRect(D_8028DB44[i], D_8028DB44[i]->x, D_8028DB44[i]->y, D_8028DB44[i]->drawW,
-                      D_8028DB44[i]->drawH, 0x20, 200, 0xff);
+      BrImageDrawRect(BrImgsStyleOval[i], BrImgsStyleOval[i]->x, BrImgsStyleOval[i]->y, BrImgsStyleOval[i]->drawW,
+                      BrImgsStyleOval[i]->drawH, 0x20, 200, 0xff);
     } else {
-      BR_IMAGE_DRAW(D_8028DB44[i]);
+      BR_IMAGE_DRAW(BrImgsStyleOval[i]);
     }
   }
 #if !TGR_REGION_JPN
@@ -1769,10 +1752,10 @@ void BrPaintOvalStyleSelect(void)
 #endif
   BrTextSetFont(10);
   BrTextAlignLeft();
-  BrTextPrint("%wwSELECT", (unsigned int)(D_8028D0B0.w + 220) >> 1, (y + 18) >> 1);
-  BrTextPrint("%wwCANCEL", (unsigned int)(bx + D_8028D0E0.w + 6) >> 1, (y + 18) >> 1);
-  BrImageDrawAt(&D_8028D0B0, 214, y);
-  BrImageDrawAt(&D_8028D0E0, bx, y);
+  BrTextPrint("%wwSELECT", (unsigned int)(BrImg_D0B0.w + 220) >> 1, (y + 18) >> 1);
+  BrTextPrint("%wwCANCEL", (unsigned int)(bx + BrImg_D0E0.w + 6) >> 1, (y + 18) >> 1);
+  BrImageDrawAt(&BrImg_D0B0, 214, y);
+  BrImageDrawAt(&BrImg_D0E0, bx, y);
   BrPadStickToButtons(&D_8036A8E0[D_8028DBBC]);
   if (D_8036A8E0[D_8028DBBC].pressed & 4) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 4);
@@ -1791,7 +1774,7 @@ void BrPaintOvalStyleSelect(void)
   }
   if (D_8036A8E0[D_8028DBBC].pressed & 0x10) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x10);
-    D_8028CF8C = D_8028DBB8;
+    BrImg_CF60.kind = D_8028DBB8;
     D_8028DBE0 = 0;
   } else if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x20);
@@ -2296,20 +2279,20 @@ void BrPaintFlipApply(void)
   int y;
 
   BrPaintDecalCommit();
-  if (D_8028CFBC == 1) {
+  if (BrImg_CF90.kind == 1) {
     for (y = 0; y < D_8028DB8C; y++) {
       for (x = 0; x < D_8028DB88; x++) {
         BrPaintPlot(D_8028DB88 - x - 1, y, BrPaintPeek(D_8028DB80, x, y));
       }
     }
-  } else if (D_8028CFBC == 2) {
+  } else if (BrImg_CF90.kind == 2) {
     for (y = 0; y < D_8028DB8C; y++) {
       for (x = 0; x < D_8028DB88; x++) {
         BrPaintPlot(x, D_8028DB8C - y - 1, BrPaintPeek(D_8028DB80, x, y));
       }
     }
   }
-  D_8028CFBC = 0;
+  BrImg_CF90.kind = 0;
   D_8028DB60 = D_8028DB64;
 }
 
@@ -2355,7 +2338,7 @@ void BrPaintMirrorSide(void)
     D_8028DB68 = D_80369DAB;
     D_8028DB78 = BEPTR(unsigned char *, BR_CARPARTS(D_8028AB08)[D_8028AB08->decalPart[D_8028DB68]].a);
     D_8028DB7C = BEPTR(unsigned char *, BEPTR(be32_t *, D_8028AB08->x11c)[D_8028DB68]);
-    D_8028DB08 = D_8028DB0C[D_8028DB68];
+    D_8028DB08 = BrImgsDecal[D_8028DB68];
     BrPaintDecalCommit();
     for (y = 0; y < D_8028DB8C; y++) {
       for (x = 0; x < D_8028DB88; x++) {
@@ -2853,7 +2836,7 @@ void BrPaintTextDraw(int x, int y)
   int left;
 
   x -= (D_8028DBAC >> 1) * 4;
-  y -= D_8028D2C0.h * 4;
+  y -= BrImg_D2C0.h * 4;
   for (i = 0; i < D_8028DBA8; i++) {
     for (k = 0; k < 50; k++) {
       if (D_80369E68[i]->c == D_8028D540[k].c) {
@@ -2864,13 +2847,13 @@ void BrPaintTextDraw(int x, int y)
     left = D_80369E68[i]->off * 4 + x;
     if (D_8028DB94.x < D_80369E68[i]->w * 4 + left
         && left < D_8028DB94.x + D_8028DB94.w
-        && D_8028DB94.y < y + D_8028D2C0.h * 4
+        && D_8028DB94.y < y + BrImg_D2C0.h * 4
         && y < D_8028DB94.y + D_8028DB94.h) {
-      if (D_8028CF2C != 0) {
-        BrImageDrawPart(&D_8028D2C0, g << 4, 0, 16, 16, x - D_80369E68[i]->off * 4 + 4, y + 4, 64, 64,
+      if (BrImg_CF00.kind != 0) {
+        BrImageDrawPart(&BrImg_D2C0, g << 4, 0, 16, 16, x - D_80369E68[i]->off * 4 + 4, y + 4, 64, 64,
                         D_80369B98[D_8028DB5C].r, D_80369B98[D_8028DB5C].g, D_80369B98[D_8028DB5C].b);
       }
-      BrImageDrawPart(&D_8028D2C0, g << 4, 0, 16, 16, x - D_80369E68[i]->off * 4, y, 64, 64,
+      BrImageDrawPart(&BrImg_D2C0, g << 4, 0, 16, 16, x - D_80369E68[i]->off * 4, y, 64, 64,
                       D_80369B98[D_8028DB58].r, D_80369B98[D_8028DB58].g, D_80369B98[D_8028DB58].b);
     }
     if (i < D_8028DBA8 - 1) {

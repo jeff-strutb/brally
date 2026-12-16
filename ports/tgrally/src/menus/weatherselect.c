@@ -12,7 +12,6 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int, 
 void BrModeSet(void (*fn)(void));
 void BrCarSelect(void);
 void BrTrackSelectScreen(void);
-extern MenuItem *D_802722A4[];
 extern int D_80316370;
 extern int D_8028C800;
 extern int D_8028AE04;
@@ -38,7 +37,7 @@ void BrWeatherScreen(void)
   extern int D_80316374;             /* 0x80316374: the highlighted weather */
 
   if (D_802722BC <= 0) {
-    BrFrontMenuEnter(D_802722A4, &D_80316370);
+    BrFrontMenuEnter(BrMenuWeather, &D_80316370);
     if (D_802722BC == 0) {
       D_80316374 = D_8028C800;
     }
@@ -47,7 +46,7 @@ void BrWeatherScreen(void)
     }
     D_802722BC = 1;
   }
-  switch (BrMenu("WEATHER SELECT", D_80316370, D_802722A4, &D_80316374, BrWeatherSelectable, 0, 0, 0, 0x20, 0, 0xa0)) {
+  switch (BrMenu("WEATHER SELECT", D_80316370, BrMenuWeather, &D_80316374, BrWeatherSelectable, 0, 0, 0, 0x20, 0, 0xa0)) {
   case 1:
     D_8028C800 = D_80316374;
     BrModeSet(BrCarSelect);

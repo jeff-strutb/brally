@@ -30,28 +30,11 @@ typedef struct BrClickSwatch {  /* a palette entry (0x14) */
   int x, y, w, h;
   unsigned char c[3];           /* 0x10 */
 } BrClickSwatch;
-typedef struct BrDecalPart {    /* a model part, as the decal code reads it (0x24) */
-  be32_t tex;  /* unsigned char * */
-  char pad04[8];
-  be16_t w;             /* 0x0C */
-  be16_t h;             /* 0x0E */
-  char pad10[0x24 - 0x10];
-} BrDecalPart;
-typedef struct BrDecalModel {
-  char pad00[0x14];
-  be32_t parts;           /* BrDecalPart * -- 0x14 */
-  char pad18[0x110 - 0x18];
-  unsigned char decalPart[12];  /* 0x110  each decal slot's part */
-  be32_t masks;                 /* void ** -- 0x11C  each slot's paint mask */
-} BrDecalModel;
-extern BrDecalModel *D_8028AB08;        /* the current car's model */
-extern BrPaintState D_8028D110;
-extern BrPaintBrush D_8028D290;
 extern BrGlyph D_8028D540[50];          /* the keyboard */
-extern BrPaintRect D_8028D470;          /* the paint area's frame */
 extern BrPaintRect D_8028D480;          /* the two scroll arrows */
-extern BrPaintRect D_8028D490;
+extern BrPaintRect D_8028D470;          /* the paint area's frame */
 extern BrPaintRect D_8028D4A0[5];       /* the brush sizes */
+extern BrPaintRect D_8028D490;
 extern BrPaintRect D_8028D4F0[5];       /* their buttons */
 extern BrPaintRect D_8028DB94;          /* the paint area on screen */
 extern BrPaintRect D_80369CD8[13];      /* the tool buttons */
@@ -60,11 +43,6 @@ extern BrClickSwatch D_80369B98[16];    /* the palette */
 extern unsigned char D_80369DA8[3];     /* the colour before the mixer opened */
 typedef struct BrImage BrImage;
 extern BrImage *D_8028DB08;             /* the slot's preview image */
-extern BrImage *D_8028DB0C[10];
-extern unsigned char D_8028CE9C;        /* the brush shape: 0 round */
-extern unsigned char D_8028CF5C;        /* the rectangle style */
-extern unsigned char D_8028CF8C;        /* the oval style */
-extern unsigned char D_8028CFEC;
 extern unsigned char D_8028DAC0;        /* the chosen brush size */
 extern unsigned char D_8028DB54;        /* the palette colour before */
 extern unsigned char D_8028DB58;        /* the chosen palette colour */
@@ -153,10 +131,10 @@ void BrPaintClick(void)
   int u1[3];                    /* unused: the frame has them */
   char clicked;
 
-  if (D_80369B8C != 0) { } else { D_80369B8C = 1; D_80369B80 = D_8028D110.x; }
+  if (D_80369B8C != 0) { } else { D_80369B8C = 1; D_80369B80 = BrImg_D110.x; }
   if (D_80369B90 == 0) {
     D_80369B90 = 1;
-    D_80369B84 = D_8028D110.y;
+    D_80369B84 = BrImg_D110.y;
   }
   if (D_8028DBE8 != 0) {
     return;
@@ -166,15 +144,15 @@ void BrPaintClick(void)
       if (BrPaintCursorInRect(&D_80369DB0[i])) {
         BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x8010);
         D_8028DB6C = D_8028DB68;
-        D_8028DB08 = D_8028DB0C[i];
+        D_8028DB08 = BrImgsDecal[i];
         D_8028DB68 = i;
         if (D_8028DB68 != D_8028DB6C) {
           D_8028DBD0 = 1;
           D_8028DBB0 = 0;
-          D_8028DB78 = BEPTR(unsigned char *, BEPTR(BrDecalPart *, D_8028AB08->parts)[D_8028AB08->decalPart[i]].tex);
-          D_8028DB7C = TGR_PTR(void *, tgr_rd32(BEPTR(be32_t *, D_8028AB08->masks) + D_8028DB68));
-          D_8028DB88 = BE16(BEPTR(BrDecalPart *, D_8028AB08->parts)[D_8028AB08->decalPart[i]].w);
-          D_8028DB8C = BE16(BEPTR(BrDecalPart *, D_8028AB08->parts)[D_8028AB08->decalPart[i]].h);
+          D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[i]].tex;
+          D_8028DB7C = D_8028AB08->mask[D_8028DB68];
+          D_8028DB88 = D_8028AB08->parts[D_8028AB08->decal[i]].w;
+          D_8028DB8C = D_8028AB08->parts[D_8028AB08->decal[i]].h;
 #if !TGR_REGION_JPN
           tgr_print("decal_width = %d\n", D_8028DB88);
           tgr_print("decal_height = %d\n", D_8028DB8C);
@@ -258,7 +236,7 @@ void BrPaintClick(void)
           D_8028DB60 = D_8028DB64;
           return;
         case 8:
-          D_8028CFEC = 0;
+          BrImg_CFC0.kind = 0;
           return;
         case 9:
         case 10:
@@ -275,15 +253,15 @@ void BrPaintClick(void)
     clicked = 0;
     if (BrPaintCursorInRect(&D_8028DB94) && D_8028DBC4 == 0 && (D_8036A8E0[D_8028DBBC].pressed & 0x8010)) {
       BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x8010);
-      D_80369B80 = D_8028D110.x;
-      D_80369B84 = D_8028D110.y;
+      D_80369B80 = BrImg_D110.x;
+      D_80369B84 = BrImg_D110.y;
       clicked = 1;
       D_8028DBC4 = 1;
     }
     if (D_8028DBC4 != 0 && D_8028DBC0 == 0) {
       if (clicked) {
-        D_8028D110.x = D_8028D540[24].x0 + (D_8028D290.w >> 1);
-        D_8028D110.y = D_8028D540[24].x4 + (D_8028D290.h >> 1);
+        BrImg_D110.x = D_8028D540[24].x0 + (BrImg_D290.drawW >> 1);
+        BrImg_D110.y = D_8028D540[24].x4 + (BrImg_D290.drawH >> 1);
         D_8028DBB0 = 0;
       }
       BrPaintKeyboard();
@@ -293,11 +271,11 @@ void BrPaintClick(void)
         !(D_8036A8E0[D_8028DBBC].pressed & 0x8010)) {
       if (D_8028DBA8 > 0) {
         if (D_8028DBE4 != 0) {
-          D_8028D110.x = D_80369B80;
-          D_8028D110.y = D_80369B84;
+          BrImg_D110.x = D_80369B80;
+          BrImg_D110.y = D_80369B84;
           D_8028DBE4 = 0;
         }
-        BrPaintTextDraw(D_8028D110.x, D_8028D110.y + 1);
+        BrPaintTextDraw(BrImg_D110.x, BrImg_D110.y + 1);
         return;
       }
       if (D_8028DBA8 == 0) {
@@ -309,7 +287,7 @@ void BrPaintClick(void)
     if (D_8028DBC0 != 0 && (D_8036A8E0[D_8028DBBC].pressed & 0x8010)) {
       BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x8010);
       BrPaintDecalCommit();
-      BrPaintTextStamp(D_8028D110.x, D_8028D110.y + 1);
+      BrPaintTextStamp(BrImg_D110.x, BrImg_D110.y + 1);
       D_8028DBA8 = 0;
       D_8028DBAC = 0;
       D_8028DBC0 = 0;
@@ -324,50 +302,50 @@ void BrPaintClick(void)
       }
       i = D_8028DAC0;
       if (i == 0) {
-        x = D_8028D110.x;
-        y = D_8028D110.y;
+        x = BrImg_D110.x;
+        y = BrImg_D110.y;
         x -= D_8028DB94.x;
         x >>= 2; y = D_8028DB94.y + D_8028DB94.h - y; y >>= 2;
         BrPaintPlot(x, y, D_8028DB58);
-      } else if (D_8028CE9C == 0) {
-        BrPaintDisc(D_8028D110.x, D_8028D110.y, D_8028D4A0[i].w >> 1, 1);
+      } else if (BrImg_CE70.kind == 0) {
+        BrPaintDisc(BrImg_D110.x, BrImg_D110.y, D_8028D4A0[i].w >> 1, 1);
       } else {
         r = D_8028D4A0[i].w * 2;
-        BrPaintFillRect(D_8028D110.x - r, D_8028D110.y - r, D_8028D110.x + r, D_8028D110.y + r);
+        BrPaintFillRect(BrImg_D110.x - r, BrImg_D110.y - r, BrImg_D110.x + r, BrImg_D110.y + r);
       }
       return;
     case 3:
       if (D_8028DBC0 == 0) {
-        D_80369B80 = D_8028D110.x;
-        D_80369B84 = D_8028D110.y;
+        D_80369B80 = BrImg_D110.x;
+        D_80369B84 = BrImg_D110.y;
         D_8028DBC0 = 1;
       } else {
         BrPaintDecalCommit();
-        BrPaintLine(D_80369B80, D_80369B84, D_8028D110.x, D_8028D110.y);
+        BrPaintLine(D_80369B80, D_80369B84, BrImg_D110.x, BrImg_D110.y);
         D_8028DBC0 = 0;
       }
       BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x8010);
       return;
     case 2:
       BrPaintDecalCommit();
-      BrPaintFloodFill(D_8028D110.x, D_8028D110.y);
+      BrPaintFloodFill(BrImg_D110.x, BrImg_D110.y);
       BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x8010);
       return;
     case 5:
       if (D_8028DBC0 == 0) {
-        D_80369B80 = D_8028D110.x;
-        D_80369B84 = D_8028D110.y;
+        D_80369B80 = BrImg_D110.x;
+        D_80369B84 = BrImg_D110.y;
         D_8028DBC0 = 1;
       } else {
         BrPaintDecalCommit();
-        if (D_8028CF5C == 0) {
-          BrPaintFillRect(D_80369B80, D_80369B84, D_8028D110.x, D_8028D110.y);
-        } else if (D_8028CF5C == 1) {
-          BrPaintFrameRect(D_80369B80, D_80369B84, D_8028D110.x, D_8028D110.y);
-        } else if (D_8028CF5C == 2) {
-          BrPaintFillRoundRect(D_80369B80, D_80369B84, D_8028D110.x, D_8028D110.y);
-        } else if (D_8028CF5C == 3) {
-          BrPaintFrameRoundRect(D_80369B80, D_80369B84, D_8028D110.x, D_8028D110.y);
+        if (BrImg_CF30.kind == 0) {
+          BrPaintFillRect(D_80369B80, D_80369B84, BrImg_D110.x, BrImg_D110.y);
+        } else if (BrImg_CF30.kind == 1) {
+          BrPaintFrameRect(D_80369B80, D_80369B84, BrImg_D110.x, BrImg_D110.y);
+        } else if (BrImg_CF30.kind == 2) {
+          BrPaintFillRoundRect(D_80369B80, D_80369B84, BrImg_D110.x, BrImg_D110.y);
+        } else if (BrImg_CF30.kind == 3) {
+          BrPaintFrameRoundRect(D_80369B80, D_80369B84, BrImg_D110.x, BrImg_D110.y);
         }
         D_8028DBC0 = 0;
       }
@@ -375,24 +353,24 @@ void BrPaintClick(void)
       return;
     case 6:
       if (0 == D_8028DBC0) {
-        D_80369B80 = D_8028D110.x;
-        D_80369B84 = D_8028D110.y;
+        D_80369B80 = BrImg_D110.x;
+        D_80369B84 = BrImg_D110.y;
         D_8028DBC0 = 1;
       } else {
         BrPaintDecalCommit();
-        if (D_8028CF8C == 2 || D_8028CF8C == 3) {
-          x = D_8028D110.x - D_80369B80;
-          y = D_8028D110.y - D_80369B84;
+        if (BrImg_CF60.kind == 2 || BrImg_CF60.kind == 3) {
+          x = BrImg_D110.x - D_80369B80;
+          y = BrImg_D110.y - D_80369B84;
           r = sqrtf(x * x + y * y);
           r >>= 2;
         }
-        if (D_8028CF8C == 0) {
-          BrPaintFillOval(D_80369B80, D_80369B84, D_8028D110.x, D_8028D110.y);
-        } else if (D_8028CF8C == 1) {
-          BrPaintFrameOval(D_80369B80, D_80369B84, D_8028D110.x, D_8028D110.y);
-        } else if (D_8028CF8C == 2) {
+        if (BrImg_CF60.kind == 0) {
+          BrPaintFillOval(D_80369B80, D_80369B84, BrImg_D110.x, BrImg_D110.y);
+        } else if (BrImg_CF60.kind == 1) {
+          BrPaintFrameOval(D_80369B80, D_80369B84, BrImg_D110.x, BrImg_D110.y);
+        } else if (BrImg_CF60.kind == 2) {
           BrPaintDisc(D_80369B80, D_80369B84, r, 1);
-        } else if (D_8028CF8C == 3) {
+        } else if (BrImg_CF60.kind == 3) {
           BrPaintCircle(D_80369B80, D_80369B84, r);
         }
         D_8028DBC0 = 0;
@@ -407,22 +385,22 @@ void BrPaintClick(void)
       D_8028DBC0 = 0;
       return;
     case 3:
-      BrPaintDashLine(D_80369B80, D_80369B84, D_8028D110.x, D_8028D110.y);
+      BrPaintDashLine(D_80369B80, D_80369B84, BrImg_D110.x, BrImg_D110.y);
       return;
     case 5:
-      if (D_8028CF5C == 0 || D_8028CF5C == 1) {
-        BrPaintDashRect(D_80369B80, D_80369B84, D_8028D110.x, D_8028D110.y);
+      if (BrImg_CF30.kind == 0 || BrImg_CF30.kind == 1) {
+        BrPaintDashRect(D_80369B80, D_80369B84, BrImg_D110.x, BrImg_D110.y);
         return;
       }
-      BrPaintDashRoundRect(D_80369B80, D_80369B84, D_8028D110.x, D_8028D110.y);
+      BrPaintDashRoundRect(D_80369B80, D_80369B84, BrImg_D110.x, BrImg_D110.y);
       return;
     case 6:
-      if (D_8028CF8C == 0 || D_8028CF8C == 1) {
-        BrPaintDashOval(D_80369B80, D_80369B84, D_8028D110.x, D_8028D110.y);
+      if (BrImg_CF60.kind == 0 || BrImg_CF60.kind == 1) {
+        BrPaintDashOval(D_80369B80, D_80369B84, BrImg_D110.x, BrImg_D110.y);
         return;
       }
-      x = D_8028D110.x - D_80369B80;
-      y = D_8028D110.y - D_80369B84;
+      x = BrImg_D110.x - D_80369B80;
+      y = BrImg_D110.y - D_80369B84;
       r = sqrtf(x * x + y * y);
       BrPaintDashCircle(D_80369B80, D_80369B84, r);
       return;

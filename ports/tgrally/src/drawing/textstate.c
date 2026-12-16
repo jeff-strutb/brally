@@ -1,6 +1,7 @@
 /* textstate.c -- state the text printer reads: alignment, font, highlight and custom colours
  */
 #include "tgr/common.h"
+#include "tgr/load.h"
 #include "tgr/gbi.h"
 
 /* -- declarations -- */
@@ -45,7 +46,6 @@ extern int jpn_D_80352258[];            /* each glyph's offset in ROM */
 extern unsigned char jpn_D_803525A0[];  /* a packed glyph */
 extern unsigned char jpn_D_803837A0[0x2D860];   /* free memory after .bss, to 0x803B1000 */
 #define jpn_D_000DCF40 0x000DCF40          /* the Japanese glyphs in ROM */
-void BrRomRead(void *dst, int rom, int len);
 int BrRlePlanesUnpack(void *dst, int max, void *data, int n);
 unsigned char *BrJpGlyphSlot(int c);
 #endif

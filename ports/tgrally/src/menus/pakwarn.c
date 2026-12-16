@@ -32,9 +32,6 @@ extern Gfx *D_8028A858;
 extern int D_8028AAB0;
 extern int D_8028AAB4;
 #include "tgr/image.h"
-extern BrImage D_8028CB40;              /* the backdrop */
-extern BrImage D_8028CB70;              /* the warning panel */
-extern BrImage D_8028D0B0;              /* the PROCEED button */
 extern unsigned char D_80270840;        /* 0 no controller, 1 no pak, 2 foreign pak data */
 extern unsigned short D_8028DBB0;       /* frames on this screen */
 extern int D_802724F0;
@@ -84,9 +81,9 @@ void BrPakWarnScreen(void)
     BrFrameBeginLayout1();
     BrFrameEnd();
 #endif
-    BrAllocPaintShopGfxMem(&D_8028CB40);
-    BrAllocPaintShopGfxMem(&D_8028CB70);
-    BrAllocPaintShopGfxMem(&D_8028D0B0);
+    BrAllocPaintShopGfxMem(&BrImg_CB40);
+    BrAllocPaintShopGfxMem(&BrImg_CB70);
+    BrAllocPaintShopGfxMem(&BrImg_D0B0);
     BrFadeTo(1.0f, 0.2f);
     D_8028DBB0 = 0;
 #if TGR_REGION_EUR || TGR_REGION_JPN
@@ -100,8 +97,8 @@ void BrPakWarnScreen(void)
   BrViewportSet(0, 0, D_8028AAB0, D_8028AAB4, 1);
   BrZBufferClear();
   BrScreenClear(0, 0, 0);
-  BrImageDrawTinted(&D_8028CB40, 0xc0, 0, 0x40);
-  BrImageDrawAt(&D_8028CB70, D_8028CB70.x, D_8028CB70.y + 8);
+  BrImageDrawTinted(&BrImg_CB40, 0xc0, 0, 0x40);
+  BrImageDrawAt(&BrImg_CB70, BrImg_CB70.x, BrImg_CB70.y + 8);
   BrTextHighlightOff();
   BrTextAlignCentre();
   BrTextSetFont(0x1e);
@@ -128,7 +125,7 @@ void BrPakWarnScreen(void)
   }
   BrTextAlignLeft();
   BrTextSetFont(0xb);
-  BrImageDrawAt(&D_8028D0B0, 0x116, 0x1b0);
+  BrImageDrawAt(&BrImg_D0B0, 0x116, 0x1b0);
   BrTextPrint("%wwOK", 0x9a, D_8028AAB4 * 19 / 20 - 3);
 #elif TGR_REGION_EUR
   BrTextSetFont(0x12);
@@ -152,7 +149,7 @@ void BrPakWarnScreen(void)
   }
   BrTextAlignLeft();
   BrTextSetFont(0xb);
-  BrImageDrawAt(&D_8028D0B0, 0xfe, 0x1b0);
+  BrImageDrawAt(&BrImg_D0B0, 0xfe, 0x1b0);
   BrTextPrint("%wwPROCEED", 0x8e, D_8028AAB4 * 19 / 20 - 3);
 #else
   BrTextSetFont(0x12);
@@ -173,7 +170,7 @@ void BrPakWarnScreen(void)
     BrTextPrint("%ywTO SAVE GAME DATA FROM THIS GAME.", 0xa0, 0xa5);
     break;
   }
-  BrImageDrawAt(&D_8028D0B0, 0xfe, 0x1b0);
+  BrImageDrawAt(&BrImg_D0B0, 0xfe, 0x1b0);
   BrTextAlignLeft();
   BrTextSetFont(0xb);
   BrTextPrint("%wwPROCEED", 0x8e, D_8028AAB4 * 19 / 20 - 3);

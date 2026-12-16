@@ -41,8 +41,6 @@ extern int D_8027257C;
 extern int D_80272580;
 extern int D_80272584;
 extern int D_80272588;
-extern BrImage D_8028D0B0;              /* the A button */
-extern BrImage D_8028D0E0;              /* the B button */
 extern short D_802A4BE8;
 extern float D_802A8FE4;
 extern float D_802A8FE8;
@@ -498,17 +496,17 @@ int BrCpakCheck(int kind, unsigned char quiet)
       }
       break;
     case 9999:
-      y = 0x13B - D_8028D0B0.w;
+      y = 0x13B - BrImg_D0B0.w;
       BrBevelPanel(0xC8, 0xBD, 0xF0, 0x86, 3, 0, 0, 0x80, 0x80, 0x80);
       BrTextPrint("%j\xD2\xD3\x8D\x8F\xA1s", 108, 110);
       BrTextPrint("%j\xC1\xCF\xC3\xC8(\x88\x8D\x8F\xA1w", 108, 123);
       BrTextPrint("%j\xD4\xD5" "Bc\xDB" "2@&", 108, 136);
       BrTextAlignLeft();
       BrTextSetFont(10);
-      BrTextPrint("%wwOK", (D_8028D0B0.w + 0xDEU) >> 1, (y + 18) >> 1);
-      BrTextPrint("%wwCANCEL", (D_8028D0E0.w + 0x14AU) >> 1, (y + 18) >> 1);
-      BrImageDrawAt(&D_8028D0B0, 0xD8, y);
-      BrImageDrawAt(&D_8028D0E0, 0x144, y);
+      BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xDEU) >> 1, (y + 18) >> 1);
+      BrTextPrint("%wwCANCEL", (BrImg_D0E0.w + 0x14AU) >> 1, (y + 18) >> 1);
+      BrImageDrawAt(&BrImg_D0B0, 0xD8, y);
+      BrImageDrawAt(&BrImg_D0E0, 0x144, y);
       break;
     case 7:
     case 8:
@@ -567,7 +565,7 @@ int BrCpakCheck(int kind, unsigned char quiet)
       }
       break;
     case 9999:
-      y = 0x148 - D_8028D0B0.w;
+      y = 0x148 - BrImg_D0B0.w;
       BrBevelPanel(0x79, 0xB0, 0x18D, 0xA0, 3, 0, 0, 0x80, 0x80, 0x80);
       BrTextPrint("PLEASE REMOVE THE RUMBLE PAK", 68, 104);
       BrTextPrint("AND INSERT THE CONTROLLER PAK", 68, 117);
@@ -575,10 +573,10 @@ int BrCpakCheck(int kind, unsigned char quiet)
       BrTextPrint("THE A BUTTON WHEN READY.", 68, 143);
       BrTextAlignLeft();
       BrTextSetFont(10);
-      BrTextPrint("%wwOK", (D_8028D0B0.w + 0xE3U) >> 1, (y + 18) >> 1);
-      BrTextPrint("%wwCANCEL", (D_8028D0E0.w + 0x144U) >> 1, (y + 18) >> 1);
-      BrImageDrawAt(&D_8028D0B0, 0xDD, y);
-      BrImageDrawAt(&D_8028D0E0, 0x13E, y);
+      BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xE3U) >> 1, (y + 18) >> 1);
+      BrTextPrint("%wwCANCEL", (BrImg_D0E0.w + 0x144U) >> 1, (y + 18) >> 1);
+      BrImageDrawAt(&BrImg_D0B0, 0xDD, y);
+      BrImageDrawAt(&BrImg_D0E0, 0x13E, y);
       break;
     case 7:
     case 8:

@@ -13,7 +13,6 @@ typedef struct BrPaintSwatch {  /* 0x14 bytes */
   unsigned char r, g, b;
 } BrPaintSwatch;
 extern BrPaintSwatch D_80369B98[16];    /* the palette */
-extern unsigned char D_8028CF2C;        /* the text style: 0 normal, 1 drop shadow */
 extern unsigned char D_8028DB54;        /* the shadow colour before the picker opened */
 extern unsigned char D_8028DB58;        /* the chosen palette colour */
 extern unsigned char D_8028DB5C;        /* the shadow colour */
@@ -22,9 +21,6 @@ extern unsigned char D_8028DBBC;        /* the controller */
 extern unsigned char D_8028DBC0;        /* the popup has just opened */
 extern unsigned char D_8028DBE0;        /* a popup is open */
 extern unsigned char D_8028DBE4;        /* the shadow colour picker is open */
-extern BrImage D_8028D0B0;              /* the A button */
-extern BrImage D_8028D0E0;              /* the B button */
-extern BrImage D_8028D2C0;              /* the font sheet */
 void BrBevelPanel(int, int, int, int, int, char, char, unsigned char, unsigned char, unsigned char);
 void BrFillFrame(int x, int y, int w, int h, int t, unsigned char r, unsigned char g, unsigned char b);
 void BrTextSetFont(int size);
@@ -69,7 +65,7 @@ void BrPaintTextStyleMenu(void)
   BrTextHighlightOff();
   BrTextPrint("%rySELECT OPTION", 0x9f, 0x53);
   if (D_8028DBC0 != 0) {
-    D_8028DBB8 = D_8028CF2C;
+    D_8028DBB8 = BrImg_CF00.kind;
     D_8028DB54 = D_8028DB5C;
     D_8028DBC0 = 0;
     D_8028DBE4 = 0;
@@ -86,11 +82,11 @@ void BrPaintTextStyleMenu(void)
       BrFillFrame(r[i][0], r[i][1], r[i][2], r[i][2], 1, 0x20, 0x20, 0x20);
     }
   }
-  BrImageDrawPart(&D_8028D2C0, 0xa0, 0, 0x10, 0x10, r[0][0] + 7, r[0][1] + 10, 0x30, 0x30,
+  BrImageDrawPart(&BrImg_D2C0, 0xa0, 0, 0x10, 0x10, r[0][0] + 7, r[0][1] + 10, 0x30, 0x30,
                   D_80369B98[D_8028DB58].r, D_80369B98[D_8028DB58].g, D_80369B98[D_8028DB58].b);
-  BrImageDrawPart(&D_8028D2C0, 0xa0, 0, 0x10, 0x10, r[1][0] + 9, r[1][1] + 12, 0x30, 0x30,
+  BrImageDrawPart(&BrImg_D2C0, 0xa0, 0, 0x10, 0x10, r[1][0] + 9, r[1][1] + 12, 0x30, 0x30,
                   D_80369B98[D_8028DB5C].r, D_80369B98[D_8028DB5C].g, D_80369B98[D_8028DB5C].b);
-  BrImageDrawPart(&D_8028D2C0, 0xa0, 0, 0x10, 0x10, r[1][0] + 5, r[1][1] + 8, 0x30, 0x30,
+  BrImageDrawPart(&BrImg_D2C0, 0xa0, 0, 0x10, 0x10, r[1][0] + 5, r[1][1] + 8, 0x30, 0x30,
                   D_80369B98[D_8028DB58].r, D_80369B98[D_8028DB58].g, D_80369B98[D_8028DB58].b);
   x = 0xd6;
   if (D_8028DBE4 == 0) {
@@ -105,13 +101,13 @@ void BrPaintTextStyleMenu(void)
 #endif
     BrTextSetFont(10);
     BrTextAlignLeft();
-    yb = 0x14a - D_8028D0B0.w;
+    yb = 0x14a - BrImg_D0B0.w;
     ty = (yb + 0x12) >> 1;
-    bx = 0x160 - D_8028D0E0.h;
-    BrTextPrint("%wwSELECT", (x + (unsigned int)D_8028D0B0.w + 6) >> 1, ty);
-    BrTextPrint("%wwCANCEL", (bx + (unsigned int)D_8028D0E0.w + 6) >> 1, ty);
-    BrImageDrawAt(&D_8028D0B0, x, yb);
-    BrImageDrawAt(&D_8028D0E0, bx, yb);
+    bx = 0x160 - BrImg_D0E0.h;
+    BrTextPrint("%wwSELECT", (x + (unsigned int)BrImg_D0B0.w + 6) >> 1, ty);
+    BrTextPrint("%wwCANCEL", (bx + (unsigned int)BrImg_D0E0.w + 6) >> 1, ty);
+    BrImageDrawAt(&BrImg_D0B0, x, yb);
+    BrImageDrawAt(&BrImg_D0E0, bx, yb);
     BrPadStickToButtons(&D_8036A8E0[D_8028DBBC]);
     if (D_8036A8E0[D_8028DBBC].pressed & 5) {
       BrPadConsume(&D_8036A8E0[D_8028DBBC], 5);
@@ -132,18 +128,18 @@ void BrPaintTextStyleMenu(void)
     }
     BrFillFrame(sw[D_8028DB5C][0] - 3, sw[D_8028DB5C][1] - 3, sw[D_8028DB5C][2] + 6, sw[D_8028DB5C][3] + 6, 1,
                 0x20, 200, 0xff);
-    yb = 0x182 - D_8028D0B0.h;
-    bx = 0x16e - D_8028D0E0.h;
+    yb = 0x182 - BrImg_D0B0.h;
+    bx = 0x16e - BrImg_D0E0.h;
     {
     int u3[1];
     x += 0x10;
-    BrImageDrawAt(&D_8028D0B0, x, yb);
-    BrImageDrawAt(&D_8028D0E0, bx, yb);
+    BrImageDrawAt(&BrImg_D0B0, x, yb);
+    BrImageDrawAt(&BrImg_D0E0, bx, yb);
     BrTextSetFont(10);
     BrTextAlignLeft();
     ty = (yb + 0x12) >> 1;
-    BrTextPrint("%wwSELECT", (x + (unsigned int)D_8028D0B0.w + 6) >> 1, ty);
-    BrTextPrint("%wwCANCEL", (bx + (unsigned int)D_8028D0E0.w + 6) >> 1, ty);
+    BrTextPrint("%wwSELECT", (x + (unsigned int)BrImg_D0B0.w + 6) >> 1, ty);
+    BrTextPrint("%wwCANCEL", (bx + (unsigned int)BrImg_D0E0.w + 6) >> 1, ty);
     }
     BrPadStickToButtons(&D_8036A8E0[D_8028DBBC]);
     if (D_8036A8E0[D_8028DBBC].pressed & 4) {
@@ -174,7 +170,7 @@ void BrPaintTextStyleMenu(void)
     }
     if (D_8036A8E0[D_8028DBBC].pressed & 0x10) {
       BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x10);
-      D_8028CF2C = D_8028DBB8;
+      BrImg_CF00.kind = D_8028DBB8;
       D_8028DBE4 = 0;
       D_8028DBE0 = 0;
     } else if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {

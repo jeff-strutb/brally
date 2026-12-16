@@ -20,10 +20,6 @@
 
 /* -- declarations -- */
 #include "tgr/image.h"
-extern BrImage D_8028CB40;      /* the background */
-extern BrImage D_8028CB70;      /* the panel */
-extern BrImage D_8028D0B0;      /* the A button */
-extern BrImage D_8028D0E0;      /* the B button */
 
 extern TgrPak D_80369EC0[4];     /* one per port */
 extern TgrPak D_8031A3F8[4];     /* the Rumble Pak's, one per port */
@@ -270,10 +266,10 @@ void BrLoadSaveScreen(void)
     BrScreenBlank();
     BrFrameBeginLayout1();
     BrFrameEnd();
-    BrAllocPaintShopGfxMem(&D_8028CB40);
-    BrAllocPaintShopGfxMem(&D_8028CB70);
-    BrAllocPaintShopGfxMem(&D_8028D0B0);
-    BrAllocPaintShopGfxMem(&D_8028D0E0);
+    BrAllocPaintShopGfxMem(&BrImg_CB40);
+    BrAllocPaintShopGfxMem(&BrImg_CB70);
+    BrAllocPaintShopGfxMem(&BrImg_D0B0);
+    BrAllocPaintShopGfxMem(&BrImg_D0E0);
     D_80272500 = TGR_PTR(unsigned char *, BrIfaceMemAlloc(0x3A00));
     jpn_D_80316D38 = 0;
     D_80272550 = 0;
@@ -299,8 +295,8 @@ void BrLoadSaveScreen(void)
   BrViewportSet(0, 0, D_8028AAB0, D_8028AAB4, 1);
   BrZBufferClear();
   BrScreenClear(0, 0, 0);
-  BrImageDrawTinted(&D_8028CB40, 0x60, 0, 0x80);
-  BrImageDrawAt(&D_8028CB70, D_8028CB70.x, D_8028CB70.y + 8);
+  BrImageDrawTinted(&BrImg_CB40, 0x60, 0, 0x80);
+  BrImageDrawAt(&BrImg_CB70, BrImg_CB70.x, BrImg_CB70.y + 8);
   switch (items[D_80272550].kind) {
   case 0:
   case 1:
@@ -359,8 +355,8 @@ void BrLoadSaveScreen(void)
       menuY += 12;
     }
   }
-  BrImageDrawAt(&D_8028D0B0, 222, 432);
-  BrImageDrawAt(&D_8028D0E0, 342, 432);
+  BrImageDrawAt(&BrImg_D0B0, 222, 432);
+  BrImageDrawAt(&BrImg_D0E0, 342, 432);
   BrTextAlignLeft();
   BrTextSetFont(11);
   BrTextPrint("%wwSelect", 126, D_8028AAB4 * 19 / 20 - 3);
@@ -844,7 +840,7 @@ void BrLoadSaveScreen(void)
     break;
   case 6:                       /* erase both seasons and the options? */
     D_80316423 = 0;
-    y = 0x139 - D_8028D0B0.w;
+    y = 0x139 - BrImg_D0B0.w;
 #if TGR_REGION_EUR
     BrBevelPanel(0x73, 0xBB, 0x19A, 0x86, 3, 0, 0, 0x80, 0x80, 0x80);
     BrTextAlignLeft();
@@ -855,10 +851,10 @@ void BrLoadSaveScreen(void)
     BrTextPrint("OPTION DATA STORED ON GAME PAK.", 65, 122);
     BrTextPrint("DO YOU REALLY WANT TO DO THIS?", 65, 136);
     BrTextSetFont(10);
-    BrTextPrint("%wwOK", (D_8028D0B0.w + 0x8BU) >> 1, (y + 18) >> 1);
-    BrTextPrint("%wwCANCEL", (D_8028D0E0.h + 0x19DU) >> 1, (y + 18) >> 1);
-    BrImageDrawAt(&D_8028D0B0, 0x85, y);
-    BrImageDrawAt(&D_8028D0E0, 0x197, y);
+    BrTextPrint("%wwOK", (BrImg_D0B0.w + 0x8BU) >> 1, (y + 18) >> 1);
+    BrTextPrint("%wwCANCEL", (BrImg_D0E0.h + 0x19DU) >> 1, (y + 18) >> 1);
+    BrImageDrawAt(&BrImg_D0B0, 0x85, y);
+    BrImageDrawAt(&BrImg_D0E0, 0x197, y);
 #else
     BrBevelPanel(0x5F, 0xBB, 0x1C2, 0x86, 3, 0, 0, 0x80, 0x80, 0x80);
     BrTextAlignLeft();
@@ -868,10 +864,10 @@ void BrLoadSaveScreen(void)
     BrTextPrint("SEASON DATA %js%e OPTION DATA %j9", 55, 115);
     BrTextPrint("%jRlc\xE0`6R9'u\x7FsPD\xE0" "B6R1%%", 55, 129);
     BrTextSetFont(10);
-    BrTextPrint("%wwOK", (D_8028D0B0.w + 0x77U) >> 1, (y + 18) >> 1);
-    BrTextPrint("%wwCANCEL", (D_8028D0E0.h + 0x1B1U) >> 1, (y + 18) >> 1);
-    BrImageDrawAt(&D_8028D0B0, 0x71, y);
-    BrImageDrawAt(&D_8028D0E0, 0x1AB, y);
+    BrTextPrint("%wwOK", (BrImg_D0B0.w + 0x77U) >> 1, (y + 18) >> 1);
+    BrTextPrint("%wwCANCEL", (BrImg_D0E0.h + 0x1B1U) >> 1, (y + 18) >> 1);
+    BrImageDrawAt(&BrImg_D0B0, 0x71, y);
+    BrImageDrawAt(&BrImg_D0E0, 0x1AB, y);
 #endif
     if (PAD->pressed & 0x10) {
       BrPadConsume(PAD, 0x10);
@@ -889,7 +885,7 @@ void BrLoadSaveScreen(void)
     if (D_802724F4 == 0) {
       h = 0xC9;
     }
-    y = h - D_8028D0B0.w + 0x62;
+    y = h - BrImg_D0B0.w + 0x62;
     BrBevelPanel(0xD5, h, 0xD6, 0x6A, 3, 0, 0, 0x80, 0x80, 0x80);
     BrTextAlignLeft();
     BrTextHighlightOff();
@@ -903,10 +899,10 @@ void BrLoadSaveScreen(void)
     BrTextPrint("%j\xDA\xE4" "AB6R1%%", 114, ((h + 30) >> 1) + 7);
 #endif
     BrTextSetFont(10);
-    BrTextPrint("%wwOK", (D_8028D0B0.w + 0xEDU) >> 1, (y + 18) >> 1);
-    BrTextPrint("%wwCANCEL", (D_8028D0E0.h + 0x13BU) >> 1, (y + 18) >> 1);
-    BrImageDrawAt(&D_8028D0B0, 0xE7, y);
-    BrImageDrawAt(&D_8028D0E0, 0x135, y);
+    BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xEDU) >> 1, (y + 18) >> 1);
+    BrTextPrint("%wwCANCEL", (BrImg_D0E0.h + 0x13BU) >> 1, (y + 18) >> 1);
+    BrImageDrawAt(&BrImg_D0B0, 0xE7, y);
+    BrImageDrawAt(&BrImg_D0E0, 0x135, y);
     if (PAD->pressed & 0x10) {
       BrPadConsume(PAD, 0x10);
       if (items[D_80272550].kind == 7) {
@@ -1106,7 +1102,7 @@ void BrLoadSaveScreen(void)
       }
       break;
     case 9999:
-      y = 0x146 - D_8028D0B0.w;
+      y = 0x146 - BrImg_D0B0.w;
       BrBevelPanel(0x79, 0xAE, 0x18D, 0xA0, 3, 0, 0, 0x80, 0x80, 0x80);
       BrTextPrint("PLEASE REMOVE THE RUMBLE PAK", 68, 103);
       BrTextPrint("AND INSERT THE CONTROLLER PAK", 68, 116);
@@ -1114,10 +1110,10 @@ void BrLoadSaveScreen(void)
       BrTextPrint("THE A BUTTON WHEN READY.", 68, 142);
       BrTextAlignLeft();
       BrTextSetFont(10);
-      BrTextPrint("%wwOK", (D_8028D0B0.w + 0xE3U) >> 1, (y + 18) >> 1);
-      BrTextPrint("%wwCANCEL", (D_8028D0E0.w + 0x144U) >> 1, (y + 18) >> 1);
-      BrImageDrawAt(&D_8028D0B0, 0xDD, y);
-      BrImageDrawAt(&D_8028D0E0, 0x13E, y);
+      BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xE3U) >> 1, (y + 18) >> 1);
+      BrTextPrint("%wwCANCEL", (BrImg_D0E0.w + 0x144U) >> 1, (y + 18) >> 1);
+      BrImageDrawAt(&BrImg_D0B0, 0xDD, y);
+      BrImageDrawAt(&BrImg_D0E0, 0x13E, y);
       break;
     case 7:
     case 8:
@@ -1253,17 +1249,17 @@ void BrLoadSaveScreen(void)
       }
       break;
     case 9999:
-      y = 0x139 - D_8028D0B0.w;
+      y = 0x139 - BrImg_D0B0.w;
       BrBevelPanel(0xC8, 0xBB, 0xF0, 0x86, 3, 0, 0, 0x80, 0x80, 0x80);
       BrTextPrint("%j\xD2\xD3\x8D\x8F\xA1s", 108, 109);
       BrTextPrint("%j\xC1\xCF\xC3\xC8(\x88\x8D\x8F\xA1w", 108, 122);
       BrTextPrint("%j\xD4\xD5" "Bc\xDB" "2@&", 108, 135);
       BrTextAlignLeft();
       BrTextSetFont(10);
-      BrTextPrint("%wwOK", (D_8028D0B0.w + 0xDEU) >> 1, (y + 18) >> 1);
-      BrTextPrint("%wwCANCEL", (D_8028D0E0.w + 0x14AU) >> 1, (y + 18) >> 1);
-      BrImageDrawAt(&D_8028D0B0, 0xD8, y);
-      BrImageDrawAt(&D_8028D0E0, 0x144, y);
+      BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xDEU) >> 1, (y + 18) >> 1);
+      BrTextPrint("%wwCANCEL", (BrImg_D0E0.w + 0x14AU) >> 1, (y + 18) >> 1);
+      BrImageDrawAt(&BrImg_D0B0, 0xD8, y);
+      BrImageDrawAt(&BrImg_D0E0, 0x144, y);
       break;
     case 7:
     case 8:
@@ -1604,10 +1600,10 @@ void BrLoadSaveScreen(void)
     BrFrameEnd();
     BrFrameBeginLayout1();
     BrFrameEnd();
-    BrAllocPaintShopGfxMem(&D_8028CB40);
-    BrAllocPaintShopGfxMem(&D_8028CB70);
-    BrAllocPaintShopGfxMem(&D_8028D0B0);
-    BrAllocPaintShopGfxMem(&D_8028D0E0);
+    BrAllocPaintShopGfxMem(&BrImg_CB40);
+    BrAllocPaintShopGfxMem(&BrImg_CB70);
+    BrAllocPaintShopGfxMem(&BrImg_D0B0);
+    BrAllocPaintShopGfxMem(&BrImg_D0E0);
     D_80272500 = TGR_PTR(unsigned char *, BrIfaceMemAlloc(0x3A00));
     if (D_802724F4 == 0) {
       D_80272550 = 0;
@@ -1626,8 +1622,8 @@ void BrLoadSaveScreen(void)
   BrViewportSet(0, 0, D_8028AAB0, D_8028AAB4, 1);
   BrZBufferClear();
   BrScreenClear(0, 0, 0);
-  BrImageDrawTinted(&D_8028CB40, 0x60, 0, 0x80);
-  BrImageDrawAt(&D_8028CB70, D_8028CB70.x, D_8028CB70.y + 8);
+  BrImageDrawTinted(&BrImg_CB40, 0x60, 0, 0x80);
+  BrImageDrawAt(&BrImg_CB70, BrImg_CB70.x, BrImg_CB70.y + 8);
   switch (D_80272550) {
   case 0:
   case 1:
@@ -1669,8 +1665,8 @@ void BrLoadSaveScreen(void)
       }
       BrTextPrint(labels[i], 158, 87 + i * 18);
     }
-    BrImageDrawAt(&D_8028D0B0, 202, 432);
-    BrImageDrawAt(&D_8028D0E0, 322, 432);
+    BrImageDrawAt(&BrImg_D0B0, 202, 432);
+    BrImageDrawAt(&BrImg_D0E0, 322, 432);
     BrTextAlignLeft();
     BrTextSetFont(11);
     BrTextPrint("%wwSelect", 116, D_8028AAB4 * 19 / 20 - 3);
@@ -1689,8 +1685,8 @@ void BrLoadSaveScreen(void)
       BrTextPrint("SAVE GHOST CAR DATA?", 158, 128);
       D_80272550 = 3;
     }
-    BrImageDrawAt(&D_8028D0B0, 236, 432);
-    BrImageDrawAt(&D_8028D0E0, 340, 432);
+    BrImageDrawAt(&BrImg_D0B0, 236, 432);
+    BrImageDrawAt(&BrImg_D0E0, 340, 432);
     BrTextAlignLeft();
     BrTextSetFont(11);
     BrTextPrint("%wwYES", 132, D_8028AAB4 * 19 / 20 - 3);
@@ -1948,7 +1944,7 @@ void BrLoadSaveScreen(void)
     if (D_802724F4 == 0) {
       h = 0xC9;
     }
-    y = h - D_8028D0B0.w + 0x62;
+    y = h - BrImg_D0B0.w + 0x62;
     BrBevelPanel(0xD5, h, 0xD6, 0x6A, 3, 0, 0, 0x80, 0x80, 0x80);
     BrTextAlignLeft();
     BrTextHighlightOff();
@@ -1957,10 +1953,10 @@ void BrLoadSaveScreen(void)
     BrTextPrint("OK TO OVERWRITE", 114, (h + 30) >> 1);
     BrTextPrint("SAVED DATA?", 114, ((h + 30) >> 1) + 14);
     BrTextSetFont(10);
-    BrTextPrint("%wwOK", (D_8028D0B0.w + 0xEDU) >> 1, (y + 18) >> 1);
-    BrTextPrint("%wwCANCEL", (D_8028D0E0.h + 0x13BU) >> 1, (y + 18) >> 1);
-    BrImageDrawAt(&D_8028D0B0, 0xE7, y);
-    BrImageDrawAt(&D_8028D0E0, 0x135, y);
+    BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xEDU) >> 1, (y + 18) >> 1);
+    BrTextPrint("%wwCANCEL", (BrImg_D0E0.h + 0x13BU) >> 1, (y + 18) >> 1);
+    BrImageDrawAt(&BrImg_D0B0, 0xE7, y);
+    BrImageDrawAt(&BrImg_D0E0, 0x135, y);
     if (PAD->pressed & 0x10) {
       BrPadConsume(PAD, 0x10);
       D_80272554 = 11;
@@ -2049,7 +2045,7 @@ void BrLoadSaveScreen(void)
       }
       break;
     case 9999:
-      y = 0x146 - D_8028D0B0.w;
+      y = 0x146 - BrImg_D0B0.w;
       BrBevelPanel(0x79, 0xAE, 0x18D, 0xA0, 3, 0, 0, 0x80, 0x80, 0x80);
       BrTextPrint("PLEASE REMOVE THE RUMBLE PAK", 68, 103);
       BrTextPrint("AND INSERT THE CONTROLLER PAK", 68, 116);
@@ -2057,10 +2053,10 @@ void BrLoadSaveScreen(void)
       BrTextPrint("THE A BUTTON WHEN READY.", 68, 142);
       BrTextAlignLeft();
       BrTextSetFont(10);
-      BrTextPrint("%wwOK", (D_8028D0B0.w + 0xE3U) >> 1, (y + 18) >> 1);
-      BrTextPrint("%wwCANCEL", (D_8028D0E0.w + 0x144U) >> 1, (y + 18) >> 1);
-      BrImageDrawAt(&D_8028D0B0, 0xDD, y);
-      BrImageDrawAt(&D_8028D0E0, 0x13E, y);
+      BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xE3U) >> 1, (y + 18) >> 1);
+      BrTextPrint("%wwCANCEL", (BrImg_D0E0.w + 0x144U) >> 1, (y + 18) >> 1);
+      BrImageDrawAt(&BrImg_D0B0, 0xDD, y);
+      BrImageDrawAt(&BrImg_D0E0, 0x13E, y);
       break;
     case 7:
     case 8:

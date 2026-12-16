@@ -13,7 +13,6 @@ void BrTextSetFont(int param_1);
 void BrTextPrint(char *s, int x, int y);
 extern int D_8028AAB0;
 extern int D_8028AAB4;
-extern MenuItem *D_802723B8[];
 extern int D_8026FF08;
 extern void (*D_80271FC8)(int row);
 void BrFrontMenuEnter(MenuItem **items, int *count);
@@ -30,7 +29,7 @@ void BrTrackSelectScreen(void);
 /* @implements 0x802114E0 tgr BrPlayerSelectDrawRow */
 void BrPlayerSelectDrawRow(int row)
 {
-  if (D_802723B8[row]->flags & 8) {
+  if (BrMenuPlayers[row]->flags & 8) {
     BrScissorSet(D_8028AAB0 * 9 / 32, D_8028AAB4 * 27 / 64, D_8028AAB0 * 14 / 32, D_8028AAB4 * 4 / 16);
     BrScreenDim(0.4f);
     BrScissorSet(0, 0, D_8028AAB0, D_8028AAB4);
@@ -62,7 +61,7 @@ void BrPlayerSelectScreen(void)
   extern int D_80316394;             /* 0x80316394: the highlighted row */
 
   if (D_802723C4 <= 0) {
-    BrFrontMenuEnter(D_802723B8, &D_80316390);
+    BrFrontMenuEnter(BrMenuPlayers, &D_80316390);
     D_80271FC8 = BrPlayerSelectDrawRow;
     if (D_802723C4 == 0) {
       D_80316394 = 0;
@@ -70,11 +69,11 @@ void BrPlayerSelectScreen(void)
     D_802723C4 = 1;
   }
   if (D_8036A8E0[0].absent != 0 || D_8036A8E0[1].absent != 0) {
-    D_802723B8[1]->flags |= 8;
+    BrMenuPlayers[1]->flags |= 8;
   } else {
-    D_802723B8[1]->flags &= ~8;
+    BrMenuPlayers[1]->flags &= ~8;
   }
-  switch (BrMenu("1P/2P SELECT", D_80316390, D_802723B8, &D_80316394, 0, 0, 0, 0, 0x3a, 0x86, 0)) {
+  switch (BrMenu("1P/2P SELECT", D_80316390, BrMenuPlayers, &D_80316394, 0, 0, 0, 0, 0x3a, 0x86, 0)) {
   case 1:
     D_8026FF08 = D_80316394 + 1;
     BrModeSet(BrTrackSelectScreen);

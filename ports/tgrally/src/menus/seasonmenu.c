@@ -8,7 +8,6 @@
 /* -- declarations -- */
 extern int D_802723D0;
 extern int D_8028B94C;
-#define D_8031C5BC TGR_PTR(char *, *TGR_PTR(TgrAddr *, TGR_VA(8031C5BC)))   /* car 0\'s season (a member of D_8031B760) */
 void BrSeasonValidate(void);
 void BrFrontSetMenuFlag(int param_1);
 void BrChampionshipStart(void);
@@ -30,8 +29,6 @@ extern int D_80315EE0;
 extern float D_8028AAD8;                /* the frame time */
 extern int D_8028AAB0;                  /* the screen width */
 extern int D_8028AAB4;                  /* and height */
-extern MenuItem *D_80271D1C[];          /* the track menu's rows */
-extern MenuItem *D_802722A4[];          /* the weather menu's rows */
 extern int D_8028AA78;
 extern int D_8028AA80;
 extern int D_8028AA84;
@@ -200,7 +197,7 @@ void BrSeasonDraw(void)
   BrTextHighlightOff();
   BrTextAlignCentre();
   BrTextSetFont(20);
-  sprintf(D_80315F38, "%%ry%s:", TGR_PTR(char *, D_8028B944[round].x4));
+  sprintf(D_80315F38, "%%ry%s:", BrRoundNames[round][1]);
   BrTextPrint(D_80315F38, D_8028AAB0 / 2, D_8028AAB4 * 20 / 64);
   off = 0;
   for (i = 0; i < D_8028B944[round].x8; i++) {
@@ -241,9 +238,9 @@ void BrSeasonDraw(void)
     BrTextSetFont(13);
     BrTextPrint(D_80315F38, D_8028AAB0 * 8 / 32 - off + 4, y + 1);
     BrTextSetFont(10);
-    BrTextPrint(TGR_PTR(char *, D_80271D1C[k]->label), D_8028AAB0 * 8 / 32 - off + 16, y);
+    BrTextPrint(BrMenuTracks[k]->label, D_8028AAB0 * 8 / 32 - off + 16, y);
 #else
-    sprintf(D_80315F38, "%s/%s", TGR_PTR(const char *, D_80271D1C[k]->label), TGR_PTR(const char *, D_802722A4[D_8028B944[round].races[i][1]]->label));
+    sprintf(D_80315F38, "%s/%s", BrMenuTracks[k]->label, BrMenuWeather[D_8028B944[round].races[i][1]]->label);
     BrTextPrint(D_80315F38, D_8028AAB0 * 8 / 32 - off + 4, y);
 #endif
     BrTextAlignRight();
@@ -313,12 +310,12 @@ void BrTrackSelectScreen(void)
   int i;
 
   if (D_80271D60 <= 0) {
-    BrFrontMenuEnter(D_80271D1C, &D_80315F88);
+    BrFrontMenuEnter(BrMenuTracks, &D_80315F88);
     for (i = 0; i < D_8028AE04; i++) {
       if (D_8026FF18 == 1) {
-        D_80271D1C[i]->flags |= 1;
+        BrMenuTracks[i]->flags |= 1;
       } else {
-        D_80271D1C[i]->flags &= ~1;
+        BrMenuTracks[i]->flags &= ~1;
       }
     }
     BrPaintShopMemInit();
@@ -364,21 +361,21 @@ void BrTrackSelectScreen(void)
     D_80315EE0 = D_80315F90 && D_80270850 == 0;
     D_80270850 = 0;
     if (D_8026FF18 == 0) {
-      D_80271D1C[D_8028AE04]->label = tgr_addr32("Load Season Data");
-      D_80271D1C[D_8028AE04 + 1]->label = tgr_addr32("Reset To First Round");
-      D_80271D1C[D_8028AE04 + 2]->label = tgr_addr32("Reset To First Season");
-      D_80271D1C[D_8028AE04 + 3]->label = tgr_addr32("Reset To First Year");
+      BrMenuTracks[D_8028AE04]->label = "Load Season Data";
+      BrMenuTracks[D_8028AE04 + 1]->label = "Reset To First Round";
+      BrMenuTracks[D_8028AE04 + 2]->label = "Reset To First Season";
+      BrMenuTracks[D_8028AE04 + 3]->label = "Reset To First Year";
     } else {
-      D_80271D1C[D_8028AE04]->label = tgr_addr32("Load Ghost Car Data");
-      D_80271D1C[D_8028AE04 + 2]->label = tgr_addr32("Reset Ghost Car");
+      BrMenuTracks[D_8028AE04]->label = "Load Ghost Car Data";
+      BrMenuTracks[D_8028AE04 + 2]->label = "Reset Ghost Car";
     }
     D_80271D60 = 1;
   }
   if (D_8026FF18 == 0) {
     idx = D_8028B940;
-    pp = &D_80271D1C[idx];
+    pp = &BrMenuTracks[idx];
     item = *pp;
-    label = TGR_PTR(const char *, (*pp)->label);
+    label = (*pp)->label;
     if (D_80315EE0) {
       D_80271FCC = BrSeasonDraw;
       item->flags |= 2;
@@ -389,9 +386,9 @@ void BrTrackSelectScreen(void)
               D_8028C800 + 0x29);
 #else
       sprintf(D_80315F98, "Race %d: %s/%s", D_8031B760[0].season->race + 1, label,
-              TGR_PTR(const char *, D_802722A4[D_8028C800]->label));
+              TGR_PTR(const char *, BrMenuWeather[D_8028C800]->label));
 #endif
-      (*pp)->label = tgr_addr32(D_80315F98);
+      (*pp)->label = D_80315F98;
     }
     i = BrMenu(TGR_PTR(char *, D_8028B944[D_8031B760[0].season->round].x0), D_80315F88, D_80271D1C, &D_80315F8C,
                BrTrackSelectable, 0, 0, 0, 0, 0x78, 0x82);
@@ -401,15 +398,15 @@ void BrTrackSelectScreen(void)
   } else {
     if (D_8026FF18 == 1) {
       idx = D_80271FAC;
-      pp = &D_80271D1C[idx];
-      label = TGR_PTR(const char *, (*pp)->label);
+      pp = &BrMenuTracks[idx];
+      label = (*pp)->label;
       sprintf(D_80315F98, "%s: %d laps", label, D_8028B304);
-      (*pp)->label = tgr_addr32(D_80315F98);
+      (*pp)->label = D_80315F98;
     }
 #if TGR_REGION_JPN
-    i = BrMenu("COURSE SELECT", D_80315F88, D_80271D1C, &D_80315F8C, BrTrackSelectable, 0, 0, 0, 0x80, 0, 0x80);
+    i = BrMenu("COURSE SELECT", D_80315F88, BrMenuTracks, &D_80315F8C, BrTrackSelectable, 0, 0, 0, 0x80, 0, 0x80);
 #else
-    i = BrMenu("TRACK SELECT", D_80315F88, D_80271D1C, &D_80315F8C, BrTrackSelectable, 0, 0, 0, 0x80, 0, 0x80);
+    i = BrMenu("TRACK SELECT", D_80315F88, BrMenuTracks, &D_80315F8C, BrTrackSelectable, 0, 0, 0, 0x80, 0, 0x80);
 #endif
   }
   switch (i) {
@@ -483,6 +480,6 @@ void BrTrackSelectScreen(void)
     break;
   }
   if (D_8026FF18 == 0 || D_8026FF18 == 1) {
-    D_80271D1C[idx]->label = tgr_addr32(label);
+    BrMenuTracks[idx]->label = label;
   }
 }

@@ -2,6 +2,7 @@
  */
 #include "tgr/common.h"
 #include "tgr/romimage.h"
+#include "tgr/load.h"
 #include "tgr/menu.h"
 #include "tgr/car.h"
 
@@ -13,17 +14,11 @@ void BrTextAlignRight(void);
 void BrTextSetFont(int param_1);
 void BrTextPrint(char *s, int x, int y);
 void BrRomImageDraw(void *, int, int, int, int, int, int, int, int, int, int, int, int, int);
-extern BrRomImage D_80272590;
-extern BrRomImage D_802725A4;
-extern BrRomImage D_802725B8;
-extern BrRomImage D_802725CC;
-extern BrRomImage D_802725E0;
 void BrFrontMenuEnter(MenuItem **items, int *count);
 int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int, int, int, int, int, int);
 void BrModeSet(void (*fn)(void));
 void BrOptionsScreen(void);
-void BrRomFileUnpack(void *file, unsigned int (*alloc)(int));
-unsigned int BrIfaceMemAlloc(int size);
+void *BrIfaceMemAlloc(int size);
 void BrCtlConfigDrawLayout(int param_1);
 extern int D_80271FA0;                  /* the player being configured */
 extern void (*D_80271FC8)(int);         /* the menu panel's draw hook */
@@ -32,8 +27,6 @@ extern int D_80271FB4;
 extern int D_80271FB8;
 extern int D_80271FBC;
 extern int D_80271FC0;
-extern BrRomImage D_8027205C;
-extern MenuItem *D_80272658[];
 extern int D_80316440;
 #if TGR_REGION_JPN || TGR_REGION_EUR
 extern int BrOptionsChanged;
@@ -58,9 +51,9 @@ void BrCtlConfigDrawLayout(int param_1)
   BrTextHighlightOff();
   switch(param_1) {
   case 0:
-    BrRomImageDraw(&D_80272590,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
-    BrRomImageDraw(&D_80272590,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
-    BrRomImageDraw(&D_80272590,0x6f,0x55,0x68,0x30,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,1);
+    BrRomImageDraw(&BrRomImgLayoutA,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
+    BrRomImageDraw(&BrRomImgLayoutA,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
+    BrRomImageDraw(&BrRomImgLayoutA,0x6f,0x55,0x68,0x30,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,1);
     BrTextAlignLeft();
     BrTextPrint(("%wwACCELERATE"),0xc9,0x7f);
     BrTextPrint(("%wwPLUS BRAKE = " EBRAKE),0xc1,0x87);
@@ -73,9 +66,9 @@ void BrCtlConfigDrawLayout(int param_1)
     BrTextPrint(("%wwBRAKE"),0x9c,0x56);
     break;
   case 1:
-    BrRomImageDraw(&D_802725A4,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
-    BrRomImageDraw(&D_802725A4,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
-    BrRomImageDraw(&D_802725A4,0x6f,0x55,0x68,0x30,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,1);
+    BrRomImageDraw(&BrRomImgLayoutB,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
+    BrRomImageDraw(&BrRomImgLayoutB,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
+    BrRomImageDraw(&BrRomImgLayoutB,0x6f,0x55,0x68,0x30,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,1);
     BrTextAlignLeft();
     BrTextPrint(("%wwACCELERATE"),0xc9,0x80);
     BrTextPrint(("%wwCHANGE VIEW"),0xd7,0x68);
@@ -88,9 +81,9 @@ void BrCtlConfigDrawLayout(int param_1)
     BrTextPrint(("%wwBRAKE"),0x9c,0x56);
     break;
   case 2:
-    BrRomImageDraw(&D_802725B8,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
-    BrRomImageDraw(&D_802725B8,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
-    BrRomImageDraw(&D_802725B8,0x6f,0x55,0x68,0x30,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,1);
+    BrRomImageDraw(&BrRomImgLayoutC,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
+    BrRomImageDraw(&BrRomImgLayoutC,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
+    BrRomImageDraw(&BrRomImgLayoutC,0x6f,0x55,0x68,0x30,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,1);
     BrTextAlignLeft();
     BrTextPrint(("%wwACCELERATE"),0xc9,0x7f);
     BrTextPrint(("%wwPLUS BRAKE = " EBRAKE),0xc1,0x87);
@@ -103,9 +96,9 @@ void BrCtlConfigDrawLayout(int param_1)
     BrTextPrint(("%wwBRAKE"),0x9c,0x56);
     break;
   case 3:
-    BrRomImageDraw(&D_802725CC,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
-    BrRomImageDraw(&D_802725CC,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
-    BrRomImageDraw(&D_802725CC,0x6f,0x55,0x68,0x30,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,1);
+    BrRomImageDraw(&BrRomImgLayoutD,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
+    BrRomImageDraw(&BrRomImgLayoutD,0x6f,0x55,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
+    BrRomImageDraw(&BrRomImgLayoutD,0x6f,0x55,0x68,0x30,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,1);
     BrTextAlignLeft();
     BrTextPrint(("%wwGEAR DOWN"),0xc9,0x80);
     BrTextPrint(("%wwCHANGE VIEW"),0xd8,0x67);
@@ -119,9 +112,9 @@ void BrCtlConfigDrawLayout(int param_1)
     BrTextPrint(("%wwGEAR UP"),0x9c,0x56);
     break;
   case 4:
-    BrRomImageDraw(&D_802725E0,0x6e,0x51,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
-    BrRomImageDraw(&D_802725E0,0x6e,0x51,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
-    BrRomImageDraw(&D_802725E0,0x6e,0x51,0x68,0x30,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,1);
+    BrRomImageDraw(&BrRomImgWheel,0x6e,0x51,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
+    BrRomImageDraw(&BrRomImgWheel,0x6e,0x51,0x68,0x30,0,0,0,0xff,0,0,0,0xff,1);
+    BrRomImageDraw(&BrRomImgWheel,0x6e,0x51,0x68,0x30,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,1);
     BrTextAlignLeft();
     BrTextPrint(("%wwBRAKE"),199,0x59);
     BrTextPrint(("%wwACCELERATE"),0xd0,0x6e);
@@ -149,13 +142,13 @@ void BrCtrlConfigScreen(void)
   extern int D_80316444;             /* 0x80316444: the highlighted control type */
 
   if (D_80272670 <= 0) {
-    BrFrontMenuEnter(D_80272658, &D_80316440);
-    BrRomFileUnpack(&D_80272590, BrIfaceMemAlloc);
-    BrRomFileUnpack(&D_802725A4, BrIfaceMemAlloc);
-    BrRomFileUnpack(&D_802725B8, BrIfaceMemAlloc);
-    BrRomFileUnpack(&D_802725CC, BrIfaceMemAlloc);
-    BrRomFileUnpack(&D_802725E0, BrIfaceMemAlloc);
-    D_80271FB0 = &D_8027205C;
+    BrFrontMenuEnter(BrMenuControllers, &D_80316440);
+    BrRomFileUnpack(&BrRomImgLayoutA.file, BrIfaceMemAlloc);
+    BrRomFileUnpack(&BrRomImgLayoutB.file, BrIfaceMemAlloc);
+    BrRomFileUnpack(&BrRomImgLayoutC.file, BrIfaceMemAlloc);
+    BrRomFileUnpack(&BrRomImgLayoutD.file, BrIfaceMemAlloc);
+    BrRomFileUnpack(&BrRomImgWheel.file, BrIfaceMemAlloc);
+    D_80271FB0 = &BrRomImgPanel;
 #if TGR_REGION_JPN
     D_80271FB4 = 25;
     D_80271FB8 = 14;
@@ -173,7 +166,7 @@ void BrCtrlConfigScreen(void)
     }
     D_80272670 = 1;
   }
-  switch (BrMenu(D_80271FA0 != 0 ? "Controller 2" : "Controller 1", D_80316440, D_80272658, &D_80316444, 0, 8, 0, 0,
+  switch (BrMenu(D_80271FA0 != 0 ? "Controller 2" : "Controller 1", D_80316440, BrMenuControllers, &D_80316444, 0, 8, 0, 0,
                  0xa0, 0x80, 0x20)) {
   case 1:
     D_8031B760[D_80271FA0].season->xe4 = D_80316444;

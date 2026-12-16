@@ -14,12 +14,8 @@ void BrTextAlignLeft(void);
 void BrTextSetFont(int param_1);
 void BrTextPrint(char *s, int x, int y);
 void BrRomImageDraw(void *, int, int, int, int, int, int, int, int, int, int, int, int, int);
-typedef struct BrRomFile { int start; int end; TgrAddr data; } BrRomFile;
-extern BrRomImage D_80271D70;           /* the A and B button images */
-extern BrRomImage D_80271D84;
 extern int D_8028AAB4;
 extern int D_80271FD0;
-extern BrRomImage D_80272048;            /* the menu background */
 extern BrRomImage *D_80271FB0;           /* the screen's panel, and where it goes */
 extern int D_80271FB4;
 extern int D_80271FB8;
@@ -46,10 +42,7 @@ extern Gfx *D_8028A858;
 extern int D_8026FF08;                  /* human players */
 extern BrCar D_8031B760[];
 extern float D_8031AB10[4][4];
-void BrRomFileUnpack(BrRomFile *f, unsigned int (*alloc)(int size));
-unsigned int BrIfaceMemAlloc(int size);
-int BrRomReadSize(int rom);
-unsigned int BrRomUnpack(void *, unsigned int, void *);
+void *BrIfaceMemAlloc(int size);
 void BrFadeTo(float level, float seconds);
 void BrSfxFadeTo(float level, float seconds);
 void BrMusicFadeTo(float level, float seconds);
@@ -72,7 +65,7 @@ void guMtxF2L(float mf[4][4], Mtx *m);
 void BrMenuRingDraw(void);
 void BrMenuBackdropDraw(void);
 void BrAnimUpdate(void *set);
-void BrMenuIconDraw(int, float, float, float, float);
+void BrMenuIconDraw(void *, float, float, float, float);
 void BrPerfMeterDraw(void);
 void BrFrameEnd(void);
 void BrScreenFlush3Layout1(void);
@@ -85,8 +78,8 @@ void BrFrontPromptSelect(void)
 {
   BrTextHighlightOff();
   BrTextAlignLeft();
-  BrRomImageDraw(&D_80271D70,100,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
-  BrRomImageDraw(&D_80271D84,0xa0,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
+  BrRomImageDraw(&BrRomImgBtnA,100,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
+  BrRomImageDraw(&BrRomImgBtnB,0xa0,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
   BrTextSetFont(0xb);
   BrTextPrint("%wwSelect",0x73,(D_8028AAB4 * 0x13) / 0x14 + -3);
   BrTextPrint("%wwGo Back",0xaf,(D_8028AAB4 * 0x13) / 0x14 + -3);
@@ -99,8 +92,8 @@ void BrFrontPromptContinue(void)
 {
   BrTextHighlightOff();
   BrTextAlignLeft();
-  BrRomImageDraw(&D_80271D70,0x66,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
-  BrRomImageDraw(&D_80271D84,0xb2,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
+  BrRomImageDraw(&BrRomImgBtnA,0x66,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
+  BrRomImageDraw(&BrRomImgBtnB,0xb2,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
   BrTextSetFont(0xb);
   BrTextPrint("%wwContinue",0x76,(D_8028AAB4 * 0x13) / 0x14 + -3);
   BrTextPrint("%wwExit",0xc1,(D_8028AAB4 * 0x13) / 0x14 + -3);
@@ -160,21 +153,21 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
     D_80316244 = *sel;
     D_80316228 = 4.712389f;
     D_80316224 = 0.0f;
-    BrRomFileUnpack(&D_80271D70, BrIfaceMemAlloc);
-    BrRomFileUnpack(&D_80271D84, BrIfaceMemAlloc);
-    BrRomFileUnpack(&D_80272048, BrIfaceMemAlloc);
+    BrRomFileUnpack(&BrRomImgBtnA.file, BrIfaceMemAlloc);
+    BrRomFileUnpack(&BrRomImgBtnB.file, BrIfaceMemAlloc);
+    BrRomFileUnpack(&BrRomImgBackground.file, BrIfaceMemAlloc);
     D_80316234 = BrRomReadSize(D_001BF480);
-    D_80316230 = TGR_PTR(unsigned char *, BrIfaceMemAlloc(D_80316234 + D_80316234));
+    D_80316230 = BrIfaceMemAlloc(D_80316234 + D_80316234);
     BrRomUnpack(D_80316230, D_001BF480, 0);
     D_8031623C = BrRomReadSize(D_001BFEC0);
-    D_80316238 = TGR_PTR(unsigned char *, BrIfaceMemAlloc(D_8031623C + D_8031623C));
+    D_80316238 = BrIfaceMemAlloc(D_8031623C + D_8031623C);
     BrRomUnpack(D_80316238, D_001BFEC0, 0);
     for (i = 0; i != 0x100; i++) {
       D_80316230[D_80316234 + i] = 0;
       D_80316238[D_8031623C + i] = 0;
     }
     if (D_80271FB0 != 0) {
-      BrRomFileUnpack(D_80271FB0, BrIfaceMemAlloc);
+      BrRomFileUnpack(&D_80271FB0->file, BrIfaceMemAlloc);
     }
     D_80316240 = 0.0f;
     D_80271FD0 = -1;
@@ -199,7 +192,7 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
   BrFrameBeginLayout1();
   BrPerfMark(0, 0, 0, 200, 0xFF);
   BrZBufferClear();
-  BrRomImageDraw(&D_80272048, 0, 0, 320, 240, r1, g1, b1, 0xFF, r2, g2, b2, 0xFF, 4);
+  BrRomImageDraw(&BrRomImgBackground, 0, 0, 320, 240, r1, g1, b1, 0xFF, r2, g2, b2, 0xFF, 4);
   D_80316228 += D_8028AAD8 + D_8028AAD8;
   while (D_80316228 > 6.2831855f) {
     D_80316228 -= 6.2831855f;
@@ -263,7 +256,7 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
         } else {
           shown = D_80316244;
         }
-        BrAnimUpdate(TGR_PTR(void *, items[shown]->icon));
+        BrAnimUpdate(items[shown]->icon);
         if (items[shown]->flags & 0x10) {
           D_8028A8A8 = 1;
         }
@@ -275,7 +268,7 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
         }
       } else if (off != 0) {
         if (items[D_80316244]->icon != 0) {
-          BrAnimUpdate(TGR_PTR(void *, items[D_80316244]->icon));
+          BrAnimUpdate(items[D_80316244]->icon);
           if (items[D_80316244]->flags & 0x10) {
             D_8028A8A8 = 1;
           }
@@ -283,13 +276,13 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
                          (D_8028AAB4 * 6) / 16, 0.0f, D_80316228);
           D_8028A8A8 = 0;
         } else {
-          sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316244]->label));
+          sprintf(buf, "%%ww%s", items[D_80316244]->label);
           BrTextHighlightOff();
           BrTextAlignCentre();
           BrTextPrint(buf, D_8028AAB0 / 2 - (int)(off * D_8028AAB0 / 6.0f), (D_8028AAB4 * 9) / 16);
         }
         if (items[D_80316220]->icon != 0) {
-          BrAnimUpdate(TGR_PTR(void *, items[D_80316220]->icon));
+          BrAnimUpdate(items[D_80316220]->icon);
           if (items[D_80316220]->flags & 0x10) {
             D_8028A8A8 = 1;
           }
@@ -298,7 +291,7 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
                          (D_8028AAB4 * 6) / 16, 0.0f, D_80316228);
           D_8028A8A8 = 0;
         } else {
-          sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316220]->label));
+          sprintf(buf, "%%ww%s", items[D_80316220]->label);
           BrTextHighlightOff();
           BrTextAlignCentre();
           BrTextPrint(buf, D_8028AAB0 / 2 - (int)(((off < 0.0f ? 5.0f : -5.0f) + off) * D_8028AAB0 / 6.0f),
@@ -308,19 +301,19 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
         BrTextHighlightOff();
         BrTextAlignCentre();
         if (items[D_80316244]->icon != 0) {
-          BrAnimUpdate(TGR_PTR(void *, items[D_80316244]->icon));
+          BrAnimUpdate(items[D_80316244]->icon);
           if (items[D_80316244]->flags & 0x10) {
             D_8028A8A8 = 1;
           }
           BrMenuIconDraw(items[D_80316244]->icon, D_8028AAB0 / 2, (D_8028AAB4 * 6) / 16, 0.0f, D_80316228);
           D_8028A8A8 = 0;
         } else {
-          sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316244]->label));
+          sprintf(buf, "%%ww%s", items[D_80316244]->label);
           BrTextPrint(buf, D_8028AAB0 / 2, (D_8028AAB4 * 9) / 16);
         }
       label:
         BrTextSetFont(20);
-        sprintf(buf, "%%ry%s", TGR_PTR(const char *, items[D_80316244]->label));
+        sprintf(buf, "%%ry%s", items[D_80316244]->label);
         BrTextPrint(buf, D_8028AAB0 / 2, (D_8028AAB4 * 20) / 64);
         if (D_80271FC8 != 0) {
           D_80271FC8(D_80316244);
