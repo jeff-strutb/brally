@@ -1,6 +1,6 @@
 --- a/platform/os/si.c
 +++ b/platform/os/si.c
-@@ -8,10 +8,56 @@
+@@ -9,10 +9,56 @@
  #include <stdlib.h>
  #include <math.h>
  #include <string.h>
@@ -57,7 +57,7 @@
  enum { B_A = 0x8000, B_B = 0x4000, B_Z = 0x2000, B_START = 0x1000, B_DU = 0x0800, B_DD = 0x0400,
         B_DL = 0x0200, B_DR = 0x0100, B_L = 0x0020, B_R = 0x0010, B_CU = 0x0008, B_CD = 0x0004,
         B_CL = 0x0002, B_CR = 0x0001 };
-@@ -21,6 +67,8 @@
+@@ -22,6 +68,8 @@
  static int s_nev[2];
  static int s_pads = 1;
  static int s_pak, s_rumble;
@@ -66,7 +66,7 @@
  static int s_scripted;
  static struct { uint16_t b; int8_t x, y; } s_now[4];
  
-@@ -248,6 +296,7 @@
+@@ -249,6 +297,7 @@
  /* everything released (the window lost the keyboard: its key-ups go elsewhere) */
  void tgr_input_release(void)
  {
@@ -74,7 +74,7 @@
      memset(s_vk, 0, sizeof s_vk);
      s_keys = 0;
      s_kx = s_ky = 0;
-@@ -364,7 +413,7 @@
+@@ -365,7 +414,7 @@
  static uint32_t s_exit_menu_at;         /* the retrace the main menu last drew */
  static int s_exit_menu_seen;
  
@@ -83,7 +83,7 @@
  
  void tgr_exit_game(void) { tgr_quit = 1; }
  
-@@ -401,6 +450,33 @@
+@@ -404,6 +453,33 @@
  void tgr_input_frame(uint32_t frame)
  {
      int p, i;
@@ -117,7 +117,7 @@
      if (s_scripted) {
          for (p = 0; p < 2; p++) {
              s_now[p].b = 0;
-@@ -411,58 +487,53 @@
+@@ -414,58 +490,53 @@
                  s_now[p].y = s_ev[p][i].y;
              }
          }
@@ -212,16 +212,16 @@
 +    }
  }
  
- /* ---- libultra ---------------------------------------------------------------- */
-@@ -516,6 +587,7 @@
+ /* ---- the controllers ---------------------------------------------------------- */
+@@ -510,6 +581,7 @@
  
- int32_t tgr_pak_open(TgrMsgQueue *mq, TgrPak *pfs, int32_t channel)
+ int32_t tgr_pak_open(TgrPak *pfs, int32_t channel)
  {
 +    pak_fresh();
      if (!s_pak)
          return s_rumble ? TGR_PAK_ID_FATAL : TGR_PAK_NONE;
      pfs->status = 0;
-@@ -541,7 +613,7 @@
+@@ -534,7 +606,7 @@
  static struct { int used; uint16_t company; uint32_t game; uint8_t name[16], ext[4]; uint8_t *data; int size; }
      s_notes[PAK_NOTES];
  
@@ -230,7 +230,7 @@
  
  static void put32(FILE *f, uint32_t v) { fputc((int)(v >> 24), f); fputc((int)(v >> 16) & 255, f); fputc((int)(v >> 8) & 255, f); fputc((int)v & 255, f); }
  static uint32_t get32(FILE *f)
-@@ -582,6 +654,7 @@
+@@ -575,6 +647,7 @@
      }
      if (fclose(f) == 0)
          host_rename(tmp, s_pak_path);
@@ -238,7 +238,7 @@
  }
  
  static void pak_clear(void)
-@@ -594,6 +667,62 @@
+@@ -587,6 +660,62 @@
  }
  
  /* the notes from a pak file: 1 when it was read whole */
@@ -301,7 +301,7 @@
  static int pak_load(const char *path)
  {
      char magic[8];
-@@ -624,9 +753,35 @@
+@@ -617,9 +746,35 @@
          n = 1;                                        /* not a pak */
      }
      fclose(f);
@@ -337,7 +337,7 @@
  /* ---- the cartridge's EEPROM ------------------------------------------------
   * Europe's and Japan's cartridges carry a 4 Kbit EEPROM (64 blocks of 8
   * bytes) for the settings.  In play it is <save folder>/eeprom.bin; in a
-@@ -741,6 +896,7 @@
+@@ -725,6 +880,7 @@
          if (e) {
              snprintf(s_pak_path, sizeof s_pak_path, "%s", e);
              pak_load(s_pak_path);
@@ -345,7 +345,7 @@
          }
          return;
      }
-@@ -760,6 +916,7 @@
+@@ -744,6 +900,7 @@
      }
      pak_clear();
      pak_load(s_pak_path);
@@ -353,7 +353,7 @@
  }
  
  static int note_find(uint16_t company, uint32_t game, uint8_t *name, uint8_t *ext)
-@@ -776,6 +933,7 @@
+@@ -760,6 +917,7 @@
  {
      int i;
      (void)pfs;
@@ -361,7 +361,7 @@
      if (!s_pak)
          return TGR_PAK_NONE;
      i = note_find(company, game, name, ext);
-@@ -790,6 +948,7 @@
+@@ -774,6 +932,7 @@
  {
      int i, used = 0;
      (void)pfs;
@@ -369,7 +369,7 @@
      if (!s_pak)
          return TGR_PAK_NONE;
      for (i = 0; i < PAK_NOTES; i++)
-@@ -815,6 +974,7 @@
+@@ -799,6 +958,7 @@
  {
      int i;
      (void)pfs;
@@ -377,7 +377,7 @@
      if (!s_pak)
          return TGR_PAK_NONE;
      i = note_find(company, game, name, ext);
-@@ -846,6 +1006,7 @@
+@@ -830,6 +990,7 @@
  {
      int i, used = 0;
      (void)pfs;
@@ -385,7 +385,7 @@
      if (!s_pak)
          return TGR_PAK_NONE;
      for (i = 0; i < PAK_NOTES; i++)
-@@ -859,6 +1020,7 @@
+@@ -843,6 +1004,7 @@
  {
      int i, n = 0;
      (void)pfs;

@@ -1,17 +1,18 @@
 --- a/platform/os/thread.c
 +++ b/platform/os/thread.c
-@@ -383,7 +383,39 @@
- 
- int32_t tgr_mq_send(TgrMsgQueue *mq, TgrMsg msg, int32_t flag) { return tgr_check ? chk_mq_send(mq, msg, flag) : send(mq, msg, flag, 0); }
- int32_t tgr_mq_jam(TgrMsgQueue *mq, TgrMsg msg, int32_t flag)  { return tgr_check ? chk_mq_jam(mq, msg, flag) : send(mq, msg, flag, 1); }
+@@ -155,6 +155,38 @@
+         retrace();
+     }
+     return NULL;
++}
 +
 +int tgr_tween_present(void);            /* Top Gear Rally Remastered: gfx/rcp.c */
 +int tgr_tween_render_thread(void);
- 
++
 +/* Remastered: the thread that draws the game's frames, while it waits, puts
 +   pictures between them on the screen (as often as the display takes one;
-+   the renderer's present keeps the pace) and looks at its queue between
-+   pictures; 1 if one went */
++   the renderer's present keeps the pace) and looks for the retrace between
++   pictures; 1 if one went (the caller holds G) */
 +static int tween_wait(void)
 +{
 +    static uint32_t checked, tries, went;
@@ -35,20 +36,22 @@
 +            fprintf(stderr, "TWEEN CHECK %u retraces, %u from the renderer's thread\n", tries, went);
 +    }
 +    return drew;
-+}
-+
- int32_t tgr_mq_recv(TgrMsgQueue *mq, TgrMsg *msg, int32_t flag)
+ }
+ 
+ /* the game waits for the next retrace; one that came while it was busy is
+@@ -162,8 +194,14 @@
+ void tgr_retrace_wait(void)
  {
-     if (tgr_check)
-@@ -396,6 +428,11 @@
-         }
-         while (s_finished)          /* the run is over: the game's threads stop here */
-             host_cond_wait(s_changed, G, 0xFFFFFFFFu);
-+        if (tgr_tween_render_thread()) {
+     host_mutex_lock(G);
+-    while (s_finished || s_seen == s_frame)     /* a finished run holds the game here */
++    while (s_finished || s_seen == s_frame) {   /* a finished run holds the game here */
++        if (!s_finished && tgr_tween_render_thread()) {
 +            if (!tween_wait())
 +                host_cond_wait(s_changed, G, 1);
 +            continue;
 +        }
          host_cond_wait(s_changed, G, 0xFFFFFFFFu);
-     }
++    }
+     s_seen = s_frame;
      host_mutex_unlock(G);
+ }

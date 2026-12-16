@@ -1,37 +1,25 @@
 --- a/platform/audio/mixer.c
 +++ b/platform/audio/mixer.c
-@@ -68,6 +68,11 @@
-     return (uint8_t *)buf + pos;
- }
+@@ -42,6 +42,12 @@
+ static int s_sfx_odd;               /* the next output sample is the second of an effects step */
+ static int32_t s_sfx_l, s_sfx_r;    /* the effects' current step */
  
 +/* Top Gear Rally Remastered (ports/remastered/platform/mux.c): the music
-+ * silent while the PC's plays under the menus, the effects mixed as ever */
++ * silent while the PC's plays under the menus (its voices still move), the
++ * effects mixed as ever */
 +static volatile int s_music_mute;
 +void tgr_music_mute(int on) { s_music_mute = on; }
 +
- void BrMixMusic(short *buf, int bytes)
+ /* the music voices of one channel, added into acc (stereo, interleaved) */
+ static void music_voices(int32_t *acc, int n, Voice *v, int count)
  {
-     Voice *v = TGR_PTR(Voice *, MUSIC + 8);
-@@ -84,8 +89,10 @@
-                 a3 += v[3].rate; a4 += v[4].rate; a5 += v[5].rate;
-                 n -= 4;
-                 l = v[0].vol * smp(a0) + v[2].vol * smp(a2) + v[4].vol * smp(a4);
--                tgr_wr16(p, (uint16_t)l);
-                 r = v[1].vol * smp(a1) + v[3].vol * smp(a3) + v[5].vol * smp(a5);
-+                if (s_music_mute)
-+                    l = r = 0;
-+                tgr_wr16(p, (uint16_t)l);
-                 tgr_wr16(p + 2, (uint16_t)r);
-                 p += 4;
-             } while (n > 0);
-@@ -114,8 +121,8 @@
-                 a += v[0].rate;
-                 b += v[1].rate;
-                 n -= 4;
--                l = v[0].vol * smp(a);
--                r = v[1].vol * smp(b);
-+                l = s_music_mute ? 0 : v[0].vol * smp(a);
-+                r = s_music_mute ? 0 : v[1].vol * smp(b);
-                 tgr_wr16(p, (uint16_t)((int16_t)tgr_rd16(p) + l));
-                 tgr_wr16(p + 2, (uint16_t)((int16_t)tgr_rd16(p + 2) + r));
-                 p += 4;
+@@ -55,7 +61,8 @@
+         vol = v[k].vol;
+         for (i = 0; i < n; i++) {
+             a += v[k].rate;
+-            acc[2 * i + (k & 1)] += vol * smp(a);
++            if (!s_music_mute)
++                acc[2 * i + (k & 1)] += vol * smp(a);
+         }
+         acc_set(&v[k], a);
+     }

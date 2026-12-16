@@ -1,6 +1,6 @@
 --- a/src/menus/options.c
 +++ b/src/menus/options.c
-@@ -49,6 +49,12 @@
+@@ -48,6 +48,12 @@
  extern char D_803163B0[24];
  extern char D_803163C8[24];
  extern MenuItem D_802723DC[];
@@ -13,7 +13,7 @@
  /* -- end declarations -- */
  
  /* WHAT IT DOES: Turn the music up one notch on the options screen (to at
-@@ -114,11 +120,11 @@
+@@ -113,11 +119,11 @@
  void BrOptionsDrawHelp(int row)
  {
  #if !TGR_REGION_JPN
@@ -27,7 +27,7 @@
    }
  #endif
    if (D_803163A0 != 0) {
-@@ -163,7 +169,7 @@
+@@ -162,7 +168,7 @@
    if (D_802724E0 <= 0) {
      D_80271FA4 = -1;
      D_80271FA0 = -1;
@@ -36,7 +36,7 @@
      BrPaintShopMemInit();
      D_80271FC8 = BrOptionsDrawHelp;
      D_80271FB0 = &D_8027205C;
-@@ -203,10 +209,11 @@
+@@ -202,10 +208,11 @@
      D_802723DC[2].label = tgr_addr32("Units: kph");
  #endif
    }
@@ -50,7 +50,7 @@
    switch (D_803163AC < 0 ? 0 : res) {
    case 4:
      switch (D_803163AC) {
-@@ -250,7 +257,7 @@
+@@ -249,7 +256,7 @@
        D_802724E0 = -1;
        D_80271FA0 = D_80271FA8;
        D_80271FA4 = 1 << D_80271FA0;

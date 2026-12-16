@@ -16,7 +16,7 @@
  extern volatile int tgr_paused;
  
  void tgr_log(const char *fmt, ...)
-@@ -90,9 +92,12 @@
+@@ -89,9 +91,12 @@
                      tgr_os_unlock();
                      tgr_paused = !ev.down;
                  }

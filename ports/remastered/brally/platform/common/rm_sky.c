@@ -84,7 +84,7 @@ static const skytex *tex_get(int idx)
     sl = &g_aBrTexSlot[DAT_106b7aa0[idx].hTex];
     if (!sl->bLive)
         return NULL;
-    t->rgba = br_gfx_tex_rgba(sl->start, &sl->info, &t->w, &t->h);
+    t->rgba = br_gfx_image_rgba(&sl->info, &t->w, &t->h);
     if (!t->rgba)
         return NULL;
     big = t->w > t->h ? t->w : t->h;

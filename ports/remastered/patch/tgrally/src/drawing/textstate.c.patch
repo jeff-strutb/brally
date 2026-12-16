@@ -1,14 +1,14 @@
 --- a/src/drawing/textstate.c
 +++ b/src/drawing/textstate.c
-@@ -827,6 +827,7 @@
+@@ -735,6 +735,7 @@
+ /* WHAT IT DOES: Print a string at (x, y) in the current font, honouring the
   * alignment: left as given, right-aligned so it ends at x, or centred on x. */
  /* @implements 0x8022F5DC tgr BrTextPrint */
- void tgr_trace(const char *kind, const char *fmt, ...);
 +#include "tgr_touch.h"
  void BrTextPrint(char *s, int x, int y)
  {
-   tgr_trace("text", "%s", s);           /* port: for tools/lockstep comparisons */
-@@ -842,6 +843,9 @@
+   switch (D_8028BDC4) {
+@@ -749,6 +750,9 @@
      break;
    }
    D_803519D0[1] = y;

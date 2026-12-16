@@ -10,16 +10,16 @@
  extern char D_802AC400[];
  void BrMusicStop(void);
  void BrMusicStart(int, int);
-@@ -48,6 +49,8 @@
+@@ -47,6 +48,8 @@
+ extern Gfx *D_8028A858;
  extern void *D_8028A878;
- extern Mtx D_8028A8C0;              /* the identity, as the RSP reads it */
  extern float D_8031AB10[4][4];
 +int tgr_menus_at_boot(void);            /* port: Top Gear Rally Remastered (src/racing/handoff.c) */
 +void BrMainMenu(void);
- /* -- end declarations -- */
- 
- /* WHAT IT DOES: The main game thread: bring up the scheduler, reset the
-@@ -66,7 +69,7 @@
+ extern GfxData D_8028C368[];            /* the display lists in the game's initialised data: */
+ extern GfxData D_8028C4F0[];            /* the menus' 3-D setups, */
+ extern GfxData D_8028C5D8[];
+@@ -94,7 +97,7 @@
    BrEntAllReset();
    BrBootCheck();
    BrFadeSet(0.0f);

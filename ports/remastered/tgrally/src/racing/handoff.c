@@ -72,26 +72,60 @@ extern float D_8028B768;                /* and its level */
 extern unsigned char D_802A49C8;        /* the level the mixer reads (BrFadeStep writes it) */
 typedef struct host_thread host_thread;  /* the host's (host.h) */
 host_thread *host_thread_start(void *(*fn)(void *), void *arg);
-void tgr_post_mesg(TgrMsgQueue *mq, TgrMsg msg);
+typedef struct host_mutex host_mutex;   /* the host's (host.h) */
+typedef struct host_cond host_cond;
+host_mutex *host_mutex_new(void);
+void host_mutex_lock(host_mutex *m);
+void host_mutex_unlock(host_mutex *m);
+host_cond *host_cond_new(void);
+int host_cond_wait(host_cond *c, host_mutex *m, unsigned int timeout_ms);
+void host_cond_broadcast(host_cond *c);
 char *getenv(const char *name);         /* the host's (a headless check's switch) */
 /* -- end declarations -- */
 
 static host_race_fn s_engine;
 
-/* the race, run on a host thread: its end is a message to the waiting game thread */
+/* a host thread's end, which the game thread waits for */
+typedef struct { host_mutex *m; host_cond *c; int done; } Done;
+
+static void done_reset(Done *d)
+{
+  if (!d->m) {
+    d->m = host_mutex_new();
+    d->c = host_cond_new();
+  }
+  d->done = 0;
+}
+
+static void done_post(Done *d)
+{
+  host_mutex_lock(d->m);
+  d->done = 1;
+  host_cond_broadcast(d->c);
+  host_mutex_unlock(d->m);
+}
+
+static void done_wait(Done *d)
+{
+  host_mutex_lock(d->m);
+  while (!d->done)
+    host_cond_wait(d->c, d->m, 0xFFFFFFFFu);
+  host_mutex_unlock(d->m);
+}
+
+/* the race, run on a host thread: the game thread waits for its end */
 static struct {
   HostRace race;
   HostRaceResult res[2];              /* (host_race.h: the second player's beside the first's) */
   int ok;
 } s_job;
-static TgrMsgQueue s_done;
-static TgrMsg s_done_buf[1];
+static Done s_done;
 
 static void *race_thread(void *arg)
 {
   (void)arg;
   s_job.ok = s_engine(&s_job.race, s_job.res);
-  tgr_post_mesg(&s_done, 0);
+  done_post(&s_done);
   return 0;
 }
 
@@ -135,8 +169,7 @@ void tgr_race_engine(host_race_fn fn) { s_engine = fn; }
  * the player chooses this game's menus again there. */
 static void (*s_menus)(void);
 void tgr_shots_from_now(const char *offsets);   /* platform/os/view.c (checks) */
-static TgrMsgQueue s_menus_done;
-static TgrMsg s_menus_done_buf[1];
+static Done s_menus_done;
 
 void tgr_menus_engine(void (*fn)(void)) { s_menus = fn; }
 
@@ -144,7 +177,7 @@ static void *menus_thread(void *arg)
 {
   (void)arg;
   s_menus();
-  tgr_post_mesg(&s_menus_done, 0);
+  done_post(&s_menus_done);
   return 0;
 }
 
@@ -161,7 +194,7 @@ static void *other_thread(void *arg)
 {
   (void)arg;
   s_other(s_other_menus);
-  tgr_post_mesg(&s_menus_done, 0);
+  done_post(&s_menus_done);
   return 0;
 }
 
@@ -200,9 +233,9 @@ void tgr_clock_resume(void) { clock_resume(); }
 
 static void wait_away(void *(*fn)(void *))
 {
-  tgr_mq_init(&s_menus_done, s_menus_done_buf, 1);
+  done_reset(&s_menus_done);
   host_thread_start(fn, 0);
-  tgr_mq_recv(&s_menus_done, 0, TGR_BLOCK);
+  done_wait(&s_menus_done);
   clock_resume();
 }
 
@@ -328,9 +361,9 @@ int BrRaceHandoff(void)
   D_8028B760 = D_8028B768 = 1.0f;
   D_802A49C8 = 255;
   s_job.race = r;
-  tgr_mq_init(&s_done, s_done_buf, 1);
+  done_reset(&s_done);
   host_thread_start(race_thread, 0);
-  tgr_mq_recv(&s_done, 0, TGR_BLOCK);
+  done_wait(&s_done);
   clock_resume();
   if (!s_job.ok) {
     return 0;

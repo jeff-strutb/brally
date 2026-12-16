@@ -113,13 +113,13 @@ static unsigned int quads(Side *sd, unsigned int at, float x, float y, float w, 
     ts[0] = ts[1] = 0;
     ts[2] = ts[3] = n << 5;
     for (c = 0; c < 4; c++) {
-      SET16(v[c].v.ob[0], (short)xs[c]);
-      SET16(v[c].v.ob[1], (short)ys[c]);
-      SET16(v[c].v.ob[2], (short)(PLANE_Z * SUB));
-      SET16(v[c].v.flag, 0);
-      SET16(v[c].v.tc[0], (short)ss[c]);
-      SET16(v[c].v.tc[1], (short)ts[c]);
-      v[c].v.cn[0] = v[c].v.cn[1] = v[c].v.cn[2] = v[c].v.cn[3] = 0xFF;
+      v[c].ob[0] = (short)xs[c];
+      v[c].ob[1] = (short)ys[c];
+      v[c].ob[2] = (short)(PLANE_Z * SUB);
+      v[c].flag = 0;
+      v[c].tc[0] = (short)ss[c];
+      v[c].tc[1] = (short)ts[c];
+      v[c].cn[0] = v[c].cn[1] = v[c].cn[2] = v[c].cn[3] = 0xFF;
     }
   }
   return (at + 4 * k * sizeof(Vtx) + 15) & ~15u;
@@ -208,8 +208,8 @@ void rm_title_scissor(int x, int y, int w, int h)
 
 /* a picture's quads in its own colours (BrRomImageDraw's mode 0 combiner and
    blender), each strip loaded as BrRomImageDraw loads one, flat (no light,
-   depth or culling) under a 1/SUB scale */
-static void side_draw(const Side *sd)
+   depth or culling) under a 1/SUB scale; pal: its colours (a CI picture) */
+static void side_draw(const Side *sd, const void *pal)
 {
   const BrRomImage *im = &sd->im;
   int bitsS, bitsT, maskS, maskT, b = bpp(im), line = line_bytes(im), row, n, k = 0;
@@ -231,19 +231,10 @@ static void side_draw(const Side *sd)
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, im->fmt == 2 ? 0x8000 : 0);
   for (row = 0; row < im->h; row += n, k++) {
     n = im->h - row < sd->lines ? im->h - row : sd->lines;
-    gDPSetTextureImage(D_8028A858++, im->fmt, G_IM_SIZ_16b, 1, TGR_PTR(unsigned char *, im->data) + line * row);
-    gDPSetTile(D_8028A858++, im->fmt, G_IM_SIZ_16b, 0, 0, 7, 0, 2, bitsT, 0, 2, bitsS, 0);
-    gDPLoadSync(D_8028A858++);
-    if (b == 1) {
-      gDPLoadBlock(D_8028A858++, 7, 0, 0, ((im->w * (n + 1) + 1) >> 1) - 1, CALC_DXT(im->w, 1));
-    } else {
-      gDPLoadBlock(D_8028A858++, 7, 0, 0, im->w * (n + 1) - 1, CALC_DXT(im->w, 2));
-    }
-    gDPPipeSync(D_8028A858++);
-    gDPSetTile(D_8028A858++, im->fmt, b, (im->w * b + 7) >> 3, 0, 0, 0, 2, bitsT, 0, 2, bitsS, 0);
-    /* the row above, for the filter: the next strip's first, or (the last strip)
-       none: clamped to its own top row, what lies past the picture unread */
-    gDPSetTileSize(D_8028A858++, 0, 0, 0, (im->w - 1) << 2, (row + n < im->h ? n : n - 1) << 2);
+    /* the strip, and the row above it for the filter: the next strip's first,
+       or (the last strip) none, clamped to its own top row */
+    gxBindTexture(D_8028A858++, 0, TGR_PTR(unsigned char *, im->data) + line * row, im->fmt, b, line, 0, pal, 0,
+                  GX_TX_CLAMP, GX_TX_CLAMP, bitsS, bitsT, 0, 0, 0, 0, im->w, row + n < im->h ? n + 1 : n);
     gSPVertex(D_8028A858++, sd->vtx + 4u * 16u * (unsigned)k, 4, 0);   /* the strip's four corners */
     gSP2Triangles(D_8028A858++, 0, 1, 2, 0, 0, 2, 3, 0);
   }
@@ -258,16 +249,9 @@ void rm_title_logos(int on)
     return;
   }
   if (s_jpn.have) {
-    gDPPipeSync(D_8028A858++);
-    gDPSetTextureImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, s_jpn_pal);
-    gDPTileSync(D_8028A858++);
-    gDPSetTile(D_8028A858++, 0, 0, 0, 256, 7, 0, 0, 0, 0, 0, 0, 0);
-    gDPLoadSync(D_8028A858++);
-    gDPLoadTLUTCmd(D_8028A858++, 7, 255);
-    gDPPipeSync(D_8028A858++);
-    side_draw(&s_jpn);
+    side_draw(&s_jpn, TGR_PTR(const void *, s_jpn_pal));   /* its 256 colours */
   }
   if (s_br.have) {
-    side_draw(&s_br);
+    side_draw(&s_br, NULL);
   }
 }

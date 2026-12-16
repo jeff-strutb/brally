@@ -18,9 +18,9 @@ extern "C" {
 struct BrGfxTexInfo;
 void rm_sky_track(void);                        /* at the end of a track's load */
 void br_gfx_sky(uint8_t *rgba, int w, int h);   /* the picture, RGBA, row 0 at the bottom; taken */
-/* br_gfx.c: the card's texture at start as info reads it, its top level as
- * RGBA (malloc'd; NULL if none) */
-uint8_t *br_gfx_tex_rgba(uint32_t start, const struct BrGfxTexInfo *info, int *w, int *h);
+/* br_gfx.c: the image info names, its top level as RGBA (malloc'd; NULL if
+ * none) */
+uint8_t *br_gfx_image_rgba(const struct BrGfxTexInfo *info, int *w, int *h);
 
 #ifdef __cplusplus
 }

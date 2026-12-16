@@ -19,7 +19,7 @@
 +    {
 +        int i;
 +        for (i = 0; i < 2; i++) {
-+            br_gfx_clip(0, 0, BrGbiRectG_A7514, BrGbiRectG_A7518);
++            g_brGfx.clip = (BrGfxRect){ 0, 0, BrGbiRectG_A7514, BrGbiRectG_A7518 };
 +            br_gfx_clear(0, 0, 0xFFFF);
 +            (*(void (**)(void))&BrGlFlipHook)();
 +        }
