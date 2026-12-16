@@ -6,7 +6,6 @@
 /* -- declarations -- */
 extern unsigned short D_8037EA80[4];   /* the cell each slot holds (0 = none) */
 extern int D_8037EA90[4];              /* each slot's last-use stamp */
-extern short D_8037EA88[4];            /* each slot's triangle count */
 extern int D_8037EAA0;                 /* the use clock */
 #include "tgr/track.h"
 extern BrCollPlane D_80379F80[4][150]; /* each slot's triangles */
