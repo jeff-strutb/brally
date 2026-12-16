@@ -31,13 +31,22 @@ Releases page; nothing here ships game data.
    Non-Steam Game find it.
 
 The result needs no dump nor this tree: it carries the cartridge's data (from
-the end of its code on) as `romdata.bin`, the CD's data track as `disc`
+the end of its code on) converted for the game as `tgrdata.bin`, the CD's data track as `disc`
 (BRGlide.dll's initialised data is read from there at start-up) and its audio
 tracks as FLAC in `music/cd` (Boss Rally's soundtrack, and Remastered's PC
-music). Remastered carries two cartridges' data, `romdata.bin` (the USA's) and
-`romdata-jpn.bin` (Japan's), each with the other's front-end tune and three
-cars after it, made by the builder from the two ROMs as
+music). Remastered carries two cartridges' data, `tgrdata.bin` (the USA's) and
+`tgrdata-jpn.bin` (Japan's), each made from its cartridge's data with the other's
+front-end tune and three cars after it, made by the builder from the two ROMs as
 `ports/remastered/tools/regionextras.py` makes them.
+
+The games convert nothing when they run. The builder converts the cartridge's data once,
+as it builds: it writes the data to a temporary file (`romdata.tmp`, `romdata-jpn.tmp`) in
+a work folder of the build, runs the game it just staged with `--convert .` there (for an
+iPhone build, the Mac Remastered from the payload, which lays its data out as the phone's
+does) with the temporary files named in `TGR_ROMDATA` and `TGRP_ROMDATA`, moves the
+`tgrdata.bin` (and `tgrdata-jpn.bin`) it makes into the build and deletes the work
+folder. If the game fails to convert, the build fails with what it printed
+(`ports/tgrally/PORT.md`, The memory model).
 
 Version 1.02. The builder and every game it builds run on macOS 12 or later
 (Apple silicon and Intel), Windows 10 or later (64-bit, with Direct3D 12,

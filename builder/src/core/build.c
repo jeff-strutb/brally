@@ -6,22 +6,28 @@
  *                 /Contents/Resources/music/cd/       its audio tracks 2..13 as FLAC
  *                 /Contents/Resources/BossRally.icns  the disc's icon
  *   Top Gear Rally.app/Contents/MacOS/tgrally           (Europe's and Japan's: "Top Gear
- *                     /Contents/Resources/romdata.bin  Rally (Japan).app", tgrally-jpn) the cartridge's data
+ *                     /Contents/Resources/tgrdata.bin  Rally (Japan).app", tgrally-jpn) the cartridge's data,
+ *                                                      converted for the game
  *   Top Gear Rally Remastered.app/Contents/MacOS/remastered     the two games
- *                                /Contents/Resources/disc/, music/cd/, romdata.bin, romdata-jpn.bin,
+ *                                /Contents/Resources/disc/, music/cd/, tgrdata.bin, tgrdata-jpn.bin,
  *                                AppIcon.icns
  * iPhone (Remastered): Top Gear Rally Remastered.ipa, the app (Payload/...app)
- *   with disc/, music/cd/ and romdata.bin inside, signed with the player's
+ *   with disc/, music/cd/, tgrdata.bin and tgrdata-jpn.bin inside, signed with the player's
  *   Xcode signing when this Mac has it (rb_ios_signing), else unsigned for the
  *   player to sign
  * Windows: a folder named for the game
  *   Boss Rally\Boss Rally.exe, icon.ico (the disc's), disc\, music\cd\
- *   Top Gear Rally\Top Gear Rally.exe, romdata.bin (Europe's and Japan's: Top Gear Rally (Japan)\...)
- *   Top Gear Rally Remastered\Top Gear Rally Remastered.exe, icon.ico, disc\, music\cd\, romdata.bin,
- *     romdata-jpn.bin
+ *   Top Gear Rally\Top Gear Rally.exe, tgrdata.bin (Europe's and Japan's: Top Gear Rally (Japan)\...)
+ *   Top Gear Rally Remastered\Top Gear Rally Remastered.exe, icon.ico, disc\, music\cd\, tgrdata.bin,
+ *     tgrdata-jpn.bin
  * Linux: the same folder, the game without .exe and its icon a PNG (icon.png, the
  *   window's: host/linux), with a launcher for the desktop's menus beside them
  *   (Boss Rally.desktop: the game and its icon by their place once built)
+ *
+ * Top Gear Rally's data is converted here, once: the ROM's data is written to a temporary
+ * file, the game just staged (for the iPhone, the Mac Remastered, which lays its data out
+ * as the phone's does) is run with --convert to make the game's own tgrdata.bin from it,
+ * and the temporary file is deleted; the game converts nothing when it runs.
  *
  * The build is made in a hidden folder beside its destination and renamed
  * into place when complete; an earlier build is replaced only when it carries
@@ -386,6 +392,7 @@ typedef struct ctx {
     char root[2048];           /* the staged build */
     char app[2048];            /* the app inside it (Mac, iPhone) */
     char res[2048];            /* where the data goes */
+    char exe[2048];            /* the staged game (the iPhone build: none) */
     int  icon;                 /* Boss Rally: the disc's icon is in the build */
 } ctx;
 
@@ -475,6 +482,7 @@ static int stage(ctx *c)
         if (!payload(c, game_payload(g, c->job->region), path, 0))
             return 0;
         rb_set_exec(path);
+        snprintf(c->exe, sizeof c->exe, "%s", path);
         if (g != RB_REMASTERED)
             return 1;
         rb_join(path, sizeof path, c->res, "AppIcon.icns");
@@ -500,6 +508,7 @@ static int stage(ctx *c)
     if (!payload(c, game_payload(g, c->job->region), path, 0))
         return 0;
     rb_set_exec(path);
+    snprintf(c->exe, sizeof c->exe, "%s", path);
     if (g != RB_REMASTERED)
         return 1;
     /* the window's icon (host/windows, host/linux: host_resource_dir, beside the game) */
@@ -776,9 +785,10 @@ static uint8_t *extras(const uint8_t *other, int ro, size_t *len)
     return b;
 }
 
-/* a library's data file: its cartridge's data from where its code ends, then (Remastered)
- * what it takes from the other cartridge */
-static int write_data(ctx *c, const char *name, const uint8_t *rom, int region, const uint8_t *other, int ro)
+/* a library's cartridge data, as the game reads it to convert it: its cartridge's data from where
+ * its code ends, then (Remastered) what it takes from the other cartridge.  A temporary file
+ * in the work folder; the game's own tgrdata.bin is made from it and it is deleted. */
+static int write_data(ctx *c, const char *work, const char *name, const uint8_t *rom, int region, const uint8_t *other, int ro)
 {
     char path[2048];
     uint32_t d = k_tgr[region].data;
@@ -797,7 +807,7 @@ static int write_data(ctx *c, const char *name, const uint8_t *rom, int region, 
     memcpy(all, rom + d, TGR_ROM_SIZE - d);
     if (x)
         memcpy(all + TGR_ROM_SIZE - d, x, xl);
-    rb_join(path, sizeof path, c->res, name);
+    rb_join(path, sizeof path, work, name);
     ok = rb_write_file(path, all, TGR_ROM_SIZE - d + xl);
     free(all);
     free(x);
@@ -806,31 +816,86 @@ static int write_data(ctx *c, const char *name, const uint8_t *rom, int region, 
     return ok;
 }
 
-/* Top Gear Rally's data, from the ROM (Remastered: from the USA's and Japan's) */
+/* the staged game run with --convert in the work folder (the names it is given are plain, so
+ * that no path is passed through the system's narrow strings): it reads the cartridge data
+ * written there (TGR_ROMDATA, TGRP_ROMDATA) and writes tgrdata.bin (and tgrdata-jpn.bin) beside it */
+static int convert_data(ctx *c, const char *work, int two)
+{
+    char exe[2048], out[4096];
+    const char *argv[] = { "convert", "--convert", ".", NULL };
+    const char *env[] = { "TGR_ROMDATA=romdata.tmp", "TGRP_ROMDATA=romdata-jpn.tmp", NULL };
+    int st;
+    if (c->job->target == RB_IOS) {      /* the phone's app cannot run here: the Mac's Remastered does, the same layouts */
+        rb_join(exe, sizeof exe, work, "remastered");
+        if (!payload(c, "remastered", exe, 0))
+            return 0;
+        rb_set_exec(exe);
+    } else {
+        snprintf(exe, sizeof exe, "%s", c->exe);
+    }
+    (void)two;
+    st = rb_run(exe, argv, work, env, out, sizeof out);
+    if (st != 0) {
+        char *l = out;
+        size_t k = strlen(out);
+        if (k > 600)
+            l = out + k - 600;
+        rb_err(c->err, c->errlen, "converting the game's data failed (%d)%s%s", st, out[0] ? ": " : "", l);
+        return 0;
+    }
+    return 1;
+}
+
+/* the converted file moved from the work folder into the build */
+static int place_data(ctx *c, const char *work, const char *name)
+{
+    char from[2048], to[2048];
+    rb_join(from, sizeof from, work, name);
+    rb_join(to, sizeof to, c->res, name);
+    if (!rb_exists(from)) {
+        rb_err(c->err, c->errlen, "the conversion made no %s", name);
+        return 0;
+    }
+    if (!rb_rename(from, to)) {
+        rb_err(c->err, c->errlen, "cannot write %s", to);
+        return 0;
+    }
+    return 1;
+}
+
+/* Top Gear Rally's data, from the ROM (Remastered: from the USA's and Japan's), converted */
 static int rom_data(ctx *c, double lo, double hi)
 {
-    uint8_t *usa, *jpn;
-    int got, ok;
+    uint8_t *usa, *jpn = NULL;
+    char work[2048];
+    int got, ok, two = c->job->game == RB_REMASTERED;
     say(c, lo, "Reading the ROM");
-    if (c->job->game != RB_REMASTERED) {
-        if (!(usa = tgr_rom(c, c->job->rom, c->job->region, &got)))
-            return 0;
-        say(c, (lo + hi) / 2, "Writing Top Gear Rally's data");
-        ok = write_data(c, "romdata.bin", usa, got, NULL, 0);
-        free(usa);
-        return ok;
-    }
-    if (!(usa = tgr_rom(c, c->job->rom, RB_USA, &got)))
+    if (!(usa = tgr_rom(c, c->job->rom, two ? RB_USA : c->job->region, &got)))
         return 0;
-    if (!(jpn = tgr_rom(c, c->job->rom_jpn, RB_JAPAN, &got))) {
+    if (two && !(jpn = tgr_rom(c, c->job->rom_jpn, RB_JAPAN, &got))) {
         free(usa);
         return 0;
     }
-    say(c, (lo + hi) / 2, "Writing Top Gear Rally's data");
-    ok = write_data(c, "romdata.bin", usa, RB_USA, jpn, RB_JAPAN) &&
-         write_data(c, "romdata-jpn.bin", jpn, RB_JAPAN, usa, RB_USA);
+    rb_join(work, sizeof work, c->root, ".convert");
+    if (!rb_mkdirs(work)) {
+        free(usa);
+        free(jpn);
+        rb_err(c->err, c->errlen, "cannot make %s", work);
+        return 0;
+    }
+    say(c, lo + (hi - lo) * 0.2, "Writing Top Gear Rally's data");
+    if (!two)
+        ok = write_data(c, work, "romdata.tmp", usa, got, NULL, 0);
+    else
+        ok = write_data(c, work, "romdata.tmp", usa, RB_USA, jpn, RB_JAPAN) &&
+             write_data(c, work, "romdata-jpn.tmp", jpn, RB_JAPAN, usa, RB_USA);
     free(usa);
     free(jpn);
+    if (ok) {
+        say(c, lo + (hi - lo) * 0.4, "Converting Top Gear Rally's data for the game");
+        ok = convert_data(c, work, two) && place_data(c, work, "tgrdata.bin") && (!two || place_data(c, work, "tgrdata-jpn.bin"));
+    }
+    rb_rmtree(work);                    /* the cartridge's data, temporary, and what the conversion left */
     return ok;
 }
 

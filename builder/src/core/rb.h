@@ -9,14 +9,15 @@
  *
  *   Top Gear Rally  the N64 cartridge ROM (USA, Europe or Japan: the build is
  *                   that cartridge's): its data region, from the end of its
- *                   code to the end, as romdata.bin
+ *                   code to the end, converted by the game the builder stages
+ *                   (--convert) into its tgrdata.bin
  *   Boss Rally      the BIN/CUE of the retail PC CD: the data track's files
  *                   (BRGlide.dll's data is read from there at start-up) and
  *                   its twelve audio tracks, encoded as FLAC
  *
  * Remastered reads the disc and two ROMs, the USA's and Japan's: each of its
- * two Top Gear Rally libraries reads its own cartridge's data (romdata.bin,
- * romdata-jpn.bin) with the other cartridge's front-end tune and three cars
+ * two Top Gear Rally libraries has its own cartridge's data (tgrdata.bin,
+ * tgrdata-jpn.bin) from the data with the other cartridge's front-end tune and three cars
  * after it (as ports/remastered/tools/regionextras.py makes them). The result
  * needs no dump once built. It is for the
  * system the builder runs on (Windows: Windows; Linux: Linux; macOS: the Mac,

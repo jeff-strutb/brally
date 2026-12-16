@@ -286,3 +286,160 @@ void *rb_read_file(const char *path, size_t *n)
         *n = (size_t)sz;
     return p;
 }
+
+/* ---- running a program --------------------------------------------------------------- */
+/* the tail of a program's output kept for the error shown (what it said last is what failed) */
+static void out_keep(char *out, size_t n, size_t *got, const char *p, size_t k)
+{
+    if (!out || n < 2)
+        return;
+    while (k > 0) {
+        size_t room = n - 1 - *got, t = k < room ? k : room;
+        if (!t) {                                       /* full: drop the older half */
+            size_t half = *got / 2;
+            memmove(out, out + half, *got - half);
+            *got -= half;
+            continue;
+        }
+        memcpy(out + *got, p, t);
+        *got += t;
+        p += t;
+        k -= t;
+    }
+    out[*got] = 0;
+}
+
+#ifdef _WIN32
+int rb_run(const char *exe, const char *const argv[], const char *cwd, const char *const env[], char *out, size_t n)
+{
+    wchar_t *wexe = wide(exe), *wcwd = cwd ? wide(cwd) : NULL, *cmd, *blk, *old, *q;
+    size_t cl = 1, bl = 1, got = 0, i;
+    SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
+    HANDLE rd = NULL, wr = NULL, nul;
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    DWORD st = (DWORD)-1;
+    int ok;
+    if (out && n)
+        out[0] = 0;
+    for (i = 0; argv[i]; i++)
+        cl += strlen(argv[i]) * 2 + 3;
+    for (i = 0; env && env[i]; i++)
+        bl += strlen(env[i]) * 2 + 2;
+    old = GetEnvironmentStringsW();
+    for (q = old; *q; q += wcslen(q) + 1)
+        bl += wcslen(q) + 1;
+    cmd = (wchar_t *)calloc(cl, sizeof(wchar_t));
+    blk = (wchar_t *)calloc(bl, sizeof(wchar_t));
+    if (!wexe || !cmd || !blk || !CreatePipe(&rd, &wr, &sa, 0)) {
+        free(wexe); free(wcwd); free(cmd); free(blk);
+        FreeEnvironmentStringsW(old);
+        return -1;
+    }
+    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+    for (i = 0; argv[i]; i++) {                  /* (arguments of ours: no quote inside) */
+        wchar_t *w = wide(argv[i]);
+        if (w) {
+            wcscat(cmd, i ? L" \"" : L"\"");
+            wcscat(cmd, w);
+            wcscat(cmd, L"\"");
+            free(w);
+        }
+    }
+    q = blk;
+    for (i = 0; env && env[i]; i++) {            /* ours first, then the builder's own */
+        wchar_t *w = wide(env[i]);
+        if (w) {
+            wcscpy(q, w);
+            q += wcslen(w) + 1;
+            free(w);
+        }
+    }
+    {
+        wchar_t *s;
+        for (s = old; *s; s += wcslen(s) + 1) {
+            wcscpy(q, s);
+            q += wcslen(s) + 1;
+        }
+    }
+    FreeEnvironmentStringsW(old);
+    nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL);
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = nul;
+    si.hStdOutput = wr;
+    si.hStdError = wr;
+    ok = CreateProcessW(wexe, cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, blk, wcwd, &si, &pi);
+    CloseHandle(wr);
+    if (nul != INVALID_HANDLE_VALUE)
+        CloseHandle(nul);
+    if (ok) {
+        char buf[1024];
+        DWORD k;
+        CloseHandle(pi.hThread);
+        while (ReadFile(rd, buf, sizeof buf, &k, NULL) && k > 0)
+            out_keep(out, n, &got, buf, k);
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        if (!GetExitCodeProcess(pi.hProcess, &st))
+            st = (DWORD)-1;
+        CloseHandle(pi.hProcess);
+    }
+    CloseHandle(rd);
+    free(wexe); free(wcwd); free(cmd); free(blk);
+    return ok ? (int)st : -1;
+}
+#else
+#include <sys/wait.h>
+extern char **environ;
+
+int rb_run(const char *exe, const char *const argv[], const char *cwd, const char *const env[], char *out, size_t n)
+{
+    int fd[2], st = 0, ne = 0, no = 0, i;
+    size_t got = 0;
+    char **envp;
+    pid_t pid;
+    if (out && n)
+        out[0] = 0;
+    for (i = 0; env && env[i]; i++)
+        ne++;
+    while (environ && environ[no])
+        no++;
+    if (!(envp = (char **)calloc((size_t)(ne + no + 1), sizeof *envp)) || pipe(fd) != 0) {
+        free(envp);
+        return -1;
+    }
+    for (i = 0; i < ne; i++)
+        envp[i] = (char *)env[i];                /* (first: the program's getenv finds ours) */
+    for (i = 0; i < no; i++)
+        envp[ne + i] = environ[i];
+    pid = fork();
+    if (pid == 0) {                              /* only calls fork-safe: chdir, dup2, execve */
+        if (cwd && chdir(cwd) != 0)
+            _exit(126);
+        dup2(fd[1], 1);
+        dup2(fd[1], 2);
+        close(fd[0]);
+        close(fd[1]);
+        execve(exe, (char *const *)argv, envp);
+        _exit(127);
+    }
+    close(fd[1]);
+    if (pid > 0) {
+        char buf[1024];
+        ssize_t k;
+        while ((k = read(fd[0], buf, sizeof buf)) > 0)
+            out_keep(out, n, &got, buf, (size_t)k);
+        close(fd[0]);
+        if (waitpid(pid, &st, 0) < 0)
+            st = -1;
+        else
+            st = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+    } else {
+        close(fd[0]);
+        st = -1;
+    }
+    free(envp);
+    return st;
+}
+#endif

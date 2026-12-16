@@ -27,6 +27,10 @@ void     rb_dirname(char *out, size_t n, const char *path);
 int      rb_set_exec(const char *path);               /* chmod 755 (POSIX) */
 int      rb_copy_file(const char *from, const char *to);
 int      rb_copy_tree(const char *from, const char *to);   /* cp -R of a folder (POSIX) */
+/* a program run to its end: exe with argv (NULL-ended, argv[0] the exe's name) in the folder cwd (NULL: ours),
+ * `NAME=value` strings of env (NULL-ended, or NULL) added to its environment, what it printed (both streams;
+ * the last n-1 bytes) in out; its exit status, -1 when it could not run or did not exit */
+int      rb_run(const char *exe, const char *const argv[], const char *cwd, const char *const env[], char *out, size_t n);
 
 /* ---- the disc (disc.c) --------------------------------------------------------------- */
 typedef struct rb_track { int number, audio; uint32_t start, count; } rb_track;   /* sectors */
