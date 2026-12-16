@@ -39,6 +39,9 @@
 #include "../host/host.h"
 #include "race_pads.h"
 
+/* an environment setting read once: these are asked for every race tick */
+#define ENV(name) __extension__({ static const char *v_; static int got_; if (!got_) { got_ = 1; v_ = getenv(name); } v_; })
+
 /* the app's (ports/remastered/platform/controls.h) */
 void rm_player_drive(int player, const unsigned char *dik, const host_pad *pad, unsigned short *buttons,
                      int *sx, int *sy);
@@ -95,7 +98,7 @@ int br_race_reset_take(const void *car)
 int br_race_horn(const void *car)
 {
     int i;
-    if (!s_on || getenv("BR_RACE_PADS_OFF"))
+    if (!s_on || ENV("BR_RACE_PADS_OFF"))
         return -1;
     for (i = 0; i < 2; i++)
         if (car == &g_aBrRaceCar[i]) {
@@ -140,7 +143,7 @@ int br_race_humans(void)
 void br_race_pads(void)
 {
     int i;
-    if (!s_on || getenv("BR_RACE_PADS_OFF"))   /* (a check: the game's own reading instead) */
+    if (!s_on || ENV("BR_RACE_PADS_OFF"))   /* (a check: the game's own reading instead) */
         return;
     for (i = 0; i < br_race_humans(); i++) {
         host_pad p;
@@ -190,7 +193,7 @@ void br_race_pads(void)
         } else {
             s_view_bit[i] = 0;
         }
-        if ((i == 1 && getenv("BR_HANDOFF_AUTOPILOT2")) || (i == 0 && br_handoff_autopilot_want())) {
+        if ((i == 1 && ENV("BR_HANDOFF_AUTOPILOT2")) || (i == 0 && br_handoff_autopilot_want())) {
             int w2[4];                          /* (a check: the autopilot drives this car) */
             const int *want = i ? w2 : br_handoff_autopilot_want();
             if (i)

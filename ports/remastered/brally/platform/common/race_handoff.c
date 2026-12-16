@@ -91,8 +91,11 @@ static HostRaceResult s_res, s_res2;   /* the first player's, the second's */
 static int s_phase = IDLE, s_got, s_test;
 static int s_skip;                   /* the demo or ceremony was skipped */
 static int s_frames;                 /* frames the race step ran (a check's report) */
+/* an environment setting read once: these are asked for every race tick */
+#define ENV(name) __extension__({ static const char *v_; static int got_; if (!got_) { got_ = 1; v_ = getenv(name); } v_; })
+
 #define PLAYBACK (s_req.mode == HOST_RACE_ATTRACT || s_req.mode == HOST_RACE_SEASON_END)
-#define AUTOPILOT ((s_test || getenv("BR_HANDOFF_AUTOPILOT")) && !getenv("BR_PADFAKE"))
+#define AUTOPILOT ((s_test || ENV("BR_HANDOFF_AUTOPILOT")) && !ENV("BR_PADFAKE"))
 static int s_ap_paused;              /* the autopilot let go for the pause menu */
 static int s_ap_driving, s_ap_want[4]; /* the autopilot drives the first car this frame, these */
 
@@ -638,7 +641,7 @@ static void check_taps(void)
     static const char *next;
     int f;
     float x, y;
-    if (!getenv("BR_HANDOFF_TAPS"))
+    if (!ENV("BR_HANDOFF_TAPS"))
         return;
     if (g_BrX06909B4 == 0) {
         opened = -1;
@@ -647,7 +650,7 @@ static void check_taps(void)
     if (opened < 0) {
         opened = s_frames;
         if (!next)
-            next = getenv("BR_HANDOFF_TAPS");
+            next = ENV("BR_HANDOFF_TAPS");
     }
     if (next && *next && sscanf(next, "%d:%f,%f", &f, &x, &y) == 3 && s_frames - opened == f) {
         fprintf(stderr, "handoff: tap %.4f %.4f\n", x, y);
@@ -771,7 +774,7 @@ static void pad_keys(int ctx)
     unsigned short b;
     unsigned now = 0;
     host_pad p;
-    const char *e = getenv("RM_MENUPAD");
+    const char *e = ENV("RM_MENUPAD");
     has = host_pad_read(&p);
     frame++;
     if (e) {        /* (a check: RM_MENUPAD=F:buttons[;...], the pad's buttons from frame F on) */
@@ -969,7 +972,7 @@ static void ticklog(void)
 static void race_shots(void)
 {
     char dir[512], path[600];
-    const char *e = getenv("BR_HANDOFF_SHOTS"), *c;
+    const char *e = ENV("BR_HANDOFF_SHOTS"), *c;
     int brr_shot(const char *path);
     if (!e || !(c = strchr(e, ':')) || c - e >= (int)sizeof dir)
         return;
@@ -1039,7 +1042,7 @@ void plat_race_frame(void)
         progress();
         own_race(racing);
     }
-    if (getenv("RM_LOG") && s_phase == RACE) {   /* (a check: the pause menu's coming and going) */
+    if (s_phase == RACE && ENV("RM_LOG")) {   /* (a check: the pause menu's coming and going) */
         static int was_paused;
         if ((g_BrX06909B4 != 0) != was_paused)
             fprintf(stderr, "handoff: race frame %d %s\n", s_frames, g_BrX06909B4 ? "paused" : "resumed");
@@ -1189,7 +1192,7 @@ void plat_race_frame(void)
                 s_ap_paused = 0;
                 static int n;
                 BrDriverCar *c = g_aBrRaceDriver[0].pCar;
-                int rev = getenv("BR_HANDOFF_REVERSE_AT") ? atoi(getenv("BR_HANDOFF_REVERSE_AT")) : 0;
+                int rev = ENV("BR_HANDOFF_REVERSE_AT") ? atoi(ENV("BR_HANDOFF_REVERSE_AT")) : 0;
                 if (AUTOPILOT && !(rev && n >= rev)) {
                     plat_script_autopilot_want(0, s_ap_want);   /* plat_script_autopilot's, kept */
                     plat_script_autopilot_keys(s_ap_want);

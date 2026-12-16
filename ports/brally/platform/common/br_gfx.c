@@ -299,21 +299,49 @@ static uint32_t s_kept_clock;
 
 static uint64_t bytes_key(const uint8_t *p, uint32_t n)
 {
-    uint64_t h = 14695981039346656037ull;          /* FNV-1a, 64 bits */
-    uint32_t i;
-    for (i = 0; i < n; i++)
-        h = (h ^ p[i]) * 1099511628211ull;
+    uint64_t h = 0x9E3779B97F4A7C15ull ^ n, v;      /* eight bytes a step */
+    for (; n >= 8; p += 8, n -= 8) {
+        memcpy(&v, p, 8);
+        h = (h ^ v) * 0x9DDFEA08EB382D69ull;
+        h ^= h >> 32;
+    }
+    if (n) {
+        v = 0;
+        memcpy(&v, p, n);
+        h = (h ^ v) * 0x9DDFEA08EB382D69ull;
+        h ^= h >> 32;
+    }
     return h;
 }
+
+/* the kept textures by key: chains of slot numbers + 1 (0 ends one) */
+#define KHASH 2048
+static uint16_t s_khead[KHASH], s_knext[PKEPT_MAX];
 
 /* the slot kept for these bytes, or -1 */
 static int kept_find(uint64_t key, int32_t fmt, int w, int h)
 {
     int k;
-    for (k = 0; k < PKEPT_MAX; k++)
-        if (s_kept[k].id && s_kept[k].key == key && s_kept[k].fmt == fmt && s_kept[k].w == w && s_kept[k].h == h)
+    for (k = s_khead[key % KHASH] - 1; k >= 0; k = s_knext[k] - 1)
+        if (s_kept[k].key == key && s_kept[k].fmt == fmt && s_kept[k].w == w && s_kept[k].h == h)
             return k;
     return -1;
+}
+
+static void kept_link(int k)
+{
+    uint16_t *head = &s_khead[s_kept[k].key % KHASH];
+    s_knext[k] = *head;
+    *head = (uint16_t)(k + 1);
+}
+
+static void kept_unlink(int k)
+{
+    uint16_t *at = &s_khead[s_kept[k].key % KHASH];
+    while (*at && *at != k + 1)
+        at = &s_knext[*at - 1];
+    if (*at)
+        *at = s_knext[k];
 }
 
 /* a slot for a new texture: an empty one, else the least recently used,
@@ -332,6 +360,7 @@ static int kept_slot(void)
             s_tex[i] = s_tex[--s_ntex];
             i--;
         }
+    kept_unlink(old);
     brr_texture_free(s_kept[old].id);
     memset(&s_kept[old], 0, sizeof s_kept[old]);
     return old;
@@ -411,6 +440,8 @@ void br_gfx_tex_upload(int32_t unit, uint32_t start, const BrGfxTexInfo *info)
             hsh = (hsh ^ ((const uint8_t *)info->data)[k]) * 16777619u;
         gllog("tex_upload start %u n %u fmt %u hash %08X", start, n, info->format, hsh);
     }
+    if (!memcmp(s_tmem + start, info->data, n))
+        return;          /* the same bytes again (the font, for every character): what was decoded stands */
     memcpy(s_tmem + start, info->data, n);
     end = start + n;
     /* anything decoded from the bytes just overwritten is stale here (the
@@ -442,6 +473,7 @@ void br_gfx_tex_bind(int32_t unit, uint32_t start, const BrGfxTexInfo *info)
 
 static void tex_resolve(void)
 {
+    static uint16_t at[1024];                       /* where the last one for an address was in s_tex */
     int i, k, w, h;
     uint32_t n, start = s_src_start;
     uint8_t *rgba;
@@ -452,12 +484,17 @@ static void tex_resolve(void)
     dims(info->largeLod, info->aspectRatio, &w, &h);
     s_st.tex_w = w;
     s_st.tex_h = h;
-    for (i = 0; i < s_ntex; i++)
-        if (s_tex[i].start == start && s_tex[i].fmt == info->format && s_tex[i].w == w && s_tex[i].h == h) {
-            s_st.texture = s_tex[i].id;
-            s_kept[s_tex[i].k].used = ++s_kept_clock;
-            return;
-        }
+    i = at[(start >> 3) % 1024];
+    if (!(i < s_ntex && s_tex[i].start == start && s_tex[i].fmt == info->format && s_tex[i].w == w && s_tex[i].h == h))
+        for (i = 0; i < s_ntex; i++)
+            if (s_tex[i].start == start && s_tex[i].fmt == info->format && s_tex[i].w == w && s_tex[i].h == h)
+                break;
+    if (i < s_ntex) {
+        at[(start >> 3) % 1024] = (uint16_t)i;
+        s_st.texture = s_tex[i].id;
+        s_kept[s_tex[i].k].used = ++s_kept_clock;
+        return;
+    }
     n = (uint32_t)(w * h * texel_bytes(info->format));
     if (start + n > TEX_RAM)
         return;
@@ -477,6 +514,7 @@ static void tex_resolve(void)
         s_kept[k].fmt = info->format;
         s_kept[k].w = w;
         s_kept[k].h = h;
+        kept_link(k);
     }
     s_kept[k].used = ++s_kept_clock;
     if (s_ntex == PTEX_MAX)

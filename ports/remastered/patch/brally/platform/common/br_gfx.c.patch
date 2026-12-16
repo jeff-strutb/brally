@@ -129,7 +129,7 @@
      int uw, uh;
      double tx, ty;
      plat_pointer_units(&uw, &uh);         /* (the window's units, not the game's resolution) */
-@@ -126,8 +213,59 @@
+@@ -126,6 +213,57 @@
      ty = (double)*y * s_rh / uh;
      *x = (int)floor((tx - m.bx) / m.ax);
      *y = (int)floor((ty - m.by) / m.ay);
@@ -174,8 +174,8 @@
 +        r[0] = 0; r[1] = 0;
 +        r[2] = (float)s_w; r[3] = (float)s_h;
 +    }
- }
- 
++}
++
 +static xmap map_of(int which)
 +{
 +    double s = (double)s_rw / s_w, t = (double)s_rh / s_h, u = fmin(s, t);
@@ -184,11 +184,9 @@
 +    case XF_MIRROR: return (xmap){ u, s_rw * 0.5 - s_w * 0.5 * u, u, 0 };   /* its own shape, centred, from the top */
 +    default: return (xmap){ u, (s_rw - s_w * u) * 0.5, u, (s_rh - s_h * u) * 0.5 };
 +    }
-+}
-+
+ }
+ 
  static void map_ndc(xmap m, float *T)
- {
-     T[0] = (float)(2.0 * m.ax / s_rw);
 @@ -136,18 +274,133 @@
      T[3] = (float)(1.0 - 2.0 * m.by / s_rh);
  }
@@ -562,10 +560,12 @@
      plat_pump(0);
  }
  
-@@ -387,6 +849,21 @@
+@@ -414,6 +876,21 @@
+             break;
+         }
      }
- }
- 
++}
++
 +/* Top Gear Rally Remastered: a texture's texels for the sky's picture (rm_sky.c) */
 +uint8_t *br_gfx_tex_rgba(uint32_t start, const BrGfxTexInfo *info, int *w, int *h)
 +{
@@ -579,12 +579,10 @@
 +        return NULL;
 +    decode(info->format, s_tmem + start, rgba, *w * *h);
 +    return rgba;
-+}
-+
+ }
+ 
  /* the current source, re-read before a draw when a download changed its
-  * bytes: the card samples memory, so a texture rewritten in place while
-  * bound draws with its new contents */
-@@ -395,6 +872,12 @@
+@@ -424,6 +901,12 @@
  static int s_src_set, s_src_dirty;
  
  static void tex_resolve(void);
@@ -597,25 +595,44 @@
  
  void br_gfx_tex_upload(int32_t unit, uint32_t start, const BrGfxTexInfo *info)
  {
-@@ -468,8 +951,15 @@
+@@ -469,6 +952,17 @@
+     s_src_info = *info;
+     s_src_set = 1;
+     tex_resolve();
++}
++
++/* Top Gear Rally Remastered: signlogos.c knows the logo signs by this hash of
++ * their bytes (FNV-1a, 64 bits): taken only for a texture not met before */
++static uint64_t bytes_fnv(const uint8_t *p, uint32_t n)
++{
++    uint64_t h = 14695981039346656037ull;
++    uint32_t i;
++    for (i = 0; i < n; i++)
++        h = (h ^ p[i]) * 1099511628211ull;
++    return h;
+ }
+ 
+ static void tex_resolve(void)
+@@ -505,8 +999,16 @@
          if (!rgba)
              return;
          decode(info->format, s_tmem + start, rgba, w * h);
 -        k = kept_slot();
 -        s_kept[k].id = brr_texture(0, rgba, w, h);
 +        {
-+            int sign = rm_sign_paint((unsigned long long)key, rgba, w, h, g_rm_tex_index);   /* Remastered: a logo sign's logo (signlogos.c) */
++            uint64_t fnv = bytes_fnv(s_tmem + start, n);
++            int sign = rm_sign_paint((unsigned long long)fnv, rgba, w, h, g_rm_tex_index);   /* Remastered: a logo sign's logo (signlogos.c) */
 +            k = kept_slot();
 +            s_kept[k].id = brr_texture(0, rgba, w, h);
 +            if (sign && s_nsign < 16 && (s_signdir || (s_signdir = getenv("RM_SIGN_SHOTS")) != NULL)) {
 +                s_signid[s_nsign] = s_kept[k].id;
-+                s_signkey[s_nsign++] = key;
++                s_signkey[s_nsign++] = fnv;
 +            }
 +        }
          free(rgba);
          if (!s_kept[k].id)
              return;
-@@ -529,21 +1019,40 @@
+@@ -567,21 +1069,40 @@
      gllog_vtx(a);
      gllog_vtx(b);
      gllog_vtx(c);
@@ -660,7 +677,7 @@
      gllog("polygon %d", n);
      for (i = 0; i < n && i < 16; i++)
          gllog_vtx(&vl[i]);
-@@ -553,8 +1062,9 @@
+@@ -591,8 +1112,9 @@
          if (culled(&vl[0], &vl[i], &vl[i + 1]))
              continue;
          if (k == 3 * 64) {
@@ -672,7 +689,7 @@
              k = 0;
          }
          vert(&v[k++], &vl[0]);
-@@ -562,19 +1072,24 @@
+@@ -600,19 +1122,24 @@
          vert(&v[k++], &vl[i + 1]);
      }
      if (k) {
