@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "plat.h"
+#include "pack.h"
 #include "tgr_core.h"
 #include "tgr/gbi.h"
 #include "../render/rdr.h"
@@ -1045,6 +1046,19 @@ static VtxWant *s_want;
 static int s_npend, s_cappend, s_nwant, s_capwant, s_batch;
 static const uint8_t *s_lo, *s_hi;
 
+/* What a model is read into: the heap as the game plays; while the builder
+ * converts (tgr --convert), the pack, which keeps it and is never freed from. */
+static void *mesh_mem(size_t n)
+{
+    return tgr_converting ? tgr_pack_alloc(n) : malloc(n);
+}
+
+static void mesh_release(void *p)
+{
+    if (!tgr_converting)
+        free(p);
+}
+
 static int dl_len(const GfxData *d)
 {
     int n = 0;
@@ -1318,7 +1332,8 @@ static int in_region(const void *p)
 void gx_mesh_begin(const void *lo, const void *hi)
 {
     int i, j;
-    tgr_gfx_lock();
+    if (!tgr_converting)
+        tgr_gfx_lock();
     s_lo = (const uint8_t *)lo;
     s_hi = (const uint8_t *)hi;
     s_batch++;
@@ -1327,13 +1342,13 @@ void gx_mesh_begin(const void *lo, const void *hi)
         return;
     for (i = 0; i < s_capdl; i++)
         if (s_dl[i].src && s_dl[i].cmd && in_region(s_dl[i].src)) {
-            free(s_dl[i].cmd);
+            mesh_release(s_dl[i].cmd);
             s_dl[i].cmd = NULL;
             s_dl[i].n = 0;
         }
     for (i = j = 0; i < s_nrun; i++) {
         if (s_run[i].src < s_hi && s_lo < s_run[i].src + (size_t)s_run[i].n * 16)
-            free(s_run[i].vtx);
+            mesh_release(s_run[i].vtx);
         else
             s_run[j++] = s_run[i];
     }
@@ -1435,13 +1450,13 @@ void gx_mesh_end(void)
             }
             for (k = 0; k < s_nrun;) {                /* what the new run lies over is gone */
                 if (s_run[k].src < b && a < s_run[k].src + (size_t)s_run[k].n * 16) {
-                    free(s_run[k].vtx);
+                    mesh_release(s_run[k].vtx);
                     s_run[k] = s_run[--s_nrun];
                 } else {
                     k++;
                 }
             }
-            r.vtx = (Vtx *)malloc((size_t)r.n * sizeof(Vtx));
+            r.vtx = (Vtx *)mesh_mem((size_t)r.n * sizeof(Vtx));
             vtx_read(r.vtx, a, r.n);
             add = (VtxRun *)realloc(add, (size_t)(nadd + 1) * sizeof *add);
             add[nadd++] = r;
@@ -1466,6 +1481,12 @@ void gx_mesh_end(void)
         for (k = 0; k < n; k++)
             read_cmd(f, be32(p + k * 8), be32(p + k * 8 + 4));
         cmd = fold_finish(f, &ncmd);
+        if (tgr_converting) {                         /* the pack keeps the commands */
+            Gfx *kept = (Gfx *)tgr_pack_alloc((size_t)ncmd * sizeof *kept);
+            memcpy(kept, cmd, (size_t)ncmd * sizeof *kept);
+            free(cmd);
+            cmd = kept;
+        }
         for (k = 0; k < ncmd; k++) {
             if (cmd[k].op == GX_VTX && !live) {
                 cmd[k].p = gx_vtx_native(cmd[k].p);
@@ -1473,12 +1494,32 @@ void gx_mesh_end(void)
                     cmd[k].x = 0;
             }
         }
-        free(e->cmd);
+        mesh_release(e->cmd);
         e->cmd = cmd;
         e->n = ncmd;
     }
+    if (tgr_converting) {
+        /* a called list becomes a native call: the pack holds no table of the lists
+           the cartridge's addresses named, and nothing in it is looked up by address */
+        for (i = 0; i < s_npend; i++) {
+            const DataList *e = &s_dl[dl_find(s_pend[i].dl)];
+            for (k = 0; k < e->n; k++) {
+                Gfx *c = &e->cmd[k];
+                if (c->op == GX_CALL_DATA || c->op == GX_JUMP_DATA) {
+                    const DataList *t = &s_dl[dl_find((const GfxData *)c->p)];
+                    if (t->src == (const GfxData *)c->p && t->cmd) {
+                        c->op = c->op == GX_CALL_DATA ? GX_CALL : GX_JUMP;
+                        c->p = t->cmd;
+                    } else {
+                        fprintf(stderr, "tgr: convert: a list calls a list that was never loaded\n");
+                    }
+                }
+            }
+        }
+    }
     s_npend = s_nwant = 0;
-    tgr_gfx_unlock();
+    if (!tgr_converting)
+        tgr_gfx_unlock();
 }
 
 /* an address a command word holds, as the native pointer it names.  The
@@ -1503,7 +1544,7 @@ static const void *word_ptr(uint32_t a)
  * once, with the list */
 static const Mtx *data_mtx(const uint8_t *p)
 {
-    Mtx *m = (Mtx *)malloc(sizeof *m);
+    Mtx *m = (Mtx *)mesh_mem(sizeof *m);
     int i, j;
     if (!m)
         return NULL;
@@ -1519,7 +1560,7 @@ static const Mtx *data_mtx(const uint8_t *p)
 /* a viewport a model's list names, in the cartridge's byte order, as the native one */
 static const Vp *data_vp(const uint8_t *p)
 {
-    Vp *v = (Vp *)malloc(sizeof *v);
+    Vp *v = (Vp *)mesh_mem(sizeof *v);
     int i;
     if (!v)
         return NULL;
@@ -1842,6 +1883,9 @@ static void run(const Gfx *g)
             /* fall through */
         case GX_JUMP_DATA:
             g = c->op == GX_CALL ? (const Gfx *)c->p : gx_data_list((const GfxData *)c->p);
+            break;
+        case GX_JUMP:
+            g = (const Gfx *)c->p;
             break;
         case GX_END:
             if (sp == 0)

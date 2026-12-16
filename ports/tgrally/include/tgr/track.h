@@ -1,15 +1,15 @@
-/* track.h -- the loaded track: native structures, built once when the track
- * is loaded (BrTrackLoad, startup/boot.c).
+/* track.h -- the loaded track: native structures, built once by the builder
+ * (tgr --convert: tgr_conv_tracks, startup/boot.c) into the pack, and
+ * installed from it when the track is loaded (BrTrackLoad).
  *
- * The cartridge's track file is unpacked into tgr_trackblob and read from
- * there, in the cartridge's byte order and with addresses built for its load
- * address, into the structures below: host-order numbers, real pointers,
- * tables of the right element type.  Nothing here is read through the
- * big-endian accessors afterwards.  What stays in the blob are the models'
- * own data (the display lists and vertices gx_mesh_* reads into native
- * commands and vertices), the textures' bytes (the slots point at them) and
- * the strings; the blob is also where the music modules are staged before a
- * track is loaded.
+ * The cartridge's track file is unpacked and read, in the cartridge's byte
+ * order and with addresses built for its load address, into the structures
+ * below: host-order numbers, real pointers, tables of the right element
+ * type.  Nothing here is read through the big-endian accessors in play.  What
+ * stays of the file, in the pack, are the textures' bytes (the slots point at
+ * them), the strings and the animated textures' frames; the models become
+ * native commands and vertices (gx_mesh_*).  tgr_trackblob is the buffer the
+ * music modules are staged in before a track is loaded.
  *
  * One definition for what the decomp's files each declared a part of
  * (BrTrackHdr, BrTrackFog, BrTrackGeom, BrTrackGates, BrTrackPaths,
@@ -37,8 +37,8 @@ typedef struct BrTrackObj {
 
 /* one frame of an animated track texture */
 typedef struct BrTexKey {
-    int tex;                    /* texture's ROM offset, -1 for none */
-    int pal;                    /* palette's ROM offset, -1 for none */
+    const unsigned char *tex;   /* texture's bytes, in the pack (NULL for none) */
+    const unsigned char *pal;   /* palette's (NULL for none) */
     unsigned int time;          /* when the next frame starts */
 } BrTexKey;
 typedef struct BrTexAnim {
@@ -54,7 +54,7 @@ typedef struct BrTexSlot {
     unsigned char *dst;         /* the texture's bytes, in the blob */
     unsigned char *palDst;      /* its palette's */
     BrTexAnim *anim;            /* animated: its frames */
-    unsigned int pal;           /* not animated: its palette's index (the file's word) */
+    const unsigned char *palSrc; /* not animated: its palette's bytes, in the pack */
     unsigned short w, h;
     unsigned short ult, uls, lrt, lrs;
     unsigned int x18, x1c;
@@ -164,8 +164,8 @@ typedef struct BrCollPlane {
     char pad1f;
 } BrCollPlane;
 
-/* where the cartridge's track file is unpacked (and the music modules are
- * staged before it): the size the game gives it */
+/* where the music modules are staged before a track is loaded: the size the
+ * game gives the track's buffer */
 #define BR_TRACK_BLOB 0x171400
 extern unsigned char tgr_trackblob[BR_TRACK_BLOB];
 
