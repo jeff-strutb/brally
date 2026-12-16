@@ -14,11 +14,12 @@
  * loads in one becoming texture bindings); the game finds a list's commands by
  * the list's address (gx_data_list).
  *
- * A texture is bound to a slot by name (gxBindTexture): the image, its format,
- * size, rows, palette, wrap and window.  The game never loads one. */
+ * A texture is bound to a slot by name (gxBindTexture): the native image (tgr_image.h),
+ * wrap and window.  The game never loads one. */
 #ifndef TGR_GBI_H
 #define TGR_GBI_H
 #include <stdint.h>
+#include "tgr_image.h"
 
 /* ---- the commands ---------------------------------------------------------- */
 enum {
@@ -59,20 +60,20 @@ enum {
     GX_PRIMDEPTH,       /* a: z << 16 | dz */
     GX_CIMG,            /* x: format; y: texel size; a: width; p: the image (the depth image: a depth clear) */
     GX_ZIMG,            /* p: the image */
-    GX_BIND,            /* a texture bound to a slot, first record (gxBindTexture): x: slot 0..7; y: format;
-                           z: texel size (0 4-bit .. 3 32-bit); a: the image's bytes a row; b: bit 0 the
-                           odd rows' 4-byte halves are exchanged (how the cartridge's block-loaded
-                           textures are stored), bit 1 the image of another slot (p NULL), bits 8-10
-                           that slot; p: the image's first texel (NULL, without bit 1: the slot's image stays) */
+    GX_BIND,            /* a texture bound to a slot, first record (gxBindTexture): x: slot 0..7;
+                           a: the first texel's column | row << 16 in the image; b: bit 1 the image of
+                           another slot (p NULL), bits 8-10 that slot; p: the TgrImage (NULL, without
+                           bit 1: the slot's image stays) */
     GX_BIND_WRAP,       /* its second: x: slot; y: s wrap; z: t wrap (GX_TX_*); a: s mask | t mask << 8 |
                            s shift << 16 | t shift << 24 (a mask is log2 of the period, 0 none; a shift
                            is the G_TEXTURE-style 4-bit scale); b: a 4-bit image's palette number (when
-                           the palette is the banks'); p: the image's own palette, RGBA16 entries (NULL: the banks') */
+                           its palette is the banks') */
     GX_WINDOW,          /* its third (or alone, to move the window): x: slot; a: s0 | t0 << 16 (the window's
                            origin, signed quarter texels); b: width | height << 16 (texels) */
-    GX_PALETTE,         /* x: the first entry; y: entries - 1; p: RGBA16 entries (big-endian): palette
-                           banks for the textures that name none of their own (a 4-bit image's palette
-                           number picks a bank of 16 entries, an 8-bit image's index an entry) */
+    GX_PALETTE,         /* x: the first entry; y: entries - 1; p: the TgrPalette whose first entries
+                           are them: palette banks for the images that have no palette of their own
+                           (a 4-bit image's palette number picks a bank of 16 entries, an 8-bit
+                           image's index an entry) */
     GX_NOPS
 };
 
@@ -277,21 +278,21 @@ typedef union {
 #define gDPSetColorImage(pkt, f, s, w, i) \
     GX_CMD(pkt, GX_CIMG, f, s, 0, (((w) - 1) & 0xFFF) + 1, 0, (const void *)(i))
 #define gDPSetDepthImage(pkt, i)    GX_CMD(pkt, GX_ZIMG, 0, 0, 0, 0, 0, (const void *)(i))
-/* a texture bound to a slot: the image (its first texel, and the bytes a row), its format
- * and texel size, the palette of its own (NULL: the banks' by palette number), how
- * each axis wraps (GX_TX_*) and its mask and shift, and the window of texels it is
- * read through: origin (s0, t0) in quarter texels, size (w, h) in texels.  The three
- * records run in order. */
+/* a texture bound to a slot: the native image (its first texel is at column ox, row oy;
+ * a colour-indexed one's palette is its own, or the banks' by palette number palno), how
+ * each axis wraps (GX_TX_*) and its mask and shift, and the window of texels it is read
+ * through: origin (s0, t0) in quarter texels, size (w, h) in texels.  The three records
+ * run in order. */
 #define GX_TX_WRAP      0
 #define GX_TX_MIRROR    1
 #define GX_TX_CLAMP     2
-#define gxBindTexture(pkt, slot, image, fmt, siz, pitch, swapped, palette, palno, cms, cmt, \
+#define gxBindTexture(pkt, slot, image, ox, oy, palno, cms, cmt, \
                       masks, maskt, shifts, shiftt, s0, t0, w, h)       \
 {                                                                       \
-    GX_CMD(pkt, GX_BIND, slot, fmt, siz, pitch, (swapped) ? 1 : 0, GX_PTR(image)); \
+    GX_CMD(pkt, GX_BIND, slot, 0, 0, _SHIFTL(ox, 0, 16) | _SHIFTL(oy, 16, 16), 0, GX_PTR(image)); \
     GX_CMD(pkt, GX_BIND_WRAP, slot, cms, cmt,                           \
            _SHIFTL(masks, 0, 8) | _SHIFTL(maskt, 8, 8) | _SHIFTL(shifts, 16, 8) | _SHIFTL(shiftt, 24, 8), \
-           palno, GX_PTR(palette));                                     \
+           palno, NULL);                                                \
     GX_CMD(pkt, GX_WINDOW, slot, 0, 0, _SHIFTL(s0, 0, 16) | _SHIFTL(t0, 16, 16),    \
            _SHIFTL(w, 0, 16) | _SHIFTL(h, 16, 16), NULL);               \
 }
@@ -299,9 +300,9 @@ typedef union {
 #define gxTextureWindow(pkt, slot, s0, t0, w, h) \
     GX_CMD(pkt, GX_WINDOW, slot, 0, 0, _SHIFTL(s0, 0, 16) | _SHIFTL(t0, 16, 16), \
            _SHIFTL(w, 0, 16) | _SHIFTL(h, 16, 16), NULL)
-/* `count' palette entries (RGBA16), from `first' */
-#define gxPalette(pkt, first, count, entries) \
-    GX_CMD(pkt, GX_PALETTE, first, (count) - 1, 0, 0, 0, GX_PTR(entries))
+/* `count' entries of a native palette, from `first' (its entry 0 is entry `first') */
+#define gxPalette(pkt, first, count, palette) \
+    GX_CMD(pkt, GX_PALETTE, first, (count) - 1, 0, 0, 0, GX_PTR(palette))
 #define gSPTexture(pkt, s, t, level, tile, on)                          \
     GX_CMD(pkt, GX_TEXTURE, on, (tile) & 7, (level) & 7, _SHIFTL(s, 16, 16) | _SHIFTL(t, 0, 16), 0, NULL)
 #define gDPSetCycleType(pkt, type)  \
