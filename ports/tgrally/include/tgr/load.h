@@ -5,22 +5,7 @@
 #ifndef TGR_LOAD_H
 #define TGR_LOAD_H
 
-typedef struct BrUnpack {       /* a streamed unpack in flight (BrStreamInit starts one) */
-    unsigned int pos;           /* 0x00  ROM position of the next chunk */
-    TgrAddr dst;         /* unsigned char * -- 0x04  0 until the first call */
-    TgrAddr buf;         /* unsigned char * -- 0x08  2 x 16000-byte chunk buffer */
-    unsigned int half;          /* 0x0C  which half the next chunk goes to */
-    unsigned int total;         /* 0x10  packed length */
-    unsigned int size;          /* 0x14  unpacked length */
-    unsigned int left;          /* 0x18  packed bytes still to inflate */
-    unsigned int len;           /* 0x1C  length of the chunk in flight */
-} BrUnpack;
-
-typedef struct BrStream {       /* a streamed car-model load in flight (0x28 bytes) */
-    BrUnpack u;                 /* 0x00 */
-    int slot;                   /* 0x20  model slot it fills */
-    int car;                    /* 0x24  car it loads */
-} BrStream;
+#include "tgr/unpack.h"
 
 typedef struct BrRomFile {      /* a ROM file and where it was loaded */
     int start;                  /* 0x00  ROM range */

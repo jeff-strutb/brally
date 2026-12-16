@@ -60,7 +60,7 @@ int BrCarSelectable(int n)
 /* -- declarations: BrCarViewDraw -- */
 #include "tgr/car.h"
 typedef struct BrModel BrModel;
-typedef struct BrStream { char pad00[0x28]; } BrStream;
+#include "tgr/unpack.h"
 extern BrCar *D_8028AAF0;               /* the car being drawn */
 extern BrCarCam *D_8028AAF4;            /* the camera being drawn from */
 extern float D_8028AAC0;                /* the lens scale */
