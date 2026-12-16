@@ -232,7 +232,7 @@ static int DemoVarsLoad(BrVarRomEnt *e, char *src, int off)
 
   for (i = 0; e[i].ptr != 0; i++) {
     memcpy(TGR_PTR(char *, e[i].ptr + off), src + n, e[i].size);
-    tgr_be_to_native(e[i].ptr + off, e[i].size);
+    tgr_be_to_native(TGR_PTR(void *, e[i].ptr + off), e[i].size);
     n += e[i].size;
   }
   return n;

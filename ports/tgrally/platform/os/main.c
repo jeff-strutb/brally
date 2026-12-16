@@ -1,7 +1,7 @@
 /* main.c: the process.  The cartridge's data put in place (built into the
  * executable or read from romdata.bin, os/romdata.c, and lifted into the
- * arena), then the game's entry point, BrBoot, on the game's thread; the
- * host's own thread runs the window and the keyboard. */
+ * game's objects), then the game's entry point, BrBoot, on the game's thread;
+ * the host's own thread runs the window and the keyboard. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -65,6 +65,7 @@ int main(int argc, char **argv)
     tgr_pak_init();
     tgr_addr_init();
     tgr_lift();
+    tgr_sin_init();
     tgr_gfx_init();
     tgr_audio_init();
     if (!g_tgr.headless) {

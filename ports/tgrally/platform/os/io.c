@@ -47,7 +47,7 @@ uint32_t tgr_vi_ctrl(void) { return s_vi_ctrl; }
 /* ---- the picture ------------------------------------------------------------ */
 void tgr_video_show(void *fb)
 {
-    tgr_gfx_swap(tgr_addr32(fb));
+    tgr_gfx_swap(fb);
 }
 
 /* ---- the cartridge ---------------------------------------------------------- */
@@ -77,14 +77,27 @@ void tgr_print(const char *fmt, ...)
 }
 
 /* ---- libm: sins / coss through libultra's table (in the ROM's data) ---------- */
+/* the quarter wave, 0x400 entries (an unnamed table in the cartridge's .data),
+ * read once as the host's integers */
+static int16_t s_sin[0x400];
+
+void tgr_sin_init(void)
+{
+    uint8_t raw[2 * 0x400];
+    int i;
+    tgr_rom_read(TGR_DATA_ROM + (TGR_VA(802A4C10) - TGR_DATA_VA), raw, sizeof raw);
+    for (i = 0; i < 0x400; i++)
+        s_sin[i] = (int16_t)tgr_rd16(raw + 2 * i);
+}
+
 int16_t sins(uint16_t x)
 {
     uint16_t v = (x >> 4) & 0xFFFF;
     int16_t r;
     if (v & 0x400)
-        r = (int16_t)tgr_rd16(TGR_PTR(uint8_t *, TGR_VA(802A540E) - (v & 0x3FF) * 2));
+        r = s_sin[0x3FF - (v & 0x3FF)];
     else
-        r = (int16_t)tgr_rd16(TGR_PTR(uint8_t *, TGR_VA(802A4C10) + (v & 0x3FF) * 2));
+        r = s_sin[v & 0x3FF];
     if (v & 0x800)
         return (int16_t)-r;
     return r;

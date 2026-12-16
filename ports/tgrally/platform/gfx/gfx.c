@@ -7,10 +7,9 @@
 #include "../render/rdr.h"
 #include "brr_png.h"
 #include "host.h"
-#include "tgr_syms.h"
 #include "tgr_core.h"
 
-static uint32_t s_fb;
+static const void *s_fb;                  /* the frame buffer the display shows */
 
 static host_mutex *s_gfx;
 
@@ -20,43 +19,14 @@ void tgr_gfx_unlock(void) { host_mutex_unlock(s_gfx); }
 
 static int s_task;
 
-/* the whole of game memory as the original would hold it, to a file: a
- * 4-byte display list (little-endian), then the 8 MB.  The pointer
- * variables are native objects, so the original addresses they hold go
- * back where the original kept them.  tools/lockstep.py reads it; lldb can
- * call it at any breakpoint (tools/fncheck.py). */
+/* Game memory as the original holds it, to a file, was read by byte offset
+ * out of one 8 MB image of the N64's RAM; the game's memory is native objects
+ * now, in no such layout, so there is nothing to write.  The name stays for
+ * the callers (the task dump, tools, lldb). */
 void tgr_dump_state(const char *path, uint32_t dl)
 {
-    FILE *f = fopen(path, "wb");
-    uint8_t *m;
-    int i;
-    uint32_t k;
-    if (!f)
-        return;
-    m = (uint8_t *)malloc(TGR_RDRAM_SIZE);
-    memcpy(m, tgr_rdram, TGR_RDRAM_SIZE);
-    for (i = 0; i < tgr_nobjs; i++) {                 /* the game's data objects, at their original addresses */
-        const TgrObj *o = &tgr_objs[i];
-        uint32_t n = o->span < o->size ? o->span : o->size;
-        if (o->addr - 0x80000000u + n <= TGR_RDRAM_SIZE)
-            memcpy(m + (o->addr & 0x7FFFFF), o->nat, n);
-    }
-    for (i = 0; i < tgr_nnatives; i++) {
-        const TgrNat *n = &tgr_natives[i];
-        for (k = 0; k < n->count; k++) {
-            void *p = n->nat[k];
-            uint32_t a = 0;
-            if (p) {
-                uintptr_t d = (uintptr_t)p - (uintptr_t)tgr_rdram;
-                a = d < TGR_RDRAM_SIZE ? 0x80000000u + (uint32_t)d : tgr_fnaddr(p);    /* (a function; else an object) */
-            }
-            tgr_wr32(m + (n->addr & 0x7FFFFF) + 4 * k, a);
-        }
-    }
-    fwrite(&dl, 4, 1, f);
-    fwrite(m, 1, TGR_RDRAM_SIZE, f);
-    fclose(f);
-    free(m);
+    (void)path;
+    (void)dl;
 }
 
 static int s_task;
@@ -83,7 +53,7 @@ void tgr_gfx_task(const void *dl)
     tgr_gfx_unlock();
 }
 
-void tgr_gfx_swap(uint32_t fb) { s_fb = fb; }
+void tgr_gfx_swap(const void *fb) { s_fb = fb; }
 
 /* a named screenshot: --shots DIR --shot-at F1,F2,... */
 static int shot_wanted(uint32_t frame)

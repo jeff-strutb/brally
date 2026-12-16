@@ -33,9 +33,13 @@ extern const uint8_t *tgr_romdata, *tgr_romdata_end;
 int tgr_romdata_load(void);                         /* 1 when the data is in place */
 /* ROM bytes [off, off + n) into dst; what lies outside the data reads as zero */
 void tgr_rom_read(uint32_t off, void *dst, uint32_t n);
+void tgr_sin_init(void);                    /* libultra's sine table, from the data (os/io.c) */
 
 void tgr_addr_init(void);                    /* the native tables' pages (os/addr.c) */
-void tgr_lift(void);
+void tgr_lift(void);                        /* the cartridge's data into the objects (os/lift.c) */
+/* the native memory the original address a names in the cartridge's data or
+ * a fixed area: what the addresses in the cartridge's display lists mean */
+void *tgr_data_ptr(uint32_t a);
 void tgr_log(const char *fmt, ...);
 
 /* ---- the run and the clock (os/thread.c) ------------------------------------ */
@@ -55,7 +59,7 @@ int  tgr_pads(void);                        /* controllers plugged in */
 /* ---- the RCP (gfx/) -------------------------------------------------------- */
 void tgr_rcp_task(const void *dl);          /* draw it (gfx/rcp.c, onto render/rdr.h) */
 void tgr_dump_state(const char *path, uint32_t dl);  /* game memory as the original holds it, to a file */
-void tgr_gfx_swap(uint32_t fb);             /* the frame buffer the display shows */
+void tgr_gfx_swap(const void *fb);          /* the frame buffer the display shows */
 void tgr_gfx_present(void);                 /* the retrace: show it */
 void tgr_gfx_init(void);
 void tgr_gfx_lock(void);                    /* the renderer: one task or present at a time */

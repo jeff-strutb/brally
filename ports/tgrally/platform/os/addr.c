@@ -1,10 +1,11 @@
 /* addr.c: the game's 32-bit addresses (tgr_addr.h) and the memory they name.
  *
- * Each data symbol of the game is a native object (tgr_objs, tgr_natives);
- * the arena, tgr_rdram, holds what no symbol owns: the fixed buffers the
- * game keeps at addresses of its own and the cartridge's data as loaded.
- * An address the game keeps is looked up here: in an object, it is that
- * object's byte; elsewhere in the arena's range, the arena's. */
+ * Each data symbol of the game is a native object (tgr_objs, tgr_natives),
+ * and so is each stretch of the cartridge's data between them (tgr_gaps);
+ * the arena, tgr_rdram, holds what no object owns: the fixed buffers the
+ * game keeps at addresses of its own.  An address the game keeps is looked
+ * up here: in an object, it is that object's byte; elsewhere in the
+ * arena's range, the arena's. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -103,8 +104,8 @@ void tgr_addr_init(void)
 {
     int i, n = 0;
     uint32_t pg;
-    s_ent = malloc((size_t)(tgr_nobjs + tgr_nnatives + 1) * sizeof *s_ent);
-    s_bynat = malloc((size_t)(tgr_nobjs + tgr_nnatives + 1) * sizeof *s_bynat);
+    s_ent = malloc((size_t)(tgr_nobjs + tgr_nnatives + tgr_ngaps + 1) * sizeof *s_ent);
+    s_bynat = malloc((size_t)(tgr_nobjs + tgr_nnatives + tgr_ngaps + 1) * sizeof *s_bynat);
     for (i = 0; i < tgr_nobjs; i++) {
         const TgrObj *o = &tgr_objs[i];
         Ent e = {o->addr, o->span, (uint8_t *)o->nat, o->size, 0};
@@ -113,6 +114,11 @@ void tgr_addr_init(void)
     for (i = 0; i < tgr_nnatives; i++) {
         const TgrNat *t = &tgr_natives[i];
         Ent e = {t->addr, 4 * t->count, (uint8_t *)t->nat, (uint32_t)(sizeof(void *) * t->count), 1};
+        s_ent[n++] = e;
+    }
+    for (i = 0; i < tgr_ngaps; i++) {            /* the data no symbol names */
+        const TgrGap *g = &tgr_gaps[i];
+        Ent e = {g->addr, g->size, g->nat, g->size, 0};
         s_ent[n++] = e;
     }
     s_nent = n;

@@ -3,27 +3,44 @@
  *
  * Every data symbol is an ordinary native object (TgrObj; its storage is
  * defined in the generated tgr_syms.c, or in arena.s with the names inside
- * it).  Its original address is kept only for the addresses the game itself
- * stores (tgr_addr.h) and for lifting the cartridge's initialised data into
- * the object at start-up (platform/os/lift.c): the ROM's .data/.rodata,
- * big-endian, is copied over the object and each multi-byte unit turned
- * native by the symbol's layout.  Texel, display-list and other RSP data
- * are byte arrays or be16_t/be32_t, so they stay as the cartridge has
- * them. */
+ * it), and so is every stretch of the cartridge's data no symbol names
+ * (TgrGap: its strings and tables).  Nothing here holds a value of the
+ * cartridge's: the original address of an object is kept only for the
+ * addresses the cartridge's own data holds (display-list words, pointers in
+ * tables) and for the addresses the game itself stores (tgr_addr.h); the
+ * values are lifted from the cartridge's data into the objects at start-up
+ * (platform/os/lift.c), each unit in the host's byte order, each pointer a
+ * native pointer or function.  Texel, display-list and other RSP data are
+ * byte arrays or be16_t/be32_t, so they stay as the cartridge has them. */
 #ifndef TGR_SYMS_H
 #define TGR_SYMS_H
 #include <stdint.h>
 
-typedef struct TgrRun {     /* count units of size bytes, from off, stride apart */
-    uint32_t off, size, count, stride;
+typedef struct TgrRun {     /* count units of size bytes, stride apart */
+    uint32_t off;           /* where the first is on the cartridge, from the object's start */
+    uint32_t aoff;          /* and natively */
+    uint32_t size;          /* 1, 2, 4 or 8 bytes, or 0 a pointer (4 bytes on the cartridge) */
+    uint32_t count;
+    uint32_t stride, astride;   /* on the cartridge, and natively */
+    uint32_t pt;            /* a pointer's pointee: tgr_pts index, 0 for raw bytes */
 } TgrRun;
+
+typedef struct TgrPt {      /* what a pointer points at */
+    uint32_t size, asize;   /* its size on the cartridge, and natively */
+    uint32_t run0, nruns;   /* its units (the runs, from its own start) */
+    uint32_t shifted;       /* 1: laid out differently natively, so every byte is in a run; else
+                             * only the units of more than a byte are, the rest copied */
+} TgrPt;
 
 typedef struct TgrObj {     /* a data symbol */
     uint32_t addr, span;    /* its original address, and the bytes it covers there */
     void    *nat;           /* the native object */
     uint32_t size;          /* its size natively */
     uint32_t data;          /* 1: initialised data, lifted from the ROM; 0: zero at start-up */
-    uint32_t run0, nruns;   /* its multi-byte units (the runs) */
+    uint32_t run0, nruns;   /* its units (the runs) */
+    uint32_t shifted;       /* 1: laid out differently natively (a pointer is 8 bytes, ...): its
+                             * runs cover every byte, each put where the host has it; else the
+                             * bytes are copied and the runs turn the multi-byte units */
 } TgrObj;
 
 typedef struct TgrFn {      /* a game function: its original address */
@@ -31,24 +48,28 @@ typedef struct TgrFn {      /* a game function: its original address */
     void    *fn;
 } TgrFn;
 
-extern const TgrRun tgr_runs[];
-extern const TgrObj tgr_objs[];     /* by original address */
-extern const int tgr_nobjs;
-extern const TgrFn tgr_fns[];
-extern const int tgr_nfns;
-#endif
-
-#ifndef TGR_SYMS_NATIVE
-#define TGR_SYMS_NATIVE
 typedef struct TgrNat {     /* a pointer variable or table: native, outside the arena */
     void   **nat;
     uint32_t addr;          /* its original address */
     uint32_t count;         /* pointers in it */
     uint32_t lifted;        /* in .data: its values come from the ROM */
-    uint32_t run0, nruns;   /* the layout of what each pointer points at: an
-                             * object in .data reached only through it is
-                             * lifted with these runs */
+    uint32_t pt;            /* what each points at (tgr_pts) */
 } TgrNat;
+
+typedef struct TgrGap {     /* data between the symbols, as an object */
+    uint32_t addr, size;    /* its original address, and its bytes there and natively */
+    uint8_t *nat;
+    uint32_t data;          /* 1: the cartridge's .data/.rodata, lifted; 0: .bss, zero */
+} TgrGap;
+
+extern const TgrRun tgr_runs[];
+extern const TgrPt tgr_pts[];
+extern const TgrObj tgr_objs[];     /* by original address */
+extern const int tgr_nobjs;
 extern const TgrNat tgr_natives[];
 extern const int tgr_nnatives;
+extern const TgrGap tgr_gaps[];
+extern const int tgr_ngaps;
+extern const TgrFn tgr_fns[];
+extern const int tgr_nfns;
 #endif

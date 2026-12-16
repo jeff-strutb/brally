@@ -14,13 +14,22 @@ values.  For every data symbol the TUs reference this picks one owning TU
                                  original address and size, and the runs
                                  that lay the original's big-endian bytes
                                  into the native object
-  build/tgrally/null-null/gen/tgr_syms.c   the table's spine (each TU's rows), the
-                                 runs, and the function table (original
-                                 address -> native function) the lift uses
-                                 for code pointers held in data
-  build/tgrally/null-null/gen/arena.s      symbols outside the program image (fixed
-                                 RAM the game uses as buffers) as aliases
-                                 into the platform's RDRAM arena
+  build/tgrally/null-null/gen/tgr_syms.c   the objects' storage and the tables the platform
+                                 lifts the cartridge's data through: each
+                                 symbol's runs (its units, the native offset
+                                 of each), the pointer tables, what every
+                                 pointer points at (tgr_pts), the objects of
+                                 the data the game has no name for (tgr_gaps:
+                                 the cartridge's strings and tables between
+                                 the symbols), and the function table
+                                 (original address -> native function) for
+                                 code pointers held in data.  Nothing here is
+                                 derived from the cartridge: the values come
+                                 from its data at start-up (platform/os/lift.c)
+  build/tgrally/null-null/gen/arena.s      the RDRAM arena, the names inside another
+                                 object, and symbols outside the program
+                                 image the tables do not size (aliases into
+                                 the arena)
   build/tgrally/null-null/globals.txt      what the source must resolve: an address
                                  declared at different sizes, an object
                                  that overlaps the next symbol
@@ -30,7 +39,8 @@ twice: as IDO saw it (mips, ILP32 big-endian) and as the host compiles it.
 
 Regions (original addresses; the USA cartridge's shown, a region's from
 tools/tgrally/region.py):
-  0x80000000..0x80200000, 0x80382BB0..0x80800000   arena (fixed RAM)
+  0x80000000..0x80200000, 0x80382BB0..0x80800000   fixed RAM: the areas the source
+                                 names (FIXED below) are native objects, the rest the arena
   0x80200000..0x8026FAB0   code (data names here are reported)
   0x8026FAB0..0x802AC400   .data/.rodata: defined, values lifted from the ROM
   0x802AC400..0x80382BB0   .bss: defined, zero
@@ -77,9 +87,16 @@ ARENA_LO, ARENA_HI = 0x80000000, 0x80800000
 # names the platform defines (libultra's own data)
 PLATFORM = {'osTvType', 'osClockRate', 'osRomBase', 'osResetType', 'osMemSize', 'osAppNMIBuffer',
             'inflate_mask'}
-# the microcode the ROM carries inside its code segment: the game only takes
-# its addresses, which stay the original's
-UCODE = {'rspbootTextStart', 'rspbootTextEnd', 'gspF3DEX_fifoTextStart'}
+# The fixed RAM areas the source names (outside the program image, where the
+# declarations are unsized): each a native object of its own.  A name maps to
+# its span (the original addresses it covers) and its native size; the
+# microcode's addresses (rspbootTextStart ...) the game never took are gone.
+#   D_80000400  the Z buffer: low resolution's span, high resolution's storage
+#   D_80025C00  the track's area, up to the ghost's buffer (TGR_VA(80197000))
+#   D_801B5000  the two low-resolution frame buffers D_801B5000 and D_801DA800,
+#               with the 6 buffers' room the high-resolution layout takes before them
+#   D_803C8000  the four cars' model buffers, D_803D5F88 the second's
+FIXED_NAMES = ('D_80000400', 'D_80025C00', 'D_801B5000', 'D_801DA800', 'D_803C8000', 'D_803D5F88')
 
 K = ci.TypeKind
 
@@ -151,16 +168,16 @@ class Unlayable(Exception):
 
 
 def leaves(t, off=0):
-    """[(off, kind, size)] of a type: kind 'b' a unit of `size` bytes to
-    swap, 'p' a pointer."""
+    """[(off, kind, size, pointee)] of a type: kind 'b' a unit of `size`
+    bytes to swap, 'p' a pointer (its pointee type)."""
     t = t.get_canonical()
     k = t.kind
     if k in (K.POINTER, K.BLOCKPOINTER):
-        return [(off, 'p', t.get_size())]
+        return [(off, 'p', t.get_size(), t.get_pointee() if k == K.POINTER else None)]
     if k == K.CONSTANTARRAY:
         es = t.element_type.get_canonical().get_size()
         el = leaves(t.element_type)
-        return [(off + i * es + o, kd, s) for i in range(t.element_count) for o, kd, s in el]
+        return [(off + i * es + o, kd, s, pt) for i in range(t.element_count) for o, kd, s, pt in el]
     if k == K.RECORD:
         decl = t.get_declaration()
         fields = list(t.get_fields())
@@ -177,7 +194,53 @@ def leaves(t, off=0):
     s = t.get_size()
     if s <= 0:
         raise Unlayable('type %s has no size' % t.spelling)
-    return [(off, 'b', s)]
+    return [(off, 'b', s, None)]
+
+
+MAXLEAVES = 4096        # a pointee with more leaves is not typed (the pointer keeps its target raw)
+
+
+def pointee_key(p0, p1, reg):
+    """What a pointer points at, as the cartridge's data is laid out in it
+    and as the host lays it out: registered in reg under a key, or None when
+    it is raw bytes (a string, a byte table) or has no layout.  The data an
+    object lies in without a symbol is lifted with this layout."""
+    if p0 is None or p1 is None:
+        return None
+    p0, p1 = p0.get_canonical(), p1.get_canonical()
+    bad = (K.VOID, K.FUNCTIONPROTO, K.FUNCTIONNOPROTO, K.INCOMPLETEARRAY)
+    if p0.kind in bad or p1.kind in bad or p0.kind != p1.kind:
+        return None
+    s0, s1 = p0.get_size(), p1.get_size()
+    if s0 <= 1 or s1 <= 0:
+        return None
+    key = '%s|%d|%d' % (p0.spelling, s0, s1)
+    if key in reg:
+        return key
+    reg[key] = None                     # (a type that points at itself)
+    try:
+        a, b = leaves(p0), leaves(p1)
+    except Unlayable:
+        del reg[key]
+        return None
+    if len(a) != len(b) or len(a) > MAXLEAVES or not any(x[1] == 'p' or x[2] > 1 for x in a):
+        del reg[key]
+        return None
+    a3, b3, keys = split_leaves(a, b, reg)
+    try:
+        pair_runs(a3, b3, keys, True)
+    except Unlayable:
+        del reg[key]
+        return None
+    reg[key] = dict(n64=s0, nat=s1, l0=a3, l1=b3, keys=keys)
+    return key
+
+
+def split_leaves(a, b, reg):
+    """the two ABIs' leaf lists as triples, and the key of what each
+    pointer leaf points at"""
+    keys = [pointee_key(x[3], y[3], reg) if x[1] == 'p' else None for x, y in zip(a, b)]
+    return [x[:3] for x in a], [y[:3] for y in b], keys
 
 
 def paths(t, path='', off=0):
@@ -201,26 +264,31 @@ def paths(t, path='', off=0):
     return [(off, max(1, t.get_size()), path)]
 
 
-def runs(n64, nat):
+def pair_runs(n64, nat, keys, full):
     """Pair the two leaf lists into strided runs:
-    [(n64off, natoff, size (0 = pointer), count, n64stride, natstride)]."""
+    [(n64off, natoff, size (0 = pointer), count, n64stride, natstride, pointee)].
+    full: every unit, bytes included (an object whose native layout differs
+    from the cartridge's is built unit by unit); else the units of more than
+    a byte (the layouts agree: the bytes are copied, these turned native)."""
     if len(n64) != len(nat):
         raise Unlayable('leaf count differs (%d/%d)' % (len(n64), len(nat)))
     out = []
-    for (o0, k0, s0), (o1, k1, s1) in zip(n64, nat):
+    for (o0, k0, s0), (o1, k1, s1), pk in zip(n64, nat, keys):
         if k0 != k1 or (k0 == 'b' and s0 != s1):
             raise Unlayable('leaf kinds differ at %d' % o0)
         s = s0 if k0 == 'b' else 0
+        if s == 1 and not full:
+            continue
         if out:
-            a0, a1, asz, n, st0, st1 = out[-1]
-            if asz == s:
+            a0, a1, asz, n, st0, st1, ak = out[-1]
+            if asz == s and ak == pk:
                 if n == 1 and o0 > a0 and o1 > a1:
-                    out[-1] = (a0, a1, asz, 2, o0 - a0, o1 - a1)
+                    out[-1] = (a0, a1, asz, 2, o0 - a0, o1 - a1, ak)
                     continue
                 if n > 1 and o0 == a0 + n * st0 and o1 == a1 + n * st1:
-                    out[-1] = (a0, a1, asz, n + 1, st0, st1)
+                    out[-1] = (a0, a1, asz, n + 1, st0, st1, ak)
                     continue
-        out.append((o0, o1, s, 1, 0, 0))
+        out.append((o0, o1, s, 1, 0, 0, pk))
     return out
 
 
@@ -247,6 +315,7 @@ def scan(tu):
     """Every top-level data variable a TU declares, read at both ABIs."""
     syms = symbol_addresses()
     out = {}
+    reg = {}                    # what pointers here point at (pointee_key)
     seen = [{}, {}]
     used = set()
     for abi, target in enumerate((N64, NATIVE)):
@@ -291,10 +360,10 @@ def scan(tu):
         else:
             st = ''
         complete = t0.kind != K.INCOMPLETEARRAY
-        err = l0 = l1 = el = els = None
+        err = l0 = l1 = el = els = pk = None
         if complete:
             try:
-                l0, l1 = leaves(t0), leaves(t1)
+                l0, l1, pk = split_leaves(leaves(t0), leaves(t1), reg)
             except Unlayable as e:
                 err = str(e)
         else:
@@ -302,7 +371,7 @@ def scan(tu):
             els = t0.element_type.get_canonical().get_size()
             nels = t1.element_type.get_canonical().get_size()
             try:
-                l0, l1 = leaves(t0.element_type), leaves(t1.element_type)
+                l0, l1, pk = split_leaves(leaves(t0.element_type), leaves(t1.element_type), reg)
             except Unlayable as e:
                 err = str(e)
         try:
@@ -313,22 +382,12 @@ def scan(tu):
         while tt.kind in (K.CONSTANTARRAY, K.INCOMPLETEARRAY):
             tt = tt.element_type.get_canonical()
         ptr = tt.kind in (K.POINTER, K.BLOCKPOINTER)
-        # what a pointer here points at: an object in .data reached only
-        # through it is lifted with this layout (tgr_lift)
-        pl = psize = None
-        if tt.kind == K.POINTER:
-            pt = tt.get_pointee().get_canonical()
-            if pt.kind not in (K.VOID, K.FUNCTIONPROTO, K.FUNCTIONNOPROTO) and pt.get_size() > 1:
-                try:
-                    pl = [(o, 4 if k == 'p' else z) for o, k, z in leaves(pt) if (4 if k == 'p' else z) > 1]
-                    psize = pt.get_size()
-                except Unlayable:
-                    pl = None
         out[name] = dict(ptr=ptr, paths=pth, spelling=c0.type.spelling, st=st, complete=complete,
                          n64=t0.get_size() if complete else None, nat=t1.get_size() if complete else None,
                          nat_el=None if complete else t1.element_type.get_canonical().get_size(),
                          l0=l0, l1=l1, elem=el, elsize=els, natelsize=None if complete else nels, err=err,
-                         pl=pl, psize=psize)
+                         pk=pk)
+    out['__pts__'] = reg
     return tu, out
 
 
@@ -402,6 +461,47 @@ def rel(path, frm):
     return os.path.relpath(os.path.join(ROOT, path), frm)
 
 
+def nat_off(runs, d):
+    """The native offset of byte d of an object laid out unit by unit (its runs)."""
+    for o0, o1, z, n, s0, s1, pk in runs:
+        z0 = z or 4
+        if n == 1 or s0 == 0:
+            if o0 <= d < o0 + z0:
+                return o1 + d - o0
+        elif d >= o0 and (d - o0) // s0 < n and (d - o0) % s0 < z0:
+            return o1 + (d - o0) // s0 * s1 + (d - o0) % s0
+    return None
+
+
+def fill_runs(l0, l1, n0, nn):
+    """Byte runs for what the leaves of an object whose layouts differ leave
+    out (padding, the other members of a union): each at the distance past
+    the leaf before it that it has on the cartridge."""
+    out = []
+    e0 = e1 = 0
+
+    def gap(g0, g1, h0, h1):
+        n = min(g1 - g0, h1 - h0)
+        if n > 0:
+            out.append((g0, h0, 1, n, 1 if n > 1 else 0, 1 if n > 1 else 0, None))
+    for (o0, k0, z0), (o1, k1, z1) in sorted(zip(l0, l1)):
+        if o0 > e0:
+            gap(e0, o0, e1, o1)
+        e0, e1 = max(e0, o0 + z0), max(e1, o1 + z1)
+    gap(e0, n0, e1, nn)
+    return out
+
+
+def layout_runs(l0, l1, keys, n0, nn):
+    """(shifted, runs) of a type's layout: shifted when the host lays it out
+    differently from the cartridge (a pointer is 8 bytes, a record grows),
+    its runs then covering every byte; else the multi-byte units only."""
+    shifted = nn != n0 or any(k == 'p' for _, k, _ in l0) or any(x[0] != y[0] for x, y in zip(l0, l1))
+    if not shifted:
+        return False, pair_runs(l0, l1, keys, False)
+    return True, sorted(pair_runs(l0, l1, keys, True) + fill_runs(l0, l1, n0, nn), key=lambda r: r[0])
+
+
 def main():
     va_report = region_header()
     syms = symbol_addresses()
@@ -409,8 +509,11 @@ def main():
         per_tu = dict(ex.map(scan, tus()))
 
     report, layout = list(va_report), {}
-    decl = {}
+    decl, pts = {}, {}
     for tu, rows in per_tu.items():
+        for key, v in rows.pop('__pts__').items():
+            if v is not None:
+                pts.setdefault(key, v)
         for key, (n0, n1) in rows.pop('__records__').items():
             if n0 != n1:
                 layout[key] = (n0, n1)
@@ -431,13 +534,38 @@ def main():
         nxt = allv[i] if i < len(allv) else lim
         return min(nxt, lim) - a
 
+    # the fixed RAM areas the source names: one native object each (FIXED_NAMES)
+    def at(n):
+        return addr_of(n, syms) if n in decl else None
+    fixed = {}                          # name -> (span, native size)
+    z, t, c, c1 = at('D_80000400'), at('D_80025C00'), at('D_803C8000'), at('D_803D5F88')
+    if z is not None:                   # the low-resolution Z buffer; the high-resolution one's room natively
+        span = t - z if t and t > z else 0x25800
+        fixed['D_80000400'] = (span, 4 * span)
+    if t is not None:                   # the track's area, to the ghost's buffer
+        ghost = R.to_region(0x80197000)
+        span = ghost - t if ghost and ghost > t else 0x171400
+        fixed['D_80025C00'] = (span, span)
+    if c is not None:                   # the four cars' model buffers
+        stride = c1 - c if c1 and c1 > c else 0xDF88
+        fixed['D_803C8000'] = (4 * stride, 4 * stride)
+    fb = None                           # (address of the area, one buffer's size)
+    f0, f1 = at('D_801B5000'), at('D_801DA800')
+    if f0 is not None:
+        sz = f1 - f0 if f1 and f1 > f0 else 0x25800
+        fb = (f0 - 6 * sz, sz)
+    fbnames = ('D_801B5000', 'D_801DA800')
+
     arena, lift, native, allunits = [], [], [], []
     for name in sorted(decl, key=lambda n: addr_of(n, syms)):
         a = addr_of(name, syms)
         rows = decl[name]
         reg = region(a)
-        if reg == 'code' and name in UCODE:
-            arena.append((name, a))
+        if name in fixed:
+            allunits.append((name, a, 0, [], fixed[name][0], fixed[name][1], False, []))
+            continue
+        if name in fbnames or name == 'D_803D5F88':
+            allunits.append((name, a, 0, [], 0, 0, False, []))     # (a name inside a fixed area's object)
             continue
         if reg == 'code':
             report.append('%s: a data name inside .text (%s)' % (
@@ -461,13 +589,11 @@ def main():
             n0 = max(n64s) if n64s else 0
             if not any(r['complete'] for r in rows):
                 n0 = extent(a)
-            pu = {}
+            pkey = None                 # what each pointer in it points at
             for r in rows:
-                for o, z in r['pl'] or []:
-                    pu.setdefault(o, set()).add(z)
-            punits = sorted((o, min(zs)) for o, zs in pu.items() if len(zs) == 1)
-            psize = max([r['psize'] or 0 for r in rows] or [0])
-            native.append((name, a, max(1, n0 // 4), reg == 'data', punits, psize))
+                if r['pk'] and r['pk'][0]:
+                    pkey = r['pk'][0]
+            native.append((name, a, max(1, n0 // 4), reg == 'data', pkey))
             continue
         units = {}
         for r in rows:
@@ -483,20 +609,30 @@ def main():
             continue
         owner = max(rows, key=lambda r: (r['complete'], r['n64'] or 0, '*' in r['spelling'], -len(r['tu'])))
         ext = extent(a)
-        if owner['err']:
-            report.append('%s: cannot lay out %s: %s' % (name, owner['spelling'], owner['err']))
-            arena.append((name, a))
+        if owner['err']:                # no layout (a bitfield): its bytes, as the cartridge has them
+            report.append('%s: cannot lay out %s: %s (kept as bytes)' % (name, owner['spelling'], owner['err']))
+            n0 = owner['n64'] if owner['complete'] and owner['n64'] and owner['n64'] > 0 else ext
+            span = max([r['n64'] or 0 for r in rows] + [n0])
+            allunits.append((name, a, n0, [], span, max([span] + [r['nat'] or 0 for r in rows if r['complete']]),
+                             False, []))
             continue
         lv = owner['l0'] or []
+        lv1 = owner['l1'] or []
+        pk = owner['pk'] or []
         n0 = owner['n64']
+        nn = owner['nat']
         if not owner['complete']:
             es = owner['elsize'] or 1
+            nes = owner['natelsize'] or es
             if ext < 2 * es:
                 report.append('%s: %s[] runs to the next name, %d bytes on: give it its size (%s)' % (
                     name, owner['elem'], ext, os.path.basename(owner['tu'])))
             cnt = max(1, ext // es)
             lv = [(i * es + o, k, z) for i in range(cnt) for o, k, z in lv]
+            lv1 = [(i * nes + o, k, z) for i in range(cnt) for o, k, z in lv1]
+            pk = pk * cnt
             n0 = cnt * es
+            nn = cnt * nes
         elif n0 > ext:
             report.append('%s: %s is %d bytes, the next symbol %d bytes on (%s)' % (
                 name, owner['spelling'], n0, ext, os.path.basename(owner['tu'])))
@@ -505,10 +641,11 @@ def main():
                 name, owner['spelling'], os.path.basename(owner['tu'])))
             arena.append((name, a))
             continue
-        units = [(o, 4 if k == 'p' else z) for o, k, z in lv if (4 if k == 'p' else z) > 1]
+        shifted, full = layout_runs(lv, lv1, pk, n0, nn)
+        units = [(o, z) for o, k, z in lv if z > 1 and k == 'b']
         # what other declarations know of bytes the owner leaves as padding
         # (one TU's view of a record often names fields another pads over)
-        if owner['complete']:
+        if owner['complete'] and not shifted:
             taken = bytearray(n0 or 0)
             for o, z in units:
                 taken[o:o + z] = b'\x01' * z
@@ -533,13 +670,15 @@ def main():
         if not owner['complete']:
             span = max(span, ext)       # an array of unknown length: every byte to the next name
         nsz = max([span] + [r['nat'] or 0 for r in rows if r['complete']])
-        allunits.append((name, a, n0, units, span, nsz))
+        if shifted:
+            nsz = max(nsz, nn or 0)
+        allunits.append((name, a, n0, [] if shifted else units, span, nsz, shifted, full if shifted else []))
 
     # a name inside another object (D_802723D4 in D_802723D0[3]) names
     # units its container already swaps: each byte is swapped once, by the
     # first (containing) symbol; a unit laid out differently is reported
     claimed = {}
-    for i, (name, a, n0, units, span, nsz) in enumerate(allunits):
+    for i, (name, a, n0, units, span, nsz, shifted, full) in enumerate(allunits):
         keep = []
         for o, z in units:
             u = a + o
@@ -551,14 +690,20 @@ def main():
             elif have[0] is None or have[0][:2] != (u, z) or any(h != have[0] for h in have):
                 report.append('%s: +0x%X (%d bytes) overlaps %s laid out differently' % (
                     name, o, z, next(h for h in have if h)[2]))
-        allunits[i] = (name, a, n0, keep, span, nsz)
+        allunits[i] = (name, a, n0, keep, span, nsz, shifted, full)
 
     # names inside another object: what the source must spell as a member
-    spans = sorted((a, n, nm) for nm in decl for (a, n) in
-                   [(addr_of(nm, syms), max([r['n64'] or 0 for r in decl[nm]] or [0]))])
+    def span_of(nm):
+        if nm in fixed:
+            return fixed[nm][0]
+        return max([r['n64'] or 0 for r in decl[nm]] or [0])
+    spans = sorted((a, n, nm) for nm in decl for (a, n) in [(addr_of(nm, syms), span_of(nm))]
+                   if nm not in fbnames)
     starts = [x[0] for x in spans]
     aliases, alias_list = [], []
     for name in decl:
+        if name in fbnames:
+            continue
         a = addr_of(name, syms)
         i = bisect.bisect_right(starts, a) - 1
         while i >= 0:
@@ -573,6 +718,13 @@ def main():
             if sa + 0x10000 < a:
                 break
             i -= 1
+    if fb:                              # the buffers' names, inside the area they share with the high-resolution layout
+        for nm in fbnames:
+            if nm in decl:
+                d = addr_of(nm, syms) - fb[0]
+                aliases.append('%s tgr_fbarea [%d] +0x%X' % (nm, d // fb[1], d))
+                alias_list.append((nm, 'tgr_fbarea', d))
+        allunits.append(('tgr_fbarea', fb[0], 0, [], 8 * fb[1], 8 * fb[1], False, []))
     open(os.path.join(OUT, 'aliases.txt'), 'w').write('\n'.join(sorted(aliases)) + '\n')
 
     # a pointer variable must be its own object: one inside another object
@@ -591,7 +743,7 @@ def main():
     alias_of = {}
     for nm, own, d in alias_list:
         alias_of[nm] = (own, d)
-    info = {n: (a, n0, units, span, nsz) for n, a, n0, units, span, nsz in allunits}
+    info = {n: (a, n0, units, span, nsz, sh, full) for n, a, n0, units, span, nsz, sh, full in allunits}
 
     def root(nm):
         off = 0
@@ -599,62 +751,127 @@ def main():
             nm, d = alias_of[nm]
             off += d
         return nm, off
-    objs = {}                   # root -> [address, span, native size, units, aliases]
-    for name, a, n0, units, span, nsz in allunits:
+    objs = {}       # root -> [address, span, native size, units, aliases (native offsets), shifted, runs]
+    for name, a, n0, units, span, nsz, sh, full in allunits:
         r, off = root(name)
         if r not in info:
             raise SystemExit('globals: %s is inside %s, which is not a movable object' % (name, r))
-        o = objs.setdefault(r, [info[r][0], info[r][3], info[r][4], [], []])
+        o = objs.setdefault(r, [info[r][0], info[r][3], info[r][4], [], [], info[r][5], info[r][6]])
         if r != name:
+            noff = off
+            if o[5]:                    # a container laid out unit by unit: the name's own offset there
+                noff = nat_off(o[6], off)
+                if noff is None:
+                    report.append('%s: +0x%X of %s is no unit of it natively' % (name, off, r))
+                    noff = off
             o[1] = max(o[1], off + span)
-            o[2] = max(o[2], off + nsz)
-            o[4].append((name, off))
-        o[3] += [(off + uo, z) for uo, z in units]
+            o[2] = max(o[2], noff + nsz)
+            o[4].append((name, noff))
+        if not o[5]:
+            o[3] += [(off + uo, z) for uo, z in units]
     os.makedirs(GEN, exist_ok=True)
 
-    def strided(units, runlist):
+    # the runs: each unit of an object, where the cartridge has it and where
+    # the host does (off, aoff, size, count, stride, astride, pointee)
+    runlist = []
+    ptidx, pt_rows = {}, []
+
+    def ptref(key):
+        """index (1 on) of a pointee's layout in tgr_pts; 0 for raw bytes"""
+        if not key or key not in pts:
+            return 0
+        if key in ptidx:
+            return ptidx[key]
+        v = pts[key]
+        ptidx[key] = i = len(pt_rows) + 1
+        pt_rows.append(None)
+        shifted, rs = layout_runs(v['l0'], v['l1'], v['keys'], v['n64'], v['nat'])
+        rs = [r[:6] + (ptref(r[6]),) for r in rs]
+        pt_rows[i - 1] = (v['n64'], v['nat'], len(runlist), len(rs), 1 if shifted else 0)
+        runlist.extend(rs)
+        return i
+
+    def strided(units):
         r0 = len(runlist)
+        rs = []
         for o, z in sorted(units):
-            if len(runlist) > r0:
-                ro, rz, rc, rs = runlist[-1]
-                if rz == z and (rc == 1 and o > ro or rc > 1 and o == ro + rc * rs):
-                    runlist[-1] = (ro, rz, rc + 1, rs if rc > 1 else o - ro)
+            if rs:
+                ro, ra, rz, rc, rst, rat, rp = rs[-1]
+                if rz == z and (rc == 1 and o > ro or rc > 1 and o == ro + rc * rst):
+                    rs[-1] = (ro, ra, rz, rc + 1, rst if rc > 1 else o - ro, rat if rc > 1 else o - ro, 0)
                     continue
-            runlist.append((o, z, 1, 0))
-        return r0, len(runlist) - r0
-    runlist, obj_rows = [], []
-    for name in sorted(objs, key=lambda n: objs[n][0]):
-        a, span, nsz, units, als = objs[name]
-        r0, nr = strided(units, runlist)
-        obj_rows.append((name, a, span, nsz, 1 if region(a) == 'data' else 0, r0, nr))
-    nat_rows = []
-    for nm, a, n, d, punits, psize in native:
-        r0 = len(runlist)
-        for o, z in punits:
-            runlist.append((o, z, 1, 0))
-        nat_rows.append((nm, a, n, d, r0, len(runlist) - r0))
+            rs.append((o, o, z, 1, 0, 0, 0))
+        runlist.extend(rs)
+        return r0, len(rs)
+    obj_rows, reg_as = [], {}
+    if fb:                              # the frame buffers' area is found by its upper two buffers
+        reg_as['tgr_fbarea'] = (f0, 2 * fb[1], 'D_801B5000', 2 * fb[1])
+    for name in objs:
+        a, span, nsz, units, als, sh, full = objs[name]
+        if sh:
+            rs = [r[:6] + (ptref(r[6]),) for r in full]
+            r0, nr = len(runlist), len(rs)
+            runlist.extend(rs)
+        else:
+            r0, nr = strided(units)
+        ra, rspan, rnat, rsz = reg_as.get(name, (a, span, name, nsz))
+        obj_rows.append((rnat, ra, rspan, rsz, 1 if region(a) == 'data' else 0, r0, nr, 1 if sh else 0, name))
+    obj_rows.sort(key=lambda r: r[1])
+    nat_rows = [(nm, a, n, d, ptref(pkey)) for nm, a, n, d, pkey in native]
+
+    # what lies between the symbols: the cartridge's strings and tables
+    # without a name, and the memory no symbol owns, objects of their own
+    covered = sorted([(r[1], r[1] + r[2]) for r in obj_rows] + [(x[1], x[1] + 4 * x[2]) for x in native])
+    gaps, cur = [], DATA_LO
+    for lo, hi in covered:
+        if hi <= cur or lo >= BSS_HI:
+            continue
+        if lo > cur:
+            gaps.append((cur, lo))
+        cur = max(cur, hi)
+    if cur < BSS_HI:
+        gaps.append((cur, BSS_HI))
+    split = []
+    for lo, hi in gaps:                 # (.data's gaps are lifted from the cartridge, .bss's are zero)
+        if lo < BSS_LO < hi:
+            split += [(lo, BSS_LO), (BSS_LO, hi)]
+        else:
+            split.append((lo, hi))
+    gaps = split
+
     syms_h = 'ports/tgrally/platform/include/tgr_syms.h'
     lines = ['/* generated by ports/tgrally/tools/globals.py: the game\'s data, each symbol a native */',
              '/* object; the initialised ones are lifted from the ROM at start-up (platform/os/lift.c) */',
              '#include "%s"' % rel(syms_h, GEN), '', 'const TgrRun tgr_runs[] = {']
-    lines += ['    {0x%X, %d, %d, %d},' % r for r in runlist]
-    lines += ['    {0, 0, 0, 0}', '};', '']
+    lines += ['    {0x%X, 0x%X, %d, %d, %d, %d, %d},' % r for r in runlist]
+    lines += ['    {0, 0, 0, 0, 0, 0, 0}', '};', '']
+    lines += ['/* what a pointer points at: its layout, for the data lifted through it */',
+              'const TgrPt tgr_pts[] = {', '    {0, 0, 0, 0, 0},']
+    lines += ['    {%d, %d, %d, %d, %d},' % r for r in pt_rows]
+    lines += ['};', '']
     lines += ['/* the objects: storage, aligned for anything the game keeps in them */']
-    for name, a, span, nsz, data, r0, nr in obj_rows:
-        if objs[name][4]:
-            lines.append('extern unsigned char %s[];' % name)      # (defined in arena.s with its aliases)
+    for rnat, ra, rspan, rsz, data, r0, nr, sh, name in obj_rows:
+        if rnat != name or objs[name][4]:
+            lines.append('extern unsigned char %s[];' % rnat)       # (defined in arena.s with its aliases)
         else:
-            lines.append('unsigned char %s[%d] __attribute__((aligned(16)));' % (name, nsz))
+            lines.append('unsigned char %s[%d] __attribute__((aligned(16)));' % (name, rsz))
     lines += ['', 'const TgrObj tgr_objs[] = {']
-    lines += ['    {0x%08X, %d, %s, %d, %d, %d, %d},' % (a, span, name, nsz, data, r0, nr)
-              for name, a, span, nsz, data, r0, nr in obj_rows]
-    lines += ['    {0, 0, 0, 0, 0, 0, 0}', '};', 'const int tgr_nobjs = %d;' % len(obj_rows), '']
+    lines += ['    {0x%08X, %d, %s, %d, %d, %d, %d, %d},' % (ra, rspan, rnat, rsz, data, r0, nr, sh)
+              for rnat, ra, rspan, rsz, data, r0, nr, sh, name in obj_rows]
+    lines += ['    {0, 0, 0, 0, 0, 0, 0, 0}', '};', 'const int tgr_nobjs = %d;' % len(obj_rows), '']
     lines += ['', '/* pointer variables and tables of pointers: native objects; the ROM\'s */',
               '/* original addresses in them become native pointers at start-up */']
     lines += ['void *%s[%d];' % (x[0], x[2]) for x in native]
     lines += ['const TgrNat tgr_natives[] = {']
-    lines += ['    {%s, 0x%08X, %d, %d, %d, %d},' % r for r in nat_rows]
-    lines += ['    {0, 0, 0, 0, 0, 0}', '};', 'const int tgr_nnatives = %d;' % len(native), '']
+    lines += ['    {%s, 0x%08X, %d, %d, %d},' % r for r in nat_rows]
+    lines += ['    {0, 0, 0, 0, 0}', '};', 'const int tgr_nnatives = %d;' % len(native), '']
+    lines += ['/* the data no symbol names: the gaps between the objects, one native object each */']
+    for lo, hi in gaps:
+        lines.append('unsigned char tgr_gap_%08X[%d] __attribute__((aligned(16)));' % (lo, (lo & 15) + hi - lo))
+    lines += ['const TgrGap tgr_gaps[] = {']
+    lines += ['    {0x%08X, %d, tgr_gap_%08X + %d, %d},' % (lo, hi - lo, lo, lo & 15, 1 if lo < BSS_LO else 0)
+              for lo, hi in gaps]
+    lines += ['    {0, 0, 0, 0}', '};', 'const int tgr_ngaps = %d;' % len(gaps), '']
     impl = implemented()
     fns = sorted(impl)
     lines += ['extern char %s[];' % impl[va] for va in fns]
@@ -680,14 +897,14 @@ def main():
             out.append('.size %s, %d' % (sym, size))
         return out
     lines = ['/* generated by ports/tgrally/tools/globals.py: the RDRAM arena (8 MB, the N64\'s RAM): */',
-             '/* what the game keeps at addresses no symbol of the game owns (its fixed buffers, the */',
-             '/* cartridge\'s data as loaded), and the game\'s objects that carry other names */']
+             '/* what the game keeps at addresses no symbol of the game owns, and the game\'s */',
+             '/* objects that carry other names */']
     lines += storage('tgr_rdram', 0x800000, 12)
     for name, a in arena:
         lines += ['.globl %s%s' % (us, name), '%s%s = %stgr_rdram + 0x%X' % (us, name, us, a - ARENA_LO)]
-    for name, a, span, nsz, data, r0, nr in obj_rows:
+    for name in objs:
         if objs[name][4]:
-            lines += storage(name, nsz, 4)
+            lines += storage(name, objs[name][2], 4)
             for al, off in objs[name][4]:
                 lines += ['.globl %s%s' % (us, al), '%s%s = %s%s + 0x%X' % (us, al, us, name, off)]
     open(os.path.join(GEN, 'arena.s'), 'w').write('\n'.join(lines) + '\n')
@@ -695,17 +912,17 @@ def main():
     # every .data/.bss symbol's multi-byte units, for tools/lockstep.py to read
     # the port's memory back as the original's bytes
     import json
-    json.dump([{'name': n, 'addr': a, 'size': z, 'units': u} for n, a, n0, u, z, nz in allunits],
+    json.dump([{'name': n, 'addr': a, 'size': z, 'units': u} for n, a, n0, u, z, nz, sh, fr in allunits],
               open(os.path.join(OUT, 'symunits.json'), 'w'))
-    json.dump([{'name': nm, 'addr': a, 'count': n, 'units': pu} for nm, a, n, d, pu, ps in native if d and pu],
+    json.dump([{'name': nm, 'addr': a, 'count': n, 'units': []} for nm, a, n, d, pk in native if d],
               open(os.path.join(OUT, 'natunits.json'), 'w'))
     for nm, (u, off) in sorted(INSIDE.items()):
         if nm in decl:
             report.append('%s: not in the %s map; placed at %08X, +0x%X into the object at USA %08X'
                           % (nm, R.REGION, addr_of(nm, syms), off, u))
     open(os.path.join(OUT, 'globals.txt'), 'w').write('\n'.join(report) + '\n')
-    print('globals: %d native objects, %d in the arena, %d pointer tables, %d runs, %d to resolve (%s)' % (
-        len(obj_rows), len(arena), len(native), len(runlist), len(report),
+    print('globals: %d native objects, %d gaps, %d in the arena, %d pointer tables, %d runs, %d to resolve (%s)' % (
+        len(obj_rows), len(gaps), len(arena), len(native), len(runlist), len(report),
         os.path.relpath(os.path.join(OUT, 'globals.txt'), ROOT)))
 
 
