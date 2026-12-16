@@ -178,11 +178,7 @@ void BrHudDialDraw(void)
     D_8028C798[D_8028AAEC] = frame;
   }
   gDPPipeSync(D_8028A858++);
-  gDPSetTextureImage(D_8028A858++, 0, 2, 1, D_80361530[D_8028AAEC]);
-  gDPTileSync(D_8028A858++);
-  gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 7, 0, 0, 0, 0, 0, 0, 0);
-  gDPLoadSync(D_8028A858++);
-  gDPLoadTLUTCmd(D_8028A858++, 7, 0xff);
+  gxPalette(D_8028A858++, 0, 256, D_80361530[D_8028AAEC]);       /* the dial's 256 colours */
   gDPPipeSync(D_8028A858++);
   if (D_8028AB0C == 1) {
     img = &D_8028C7A8[D_8028AAEC];
@@ -776,11 +772,9 @@ void BrHudDraw(void)
 /* WHAT IT DOES: Draw a tw by th 4-bit intensity texture as a w by h
  * rectangle at (x, y), upside down (t starts at the bottom row and steps
  * back), tinted red (primitive 255, 88, 88), in 320-wide coordinates
- * doubled on a hi-res screen: the texture is loaded as one block with its
- * wrap masks from BrTexSizeBits, and perspective correction is off for the
- * rectangle and back on after it.  A negative w is taken as its size.  The
- * tile size is written out as a block: the macro's one-line form stores
- * its second word before taking the packet pointer, the ROM after. */
+ * doubled on a hi-res screen: the texture is bound whole with its wrap masks
+ * from BrTexSizeBits, and perspective correction is off for the rectangle
+ * and back on after it.  A negative w is taken as its size. */
 /* @implements 0x80239220 tgr BrTex4bFlipDraw */
 void BrTex4bFlipDraw(void *img, int tw, int th, int x, int y, int w, int h)
 {
@@ -801,18 +795,8 @@ void BrTex4bFlipDraw(void *img, int tw, int th, int x, int y, int w, int h)
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   gDPSetCombine(D_8028A858++, 0x309861, 0x5532ff7f);
   gDPSetRenderMode(D_8028A858++, 0xf0a4000, 0);
-  gDPSetTextureImage(D_8028A858++, 4, G_IM_SIZ_16b, 1, img);
-  gDPSetTile(D_8028A858++, 4, G_IM_SIZ_16b, 0, 0, 7, 0, 0, mt, 0, 0, ms, 0);
-  gDPLoadSync(D_8028A858++);
-  gDPLoadBlock(D_8028A858++, 7, 0, 0, ((tw * th + 3) >> 2) - 1,
-               ((1 << 11) + (tw / 16 < 1 ? 1 : tw / 16) - 1) / (tw / 16 < 1 ? 1 : tw / 16));
-  gDPPipeSync(D_8028A858++);
-  gDPSetTile(D_8028A858++, 4, 0, ((tw >> 1) + 7) >> 3, 0, 0, 0, 0, mt, 0, 0, ms, 0);
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++);
-
-    gDPSetTileSize(_g, 0, 0, 0, (tw - 1) << 2, (th - 1) << 2);
-  }
+  gxBindTexture(D_8028A858++, 0, img, G_IM_FMT_I, G_IM_SIZ_4b, (((tw >> 1) + 7) >> 3) * 8, 0, NULL, 0, GX_TX_WRAP,
+                GX_TX_WRAP, ms, mt, 0, 0, 0, 0, tw, th);
   gDPSetTextureLUT(D_8028A858++, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
   if (D_8028A850 != 0) {
@@ -838,10 +822,9 @@ void BrTex4bFlipDraw(void *img, int tw, int th, int x, int y, int w, int h)
  * shaded by the primitive colour (r, g, b) instead of tinted red, and a
  * negative w also mirrors it (s starts at the right column and steps back).
  * Drawn upside down, in 320-wide coordinates doubled on a hi-res screen,
- * the texture loaded as one block with its wrap masks from BrTexSizeBits.
+ * the texture bound whole with its wrap masks from BrTexSizeBits.
  * The mirror's s start and step are conditionals inside the two RDP half
- * words (IDO branches there, after the command word); the tile size is
- * written out as a block (see BrTex4bFlipDraw). */
+ * words (IDO branches there, after the command word). */
 /* @implements 0x80239750 tgr BrTex4bFlipDrawRGB */
 void BrTex4bFlipDrawRGB(void *img, int tw, int th, int x, int y, int w, int h, int r, int g, int b)
 {
@@ -864,18 +847,8 @@ void BrTex4bFlipDrawRGB(void *img, int tw, int th, int x, int y, int w, int h, i
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   gDPSetCombine(D_8028A858++, 0xffffff, 0xfffdf2f9);
   gDPSetRenderMode(D_8028A858++, 0x504240, 0);
-  gDPSetTextureImage(D_8028A858++, 4, G_IM_SIZ_16b, 1, img);
-  gDPSetTile(D_8028A858++, 4, G_IM_SIZ_16b, 0, 0, 7, 0, 0, mt, 0, 0, ms, 0);
-  gDPLoadSync(D_8028A858++);
-  gDPLoadBlock(D_8028A858++, 7, 0, 0, ((tw * th + 3) >> 2) - 1,
-               ((1 << 11) + (tw / 16 < 1 ? 1 : tw / 16) - 1) / (tw / 16 < 1 ? 1 : tw / 16));
-  gDPPipeSync(D_8028A858++);
-  gDPSetTile(D_8028A858++, 4, 0, ((tw >> 1) + 7) >> 3, 0, 0, 0, 0, mt, 0, 0, ms, 0);
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++);
-
-    gDPSetTileSize(_g, 0, 0, 0, (tw - 1) << 2, (th - 1) << 2);
-  }
+  gxBindTexture(D_8028A858++, 0, img, G_IM_FMT_I, G_IM_SIZ_4b, (((tw >> 1) + 7) >> 3) * 8, 0, NULL, 0, GX_TX_WRAP,
+                GX_TX_WRAP, ms, mt, 0, 0, 0, 0, tw, th);
   gDPSetTextureLUT(D_8028A858++, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
   if (D_8028A850 != 0) {

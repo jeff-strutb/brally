@@ -194,7 +194,6 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
 
       gSPTexture(g_, 0xffff, 0xffff, 2, 0, 1);
     }
-    gDPTileSync(D_8028A858++);
     {
       Gfx *g_ = D_8028A858++;
 
@@ -207,32 +206,8 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
     }
     gDPPipeSync(D_8028A858++);
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0);
-    {
-      Gfx *g_ = D_8028A858++;
-
-      gDPSetTextureImage(g_, 4, 2, 1, &D_802A3790);
-    }
-    {
-      Gfx *g_ = D_8028A858++;
-
-      gDPSetTile(g_, 4, 2, 0, 0, 7, 0, 0, 6, 0, 0, 6, 0);
-    }
-    gDPLoadSync(D_8028A858++);
-    {
-      Gfx *g_ = D_8028A858++;
-
-      gDPLoadBlock(g_, 7, 0, 0, 0x7ff, 0x100);
-    }
-    {
-      Gfx *g_ = D_8028A858++;
-
-      gDPSetTile(g_, 4, 1, 8, 0, 0, 0, 2, 6, 0xf, 2, 6, 0xf);
-    }
-    {
-      Gfx *g_ = D_8028A858++;
-
-      gDPSetTileSize(g_, 0, 0, 0, 0xfc, 0xfc);
-    }
+    gxBindTexture(D_8028A858++, 0, &D_802A3790, G_IM_FMT_I, G_IM_SIZ_8b, 64, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, 6, 6, 0xf,
+                  0xf, 0, 0, 64, 64);
     {
       Gfx *g_ = D_8028A858++;
 
@@ -518,7 +493,6 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
 
       gSPTexture(g_, 0xffff, 0xffff, 2, 0, 1);
     }
-    gDPTileSync(D_8028A858++);
     gSPDisplayList(D_8028A858++, start);
     D_8028AA10 += BE16(obj->vtxs);
     D_8028AA08 += BE16(obj->tris);
@@ -907,10 +881,6 @@ void BrTrackDraw(int pass)
   }
   gSPTexture(D_8028A858++, 0xffff, 0xffff, 2, 0, 1);
   gSPClearGeometryMode(D_8028A858++, 0xc0000);
-  gDPTileSync(D_8028A858++);
-  gDPSetTile(D_8028A858++, 0, 2, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0);
-  gDPSetTile(D_8028A858++, 0, 0, 0, 0x1f0, 6, 0, 0, 0, 0, 0, 0, 0);
-  gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 5, 0, 0, 0, 0, 0, 0, 0);
   if (pass != 0) {
     last = D_8028C748;
     i = split = D_8028C744;
@@ -1113,7 +1083,6 @@ void BrTrackDraw(int pass)
     }
     if (D_8028C788 < i && i < D_8028C78C) {
       gSPTexture(D_8028A858++, 0xffff, 0xffff, 2, 0, 1);
-      gDPTileSync(D_8028A858++);
       gSPDisplayList(D_8028A858++, BE32(o->dl));
       D_8028AA10 += BES16(o->vtxs);
       D_8028AA08 += BES16(o->tris);

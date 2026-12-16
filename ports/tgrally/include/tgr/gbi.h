@@ -9,8 +9,12 @@
  * Display lists that are the game's data (the cartridge's models and the
  * lists in its initialised data) are F3DEX words in the file, named GfxData.
  * When the game loads a model it hands its lists and vertices to gx_mesh_*,
- * which read them once into native commands and native vertices; the game
- * finds a list's commands by the list's address (gx_data_list). */
+ * which read them once into native commands and native vertices (the texture
+ * loads in one becoming texture bindings); the game finds a list's commands by
+ * the list's address (gx_data_list).
+ *
+ * A texture is bound to a slot by name (gxBindTexture): the image, its format,
+ * size, rows, palette, wrap and window.  The game never loads one. */
 #ifndef TGR_GBI_H
 #define TGR_GBI_H
 #include <stdint.h>
@@ -53,16 +57,22 @@ enum {
     GX_ENVCOLOR,        /* a: RGBA */
     GX_COMBINE,         /* a: the mux's high 24 bits; b: its low word */
     GX_PRIMDEPTH,       /* a: z << 16 | dz */
-    GX_TIMG,            /* x: format; y: texel size; a: width in texels; p: the image */
     GX_CIMG,            /* x: format; y: texel size; a: width; b: address (the depth image's: a depth clear) */
     GX_ZIMG,            /* b: address */
-    GX_SETTILE,         /* x: tile; y: format; z: texel size; a: line | tmem << 16;
-                           b: palette | cmt << 4 | maskt << 8 | shiftt << 12 | cms << 16 |
-                              masks << 20 | shifts << 24 */
-    GX_TILESIZE,        /* x: tile; a: uls | ult << 16; b: lrs | lrt << 16 (10.2) */
-    GX_LOADBLOCK,       /* x: tile; a: uls | ult << 16; b: lrs | dxt << 16 */
-    GX_LOADTILE,        /* x: tile; a: uls | ult << 16; b: lrs | lrt << 16 (10.2) */
-    GX_LOADTLUT,        /* x: tile; a: last entry (10.2, as G_LOADTLUT's lrs) */
+    GX_BIND,            /* a texture bound to a slot, first record (gxBindTexture): x: slot 0..7; y: format;
+                           z: texel size (0 4-bit .. 3 32-bit); a: the image's bytes a row; b: bit 0 the
+                           odd rows' 4-byte halves are exchanged (how the cartridge's block-loaded
+                           textures are stored), bit 1 the image of another slot (p NULL), bits 8-10
+                           that slot; p: the image's first texel (NULL, without bit 1: the slot's image stays) */
+    GX_BIND_WRAP,       /* its second: x: slot; y: s wrap; z: t wrap (GX_TX_*); a: s mask | t mask << 8 |
+                           s shift << 16 | t shift << 24 (a mask is log2 of the period, 0 none; a shift
+                           is the G_TEXTURE-style 4-bit scale); b: a 4-bit image's palette number (when
+                           the palette is the banks'); p: the image's own palette, RGBA16 entries (NULL: the banks') */
+    GX_WINDOW,          /* its third (or alone, to move the window): x: slot; a: s0 | t0 << 16 (the window's
+                           origin, signed quarter texels); b: width | height << 16 (texels) */
+    GX_PALETTE,         /* x: the first entry; y: entries - 1; p: RGBA16 entries (big-endian): palette
+                           banks for the textures that name none of their own (a 4-bit image's palette
+                           number picks a bank of 16 entries, an 8-bit image's index an entry) */
     GX_NOPS
 };
 
@@ -148,15 +158,9 @@ typedef union {
 #define G_SETPRIMDEPTH      0xee
 #define G_SETFILLCOLOR      0xf7
 #define G_SETCIMG           0xff
-#define G_SETTIMG           0xfd
-#define G_SETTILE           0xf5
-#define G_LOADBLOCK         0xf3
-#define G_LOADTLUT          0xf0
-#define G_SETTILESIZE       0xf2
 #define G_TEXTURE           0xbb
 #define G_RDPLOADSYNC       0xe6
 #define G_RDPTILESYNC       0xe8
-#define G_TX_LDBLK_MAX_TXL  2047
 #ifndef MIN
 #define MIN(a, b)           ((a) < (b) ? (a) : (b))
 #endif
@@ -164,6 +168,9 @@ typedef union {
 #define G_RDPHALF_1         0xb4
 #define G_RDPHALF_2         0xb3
 #define G_IM_FMT_RGBA       0
+#define G_IM_FMT_CI         2
+#define G_IM_FMT_I          4
+#define G_IM_SIZ_4b         0
 #define G_IM_SIZ_16b        2
 #define G_MAXFBZ            0x3fff
 #define GPACK_ZDZ(z, dz)    ((z) << 2 | (dz))
@@ -225,7 +232,6 @@ typedef union {
 #define G_SETFOGCOLOR       0xf8
 #define G_MW_CLIP           0x04
 #define G_SETENVCOLOR       0xfb
-#define G_LOADTILE          0xf4
 #define G_IM_FMT_IA         3
 #define G_IM_SIZ_8b         1
 #define G_MDSFT_TEXTPERSP   19
@@ -240,8 +246,6 @@ typedef union {
 
 /* ---- the commands, by libultra's names -------------------------------------- */
 #define gDPPipeSync(pkt)            GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL)
-#define gDPLoadSync(pkt)            GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL)
-#define gDPTileSync(pkt)            GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL)
 #define gDPFullSync(pkt)            GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL)
 
 #define gSPMatrix(pkt, m, p)        GX_CMD(pkt, GX_MTX, p, 0, 0, 0, 0, (const Mtx *)(m))
@@ -270,25 +274,31 @@ typedef union {
 #define gDPSetColorImage(pkt, f, s, w, i) \
     GX_CMD(pkt, GX_CIMG, f, s, 0, (((w) - 1) & 0xFFF) + 1, TGR_W1(i), NULL)
 #define gDPSetDepthImage(pkt, i)    GX_CMD(pkt, GX_ZIMG, 0, 0, 0, 0, TGR_W1(i), NULL)
-#define gDPSetTextureImage(pkt, f, s, w, i) \
-    GX_CMD(pkt, GX_TIMG, f, s, 0, (((w) - 1) & 0xFFF) + 1, 0, GX_PTR(i))
-#define gDPSetTile(pkt, fmt, siz, line, tmem, tile, palette, cmt, maskt, shiftt, cms, masks, shifts) \
-    GX_CMD(pkt, GX_SETTILE, (tile) & 7, (fmt) & 7, (siz) & 3,           \
-           _SHIFTL(line, 0, 9) | _SHIFTL(tmem, 16, 9),                  \
-           _SHIFTL(palette, 0, 4) | _SHIFTL(cmt, 4, 2) | _SHIFTL(maskt, 8, 4) | \
-           _SHIFTL(shiftt, 12, 4) | _SHIFTL(cms, 16, 2) | _SHIFTL(masks, 20, 4) | \
-           _SHIFTL(shifts, 24, 4), NULL)
-#define gDPLoadBlock(pkt, tile, uls, ult, lrs, dxt)                     \
-    GX_CMD(pkt, GX_LOADBLOCK, (tile) & 7, 0, 0, _SHIFTL(uls, 0, 12) | _SHIFTL(ult, 16, 12), \
-           _SHIFTL(MIN(lrs, G_TX_LDBLK_MAX_TXL), 0, 12) | _SHIFTL(dxt, 16, 12), NULL)
-#define gDPLoadTLUTCmd(pkt, tile, count) \
-    GX_CMD(pkt, GX_LOADTLUT, (tile) & 7, 0, 0, _SHIFTL(count, 0, 10) << 2, 0, NULL)
-#define gDPSetTileSize(pkt, t, uls, ult, lrs, lrt)                      \
-    GX_CMD(pkt, GX_TILESIZE, (t) & 7, 0, 0, _SHIFTL(uls, 0, 12) | _SHIFTL(ult, 16, 12), \
-           _SHIFTL(lrs, 0, 12) | _SHIFTL(lrt, 16, 12), NULL)
-#define gDPLoadTile(pkt, t, uls, ult, lrs, lrt)                         \
-    GX_CMD(pkt, GX_LOADTILE, (t) & 7, 0, 0, _SHIFTL(uls, 0, 12) | _SHIFTL(ult, 16, 12), \
-           _SHIFTL(lrs, 0, 12) | _SHIFTL(lrt, 16, 12), NULL)
+/* a texture bound to a slot: the image (its first texel, and the bytes a row), its format
+ * and texel size, the palette of its own (NULL: the banks' by palette number), how
+ * each axis wraps (GX_TX_*) and its mask and shift, and the window of texels it is
+ * read through: origin (s0, t0) in quarter texels, size (w, h) in texels.  The three
+ * records run in order. */
+#define GX_TX_WRAP      0
+#define GX_TX_MIRROR    1
+#define GX_TX_CLAMP     2
+#define gxBindTexture(pkt, slot, image, fmt, siz, pitch, swapped, palette, palno, cms, cmt, \
+                      masks, maskt, shifts, shiftt, s0, t0, w, h)       \
+{                                                                       \
+    GX_CMD(pkt, GX_BIND, slot, fmt, siz, pitch, (swapped) ? 1 : 0, GX_PTR(image)); \
+    GX_CMD(pkt, GX_BIND_WRAP, slot, cms, cmt,                           \
+           _SHIFTL(masks, 0, 8) | _SHIFTL(maskt, 8, 8) | _SHIFTL(shifts, 16, 8) | _SHIFTL(shiftt, 24, 8), \
+           palno, GX_PTR(palette));                                     \
+    GX_CMD(pkt, GX_WINDOW, slot, 0, 0, _SHIFTL(s0, 0, 16) | _SHIFTL(t0, 16, 16),    \
+           _SHIFTL(w, 0, 16) | _SHIFTL(h, 16, 16), NULL);               \
+}
+/* the window alone (a slot's texture read through another part of itself) */
+#define gxTextureWindow(pkt, slot, s0, t0, w, h) \
+    GX_CMD(pkt, GX_WINDOW, slot, 0, 0, _SHIFTL(s0, 0, 16) | _SHIFTL(t0, 16, 16), \
+           _SHIFTL(w, 0, 16) | _SHIFTL(h, 16, 16), NULL)
+/* `count' palette entries (RGBA16), from `first' */
+#define gxPalette(pkt, first, count, entries) \
+    GX_CMD(pkt, GX_PALETTE, first, (count) - 1, 0, 0, 0, GX_PTR(entries))
 #define gSPTexture(pkt, s, t, level, tile, on)                          \
     GX_CMD(pkt, GX_TEXTURE, on, (tile) & 7, (level) & 7, _SHIFTL(s, 16, 16) | _SHIFTL(t, 0, 16), 0, NULL)
 #define gDPSetCycleType(pkt, type)  \

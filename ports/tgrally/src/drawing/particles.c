@@ -318,38 +318,8 @@ void BrSkidDraw(void)
 
       gSPMatrix(_g, D_8028A878, 3);
     }
-    {
-      Gfx *_g = D_8028A858++;
-
-      gDPSetTextureImage(_g, 4, 2, 1, D_802A2978);
-    }
-    {
-      Gfx *_g = D_8028A858++;
-
-      gDPSetTile(_g, 4, 2, 0, 0, 7, 0, 0, 6, 0, 0, 5, 0);
-    }
-    gDPLoadSync(D_8028A858++);
-    {
-      Gfx *_g = D_8028A858++;
-
-      gDPLoadBlock(_g, 7, 0, 0, 0x1ff, 0x400);
-    }
-    gDPPipeSync(D_8028A858++);
-    {
-      Gfx *_g = D_8028A858++;
-
-      gDPSetTile(_g, 4, 0, 2, 0, 0, 0, 0, 6, 0, 0, 5, 0);
-    }
-    {
-      Gfx *_g = D_8028A858++;
-
-      gDPSetTileSize(_g, 0, 0, 0, 0x7c, 0xfc);
-    }
-    {
-      Gfx *_g = D_8028A858++;
-
-      gDPSetTileSize(_g, 0, 2, 2, 0x7e, 0xfe);
-    }
+    gxBindTexture(D_8028A858++, 0, D_802A2978, G_IM_FMT_I, G_IM_SIZ_4b, 16, 0, NULL, 0, GX_TX_WRAP, GX_TX_WRAP, 5, 6, 0, 0,
+                  2, 2, 32, 64);
     {
       Gfx *_g = D_8028A858++;
 
@@ -944,33 +914,8 @@ void BrParticleFallDraw(void)
     gSPSetOtherMode(_g, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   }
   gDPSetCombine(D_8028A858++, 0xff97ff, 0xff2dfeff);
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPSetTextureImage(_g, 4, 2, 1, &D_802A3790);
-  }
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPSetTile(_g, 4, 2, 0, 0, 7, 0, 0, 6, 0, 0, 6, 0);
-  }
-  gDPLoadSync(D_8028A858++);
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPLoadBlock(_g, 7, 0, 0, 0x7ff, 0x100);
-  }
-  gDPPipeSync(D_8028A858++);
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPSetTile(_g, 4, 1, 8, 0, 0, 0, 0, 6, 0, 0, 6, 0);
-  }
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPSetTileSize(_g, 0, 0, 0, 0xfc, 0xfc);
-  }
+  gxBindTexture(D_8028A858++, 0, &D_802A3790, G_IM_FMT_I, G_IM_SIZ_8b, 64, 0, NULL, 0, GX_TX_WRAP, GX_TX_WRAP, 6, 6, 0, 0,
+                0, 0, 64, 64);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
   cam = D_8028AAF4;
@@ -1057,33 +1002,8 @@ void BrParticleDraw(void)
   }
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   gDPSetCombine(D_8028A858++, 0xff97ff, 0xff2dfeff);
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPSetTextureImage(_g, 4, 2, 1, &D_802A3790);
-  }
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPSetTile(_g, 4, 2, 0, 0, 7, 0, 0, 6, 0, 0, 6, 0);
-  }
-  gDPLoadSync(D_8028A858++);
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPLoadBlock(_g, 7, 0, 0, 0x7ff, 0x100);
-  }
-  gDPPipeSync(D_8028A858++);
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPSetTile(_g, 4, 1, 8, 0, 0, 0, 0, 6, 0, 0, 6, 0);
-  }
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPSetTileSize(_g, 0, 0, 0, 0xfc, 0xfc);
-  }
+  gxBindTexture(D_8028A858++, 0, &D_802A3790, G_IM_FMT_I, G_IM_SIZ_8b, 64, 0, NULL, 0, GX_TX_WRAP, GX_TX_WRAP, 6, 6, 0, 0,
+                0, 0, 64, 64);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 2, 1, 4);

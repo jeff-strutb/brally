@@ -108,10 +108,6 @@ void BrSkyDraw(void)
   gDPSetTextureLOD(D_8028A858++, 0);
   gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
   gSPClearGeometryMode(D_8028A858++, 0xC0000);
-  gDPTileSync(D_8028A858++);
-  gDPSetTile(D_8028A858++, 0, 2, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0);
-  gDPSetTile(D_8028A858++, 0, 0, 0, 0x1f0, 6, 0, 0, 0, 0, 0, 0, 0);
-  gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 5, 0, 0, 0, 0, 0, 0, 0);
   gSPDisplayList(D_8028A858++, D_80025C50);
   gDPPipeSync(D_8028A858++);
   gDPSetCycleType(D_8028A858++, G_CYC_1CYCLE);
@@ -186,10 +182,6 @@ void BrCarDrawWheels(BrCar *car)
       gSPForceMatrix(D_8028A858++, m);
       gSPTexture(D_8028A858++, 0xffff, 0xffff, 0, 0, 1);
       gSPClearGeometryMode(D_8028A858++, 0xc0000);
-      gDPTileSync(D_8028A858++);
-      gDPSetTile(D_8028A858++, 0, 2, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0);
-      gDPSetTile(D_8028A858++, 0, 0, 0, 0x1f0, 6, 0, 0, 0, 0, 0, 0, 0);
-      gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 5, 0, 0, 0, 0, 0, 0, 0);
       if (D_8028AA84 != 0) {
         if (BE32(D_8028AB08->dl2[0][2]) != 0) {
           gSPDisplayList(D_8028A858++, BE32(D_8028AB08->dl2[0][2]));
@@ -263,32 +255,7 @@ typedef struct BrTrackObjFl {  /* a track object, as far as the car draw reads i
   char pad4e[0x54 - 0x4E];
 } BrTrackObjFl;
 void BrVec3Normalise(BrVec3 *v);
-#define TXL2WORDS_4b(txls)      MAX(1, ((txls) / 16))
-#define CALC_DXT_4b(width)      (((1 << 11) + TXL2WORDS_4b(width) - 1) / TXL2WORDS_4b(width))
-#define gDPLoadTextureBlock_4b(pkt, timg, fmt, width, height, pal, cms, cmt, masks, maskt, shifts, shiftt) \
-{                                                                       \
-    gDPSetTextureImage(pkt, fmt, 2, 1, timg);                           \
-    gDPSetTile(pkt, fmt, 2, 0, 0, 7, 0, cmt, maskt, shiftt, cms, masks, shifts); \
-    gDPLoadSync(pkt);                                                   \
-    gDPLoadBlock(pkt, 7, 0, 0, (((width) * (height) + 3) >> 2) - 1, CALC_DXT_4b(width)); \
-    gDPPipeSync(pkt);                                                   \
-    gDPSetTile(pkt, fmt, 0, ((((width) >> 1) + 7) >> 3), 0, 0, pal, cmt, maskt, shiftt, cms, masks, shifts); \
-    gDPSetTileSize(pkt, 0, 0, 0, ((width) - 1) << 2, ((height) - 1) << 2); \
-}
-#define gDPLoadTLUT_pal16(pkt, pal, dram)                               \
-{                                                                       \
-    gDPSetTextureImage(pkt, 0, 2, 1, dram);                             \
-    gDPTileSync(pkt);                                                   \
-    gDPSetTile(pkt, 0, 0, 0, (256 + (((pal) & 0xf) * 16)), 7, 0, 0, 0, 0, 0, 0, 0); \
-    gDPLoadSync(pkt);                                                   \
-    gDPLoadTLUTCmd(pkt, 7, 15);                                         \
-    gDPPipeSync(pkt);                                                   \
-}
 typedef struct BrHilite { int x1, y1, x2, y2; } BrHilite;
-#define gDPSetHilite1Tile(pkt, tile, hilite, width, height)            \
-    gDPSetTileSize(pkt, tile, (hilite)->x1 & 0xfff, (hilite)->y1 & 0xfff, \
-                   ((((width) - 1) * 4) + (hilite)->x1) & 0xfff,       \
-                   ((((height) - 1) * 4) + (hilite)->y1) & 0xfff)
 #define VEC3_COPY(d, s)                                                 \
 {                                                                       \
   float *_d = (float *)(d);                                             \
@@ -383,7 +350,6 @@ void BrCarDraw(BrCar *car, int lodBias)
   int k;
   unsigned char c[4];
   int tw;
-  int th;
   int cw;
   int ch;
   unsigned short *pal;
@@ -397,7 +363,6 @@ void BrCarDraw(BrCar *car, int lodBias)
   float eye[3];
 
   tw = 64;
-  th = 64;
   tunnel = 0;
   if (D_80351C80[car->slot] == 0) {
     return;
@@ -593,21 +558,13 @@ void BrCarDraw(BrCar *car, int lodBias)
     BrCarDrawWheels(car);
   }
   gSPForceMatrix(D_8028A858++, D_80351CB0[car->slot]);
-  gDPSetTextureImage(D_8028A858++, 0, 2, 1, &D_8028C340);
-  gDPTileSync(D_8028A858++);
-  gDPSetTile(D_8028A858++, 0, 0, 0, 0x1E0, 7, 0, 0, 0, 0, 0, 0, 0);
-  gDPLoadSync(D_8028A858++);
-  gDPLoadTLUTCmd(D_8028A858++, 7, 15);
+  gxPalette(D_8028A858++, 0xE0, 16, &D_8028C340);                 /* palette 14: the car's colours */
   gDPPipeSync(D_8028A858++);
   gSPLookAtX(D_8028A858++, look);
   gSPLookAtY(D_8028A858++, look + 0x10);
   if (D_8028DDC8 == 0 && car->x2068 == 0) {
     gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
     gSPClearGeometryMode(D_8028A858++, 0xC0000);
-    gDPTileSync(D_8028A858++);
-    gDPSetTile(D_8028A858++, 0, 2, 0, 0x0, 7, 0, 0, 0, 0, 0, 0, 0);
-    gDPSetTile(D_8028A858++, 0, 0, 0, 0x1F0, 6, 0, 0, 0, 0, 0, 0, 0);
-    gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 5, 0, 0, 0, 0, 0, 0, 0);
     gDPSetRenderMode(D_8028A858++, D_8028C300, D_8028C304);
     gDPSetCombine(D_8028A858++, 0x127FFF, 0xFFFFF238);
     gDPSetTextureLUT(D_8028A858++, 0);
@@ -621,10 +578,6 @@ void BrCarDraw(BrCar *car, int lodBias)
     }
     gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
     gSPClearGeometryMode(D_8028A858++, 0xC0000);
-    gDPTileSync(D_8028A858++);
-    gDPSetTile(D_8028A858++, 0, 2, 0, 0x0, 7, 0, 0, 0, 0, 0, 0, 0);
-    gDPSetTile(D_8028A858++, 0, 0, 0, 0x1F0, 6, 0, 0, 0, 0, 0, 0, 0);
-    gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 5, 0, 0, 0, 0, 0, 0, 0);
   }
   mode = D_8028AA80;
   lights = mode != 0 || D_8028AA8C != 0;
@@ -672,9 +625,6 @@ void BrCarDraw(BrCar *car, int lodBias)
   }
   gDPSetTextureLOD(D_8028A858++, 0x10000);
   gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
-  gDPSetTile(D_8028A858++, 0, 2, 0, 0x0, 7, 0, 0, 0, 0, 0, 0, 0);
-  gDPSetTile(D_8028A858++, 0, 0, 0, 0x1F0, 6, 0, 0, 0, 0, 0, 0, 0);
-  gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 5, 0, 0, 0, 0, 0, 0, 0);
   {
     BrVec3 rel;
 
@@ -692,9 +642,6 @@ void BrCarDraw(BrCar *car, int lodBias)
       gSPLightColor(D_8028A858++, 1, colA);
       gSPLightColor(D_8028A858++, 2, colB);
       gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
-      gDPSetTile(D_8028A858++, 0, 2, 0, 0x0, 7, 0, 0, 0, 0, 0, 0, 0);
-      gDPSetTile(D_8028A858++, 0, 0, 0, 0x1F0, 6, 0, 0, 0, 0, 0, 0, 0);
-      gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 5, 0, 0, 0, 0, 0, 0, 0);
       if (BE32(D_8028AB08->dl[lod][6]) != 0) {
         gSPDisplayList(D_8028A858++, BE32(D_8028AB08->dl[lod][6]));
       }
@@ -722,9 +669,6 @@ void BrCarDraw(BrCar *car, int lodBias)
     gSPLightColor(D_8028A858++, 1, colA);
     gSPLightColor(D_8028A858++, 2, colB);
     gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
-    gDPSetTile(D_8028A858++, 0, 2, 0, 0x0, 7, 0, 0, 0, 0, 0, 0, 0);
-    gDPSetTile(D_8028A858++, 0, 0, 0, 0x1F0, 6, 0, 0, 0, 0, 0, 0, 0);
-    gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 5, 0, 0, 0, 0, 0, 0, 0);
     if (BE32(D_8028AB08->dl[lod][3]) != 0) {
       gSPDisplayList(D_8028A858++, BE32(D_8028AB08->dl[lod][3]));
     }
@@ -744,27 +688,12 @@ void BrCarDraw(BrCar *car, int lodBias)
 
       gSPSetOtherMode(_g, G_SETOTHERMODE_L, 3, 29, 0x504f50);
     }
-    gDPTileSync(D_8028A858++);
     gDPSetTextureLUT(D_8028A858++, 0);
-    gDPSetTextureImage(D_8028A858++, 4, 2, 1, D_8028AA80 ? &D_802A2170 : &D_802A1968);
-    {
-      Gfx *_g = (Gfx *)(D_8028A858++);
-
-      gDPSetTile(_g, 4, 2, 0, 0, 7, 0, 0, 6, 0, 0, 6, 0);
-    }
-    gDPLoadSync(D_8028A858++);
-    gDPLoadBlock(D_8028A858++, 7, 0, 0, (((tw) * (th) + 3) >> 2) - 1, CALC_DXT_4b(tw));
-    gDPPipeSync(D_8028A858++);
-    {
-      Gfx *_g = (Gfx *)(D_8028A858++);
-
-      gDPSetTile(_g, 4, 0, (((tw) >> 1) + 7) >> 3, 0, 0, 0, 0, 6, 0, 0, 6, 0);
-    }
-    {
-      Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTileSize(_g, 0, 0, 0, ((tw) - 1) << 2, ((th) - 1) << 2);
-    }
+    /* the highlight's 64 by 64 intensity texture, read through the window the light puts it at */
+    gxBindTexture(D_8028A858++, 0, D_8028AA80 ? &D_802A2170 : &D_802A1968, G_IM_FMT_I, G_IM_SIZ_4b,
+                  (((tw >> 1) + 7) >> 3) * 8, 0, NULL, 0, GX_TX_WRAP, GX_TX_WRAP, 6, 6, 0, 0,
+                  ((BrHilite *)hilite)->x1, ((BrHilite *)hilite)->y1, 64, 64);
     gDPSetColorDither(D_8028A858++, 0xC0);
-    gDPSetHilite1Tile(D_8028A858++, 0, (BrHilite *)hilite, 64, 64);
     if (BE32(D_8028AB08->dl[lod][9]) != 0) {
       gSPDisplayList(D_8028A858++, BE32(D_8028AB08->dl[lod][9]));
     }
@@ -791,39 +720,18 @@ void BrCarDraw(BrCar *car, int lodBias)
     gDPSetEnvColor(D_8028A858++, D_8028AB20, D_8028AB24, D_8028AB28, 0xFF);
   }
   gDPSetRenderMode(D_8028A858++, D_8028C300, D_8028C304);
-  gDPTileSync(D_8028A858++);
   gDPSetTextureLUT(D_8028A858++, 0);
   cw = 32;
   tpal = 0;
   ch = 128;
-  gDPSetTextureImage(D_8028A858++, 2, 2, 1, D_8028C308[((unsigned char (*)[2])cls)[D_8028C328][*(int *)car->pad1dc8]]);
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++);
-
-    gDPSetTile(_g, 2, 2, 0, 0, 7, 0, 0, 7, 0xf, 0, 5, 0xf);
-  }
-  gDPLoadSync(D_8028A858++);
-  gDPLoadBlock(D_8028A858++, 7, 0, 0, (((tw) * (th) + 3) >> 2) - 1, CALC_DXT_4b(cw));
-  gDPPipeSync(D_8028A858++);
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++);
-
-    gDPSetTile(_g, 2, 0, (((cw) >> 1) + 7) >> 3, 0, 0, tpal, 0, 7, 0xf, 0, 5, 0xf);
-  }
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTileSize(_g, 0, 0, 0, ((cw) - 1) << 2, ((ch) - 1) << 2);
-  }
-  gDPLoadSync(D_8028A858++);
-  gDPSetTextureImage(D_8028A858++, 0, 2, 1, D_8028C318[((unsigned char (*)[2])cls)[D_8028C328][*(int *)car->pad1dc8]]);
-  gDPTileSync(D_8028A858++);
-  gDPSetTile(D_8028A858++, 0, 0, 0, (256 + (((tpal) & 0xf) * 16)), 7, 0, 0, 0, 0, 0, 0, 0);
-  gDPLoadSync(D_8028A858++);
-  gDPLoadTLUTCmd(D_8028A858++, 7, 15);
-  gDPPipeSync(D_8028A858++);
-  gDPSetTextureLUT(D_8028A858++, 0x8000);
+  /* the chrome's environment map: 32 by 128, 4-bit colour-indexed, its own 16 colours, scrolled with the heading */
   scroll = tw - (int)(D_8028AAF0->heading * tw * D_802A9EE0);
   scroll = 0x1F - scroll;
-  gDPSetTileSize(D_8028A858++, 0, scroll + 2, 2, scroll + 0x7E, 0x1FE);
+  gxBindTexture(D_8028A858++, 0, D_8028C308[((unsigned char (*)[2])cls)[D_8028C328][*(int *)car->pad1dc8]], G_IM_FMT_CI,
+                G_IM_SIZ_4b, (((cw >> 1) + 7) >> 3) * 8, 0,
+                D_8028C318[((unsigned char (*)[2])cls)[D_8028C328][*(int *)car->pad1dc8]], tpal, GX_TX_WRAP, GX_TX_WRAP,
+                5, 7, 0xf, 0xf, scroll + 2, 2, cw, ch);
+  gDPSetTextureLUT(D_8028A858++, 0x8000);
   gDPPipeSync(D_8028A858++);
   gSPLightColor(D_8028A858++, 1, 0);
   gSPLightColor(D_8028A858++, 2, 0);

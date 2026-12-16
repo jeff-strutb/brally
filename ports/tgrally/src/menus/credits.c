@@ -455,11 +455,7 @@ void BrIntroScreen(void)
 #define INTRO_END 16.8f
   if (D_80315E9C > 8.5f) {
     gDPPipeSync(D_8028A858++);
-    gDPSetTextureImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, D_80315E8C);
-    gDPTileSync(D_8028A858++);
-    gDPSetTile(D_8028A858++, 0, 0, 0, 256, 7, 0, 0, 0, 0, 0, 0, 0);
-    gDPLoadSync(D_8028A858++);
-    gDPLoadTLUTCmd(D_8028A858++, 7, 255);
+    gxPalette(D_8028A858++, 0, 256, D_80315E8C);
     gDPPipeSync(D_8028A858++);
     BrRomImageDraw(&jpn_D_802722A0, 60, 36, 200, 150, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0);
     if (D_80315E9C - 8.5f < 1.0f) {

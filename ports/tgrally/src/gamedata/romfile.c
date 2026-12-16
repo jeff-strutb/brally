@@ -17,10 +17,6 @@ extern Gfx *D_8028A858;
 extern int D_8028A850;                  /* hi-res screen */
 extern int D_8028A898;                  /* the texture filter mode */
 void BrTexSizeBits(unsigned int v, int *mask, int *bits);
-#define TXL2WORDS(txls, b_txl)  MAX(1, ((txls) * (b_txl) / 8))
-#define CALC_DXT(width, b_txl)  (((1 << 11) + TXL2WORDS(width, b_txl) - 1) / (unsigned)TXL2WORDS(width, b_txl))
-#define TXL2WORDS_4b(txls)      MAX(1, ((txls) / 16))
-#define CALC_DXT_4b(width)      (((1 << 11) + TXL2WORDS_4b(width) - 1) / (unsigned)TXL2WORDS_4b(width))
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Load a ROM file as it is: allocate its length with the
@@ -42,14 +38,13 @@ void BrRomFileUnpack(BrRomFile *f, unsigned int (*alloc)(int size))
 }
 
 /* WHAT IT DOES: Draw a loaded ROM image as a w by h rectangle at (x, y)
- * (w taken positive), in strips that fit the texture memory (half of it for
- * a colour-indexed image): each strip loads one row more than it advances,
- * as libultra's LoadTextureBlock sequences written out for the image's
- * 4, 8 or 16-bit texels.  The mode picks the combiner: 1 tinted by the
+ * (w taken positive), in strips of 4 KB of rows (half of that for a
+ * colour-indexed image, whose palette is the banks'): each strip binds one
+ * row more than it advances, for the image's 4, 8 or 16-bit texels.  The
+ * mode picks the combiner: 1 tinted by the
  * primitive colour, 3 tinted and blended with the environment colour, 4
  * the same over the other render mode, else the texture as it is.
- * Coordinates are doubled on a hi-res screen.  The DXT divisions are
- * unsigned here (the ROM uses divu), unlike image.c's.  The strip row is
+ * Coordinates are doubled on a hi-res screen.  The strip row is
  * zeroed just before the loop (its short live range ranks it above the
  * rectangle's bottom for a saved register), and the texture and rectangle
  * commands are written out as blocks, one word per line, so the stores
@@ -155,33 +150,22 @@ void BrRomImageDraw(BrRomImage *img, int x, int y, int w, int h, int pr, int pg,
     left -= lines;
     step = ((lines << 10) / dtdy) << 10;
     yb -= step;
+    /* the strip: the image's next rows, one more than it advances, its rows padded to 8 bytes */
     switch (img->siz) {
     case 0:
-      gDPSetTextureImage(D_8028A858++, img->fmt, G_IM_SIZ_16b, 1, TGR_PTR(unsigned char *, img->data) + line * row);
-      gDPSetTile(D_8028A858++, img->fmt, G_IM_SIZ_16b, 0, 0, 7, 0, 2, bitsT, 0, 2, bitsS, 0);
-      gDPLoadSync(D_8028A858++);
-      gDPLoadBlock(D_8028A858++, 7, 0, 0, ((img->w * (lines + 1) + 3) >> 2) - 1, CALC_DXT_4b(img->w));
-      gDPPipeSync(D_8028A858++);
-      gDPSetTile(D_8028A858++, img->fmt, 0, ((img->w >> 1) + 7) >> 3, 0, 0, 0, 2, bitsT, 0, 2, bitsS, 0);
-      gDPSetTileSize(D_8028A858++, 0, 0, 0, (img->w - 1) << 2, lines << 2);
+      gxBindTexture(D_8028A858++, 0, TGR_PTR(unsigned char *, img->data) + line * row, img->fmt, G_IM_SIZ_4b,
+                    (((img->w >> 1) + 7) >> 3) * 8, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, bitsS, bitsT, 0, 0,
+                    0, 0, img->w, lines + 1);
       break;
     case 1:
-      gDPSetTextureImage(D_8028A858++, img->fmt, G_IM_SIZ_16b, 1, TGR_PTR(unsigned char *, img->data) + line * row);
-      gDPSetTile(D_8028A858++, img->fmt, G_IM_SIZ_16b, 0, 0, 7, 0, 2, bitsT, 0, 2, bitsS, 0);
-      gDPLoadSync(D_8028A858++);
-      gDPLoadBlock(D_8028A858++, 7, 0, 0, ((img->w * (lines + 1) + 1) >> 1) - 1, CALC_DXT(img->w, 1));
-      gDPPipeSync(D_8028A858++);
-      gDPSetTile(D_8028A858++, img->fmt, 1, (img->w + 7) >> 3, 0, 0, 0, 2, bitsT, 0, 2, bitsS, 0);
-      gDPSetTileSize(D_8028A858++, 0, 0, 0, (img->w - 1) << 2, lines << 2);
+      gxBindTexture(D_8028A858++, 0, TGR_PTR(unsigned char *, img->data) + line * row, img->fmt, G_IM_SIZ_8b,
+                    ((img->w + 7) >> 3) * 8, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, bitsS, bitsT, 0, 0,
+                    0, 0, img->w, lines + 1);
       break;
     case 2:
-      gDPSetTextureImage(D_8028A858++, img->fmt, G_IM_SIZ_16b, 1, TGR_PTR(unsigned char *, img->data) + line * row);
-      gDPSetTile(D_8028A858++, img->fmt, G_IM_SIZ_16b, 0, 0, 7, 0, 2, bitsT, 0, 2, bitsS, 0);
-      gDPLoadSync(D_8028A858++);
-      gDPLoadBlock(D_8028A858++, 7, 0, 0, img->w * (lines + 1) - 1, CALC_DXT(img->w, 2));
-      gDPPipeSync(D_8028A858++);
-      gDPSetTile(D_8028A858++, img->fmt, 2, (img->w * 2 + 7) >> 3, 0, 0, 0, 2, bitsT, 0, 2, bitsS, 0);
-      gDPSetTileSize(D_8028A858++, 0, 0, 0, (img->w - 1) << 2, lines << 2);
+      gxBindTexture(D_8028A858++, 0, TGR_PTR(unsigned char *, img->data) + line * row, img->fmt, G_IM_SIZ_16b,
+                    ((img->w * 2 + 7) >> 3) * 8, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, bitsS, bitsT, 0, 0,
+                    0, 0, img->w, lines + 1);
       break;
     }
     {

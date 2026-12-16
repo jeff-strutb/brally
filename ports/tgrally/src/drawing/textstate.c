@@ -178,10 +178,6 @@ void BrTextEmitString(unsigned char *s)
   unsigned char *rampA;
   unsigned char *rampB;
   int dtdy;
-  int line;
-  int lastW;
-  int lastCell;
-  int lastLine;
   int jp;
   int c;
   unsigned char n;
@@ -198,9 +194,6 @@ void BrTextEmitString(unsigned char *s)
   size = D_803519D8;
   x = D_803519D0[0];
   y = D_803519D0[1];
-  lastW = -1;
-  lastCell = -1;
-  lastLine = -1;
   jp = 0;
   y -= size * 30 / 40;
   if (D_8028A850 != 0) {
@@ -242,24 +235,11 @@ void BrTextEmitString(unsigned char *s)
     Gfx *_g = (Gfx *)(D_8028A858++); gSPSetOtherMode(_g, G_SETOTHERMODE_H, 16, 1, 0);
   }
   gSPTexture(D_8028A858++, 0xffff, 0xffff, 0, 0, 1);
-  gDPTileSync(D_8028A858++);
-  gDPLoadSync(D_8028A858++);
   gDPPipeSync(D_8028A858++);
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++);
-
-    gDPSetTile(_g, 0, G_IM_SIZ_16b, 0, 0x1b0, 7, 0, 0, 0, 0, 0, 0, 0);
-  }
-  gDPSetTextureImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, D_8028BDC8 ? rampB : rampA);
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++); gDPLoadBlock(_g, 7, 0, 0, 319, 0);
-  }
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTile(_g, 3, 1, 1, 0x1b0, 1, 0, 2, 6, 0, 0, 3, 0);
-  }
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTileSize(_g, 1, 2, 2, 0x1e, 0x9e);
-  }
+  /* the shading ramp, the second texture of the two-cycle combiner: 8 by 40 intensity-alpha
+     texels, stored as the cartridge holds them (the odd rows' halves exchanged) */
+  gxBindTexture(D_8028A858++, 1, D_8028BDC8 ? rampB : rampA, G_IM_FMT_IA, G_IM_SIZ_8b, 8, 1, NULL, 0, GX_TX_WRAP,
+                GX_TX_CLAMP, 3, 6, 0, 0, 2, 2, 8, 40);
   if (D_8028BDCC != 0) {
     gDPSetEnvColor(D_8028A858++, D_8028BDD0, D_8028BDD4, D_8028BDD8, 0xff);
     gDPSetPrimColor(D_8028A858++, 0xff, 0xff, D_8028BDDC, D_8028BDE0, D_8028BDE4, 0xff);
@@ -391,62 +371,18 @@ void BrTextEmitString(unsigned char *s)
           g = (int)*p;
           w = cell * 36 / 40;
           adv = w - pad;
-          {
-            Gfx *_g = (Gfx *)(D_8028A858++);
-
-            gDPSetTextureImage(_g, 3, G_IM_SIZ_8b, 36, (unsigned int)(BrJpGlyphSlot(g)));
-          }
-          line = ((w + 1) + 7) >> 3;
-          if (lastLine != line) {
-            {
-              Gfx *_g = (Gfx *)(D_8028A858++);
-
-              gDPSetTile(_g, 3, G_IM_SIZ_8b, line, 0, 7, 0, 2, 6, 0, 2, 6, 0);
-            }
-            lastLine = line;
-          }
-          gDPLoadSync(D_8028A858++);
-          {
-            Gfx *_g = (Gfx *)(D_8028A858++); gDPLoadTile(_g, 7, 0, 0, w << 2, cell << 2);
-          }
-          {
-            Gfx *_g = (Gfx *)(D_8028A858++);
-
-            gDPSetTile(_g, 3, 1, ((w + 1) + 7) >> 3, 0, 0, 0, 2, 6, 0, 2, 6, 0);
-          }
+          /* the glyph's own 36-texel-wide image */
+          gxBindTexture(D_8028A858++, 0, (unsigned int)(BrJpGlyphSlot(g)), G_IM_FMT_IA, G_IM_SIZ_8b, 36, 0, NULL, 0,
+                        GX_TX_CLAMP, GX_TX_CLAMP, 6, 6, 0, 0, 2, 2, w, cell);
         } else {
           g = D_802A1740[c - 0x21];
           row = g < 27 ? cell : 0;
           uls = tbl[g];
           w = tbl[g + 1] - uls + 1;
-          lrs = uls + w;
           adv = w - pad;
-          gDPSetTextureImage(D_8028A858++, G_IM_FMT_IA, G_IM_SIZ_8b, texw, tex);
-          line = ((lrs - uls + 1) + 7) >> 3;
-          if (lastLine != line) {
-            {
-              Gfx *_g = (Gfx *)(D_8028A858++);
-
-              gDPSetTile(_g, 3, G_IM_SIZ_8b, line, 0, 7, 0, 2, 6, 0, 2, 6, 0);
-            }
-            lastLine = line;
-          }
-          gDPLoadSync(D_8028A858++);
-          {
-            Gfx *_g = (Gfx *)(D_8028A858++); gDPLoadTile(_g, 7, uls << 2, row << 2, lrs << 2, (row + cell) << 2);
-          }
-          {
-            Gfx *_g = (Gfx *)(D_8028A858++);
-
-            gDPSetTile(_g, 3, 1, ((w + 1) + 7) >> 3, 0, 0, 0, 2, 6, 0, 2, 6, 0);
-          }
-        }
-        if (w != lastW || cell != lastCell) {
-          {
-            Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTileSize(_g, 0, 2, 2, ((w - 1) << 2) + 2, ((cell - 1) << 2) + 2);
-          }
-          lastW = w;
-          lastCell = cell;
+          /* the glyph's cell of the font's image */
+          gxBindTexture(D_8028A858++, 0, tex + row * texw + uls, G_IM_FMT_IA, G_IM_SIZ_8b, texw, 0, NULL, 0,
+                        GX_TX_CLAMP, GX_TX_CLAMP, 6, 6, 0, 0, 2, 2, w, cell);
         }
         lrs = w * size / cell;
         if (x < 0 || x + lrs > 320 || y < 0 || y + size > 240) {
@@ -492,7 +428,6 @@ void BrTextEmitString(unsigned char *s)
   unsigned char g;
   int w;
   int uls;
-  int lrs;
   int row;
 
   size = D_803519D8;
@@ -536,20 +471,11 @@ void BrTextEmitString(unsigned char *s)
     Gfx *_g = (Gfx *)(D_8028A858++); gSPSetOtherMode(_g, G_SETOTHERMODE_H, 16, 1, 0);
   }
   gSPTexture(D_8028A858++, 0xffff, 0xffff, 0, 0, 1);
-  gDPTileSync(D_8028A858++);
-  gDPLoadSync(D_8028A858++);
   gDPPipeSync(D_8028A858++);
-  gDPSetTile(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0x1B0, 7, 0, 0, 0, 0, 0, 0, 0);
-  gDPSetTextureImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, D_8028BDC8 ? rampB : rampA);
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++); gDPLoadBlock(_g, 7, 0, 0, 319, 0);
-  }
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTile(_g, 3, 1, 1, 0x1b0, 1, 0, 2, 6, 0, 0, 3, 0);
-  }
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTileSize(_g, 1, 2, 2, 0x1e, 0x9e);
-  }
+  /* the shading ramp, the second texture of the two-cycle combiner: 8 by 40 intensity-alpha
+     texels, stored as the cartridge holds them (the odd rows' halves exchanged) */
+  gxBindTexture(D_8028A858++, 1, D_8028BDC8 ? rampB : rampA, G_IM_FMT_IA, G_IM_SIZ_8b, 8, 1, NULL, 0, GX_TX_WRAP,
+                GX_TX_CLAMP, 3, 6, 0, 0, 2, 2, 8, 40);
   if (D_8028BDCC != 0) {
     gDPSetEnvColor(D_8028A858++, D_8028BDD0, D_8028BDD4, D_8028BDD8, 0xff);
     gDPSetPrimColor(D_8028A858++, 0xff, 0xff, D_8028BDDC, D_8028BDE0, D_8028BDE4, 0xff);
@@ -658,27 +584,10 @@ void BrTextEmitString(unsigned char *s)
         row = g < 27 ? cell : 0;
         uls = tbl[g];
         w = tbl[g + 1] - uls + 1;
-        lrs = uls + w;
         n = w * size / cell;
-        gDPSetTextureImage(D_8028A858++, G_IM_FMT_IA, G_IM_SIZ_8b, texw, tex);
-        {
-          Gfx *_g = (Gfx *)(D_8028A858++);
-
-          gDPSetTile(_g, 3, G_IM_SIZ_8b, ((lrs - uls + 1) + 7) >> 3, 0, 7, 0, 2, 6, 0, 2, 6, 0);
-        }
-        gDPLoadSync(D_8028A858++);
-        {
-          Gfx *_g = (Gfx *)(D_8028A858++); gDPLoadTile(_g, 7, uls << 2, row << 2, lrs << 2, (row + cell) << 2);
-        }
-        gDPTileSync(D_8028A858++);
-        {
-          Gfx *_g = (Gfx *)(D_8028A858++);
-
-          gDPSetTile(_g, 3, 1, ((w + 1) + 7) >> 3, 0, 0, 0, 2, 6, 0, 2, 6, 0);
-        }
-        {
-          Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTileSize(_g, 0, 2, 2, ((w - 1) << 2) + 2, ((cell - 1) << 2) + 2);
-        }
+        /* the glyph's cell of the font's image */
+        gxBindTexture(D_8028A858++, 0, tex + row * texw + uls, G_IM_FMT_IA, G_IM_SIZ_8b, texw, 0, NULL, 0,
+                      GX_TX_CLAMP, GX_TX_CLAMP, 6, 6, 0, 0, 2, 2, w, cell);
         if (x < 0 || x + n > 320 || y < 0 || y + size > 240) {
           {
             Gfx *_g = (Gfx *)(D_8028A858++); gDPTextureRectangle(_g, MAX((s16)(x << 2), 0), MAX((s16)(y << 2), 0), MAX((s16)((x + n) << 2), 0), MAX((s16)((y + size) << 2), 0), 0);

@@ -269,35 +269,10 @@ void BrWeatherDraw(void)
   gDPSetCombine(D_8028A858++, 0xffffff, 0xfffdf2f9);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, 0x504240);
   {
-    Gfx *_g = D_8028A858++;
+    const void *rain = D_8028AA8C != 0 ? GX_PTR(D_80364A80[D_8028AAEC]) : GX_PTR(&D_802A3790);
 
-    if (D_8028AA8C != 0) {
-      gDPSetTextureImage(_g, 4, 2, 1, D_80364A80[D_8028AAEC]);
-    } else {
-      gDPSetTextureImage(_g, 4, 2, 1, &D_802A3790);
-    }
-  }
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPSetTile(_g, 4, 2, 0, 0, 7, 0, 0, 6, 0, 0, 6, 0);
-  }
-  gDPLoadSync(D_8028A858++);
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPLoadBlock(_g, 7, 0, 0, 0x7ff, 0x100);
-  }
-  gDPPipeSync(D_8028A858++);
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPSetTile(_g, 4, 1, 8, 0, 0, 0, 0, 6, 0, 0, 6, 0);
-  }
-  {
-    Gfx *_g = D_8028A858++;
-
-    gDPSetTileSize(_g, 0, 0, 0, 0xfc, 0xfc);
+    gxBindTexture(D_8028A858++, 0, rain, G_IM_FMT_I, G_IM_SIZ_8b, 64, 0, NULL, 0, GX_TX_WRAP, GX_TX_WRAP, 6, 6, 0, 0,
+                  0, 0, 64, 64);
   }
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);

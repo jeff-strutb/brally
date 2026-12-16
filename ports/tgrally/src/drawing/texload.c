@@ -142,22 +142,20 @@ void BrTexSizeBits(unsigned int v, int *mask, int *bits)
   *mask = 0xffff;
 }
 
-/* WHAT IT DOES: Load texture n of a table into TMEM and set its render tile:
- * wrap (clamp/mirror) from its flags, a 4-bit colour-index texture with its
+/* WHAT IT DOES: Bind texture n of a table to its texture slot: wrap
+ * (clamp/mirror) from its flags, a 4-bit colour-index texture with its
  * 16-colour palette, an 8-bit intensity one (clamped), or a 16-bit RGBA
- * one; mask sizes from the texture's width and height, and texturing on
- * with the full scale.  Built from libultra's texture macros (their MIN and
- * block pointers are in the ROM); the wrap flags are bitfields.
- * Every declared local takes a frame slot in order (tmem is no longer used
- * but keeps its slot); pal after tmem puts it at the ROM's 0x84, which
- * matters because only the palette texture sets it.  The tile and TMEM
- * address are this function's own statics (nothing else touches them), so
- * each use reloads them, and the tile macros mask the address themselves. */
+ * one; mask sizes from the texture's width and height, read through the
+ * window the texture names, and texturing on with the full scale.  The
+ * textures are stored as the cartridge holds them: rows padded to 8 bytes,
+ * the odd rows' halves exchanged.
+ * The slot is this function's own static (nothing else touches it), so each
+ * use reloads it.  `pal' is set only for the palette texture: it is the
+ * palette number, which a texture with a palette of its own does not read. */
 /* @implements 0x80217734 tgr BrTexLoad */
 void BrTexLoad(int n, BrTex *tbl)
 {
-  static int tile = 0;          /* 0x8028AB18: the tile (never set; zero) */
-  static int base = 0;          /* 0x8028AB1C: the TMEM address (never set; zero) */
+  static int tile = 0;          /* 0x8028AB18: the slot (never set; zero) */
   BrTex *tx;
   int maskS;
   int maskT;
@@ -169,56 +167,42 @@ void BrTexLoad(int n, BrTex *tbl)
   int h;
   int fmt;
   int siz;
-  int tmem;
-  int pal = 0;                  /* set only for the palette texture: the ROM passes
-                                   the others whatever its stack slot held, which
-                                   the RDP ignores for a non-CI tile (the port
-                                   passes 0; tools/streamcmp.py masks the field) */
+  int pal = 0;
+  void *palette = NULL;
 
   tx = &tbl[n];
   w = BE16(tx->w);
   BrTexSizeBits(w, &maskS, &bitsS);
   h = BE16(tx->h);
   BrTexSizeBits(h, &maskT, &bitsT);
-  cms = TEX_CLAMPS(tx) ? 2 : 0;
+  cms = TEX_CLAMPS(tx) ? GX_TX_CLAMP : GX_TX_WRAP;
   if (TEX_MIRRORS(tx)) {
-    cms |= 1;
+    cms |= GX_TX_MIRROR;
   }
-  cmt = TEX_CLAMPT(tx) ? 2 : 0;
+  cmt = TEX_CLAMPT(tx) ? GX_TX_CLAMP : GX_TX_WRAP;
   if (TEX_MIRRORT(tx)) {
-    cmt |= 1;
+    cmt |= GX_TX_MIRROR;
   }
-  gDPTileSync(D_8028A858++);
-  gDPSetTextureImage(D_8028A858++, 0, 2, 1, BE32(tx->data));
-  gDPSetTile(D_8028A858++, 0, 2, 0, base, 7, 0, 0, bitsT, 0, 0, bitsS, 0);
-  gDPLoadSync(D_8028A858++);
   if (TEX_TYPE(tx) == 1) {
-    gDPLoadBlock(D_8028A858++, 7, 0, 0, ((w * h + 3) >> 2) - 1, 0);
     pal = 15;
-    gDPLoadSync(D_8028A858++);
-    gDPSetTextureImage(D_8028A858++, 0, 2, 1, BE32(tx->tlut));
-    gDPTileSync(D_8028A858++);
-    gDPSetTile(D_8028A858++, 0, 0, 0, 0x1f0, 7, 0, 0, 0, 0, 0, 0, 0);
-    gDPLoadSync(D_8028A858++);
-    gDPLoadTLUTCmd(D_8028A858++, 7, 15);
-    gDPPipeSync(D_8028A858++);
+    palette = TGR_PTR(void *, BE32(tx->tlut));
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0x8000);
     fmt = 2;
     siz = 0;
   } else if (TEX_TYPE(tx) == 4) {
-    cmt = cms = 2;
+    cmt = cms = GX_TX_CLAMP;
     sins(0);
-    gDPLoadBlock(D_8028A858++, 7, 0, 0, ((w * h + 1) >> 1) - 1, 0);
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
     fmt = 4;
     siz = 1;
   } else {
-    gDPLoadBlock(D_8028A858++, 7, 0, 0, w * h - 1, 0);
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
     fmt = 0;
     siz = 2;
   }
-  gDPSetTile(D_8028A858++, fmt, siz, (w * (4 << siz) + 63)  >> 6, base, tile, pal, cmt, bitsT, 0, cms, bitsS, 0);
-  gDPSetTileSize(D_8028A858++, tile, BES16(tx->uls) * 4 + 2, BES16(tx->ult) * 4 + 2, BES16(tx->lrs) * 4 + 2, BES16(tx->lrt) * 4 + 2);
+  gxBindTexture(D_8028A858++, tile, TGR_PTR(void *, BE32(tx->data)), fmt, siz, ((w * (4 << siz) + 63) >> 6) * 8, 1,
+                palette, pal, cms, cmt, bitsS, bitsT, 0, 0,
+                BES16(tx->uls) * 4 + 2, BES16(tx->ult) * 4 + 2,
+                ((BES16(tx->lrs) - BES16(tx->uls)) & 0x3FF) + 1, ((BES16(tx->lrt) - BES16(tx->ult)) & 0x3FF) + 1);
   gSPTexture(D_8028A858++, maskS, maskT, 0, tile, 1);
 }

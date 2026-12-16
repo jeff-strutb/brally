@@ -81,10 +81,6 @@ void BrModelDraw(BrModel *model, float m[4][4])
   gSPMatrix(D_8028A858++, mtx, G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
   gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
   gSPClearGeometryMode(D_8028A858++, 0xC0000);
-  gDPTileSync(D_8028A858++);
-  gDPSetTile(D_8028A858++, 0, 2, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0);
-  gDPSetTile(D_8028A858++, 0, 0, 0, 0x1f0, 6, 0, 0, 0, 0, 0, 0, 0);
-  gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 5, 0, 0, 0, 0, 0, 0, 0);
   {
   int pass;
 
@@ -105,7 +101,6 @@ void BrModelDraw(BrModel *model, float m[4][4])
           gSPClearGeometryMode(D_8028A858++, 0x200);
         }
         gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
-        gDPTileSync(D_8028A858++);
         mtx = BrMtxAlloc();
         guTranslateF(D_8031AB10, BEF(model->dls[i].pos[0]), BEF(model->dls[i].pos[1]), BEF(model->dls[i].pos[2]));
         guMtxF2L(D_8031AB10, mtx);

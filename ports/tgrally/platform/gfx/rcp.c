@@ -8,13 +8,14 @@
  * clip-space vertices.  The pixel half keeps the other modes, the combiner,
  * the colour registers and the eight tiles a primitive's texels come from.
  *
- * A texture is the game's own image, decoded where it lies: a load says
- * which part of an image a tile's texels come from and how its rows are laid
- * (load_texel), and the decoded texture is kept by that description and the
- * bytes it covers.
+ * A texture is the game's own image, decoded where it lies: a command binds
+ * an image to one of eight slots with its format, row length, palette, wrap
+ * and the window of it that is read (bind_texture), and the decoded texture is
+ * kept by that description and the bytes it covers.
  *
  * The game's models (the cartridge's F3DEX words and big-endian vertices) are
- * read into native commands and vertices when the game loads them (gx_mesh_*). */
+ * read into native commands and vertices when the game loads them (gx_mesh_*);
+ * the texture loads in them are folded into binds as they are read. */
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -285,10 +286,6 @@ static int s_cimg_w;
 static uint32_t s_cc0, s_cc1;
 static float s_prim[4], s_env[4], s_fogc[4], s_blendc[4], s_prim_lod;
 static int s_scissor[4];
-static struct {
-    int fmt, siz, line, tmem, pal, cmt, maskt, shiftt, cms, masks, shifts;
-    int uls, ult, lrs, lrt;           /* 10.2 */
-} s_tile[8];
 static int s_fb_w, s_fb_h, s_frame_open;
 
 static void rgba32f(uint32_t c, float out[4])
@@ -299,29 +296,27 @@ static void rgba32f(uint32_t c, float out[4])
     out[3] = (c & 0xFF) / 255.0f;
 }
 
-/* ---- textures: the game's images, where the loads say -------------------------------- *
- * The game describes a texture in two steps, as the cartridge does: a load
- * names an image and the span of a 4 KB texel store it goes to (in 8-byte
- * units), and a tile names a span of that store and how to read it (format,
- * texel size, row length).  A tile's texel is found from the two: its place
- * in the store, then the load that put it there and so the image byte it
- * came from.  A block load lays its rows as given by its step (dxt): every
- * odd row's two 4-byte halves exchanged, as a tile reading odd rows
- * exchanges them back, so a matching tile reads the image as it is. */
-enum { LD_BLOCK, LD_TILE, LD_TLUT };
+/* ---- textures: the game's images, as the commands bind them -------------------------- *
+ * A texture is bound to one of eight slots (GX_BIND, GX_BIND_WRAP, GX_WINDOW): the
+ * image's first texel and bytes a row, its format and texel size, the palette it
+ * brings or the palette bank it names, how it wraps, and the window of it that is
+ * read.  It is decoded where it lies, to RGBA, and the decoded texture is kept by
+ * that description and a hash of the bytes it was decoded from (an image may
+ * change). */
 typedef struct {
-    const uint8_t *img;       /* the image */
-    int kind, tmem, words;    /* where it went, in 8-byte units */
-    int siz, img_w;           /* the image's texel size and width */
-    int uls, ult, dxt;        /* block: the first texel and the step */
-    int line, x0, y0, rowbytes;   /* tile */
-    int hashed;
-    uint64_t hash;            /* the bytes it covers (texture_key) */
-} Load;
-#define LOADS 16
-static Load s_load[LOADS];            /* newest last */
-static int s_nload;
-static struct { const uint8_t *img; int fmt, siz, w; } s_timg;
+    const uint8_t *img;       /* the first texel of the part of the image used */
+    const uint8_t *pal;       /* its own palette (NULL: the banks') */
+    int fmt, siz, pitch;      /* format, texel size (0 4-bit .. 3 32-bit), bytes a row */
+    int swapped;              /* the odd rows' 4-byte halves are exchanged in the image */
+    int palno;                /* a 4-bit image's palette bank */
+    int cms, cmt, masks, maskt, shifts, shiftt;
+    int s0, t0, w, h;         /* the window: origin in quarter texels, size in texels */
+    int hashed, hash_w, hash_h;
+    uint64_t hash;            /* the bytes it covers at that size (texture_key) */
+} Slot;
+static Slot s_slot[8];
+static uint16_t s_bank[256];  /* the palette banks: RGBA16 entries */
+static uint64_t s_bank_hash[16];
 
 static uint64_t fnv(const uint8_t *p, size_t n, uint64_t h)
 {
@@ -331,148 +326,45 @@ static uint64_t fnv(const uint8_t *p, size_t n, uint64_t h)
     return h;
 }
 
-/* the image bytes of a load: where they start and how many */
-static const uint8_t *load_span(const Load *l, size_t *n)
+static void palette_banks(int first, int n, const uint8_t *p)
 {
-    switch (l->kind) {
-    case LD_BLOCK: {
-        int bpp = l->siz == 0 ? 4 : 4 << l->siz;
-        *n = (size_t)l->words * 8;
-        return l->img + (size_t)(l->ult * l->img_w + l->uls) * bpp / 8;
-    }
-    case LD_TILE: {
-        int rows = l->line ? l->words / l->line : 0, bpp = l->siz == 0 ? 4 : 4 << l->siz;
-        size_t row = (size_t)l->img_w * bpp / 8;
-        *n = rows ? (size_t)(rows - 1) * row + (size_t)((l->rowbytes + 7) & ~7) : 0;
-        return l->img + ((size_t)l->y0 * l->img_w + l->x0) * bpp / 8;
-    }
-    default:
-        *n = (size_t)l->words * 2;
-        return l->img;
-    }
+    int i, b;
+    for (i = 0; i < n && first + i < 256; i++)
+        s_bank[first + i] = be16(p + i * 2);
+    for (b = first >> 4; b <= (first + n - 1) >> 4 && b < 16; b++)
+        s_bank_hash[b] = fnv((const uint8_t *)&s_bank[b * 16], 32, 14695981039346656037ull);
 }
 
-static void add_load(const Load *nl)
+static int slot_ci(const Slot *s)
 {
-    int i, j;
-    /* a load wholly under the new one is gone */
-    for (i = j = 0; i < s_nload; i++) {
-        const Load *o = &s_load[i];
-        if (o->tmem >= nl->tmem && o->tmem + o->words <= nl->tmem + nl->words)
-            continue;
-        s_load[j++] = *o;
-    }
-    s_nload = j;
-    if (s_nload == LOADS) {
-        memmove(s_load, s_load + 1, sizeof s_load[0] * (LOADS - 1));
-        s_nload--;
-    }
-    s_load[s_nload++] = *nl;
+    return s->fmt == 2 || (s->fmt == 0 && s->siz < 2);      /* (RGBA 4 and 8-bit are unused: read as colour-indexed) */
 }
 
-static void load_block(int tile, int uls, int ult, int lrs, int dxt)
+static int row_bytes(const Slot *s, int w)
 {
-    Load l;
-    int texels = lrs - uls + 1;
-    int bytes = s_timg.siz == 0 ? (texels + 1) / 2 : texels * ((4 << s_timg.siz) / 8);
-    memset(&l, 0, sizeof l);
-    l.img = s_timg.img;
-    l.kind = LD_BLOCK;
-    l.tmem = s_tile[tile].tmem;
-    l.words = (bytes + 7) / 8;
-    l.siz = s_timg.siz;
-    l.img_w = s_timg.w;
-    l.uls = uls;
-    l.ult = ult;
-    l.dxt = dxt;
-    if (l.img)
-        add_load(&l);
+    int n = s->siz == 0 ? (w + 1) / 2 : w << (s->siz - 1);
+    return s->swapped ? (n + 7) & ~7 : n;                  /* a swapped row's halves reach the 8-byte unit's end */
 }
 
-static void load_tile(int tile, int uls, int ult, int lrs, int lrt)
+/* a texel of the slot at (x, y) in its window's image, as RGBA8 */
+static void texel(const Slot *s, int x, int y, uint8_t out[4])
 {
-    Load l;
-    int bps = s_timg.siz == 0 ? 0 : (1 << s_timg.siz) / 2;   /* bytes per texel: 4-bit apart */
-    int x0 = uls >> 2, y0 = ult >> 2, x1 = lrs >> 2, y1 = lrt >> 2;
-    memset(&l, 0, sizeof l);
-    l.img = s_timg.img;
-    l.kind = LD_TILE;
-    l.tmem = s_tile[tile].tmem;
-    l.line = s_tile[tile].line;
-    l.rowbytes = s_timg.siz == 0 ? (x1 - x0 + 2) / 2 : (x1 - x0 + 1) * bps;
-    l.words = (y1 - y0 + 1) * l.line;
-    l.siz = s_timg.siz;
-    l.img_w = s_timg.w;
-    l.x0 = x0;
-    l.y0 = y0;
-    if (l.img && l.line > 0)
-        add_load(&l);
-}
-
-static void load_tlut(int tile, int lrs)
-{
-    Load l;
-    memset(&l, 0, sizeof l);
-    l.img = s_timg.img;
-    l.kind = LD_TLUT;
-    l.tmem = s_tile[tile].tmem;
-    l.words = (lrs >> 2) + 1;                 /* an entry in each 8-byte unit */
-    if (l.img)
-        add_load(&l);
-}
-
-/* the byte the store holds at a (0..4095): from the newest load there */
-static uint8_t load_byte(int a)
-{
-    int i, w;
-    a &= 0xFFF;
-    w = a >> 3;
-    for (i = s_nload - 1; i >= 0; i--) {
-        const Load *l = &s_load[i];
-        int u = (w - l->tmem) & 0x1FF;               /* the store wraps at 512 units */
-        if (u >= l->words)
-            continue;
-        switch (l->kind) {
-        case LD_BLOCK: {
-            int odd = ((l->dxt * u) >> 11) & 1, bpp = l->siz == 0 ? 4 : 4 << l->siz;
-            size_t at = (size_t)(l->ult * l->img_w + l->uls) * bpp / 8;
-            return l->img[at + (size_t)u * 8 + ((a & 7) ^ (odd ? 4 : 0))];
-        }
-        case LD_TILE: {
-            int row = u / l->line, unit = u % l->line, bpp = l->siz == 0 ? 4 : 4 << l->siz;
-            size_t at;
-            if (unit * 8 >= ((l->rowbytes + 7) & ~7))
-                continue;                            /* past the row: what was there before */
-            at = (((size_t)(l->y0 + row) * l->img_w + l->x0) * bpp / 8) + (size_t)unit * 8 +
-                 ((a & 7) ^ ((row & 1) ? 4 : 0));
-            return l->img[at];
-        }
-        default:                                     /* a palette entry, four times over */
-            return l->img[(size_t)u * 2 + (a & 1)];
-        }
-    }
-    return 0;
-}
-
-/* a texel of tile t at (x, y) inside its row layout, as RGBA8 */
-static void texel(int t, int x, int y, uint8_t out[4])
-{
-    int fmt = s_tile[t].fmt, siz = s_tile[t].siz, line = s_tile[t].line * 8, base = s_tile[t].tmem * 8;
-    int swap = (y & 1) ? 4 : 0, a, v;
-    if (siz == 3)
-        swap = (y & 1) ? 8 : 0;
-    switch (siz) {
-    case 0: a = base + y * line + x / 2; v = load_byte(a ^ swap); v = (x & 1) ? v & 0xF : v >> 4; break;
-    case 1: a = base + y * line + x; v = load_byte(a ^ swap); break;
-    case 2: a = base + y * line + x * 2; v = load_byte(a ^ swap) << 8 | load_byte((a ^ swap) + 1); break;
-    default: a = base + y * line + x * 2;   /* 32-bit: split across the halves */
-        out[0] = load_byte(a ^ swap); out[1] = load_byte((a ^ swap) + 1);
-        out[2] = load_byte((a ^ swap) + 0x800); out[3] = load_byte((a ^ swap) + 0x801);
+    const uint8_t *row = s->img + (size_t)y * s->pitch;
+    int xr = (s->swapped && (y & 1)) ? 4 : 0, v, o;
+    switch (s->siz) {
+    case 0: v = row[(x >> 1) ^ xr]; v = (x & 1) ? v & 0xF : v >> 4; break;
+    case 1: v = row[x ^ xr]; break;
+    case 2: o = (x * 2) ^ xr; v = row[o] << 8 | row[o + 1]; break;
+    default:                                       /* 32-bit: the bytes as they lie */
+        out[0] = row[x * 4];
+        out[1] = row[x * 4 + 1];
+        out[2] = row[x * 4 + 2];
+        out[3] = row[x * 4 + 3];
         return;
     }
-    if (fmt == 2 || (fmt == 0 && siz < 2) ) {      /* colour-indexed (and RGBA4/8, unused, read as CI) */
-        int idx = siz == 0 ? (s_tile[t].pal << 4) | v : v;
-        uint16_t c = (uint16_t)(load_byte(0x800 + idx * 8) << 8 | load_byte(0x800 + idx * 8 + 1));
+    if (slot_ci(s)) {
+        int idx = s->pal ? v : s->siz == 0 ? (s->palno << 4) | v : v;
+        uint16_t c = s->pal ? be16(s->pal + idx * 2) : s_bank[idx];
         if ((s_omh >> 14 & 3) == 3) {        /* IA16 palette */
             out[0] = out[1] = out[2] = (uint8_t)(c >> 8);
             out[3] = (uint8_t)c;
@@ -484,7 +376,7 @@ static void texel(int t, int x, int y, uint8_t out[4])
         }
         return;
     }
-    switch (fmt << 4 | siz) {
+    switch (s->fmt << 4 | s->siz) {
     case 0x02:                                     /* RGBA16 */
         out[0] = (uint8_t)(((v >> 11) & 31) * 255 / 31);
         out[1] = (uint8_t)(((v >> 6) & 31) * 255 / 31);
@@ -521,14 +413,15 @@ static uint32_t s_cache_clock;
 static uint64_t s_cur_key;                            /* the last texture looked up (TGR_WORLDDUMP) */
 static FILE *s_wdump;                                 /* TGR_WORLDDUMP: the world geometry, for tools */
 
+/* the size a slot's texture is decoded at: its window, cut to the wrap mask's period */
 static void tile_dims(int t, int *w, int *h)
 {
-    /* tile coordinates are 12-bit 10.2: the size is the wrapped difference */
-    int ww = (((s_tile[t].lrs - s_tile[t].uls) & 0xFFF) >> 2) + 1, hh = (((s_tile[t].lrt - s_tile[t].ult) & 0xFFF) >> 2) + 1;
-    if (s_tile[t].masks && (1 << s_tile[t].masks) < ww)
-        ww = 1 << s_tile[t].masks;
-    if (s_tile[t].maskt && (1 << s_tile[t].maskt) < hh)
-        hh = 1 << s_tile[t].maskt;
+    const Slot *s = &s_slot[t];
+    int ww = s->w, hh = s->h;
+    if (s->masks && (1 << s->masks) < ww)
+        ww = 1 << s->masks;
+    if (s->maskt && (1 << s->maskt) < hh)
+        hh = 1 << s->maskt;
     if (ww < 1)
         ww = 1;
     if (hh < 1)
@@ -541,44 +434,54 @@ static void tile_dims(int t, int *w, int *h)
     *h = hh;
 }
 
-/* what tile t's texture is decoded from: the tile, the palette mode, and each
- * load under the store's bytes it reads (and the palette's) with the image
- * bytes it covers */
-static uint64_t texture_key(int t, int w, int h)
+/* what a slot's texture is decoded from: the image's format and layout, the
+ * bytes of the w by h texels (hashed once for as long as the binding stands),
+ * and the palette */
+static uint64_t texture_key(Slot *s, int w, int h)
 {
     uint64_t key = 14695981039346656037ull;
-    int lo = s_tile[t].tmem, hi = lo + (h * s_tile[t].line > 0 ? h * s_tile[t].line : (w + 7) / 8) + 1, i;
-    int ci = s_tile[t].fmt == 2 || (s_tile[t].fmt == 0 && s_tile[t].siz < 2);
-    if (s_tile[t].siz == 3)
-        hi += 0x100;                                  /* 32-bit: the upper half too */
-    key = fnv((const uint8_t *)&s_tile[t], sizeof s_tile[t], key);
-    key = fnv((const uint8_t *)&s_omh, 4, key);
-    for (i = 0; i < s_nload; i++) {
-        Load *l = &s_load[i];
-        int a = l->tmem, b = l->tmem + l->words;
-        if (!(a < hi && b > lo) && !(ci && b > 0x100))
-            continue;
-        if (!l->hashed) {
-            size_t n;
-            const uint8_t *p = load_span(l, &n);
-            l->hash = fnv(p, n, 14695981039346656037ull);
-            l->hashed = 1;
-        }
-        key = fnv((const uint8_t *)&l->img, sizeof l->img, key);
-        key = fnv((const uint8_t *)&l->kind, offsetof(Load, hashed) - offsetof(Load, kind), key);
-        key = fnv((const uint8_t *)&l->hash, sizeof l->hash, key);
+    int d[9] = { s->fmt, s->siz, s->pitch, s->swapped, w, h, s->img != NULL, s->pal != NULL, 0 };
+    int ci = slot_ci(s), b;
+    if (ci)
+        d[8] = (s->pal || s->siz != 0) ? 0 : s->palno;
+    key = fnv((const uint8_t *)d, sizeof d, key);
+    if (ci) {
+        int lut = s_omh >> 14 & 3;
+        key = fnv((const uint8_t *)&lut, sizeof lut, key);
+    }
+    if (!s->hashed || s->hash_w != w || s->hash_h != h) {
+        uint64_t hh = 14695981039346656037ull;
+        int y, rb = row_bytes(s, w);
+        if (s->img)
+            for (y = 0; y < h; y++)
+                hh = fnv(s->img + (size_t)y * s->pitch, (size_t)rb, hh);
+        if (ci && s->pal)
+            hh = fnv(s->pal, s->siz == 0 ? 32 : 512, hh);
+        s->hash = hh;
+        s->hashed = 1;
+        s->hash_w = w;
+        s->hash_h = h;
+    }
+    key = fnv((const uint8_t *)&s->hash, sizeof s->hash, key);
+    if (ci && !s->pal) {                              /* the banks it reads */
+        if (s->siz == 0)
+            key = fnv((const uint8_t *)&s_bank_hash[s->palno], 8, key);
+        else
+            for (b = 0; b < 16; b++)
+                key = fnv((const uint8_t *)&s_bank_hash[b], 8, key);
     }
     return key;
 }
 
 static int tile_texture(int t, int *pw, int *ph)
 {
+    Slot *s = &s_slot[t];
     int w, h, x, y, i, slot, oldest_i = 0;
     uint32_t oldest = 0xFFFFFFFFu;
     uint64_t key;
     uint8_t *rgba;
     tile_dims(t, &w, &h);
-    key = texture_key(t, w, h);
+    key = texture_key(s, w, h);
     slot = (int)(key & (TEXCACHE - 1));
     for (i = 0; i < TEXPROBE; i++) {
         int k = (slot + i) & (TEXCACHE - 1);
@@ -598,10 +501,11 @@ static int tile_texture(int t, int *pw, int *ph)
         }
     }
     slot = oldest_i;
-    rgba = (uint8_t *)malloc((size_t)w * h * 4);
-    for (y = 0; y < h; y++)
-        for (x = 0; x < w; x++)
-            texel(t, x, y, rgba + (y * w + x) * 4);
+    rgba = (uint8_t *)calloc((size_t)w * h, 4);       /* (no image bound: clear) */
+    if (s->img)
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
+                texel(s, x, y, rgba + (y * w + x) * 4);
     s_cur_key = key;
     if (s_wdump) {                                    /* 'X' key w h rgba: each texture once per decode */
         int32_t wh[2] = { w, h };
@@ -620,8 +524,8 @@ static int tile_texture(int t, int *pw, int *ph)
         int za = 0, q;
         for (q = 0; q < w * h; q++)
             za += rgba[q * 4 + 3] == 0;
-        snprintf(path, sizeof path, "%s/tex%04d_h%d_f%d_s%d_%dx%d_a0-%d_pal%d.png", s_texdump, n++, s_cache[slot].tex, s_tile[t].fmt,
-                 s_tile[t].siz, w, h, za, s_tile[t].pal);
+        snprintf(path, sizeof path, "%s/tex%04d_h%d_f%d_s%d_%dx%d_a0-%d_pal%d.png", s_texdump, n++, s_cache[slot].tex, s->fmt,
+                 s->siz, w, h, za, s->palno);
         brr_png_write(path, rgba, w, h, w * 4, 0);
     }
     s_cache[slot].key = key;
@@ -632,6 +536,53 @@ static int tile_texture(int t, int *pw, int *ph)
     *pw = w;
     *ph = h;
     return s_cache[slot].tex;
+}
+
+/* a binding's commands */
+static void bind_texture(const Gfx *c)
+{
+    Slot *s = &s_slot[c->x & 7];
+    s->fmt = c->y;
+    s->siz = c->z & 3;
+    s->pitch = (int)c->a;
+    s->swapped = c->b & 1;
+    if (c->p) {
+        s->img = (const uint8_t *)c->p;
+        s->pal = NULL;
+    } else if (c->b & 2) {                            /* the image of another slot (and its window) */
+        const Slot *o = &s_slot[(c->b >> 8) & 7];
+        s->img = o->img;
+        s->pal = o->pal;
+        s->s0 = o->s0;
+        s->t0 = o->t0;
+        s->w = o->w;
+        s->h = o->h;
+    }
+    s->hashed = 0;
+}
+
+static void bind_wrap(const Gfx *c)
+{
+    Slot *s = &s_slot[c->x & 7];
+    s->cms = c->y;
+    s->cmt = c->z;
+    s->masks = c->a & 0xFF;
+    s->maskt = (c->a >> 8) & 0xFF;
+    s->shifts = (c->a >> 16) & 0xFF;
+    s->shiftt = (c->a >> 24) & 0xFF;
+    s->palno = (int)c->b & 15;
+    if (c->p)
+        s->pal = (const uint8_t *)c->p;
+    s->hashed = 0;
+}
+
+static void bind_window(const Gfx *c)
+{
+    Slot *s = &s_slot[c->x & 7];
+    s->s0 = (int16_t)c->a;
+    s->t0 = (int16_t)(c->a >> 16);
+    s->w = (int)(c->b & 0xFFFF);
+    s->h = (int)(c->b >> 16);
 }
 
 /* ---- the state a primitive draws under ------------------------------------------------- */
@@ -668,24 +619,24 @@ static int uses_texel(const RdrState *st, int which)
 
 static void fill_tile(RdrTile *rt, int t)
 {
+    const Slot *s = &s_slot[t];
     int w, h;
     memset(rt, 0, sizeof *rt);
     rt->tex = tile_texture(t, &w, &h);
     rt->w = w;
     rt->h = h;
-    /* an upper left past the lower right is negative (it wrapped round 1024 texels) */
-    rt->s0 = (s_tile[t].uls > s_tile[t].lrs ? s_tile[t].uls - 4096 : s_tile[t].uls) / 4.0f;
-    rt->t0 = (s_tile[t].ult > s_tile[t].lrt ? s_tile[t].ult - 4096 : s_tile[t].ult) / 4.0f;
-    rt->sscale = s_tile[t].shifts <= 10 ? 1.0f / (1 << s_tile[t].shifts) : (float)(1 << (16 - s_tile[t].shifts));
-    rt->tscale = s_tile[t].shiftt <= 10 ? 1.0f / (1 << s_tile[t].shiftt) : (float)(1 << (16 - s_tile[t].shiftt));
-    rt->clamp_s = (s_tile[t].cms & 2) != 0 || s_tile[t].masks == 0;
-    rt->clamp_t = (s_tile[t].cmt & 2) != 0 || s_tile[t].maskt == 0;
-    rt->mirror_s = (s_tile[t].cms & 1) != 0;
-    rt->mirror_t = (s_tile[t].cmt & 1) != 0;
-    rt->mask_s = (int16_t)(s_tile[t].masks ? 1 << s_tile[t].masks : 0);
-    rt->clamp_w = (int16_t)((((s_tile[t].lrs - s_tile[t].uls) & 0xFFF) >> 2) + 1);
-    rt->clamp_h = (int16_t)((((s_tile[t].lrt - s_tile[t].ult) & 0xFFF) >> 2) + 1);
-    rt->mask_t = (int16_t)(s_tile[t].maskt ? 1 << s_tile[t].maskt : 0);
+    rt->s0 = s->s0 / 4.0f;
+    rt->t0 = s->t0 / 4.0f;
+    rt->sscale = s->shifts <= 10 ? 1.0f / (1 << s->shifts) : (float)(1 << (16 - s->shifts));
+    rt->tscale = s->shiftt <= 10 ? 1.0f / (1 << s->shiftt) : (float)(1 << (16 - s->shiftt));
+    rt->clamp_s = (s->cms & 2) != 0 || s->masks == 0;
+    rt->clamp_t = (s->cmt & 2) != 0 || s->maskt == 0;
+    rt->mirror_s = (s->cms & 1) != 0;
+    rt->mirror_t = (s->cmt & 1) != 0;
+    rt->mask_s = (int16_t)(s->masks ? 1 << s->masks : 0);
+    rt->clamp_w = (int16_t)s->w;
+    rt->clamp_h = (int16_t)s->h;
+    rt->mask_t = (int16_t)(s->maskt ? 1 << s->maskt : 0);
 }
 
 static void state(RdrState *st, int tile0)
@@ -1043,9 +994,9 @@ static void rect_tex(int tile, uint32_t ul, uint32_t lr, uint32_t st0, uint32_t 
     frame_open();
     state(&st, tile);
     if (s_log)
-        fprintf(stderr, "texrect cyc %d omh %08X oml %08X cc %06X %08X tile%d fmt %d siz %d line %d tmem %d mask %d/%d blend %d ac %d tex %d %dx%d\n",
-                cyc, s_omh, s_oml, s_cc0, s_cc1, tile, s_tile[tile].fmt, s_tile[tile].siz, s_tile[tile].line,
-                s_tile[tile].tmem, s_tile[tile].masks, s_tile[tile].maskt, st.blend_mode, st.alpha_compare,
+        fprintf(stderr, "texrect cyc %d omh %08X oml %08X cc %06X %08X slot%d fmt %d siz %d pitch %d mask %d/%d blend %d ac %d tex %d %dx%d\n",
+                cyc, s_omh, s_oml, s_cc0, s_cc1, tile, s_slot[tile].fmt, s_slot[tile].siz, s_slot[tile].pitch,
+                s_slot[tile].masks, s_slot[tile].maskt, st.blend_mode, st.alpha_compare,
                 st.tile[0].tex, st.tile[0].w, st.tile[0].h);
     if (cyc == 2) {                                   /* copy mode: inclusive, 4 texels a step */
         dsdx /= 4.0f;
@@ -1184,8 +1135,141 @@ static void dl_grow(void)
     free(old);
 }
 
-static void read_cmd(Gfx *g, uint32_t w0, uint32_t w1);
 static const void *word_ptr(uint32_t a);
+static void read_plain(Gfx *g, uint32_t w0, uint32_t w1);
+
+/* ---- the cartridge's texture loads, folded into binds ----------------------------------- *
+ * The lists on the cartridge load a texture the way the console's texture
+ * memory wants: an image to a span of it (a block, or a tile of rows), a tile
+ * naming a span, its format and row length, and the window read.  Reading a list
+ * follows those commands, as the loads reach the tiles, and says what each tile
+ * comes to: which image, from which byte, how long its rows are -- a bind.  The
+ * drawer never sees the loads.  A palette load is a palette bank set.
+ * Tiles 0-4 are the textures a list draws with; 5-7 only load.  A list starts
+ * as the game leaves the loading tiles: 7 at the store's start, 6 and 5 at the
+ * two palette places (entries 0xF0 and 0). */
+enum { LD_BLOCK, LD_TILE };
+typedef struct {
+    const uint8_t *img;       /* the image */
+    int kind, tmem, words;    /* where it went, in 8-byte units */
+    int siz, img_w;           /* the image's texel size and width */
+    int uls, ult, dxt;        /* block: the first texel and the step */
+    int line, x0, y0;         /* tile: the rows' length in the store, the first texel */
+} FoldLoad;
+#define FOLD_LOADS 16
+typedef struct Fold {
+    Gfx *out;
+    int n, cap;
+    struct { const uint8_t *img; int siz, w; } timg;
+    struct {
+        int fmt, siz, line, tmem, pal, cmt, maskt, shiftt, cms, masks, shifts;
+        int set;              /* named by a SETTILE in this list */
+    } tile[8];
+    FoldLoad load[FOLD_LOADS];           /* newest last */
+    int nload;
+} Fold;
+
+static Fold *fold_new(void)
+{
+    Fold *f = (Fold *)calloc(1, sizeof *f);
+    f->tile[5].tmem = 0x100;
+    f->tile[6].tmem = 0x1F0;
+    return f;
+}
+
+static Gfx *fold_emit(Fold *f)
+{
+    Gfx *g;
+    if (f->n == f->cap) {
+        f->cap = f->cap ? f->cap * 2 : 64;
+        f->out = (Gfx *)realloc(f->out, (size_t)f->cap * sizeof(Gfx));
+    }
+    g = &f->out[f->n++];
+    memset(g, 0, sizeof *g);
+    return g;
+}
+
+static Gfx *fold_finish(Fold *f, int *n)
+{
+    Gfx *out = (Gfx *)realloc(f->out, (size_t)(f->n ? f->n : 1) * sizeof(Gfx));
+    *n = f->n;
+    free(f);
+    return out;
+}
+
+static void fold_add_load(Fold *f, const FoldLoad *nl)
+{
+    int i, j;
+    for (i = j = 0; i < f->nload; i++) {              /* a load wholly under the new one is gone */
+        const FoldLoad *o = &f->load[i];
+        if (o->tmem >= nl->tmem && o->tmem + o->words <= nl->tmem + nl->words)
+            continue;
+        f->load[j++] = *o;
+    }
+    f->nload = j;
+    if (f->nload == FOLD_LOADS) {
+        memmove(f->load, f->load + 1, sizeof f->load[0] * (FOLD_LOADS - 1));
+        f->nload--;
+    }
+    f->load[f->nload++] = *nl;
+}
+
+/* the bind of tile t: the image its store span was loaded from */
+static void fold_bind(Fold *f, int t)
+{
+    int tmem = f->tile[t].tmem, pitch = f->tile[t].line * 8, swapped = 0, flags = 0, i;
+    const uint8_t *img = NULL;
+    Gfx *g;
+    for (i = f->nload - 1; i >= 0 && !img; i--) {
+        const FoldLoad *l = &f->load[i];
+        int off = tmem - l->tmem, bpp = l->siz == 0 ? 4 : 4 << l->siz;
+        if (off < 0 || off >= l->words)
+            continue;
+        if (l->kind == LD_BLOCK) {
+            /* a block is laid as the image is: rows of the tile's length.  The block
+               step says whether the load exchanges the odd rows' halves (a tile reads
+               them exchanged): with none, the image is stored that way */
+            img = l->img + (size_t)(l->ult * l->img_w + l->uls) * bpp / 8 + (size_t)off * 8;
+            swapped = l->dxt == 0;
+        } else if (l->line > 0) {
+            int row = off / l->line, unit = off % l->line;
+            img = l->img + ((size_t)(l->y0 + row) * l->img_w + l->x0) * bpp / 8 + (size_t)unit * 8;
+            pitch = l->img_w * bpp / 8;
+        }
+    }
+    if (!img && tmem == 0 && t != 0)                  /* what the game loaded for tile 0 */
+        flags = 2;
+    g = fold_emit(f);
+    g->op = GX_BIND;
+    g->x = (uint8_t)t;
+    g->y = (uint8_t)f->tile[t].fmt;
+    g->z = (uint8_t)f->tile[t].siz;
+    g->a = (uint32_t)pitch;
+    g->b = (uint32_t)(swapped | flags);
+    g->p = img;
+    g = fold_emit(f);
+    g->op = GX_BIND_WRAP;
+    g->x = (uint8_t)t;
+    g->y = (uint8_t)f->tile[t].cms;
+    g->z = (uint8_t)f->tile[t].cmt;
+    g->a = (uint32_t)f->tile[t].masks | (uint32_t)f->tile[t].maskt << 8 | (uint32_t)f->tile[t].shifts << 16 |
+           (uint32_t)f->tile[t].shiftt << 24;
+    g->b = (uint32_t)f->tile[t].pal;
+}
+
+/* a load reaches the tiles named over its span: they bind again */
+static void fold_loaded(Fold *f, const FoldLoad *l)
+{
+    int t;
+    fold_add_load(f, l);
+    for (t = 0; t < 5; t++)
+        if (f->tile[t].set && f->tile[t].tmem >= l->tmem && f->tile[t].tmem < l->tmem + l->words)
+            fold_bind(f, t);
+}
+
+static void fold_cmd(Fold *f, int op, uint32_t w0, uint32_t w1);
+
+static void read_cmd(Fold *f, uint32_t w0, uint32_t w1);
 
 static const Gfx s_end_list[1] = { { GX_END } };
 
@@ -1208,7 +1292,7 @@ Gfx *gx_data_list(const GfxData *d)
 /* a command given as the cartridge's two words (the game's tables of them) */
 void gx_cmd_read(Gfx *g, unsigned int w0, unsigned int w1)
 {
-    read_cmd(g, w0, w1);
+    read_plain(g, w0, w1);
 }
 
 /* the run a file's vertex was read in (NULL: none was) */
@@ -1417,10 +1501,13 @@ void gx_mesh_end(void)
         int live = s_pend[i].live, n = dl_len(d);
         const uint8_t *p = (const uint8_t *)d;
         DataList *e = &s_dl[dl_find(d)];
-        Gfx *cmd = (Gfx *)malloc((size_t)n * sizeof(Gfx));
-        for (k = 0; k < n; k++) {
-            uint32_t w0 = be32(p + k * 8), w1 = be32(p + k * 8 + 4);
-            read_cmd(&cmd[k], w0, w1);
+        Fold *f = fold_new();
+        Gfx *cmd;
+        int ncmd;
+        for (k = 0; k < n; k++)
+            read_cmd(f, be32(p + k * 8), be32(p + k * 8 + 4));
+        cmd = fold_finish(f, &ncmd);
+        for (k = 0; k < ncmd; k++) {
             if (cmd[k].op == GX_VTX && !live) {
                 cmd[k].p = gx_vtx_native(cmd[k].p);
                 if (!cmd[k].p)
@@ -1429,7 +1516,7 @@ void gx_mesh_end(void)
         }
         free(e->cmd);
         e->cmd = cmd;
-        e->n = n;
+        e->n = ncmd;
     }
     s_npend = s_nwant = 0;
     tgr_gfx_unlock();
@@ -1442,7 +1529,6 @@ static const void *word_ptr(uint32_t a)
     return a ? tgr_ptr32(a < TGR_RDRAM_SIZE ? a | 0x80000000u : a) : NULL;
 }
 
-/* one of a data list's F3DEX commands, as the native command it says */
 /* a matrix a model's list names, in the cartridge's s15.16 layout (16 integer
  * halves, then 16 fraction halves), as the float matrix the drawer takes: read
  * once, with the list */
@@ -1461,7 +1547,9 @@ static const Mtx *data_mtx(const uint8_t *p)
     return m;
 }
 
-static void read_cmd(Gfx *g, uint32_t w0, uint32_t w1)
+/* one of a data list's F3DEX commands, as the native command it says (the texture
+   loads are folded: read_cmd) */
+static void read_plain(Gfx *g, uint32_t w0, uint32_t w1)
 {
     int op = (int)(w0 >> 24);
     memset(g, 0, sizeof *g);
@@ -1559,32 +1647,6 @@ static void read_cmd(Gfx *g, uint32_t w0, uint32_t w1)
         break;
     case 0xEE: g->op = GX_PRIMDEPTH; g->a = w1; break;
     case 0xEF: g->op = GX_SETOTHERMODE; g->a = w0 & 0xFFFFFF; g->b = w1; break;
-    case 0xF0:
-        g->op = GX_LOADTLUT;
-        g->x = (uint8_t)((w1 >> 24) & 7);
-        g->a = (w1 >> 12) & 0xFFF;
-        break;
-    case 0xF2: case 0xF4:
-        g->op = op == 0xF2 ? GX_TILESIZE : GX_LOADTILE;
-        g->x = (uint8_t)((w1 >> 24) & 7);
-        g->a = ((w0 >> 12) & 0xFFF) | (w0 & 0xFFF) << 16;
-        g->b = ((w1 >> 12) & 0xFFF) | (w1 & 0xFFF) << 16;
-        break;
-    case 0xF3:
-        g->op = GX_LOADBLOCK;
-        g->x = (uint8_t)((w1 >> 24) & 7);
-        g->a = ((w0 >> 12) & 0xFFF) | (w0 & 0xFFF) << 16;
-        g->b = ((w1 >> 12) & 0xFFF) | (w1 & 0xFFF) << 16;
-        break;
-    case 0xF5:
-        g->op = GX_SETTILE;
-        g->x = (uint8_t)((w1 >> 24) & 7);
-        g->y = (uint8_t)((w0 >> 21) & 7);
-        g->z = (uint8_t)((w0 >> 19) & 3);
-        g->a = ((w0 >> 9) & 0x1FF) | (w0 & 0x1FF) << 16;
-        g->b = ((w1 >> 20) & 15) | ((w1 >> 18) & 3) << 4 | ((w1 >> 14) & 15) << 8 | ((w1 >> 10) & 15) << 12 |
-               ((w1 >> 8) & 3) << 16 | ((w1 >> 4) & 15) << 20 | (w1 & 15) << 24;
-        break;
     case 0xF6:
         g->op = GX_FILLRECT;
         g->a = ((w1 >> 12) & 0xFFF) | (w1 & 0xFFF) << 16;
@@ -1601,13 +1663,6 @@ static void read_cmd(Gfx *g, uint32_t w0, uint32_t w1)
         break;
     case 0xFB: g->op = GX_ENVCOLOR; g->a = w1; break;
     case 0xFC: g->op = GX_COMBINE; g->a = w0 & 0xFFFFFF; g->b = w1; break;
-    case 0xFD:
-        g->op = GX_TIMG;
-        g->x = (uint8_t)((w0 >> 21) & 7);
-        g->y = (uint8_t)((w0 >> 19) & 3);
-        g->a = (w0 & 0xFFF) + 1;
-        g->p = word_ptr(w1);
-        break;
     case 0xFE: g->op = GX_ZIMG; g->b = w1; break;
     case 0xFF:
         g->op = GX_CIMG;
@@ -1619,6 +1674,102 @@ static void read_cmd(Gfx *g, uint32_t w0, uint32_t w1)
     default:
         g->op = GX_NOP;                               /* the syncs: nothing to wait for */
         break;
+    }
+}
+
+static void read_cmd(Fold *f, uint32_t w0, uint32_t w1)
+{
+    int op = (int)(w0 >> 24);
+    switch (op) {
+    case 0xF0: case 0xF2: case 0xF3: case 0xF4: case 0xF5: case 0xFD:
+        fold_cmd(f, op, w0, w1);
+        break;
+    default:
+        read_plain(fold_emit(f), w0, w1);
+        break;
+    }
+}
+
+/* the commands that load and describe textures, followed as the store would have them */
+static void fold_cmd(Fold *f, int op, uint32_t w0, uint32_t w1)
+{
+    int t = (int)((w1 >> 24) & 7);
+    switch (op) {
+    case 0xFD:                                        /* the image the next load takes from */
+        f->timg.img = (const uint8_t *)word_ptr(w1);
+        f->timg.siz = (int)((w0 >> 19) & 3);
+        f->timg.w = (int)(w0 & 0xFFF) + 1;
+        break;
+    case 0xF5:                                        /* a tile: format, row length, store place, wrap */
+        f->tile[t].fmt = (int)((w0 >> 21) & 7);
+        f->tile[t].siz = (int)((w0 >> 19) & 3);
+        f->tile[t].line = (int)((w0 >> 9) & 0x1FF);
+        f->tile[t].tmem = (int)(w0 & 0x1FF);
+        f->tile[t].pal = (int)((w1 >> 20) & 15);
+        f->tile[t].cmt = (int)((w1 >> 18) & 3);
+        f->tile[t].maskt = (int)((w1 >> 14) & 15);
+        f->tile[t].shiftt = (int)((w1 >> 10) & 15);
+        f->tile[t].cms = (int)((w1 >> 8) & 3);
+        f->tile[t].masks = (int)((w1 >> 4) & 15);
+        f->tile[t].shifts = (int)(w1 & 15);
+        if (t < 5) {
+            f->tile[t].set = 1;
+            fold_bind(f, t);
+        }
+        break;
+    case 0xF2:                                        /* the window of a tile (10.2) */
+        if (t < 5) {
+            int uls = (int)((w0 >> 12) & 0xFFF), ult = (int)(w0 & 0xFFF);
+            int lrs = (int)((w1 >> 12) & 0xFFF), lrt = (int)(w1 & 0xFFF);
+            int s0 = uls > lrs ? uls - 4096 : uls, t0 = ult > lrt ? ult - 4096 : ult;   /* wrapped round 1024 texels */
+            int w = (((lrs - uls) & 0xFFF) >> 2) + 1, h = (((lrt - ult) & 0xFFF) >> 2) + 1;
+            Gfx *g = fold_emit(f);
+            g->op = GX_WINDOW;
+            g->x = (uint8_t)t;
+            g->a = (uint32_t)(s0 & 0xFFFF) | (uint32_t)(t0 & 0xFFFF) << 16;
+            g->b = (uint32_t)w | (uint32_t)h << 16;
+        }
+        break;
+    case 0xF3: case 0xF4: {                           /* a block or a tile of the image to the store */
+        FoldLoad l;
+        int uls = (int)((w0 >> 12) & 0xFFF), ult = (int)(w0 & 0xFFF);
+        int lrs = (int)((w1 >> 12) & 0xFFF), lrt_dxt = (int)(w1 & 0xFFF);
+        memset(&l, 0, sizeof l);
+        l.img = f->timg.img;
+        l.tmem = f->tile[t].tmem;
+        l.siz = f->timg.siz;
+        l.img_w = f->timg.w;
+        if (op == 0xF3) {
+            int texels = lrs - uls + 1;
+            int bytes = l.siz == 0 ? (texels + 1) / 2 : texels * ((4 << l.siz) / 8);
+            l.kind = LD_BLOCK;
+            l.words = (bytes + 7) / 8;
+            l.uls = uls;
+            l.ult = ult;
+            l.dxt = lrt_dxt;
+        } else {
+            int x0 = uls >> 2, y0 = ult >> 2, y1 = lrt_dxt >> 2;
+            l.kind = LD_TILE;
+            l.line = f->tile[t].line;
+            l.words = (y1 - y0 + 1) * l.line;
+            l.x0 = x0;
+            l.y0 = y0;
+        }
+        if (l.img && (op == 0xF3 || l.line > 0))
+            fold_loaded(f, &l);
+        break;
+    }
+    case 0xF0: {                                      /* a palette to the store's upper half */
+        int first = f->tile[t].tmem - 0x100, n = (int)((w1 >> 12) & 0xFFF) / 4 + 1;
+        if (f->timg.img && first >= 0 && first < 256) {
+            Gfx *g = fold_emit(f);
+            g->op = GX_PALETTE;
+            g->x = (uint8_t)first;
+            g->y = (uint8_t)(n > 256 - first ? 255 - first : n - 1);
+            g->p = f->timg.img;
+        }
+        break;
+    }
     }
 }
 
@@ -1766,36 +1917,10 @@ static void run(const Gfx *g)
             s_scissor[2] = (int)(c->b & 0xFFF) / 4;
             s_scissor[3] = (int)((c->b >> 16) & 0xFFF) / 4;
             break;
-        case GX_LOADTLUT: load_tlut(c->x, c->a & 0xFFF); break;
-        case GX_TILESIZE: {
-            int t = c->x & 7;
-            s_tile[t].uls = c->a & 0xFFF;
-            s_tile[t].ult = (c->a >> 16) & 0xFFF;
-            s_tile[t].lrs = c->b & 0xFFF;
-            s_tile[t].lrt = (c->b >> 16) & 0xFFF;
-            break;
-        }
-        case GX_LOADBLOCK:
-            load_block(c->x & 7, c->a & 0xFFF, (c->a >> 16) & 0xFFF, c->b & 0xFFF, (c->b >> 16) & 0xFFF);
-            break;
-        case GX_LOADTILE:
-            load_tile(c->x & 7, c->a & 0xFFF, (c->a >> 16) & 0xFFF, c->b & 0xFFF, (c->b >> 16) & 0xFFF);
-            break;
-        case GX_SETTILE: {
-            int t = c->x & 7;
-            s_tile[t].fmt = c->y;
-            s_tile[t].siz = c->z;
-            s_tile[t].line = c->a & 0x1FF;
-            s_tile[t].tmem = (c->a >> 16) & 0x1FF;
-            s_tile[t].pal = c->b & 15;
-            s_tile[t].cmt = (c->b >> 4) & 3;
-            s_tile[t].maskt = (c->b >> 8) & 15;
-            s_tile[t].shiftt = (c->b >> 12) & 15;
-            s_tile[t].cms = (c->b >> 16) & 3;
-            s_tile[t].masks = (c->b >> 20) & 15;
-            s_tile[t].shifts = (c->b >> 24) & 15;
-            break;
-        }
+        case GX_BIND: bind_texture(c); break;
+        case GX_BIND_WRAP: bind_wrap(c); break;
+        case GX_WINDOW: bind_window(c); break;
+        case GX_PALETTE: palette_banks(c->x, c->y + 1, (const uint8_t *)c->p); break;
         case GX_FILLRECT: rect_fill(c->a, c->b); break;
         case GX_FILLCOLOR: s_fill = c->a; break;
         case GX_FOGCOLOR: rgba32f(c->a, s_fogc); break;
@@ -1806,12 +1931,6 @@ static void run(const Gfx *g)
             break;
         case GX_ENVCOLOR: rgba32f(c->a, s_env); break;
         case GX_COMBINE: s_cc0 = c->a & 0xFFFFFF; s_cc1 = c->b; break;
-        case GX_TIMG:
-            s_timg.img = (const uint8_t *)c->p;
-            s_timg.fmt = c->x;
-            s_timg.siz = c->y;
-            s_timg.w = (int)c->a;
-            break;
         case GX_ZIMG: s_zimg = c->b & 0x7FFFFF; break;
         case GX_CIMG:
             s_cimg = c->b & 0x7FFFFF;
@@ -1836,6 +1955,7 @@ static void run(const Gfx *g)
 void tgr_rcp_task(const void *dl)
 {
     static int inited;
+    int i;
     if (!inited) {
         s_log = getenv("TGR_RCPLOG") != NULL;
         s_texdump = getenv("TGR_TEXDUMP");
@@ -1846,6 +1966,8 @@ void tgr_rcp_task(const void *dl)
             s_only = atoi(getenv("TGR_ONLYTRIS"));
         if (getenv("TGR_SKIPTRIS"))
             s_skip = atoi(getenv("TGR_SKIPTRIS"));
+        for (i = 0; i < 8; i++)
+            s_slot[i].w = s_slot[i].h = 1;
         inited = rdr_init();
         s_mvn = 0;
         memset(&s_mv[0], 0, sizeof s_mv[0]);
@@ -1857,6 +1979,8 @@ void tgr_rcp_task(const void *dl)
             return;
     }
     s_mvn = 0;                                        /* each frame starts the matrix stack empty */
+    for (i = 0; i < 8; i++)
+        s_slot[i].hashed = 0;                         /* the images may have changed since */
     run((const Gfx *)dl);
     if (getenv("TGR_RAMDUMP")) {                      /* FILE@FRAME: game memory, once */
         static int done;

@@ -13,10 +13,6 @@ void BrSwapBytes(unsigned char *a, unsigned char *b);
 extern BrImage D_8028CB40;               /* the 4-bit image drawn with its own combiner */
 extern BrImage D_8028CB70;               /* the 16-bit image loaded as IA */
 void BrTexSizeBits(unsigned int v, int *mask, int *bits);
-#define TXL2WORDS(txls, b_txl)  MAX(1, ((txls) * (b_txl) / 8))
-#define CALC_DXT(width, b_txl)  (((1 << 11) + TXL2WORDS(width, b_txl) - 1) / TXL2WORDS(width, b_txl))
-#define TXL2WORDS_4b(txls)      MAX(1, ((txls) / 16))
-#define CALC_DXT_4b(width)      (((1 << 11) + TXL2WORDS_4b(width) - 1) / TXL2WORDS_4b(width))
 #if TGR_REGION_JPN
 void BrTextAlignCentre(void);
 extern int D_8028AAB0;                  /* the screen's width */
@@ -26,9 +22,9 @@ extern int D_8028AAB0;                  /* the screen's width */
 /* WHAT IT DOES: Draw the part (s, t, sw by th texels) of a 4-bit image as a
  * w by h rectangle at (x, y), upside down, tinted r, g, b: load the texels
  * as a 4-bit tile, then one textured rectangle stepping back up the rows.
- * Coordinates are halved on a low-res screen.  The two tile commands, the
- * rectangle and its first half-word are multi-line blocks: IDO schedules a
- * command's stores by its line layout. */
+ * Coordinates are halved on a low-res screen.  The rectangle and its first
+ * half-word are multi-line blocks: IDO schedules a command's stores by its
+ * line layout. */
 /* @implements 0x802465F0 tgr BrImageDrawPart */
 void BrImageDrawPart(BrImage *img, int s, int t, int sw, int th, int x, int y, int w, int h,
                      unsigned char r, unsigned char g, unsigned char b)
@@ -44,21 +40,10 @@ void BrImageDrawPart(BrImage *img, int s, int t, int sw, int th, int x, int y, i
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   gDPSetCombine(D_8028A858++, 0xffffff, 0xfffdf2f9);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, 0x504240);
-  gDPSetTextureImage(D_8028A858++, 4, 1, img->w >> 1, TGR_PTR(unsigned char *, img->data));
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++);
-
-    gDPSetTile(_g, 4, 1, (((lrs - s + 1) >> 1) + 7) >> 3, 0, 7, 0, 2, 0, 0, 2, 0, 0);
-  }
-  gDPLoadSync(D_8028A858++);
-  gDPLoadTile(D_8028A858++, 7, s << 1, t << 2, lrs << 1, lrt << 2);
-  gDPPipeSync(D_8028A858++);
-  {
-    Gfx *_g = (Gfx *)(D_8028A858++);
-
-    gDPSetTile(_g, 4, 0, (((lrs - s + 1) >> 1) + 7) >> 3, 0, 0, 0, 2, 0, 0, 2, 0, 0);
-  }
-  gDPSetTileSize(D_8028A858++, 0, s << 2, t << 2, lrs << 2, lrt << 2);
+  /* the 4-bit image's rows are img->w / 2 bytes; the part starts at byte s / 2 of row t */
+  gxBindTexture(D_8028A858++, 0, TGR_PTR(unsigned char *, img->data) + t * (img->w >> 1) + (s >> 1), G_IM_FMT_I, 0,
+                img->w >> 1, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, 0, 0, 0, 0, s << 2, t << 2,
+                lrs - s + 1, lrt - t + 1);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
   if (D_8028A850 == 0) {
@@ -191,15 +176,13 @@ void BrImageDrawRect(BrImage *img, int x, int y, int w, int h, unsigned char r, 
   }
 }
 
-/* WHAT IT DOES: Draw one strip of an image: load its w by h texels (4-bit
+/* WHAT IT DOES: Draw one strip of an image: bind its w by h texels (4-bit
  * intensity, 8-bit intensity-alpha or 16-bit RGBA, the last as IA for
- * D_8028CB70) as a texture block with the image's combiner, then draw it
- * as a dw by dh textured rectangle at (x, y) tinted r, g, b -- mirrored
- * left to right when dw is negative, upside down always.  Coordinates are
- * halved on a low-res screen.  The loads are libultra's LoadTextureBlock
- * sequences written out (the DXT and line arithmetic as in its macros,
- * the 8-bit line as width * 1), each through fmt; the tile-size command
- * is a block, one statement per line, as the other commands here. */
+ * D_8028CB70; a 4-bit image with its own palette in Europe and Japan) as a
+ * texture with the image's combiner, then draw it as a dw by dh textured
+ * rectangle at (x, y) tinted r, g, b -- mirrored left to right when dw is
+ * negative, upside down always.  Coordinates are halved on a low-res screen.
+ * The rows are padded to 8 bytes, as the image holds them. */
 /* @implements 0x80245B00 tgr BrImageStrip */
 #if TGR_REGION_EUR || TGR_REGION_JPN
 void BrImageStrip(BrImage *img, unsigned char *data, void *tlut, int w, int h, int x, int y, int dw,
@@ -215,6 +198,9 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
   int maskT;
   int flip;
   int fmt;
+  int siz;
+  int pitch;
+  void *palette = NULL;
 
   flip = 0;
   if (dw < 0) {
@@ -231,12 +217,13 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
   case 4:
 #if TGR_REGION_EUR || TGR_REGION_JPN
     if (tlut != 0) {
-      fmt = 2;
+      fmt = G_IM_FMT_CI;
+      palette = tlut;                 /* the 4-bit image's 16 colours (RGBA16) */
       gDPSetCombine(D_8028A858++, 0xffffff, 0xfffcf279);
       gDPSetRenderMode(D_8028A858++, 0x0f0a4000, 0);
     } else {
 #endif
-    fmt = 4;
+    fmt = G_IM_FMT_I;
     if (img == &D_8028CB40) {
       gDPSetCombine(D_8028A858++, 0x309861, 0x5532ff7f);
       gDPSetRenderMode(D_8028A858++, 0x0f0a4000, 0);
@@ -247,68 +234,36 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
 #if TGR_REGION_EUR || TGR_REGION_JPN
     }
 #endif
-    gDPSetTextureImage(D_8028A858++, fmt, 2, 1, data);
-    gDPSetTile(D_8028A858++, fmt, 2, 0, 0, 7, 0, 0, bitsT, 0, 0, bitsS, 0);
-    gDPLoadSync(D_8028A858++);
-    gDPLoadBlock(D_8028A858++, 7, 0, 0, ((w * h + 3) >> 2) - 1, CALC_DXT_4b(w));
-    gDPPipeSync(D_8028A858++);
-    gDPSetTile(D_8028A858++, fmt, 0, ((w >> 1) + 7) >> 3, 0, 0, 0, 0, bitsT, 0, 0, bitsS, 0);
-    {
-      Gfx *_g = (Gfx *)(D_8028A858++);
-
-      gDPSetTileSize(_g, 0, 0, 0, (w - 1) << 2, (h - 1) << 2);
-    }
+    siz = G_IM_SIZ_4b;
+    pitch = (((w >> 1) + 7) >> 3) * 8;
     break;
   case 8:
-    fmt = 3;
+    fmt = G_IM_FMT_IA;
     if (img->kind == 'c') {
       gDPSetCombine(D_8028A858++, 0x11fe23, 0xfffff3f9);
     } else {
       gDPSetCombine(D_8028A858++, 0xffffff, 0xfffcf279);
     }
     gDPSetRenderMode(D_8028A858++, 0x00504240, 0);
-    gDPSetTextureImage(D_8028A858++, fmt, 2, 1, data);
-    gDPSetTile(D_8028A858++, fmt, 2, 0, 0, 7, 0, 0, bitsT, 0, 0, bitsS, 0);
-    gDPLoadSync(D_8028A858++);
-    gDPLoadBlock(D_8028A858++, 7, 0, 0, ((w * h + 1) >> 1) - 1, CALC_DXT(w, 1));
-    gDPPipeSync(D_8028A858++);
-    gDPSetTile(D_8028A858++, fmt, 1, (w * 1 + 7) >> 3, 0, 0, 0, 0, bitsT, 0, 0, bitsS, 0);
-    {
-      Gfx *_g = (Gfx *)(D_8028A858++);
-
-      gDPSetTileSize(_g, 0, 0, 0, (w - 1) << 2, (h - 1) << 2);
-    }
+    siz = G_IM_SIZ_8b;
+    pitch = ((w * 1 + 7) >> 3) * 8;
     break;
   case 16:
     if (img == &D_8028CB70) {
-      fmt = 3;
+      fmt = G_IM_FMT_IA;
     } else {
-      fmt = 0;
+      fmt = G_IM_FMT_RGBA;
     }
     gDPSetCombine(D_8028A858++, 0xffffff, 0xfffcf279);
     gDPSetRenderMode(D_8028A858++, 0x00504240, 0);
-    gDPSetTextureImage(D_8028A858++, fmt, 2, 1, data);
-    gDPSetTile(D_8028A858++, fmt, 2, 0, 0, 7, 0, 0, bitsT, 0, 0, bitsS, 0);
-    gDPLoadSync(D_8028A858++);
-    gDPLoadBlock(D_8028A858++, 7, 0, 0, w * h - 1, CALC_DXT(w, 2));
-    gDPPipeSync(D_8028A858++);
-    gDPSetTile(D_8028A858++, fmt, 2, (w * 2 + 7) >> 3, 0, 0, 0, 0, bitsT, 0, 0, bitsS, 0);
-    {
-      Gfx *_g = (Gfx *)(D_8028A858++);
-
-      gDPSetTileSize(_g, 0, 0, 0, (w - 1) << 2, (h - 1) << 2);
-    }
+    siz = G_IM_SIZ_16b;
+    pitch = ((w * 2 + 7) >> 3) * 8;
     break;
   }
+  gxBindTexture(D_8028A858++, 0, data, fmt, siz, pitch, 0, palette, 0, GX_TX_WRAP, GX_TX_WRAP, bitsS, bitsT, 0, 0,
+                0, 0, w, h);
 #if TGR_REGION_EUR || TGR_REGION_JPN
-  if (fmt == 2) {
-    /* a 4-bit image with a palette: load its 16 colours (RGBA16) */
-    gDPSetTextureImage(D_8028A858++, 0, 2, 1, tlut);
-    gDPTileSync(D_8028A858++);
-    gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 7, 0, 0, 0, 0, 0, 0, 0);
-    gDPLoadSync(D_8028A858++);
-    gDPLoadTLUTCmd(D_8028A858++, 7, 15);
-    gDPPipeSync(D_8028A858++);
+  if (fmt == G_IM_FMT_CI) {
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0x8000);
   } else {
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
