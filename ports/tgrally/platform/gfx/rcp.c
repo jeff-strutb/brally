@@ -13,8 +13,8 @@
  * (load_texel), and the decoded texture is kept by that description and the
  * bytes it covers.
  *
- * The game's data lists (the models on the cartridge: F3DEX words) are read
- * into commands once each (gx_data_list), as a model file is read. */
+ * The game's models (the cartridge's F3DEX words and big-endian vertices) are
+ * read into native commands and vertices when the game loads them (gx_mesh_*). */
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -192,7 +192,7 @@ static void model_dir(const int8_t d[3], float out[3])
     }
 }
 
-static void load_vertices(const uint8_t *src, int n, int v0)
+static void load_vertices(const Vtx *src, int n, int v0)
 {
     float ldir[8][3], lk[2][3];
     int i, k;
@@ -203,10 +203,10 @@ static void load_vertices(const uint8_t *src, int n, int v0)
         model_dir(s_lookat[1], lk[1]);
     }
     for (i = 0; i < n && v0 + i < 32; i++) {
-        const uint8_t *p = src + i * 16;
-        float x = (int16_t)be16(p), y = (int16_t)be16(p + 2), z = (int16_t)be16(p + 4);
-        float s = (int16_t)be16(p + 8), t = (int16_t)be16(p + 10);
-        const uint8_t *c = p + 12;
+        const Vtx *p = &src[i];
+        float x = p->ob[0], y = p->ob[1], z = p->ob[2];
+        float s = p->tc[0], t = p->tc[1];
+        const uint8_t *c = p->cn;
         Vert *v = &s_vtx[v0 + i];
         const M4 *m = &s_mvp;
         float cx = x * m->m[0][0] + y * m->m[1][0] + z * m->m[2][0] + m->m[3][0];
@@ -219,7 +219,7 @@ static void load_vertices(const uint8_t *src, int n, int v0)
         v->v.w = cw;
         v->clip = (cx < -cw) | (cx > cw) << 1 | (cy < -cw) << 2 | (cy > cw) << 3 | (cw < 0.001f) << 4;
         v->world = !s_mvp_forced;                     /* the modelview places it in the world */
-        v->addr = s_wdump_on ? tgr_addr32(p) : 0;
+        v->addr = s_wdump_on ? (uint32_t)(uintptr_t)p : 0;
         if (v->world) {
             const M4 *w = &s_mv[s_mvn];
             v->wx = x * w->m[0][0] + y * w->m[1][0] + z * w->m[2][0] + w->m[3][0];
@@ -1115,20 +1115,41 @@ static void rect_fill(uint32_t ul, uint32_t lr)
     rdr_rect(&st, x0, y0, x1, y1, 0, 0, 0, 0, 2, NULL);
 }
 
-/* ---- the game's data lists, read once into commands ------------------------------------ *
- * A data list is F3DEX words (the cartridge's models, the lists in the game's
- * initialised data).  Each is read into commands the first time it is drawn
- * and kept by its address; the game patches some at load (the race's render
- * modes: drawing/frameloop.c), so the words are compared with those kept
- * before the commands are used. */
+/* ---- the game's models, read when they are loaded ----------------------------------- *
+ * A model (a car, the track, a menu icon) comes off the cartridge as F3DEX
+ * words and big-endian vertices.  When the game has loaded one it names its
+ * lists and animated vertices (gx_mesh_*) and they are read once, into native
+ * commands and native vertices (Vtx): a command that takes vertices points
+ * at the native ones.  The game finds a list's commands by the address of the
+ * list it was loaded as (gx_data_list), as it finds any loaded asset.  A
+ * vertex array the game itself fills (a menu's ring) is not read: its list
+ * is named live, and its commands point at the game's own array. */
 typedef struct {
     const GfxData *src;
-    uint32_t *words;          /* the words read, to compare */
-    Gfx *cmd;
+    Gfx *cmd;                 /* its commands; NULL: not loaded */
     int n;
+    int batch;                /* the load that named it last */
 } DataList;
 static DataList *s_dl;
 static int s_ndl, s_capdl;
+
+/* a stretch of a model's vertices, read to native ones */
+typedef struct {
+    const uint8_t *src;       /* the file's first vertex */
+    int n;
+    Vtx *vtx;
+} VtxRun;
+static VtxRun *s_run;         /* by src */
+static int s_nrun;
+
+/* the load being made: its lists, the vertices wanted, and the stretch of
+ * memory it replaces */
+typedef struct { const GfxData *dl; int live; } Pend;
+typedef struct { const uint8_t *src; int n; } VtxWant;
+static Pend *s_pend;
+static VtxWant *s_want;
+static int s_npend, s_cappend, s_nwant, s_capwant, s_batch;
+static const uint8_t *s_lo, *s_hi;
 
 static int dl_len(const GfxData *d)
 {
@@ -1164,40 +1185,254 @@ static void dl_grow(void)
 }
 
 static void read_cmd(Gfx *g, uint32_t w0, uint32_t w1);
+static const void *word_ptr(uint32_t a);
 
-const Gfx *gx_data_list(const GfxData *d)
+static const Gfx s_end_list[1] = { { GX_END } };
+
+/* the commands a loaded list was read to */
+Gfx *gx_data_list(const GfxData *d)
 {
-    DataList *e;
-    int n, i;
+    static int reported;
     if (!d)
         return NULL;
-    if (s_ndl * 2 >= s_capdl && s_capdl)
-        dl_grow();
-    i = dl_find(d);                                   /* (may make the table) */
-    e = &s_dl[i];
-    n = dl_len(d);
-    if (e->src == d && e->n == n) {
-        const uint8_t *p = (const uint8_t *)d;
-        for (i = 0; i < n * 2; i++)
-            if (be32(p + i * 4) != e->words[i])
-                break;
-        if (i == n * 2)
+    if (s_capdl) {
+        DataList *e = &s_dl[dl_find(d)];
+        if (e->src == d && e->cmd)
             return e->cmd;
     }
+    if (reported++ < 16)
+        fprintf(stderr, "tgr: display list %p was never loaded\n", (const void *)d);
+    return (Gfx *)s_end_list;
+}
+
+/* a command given as the cartridge's two words (the game's tables of them) */
+void gx_cmd_read(Gfx *g, unsigned int w0, unsigned int w1)
+{
+    read_cmd(g, w0, w1);
+}
+
+/* the run a file's vertex was read in (NULL: none was) */
+static const VtxRun *run_at(const uint8_t *p)
+{
+    int lo = 0, hi = s_nrun - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        const VtxRun *r = &s_run[mid];
+        if (p < r->src)
+            hi = mid - 1;
+        else if (p >= r->src + (size_t)r->n * 16)
+            lo = mid + 1;
+        else
+            return r;
+    }
+    return NULL;
+}
+
+/* the native vertex a file's vertex was read to (NULL: not one that was) */
+Vtx *gx_vtx_native(const void *src)
+{
+    const VtxRun *r = run_at((const uint8_t *)src);
+    return r ? &r->vtx[((const uint8_t *)src - r->src) / 16] : NULL;
+}
+
+/* n of a file's vertices (big-endian, 16 bytes each) as native ones */
+static void vtx_read(Vtx *d, const uint8_t *q, int n)
+{
+    int k;
+    for (k = 0; k < n; k++, d++, q += 16) {
+        d->ob[0] = (int16_t)be16(q);
+        d->ob[1] = (int16_t)be16(q + 2);
+        d->ob[2] = (int16_t)be16(q + 4);
+        d->flag = be16(q + 6);
+        d->tc[0] = (int16_t)be16(q + 8);
+        d->tc[1] = (int16_t)be16(q + 10);
+        d->cn[0] = q[12];
+        d->cn[1] = q[13];
+        d->cn[2] = q[14];
+        d->cn[3] = q[15];
+    }
+}
+
+static int run_cmp(const void *a, const void *b)
+{
+    const uint8_t *x = ((const VtxRun *)a)->src, *y = ((const VtxRun *)b)->src;
+    return x < y ? -1 : x > y;
+}
+
+static int want_cmp(const void *a, const void *b)
+{
+    const uint8_t *x = ((const VtxWant *)a)->src, *y = ((const VtxWant *)b)->src;
+    return x < y ? -1 : x > y;
+}
+
+static int in_region(const void *p)
+{
+    return (const uint8_t *)p >= s_lo && (const uint8_t *)p < s_hi;
+}
+
+/* A load begins: what was read from [lo, hi) before (a model's buffer being
+ * loaded again) is gone.  The renderer is held off until it ends. */
+void gx_mesh_begin(const void *lo, const void *hi)
+{
+    int i, j;
+    tgr_gfx_lock();
+    s_lo = (const uint8_t *)lo;
+    s_hi = (const uint8_t *)hi;
+    s_batch++;
+    s_npend = s_nwant = 0;
+    if (s_lo >= s_hi)
+        return;
+    for (i = 0; i < s_capdl; i++)
+        if (s_dl[i].src && s_dl[i].cmd && in_region(s_dl[i].src)) {
+            free(s_dl[i].cmd);
+            s_dl[i].cmd = NULL;
+            s_dl[i].n = 0;
+        }
+    for (i = j = 0; i < s_nrun; i++) {
+        if (s_run[i].src < s_hi && s_lo < s_run[i].src + (size_t)s_run[i].n * 16)
+            free(s_run[i].vtx);
+        else
+            s_run[j++] = s_run[i];
+    }
+    s_nrun = j;
+}
+
+static void mesh_add(const GfxData *d, int live)
+{
+    DataList *e;
+    if (!d)
+        return;
+    if (s_ndl * 2 >= s_capdl && s_capdl)
+        dl_grow();
+    e = &s_dl[dl_find(d)];
     if (e->src != d) {
         e->src = d;
         s_ndl++;
     }
-    e->words = (uint32_t *)realloc(e->words, (size_t)n * 8);
-    e->cmd = (Gfx *)realloc(e->cmd, (size_t)n * sizeof(Gfx));
-    e->n = n;
-    for (i = 0; i < n; i++) {
-        const uint8_t *p = (const uint8_t *)&d[i];
-        e->words[i * 2] = be32(p);
-        e->words[i * 2 + 1] = be32(p + 4);
-        read_cmd(&e->cmd[i], e->words[i * 2], e->words[i * 2 + 1]);
+    if (e->batch == s_batch)
+        return;                                       /* named already */
+    e->batch = s_batch;
+    if (s_npend == s_cappend) {
+        s_cappend = s_cappend ? s_cappend * 2 : 256;
+        s_pend = (Pend *)realloc(s_pend, (size_t)s_cappend * sizeof *s_pend);
     }
-    return e->cmd;
+    s_pend[s_npend].dl = d;
+    s_pend[s_npend].live = live;
+    s_npend++;
+}
+
+static void mesh_want(const void *src, int n)
+{
+    if (!src || n <= 0)
+        return;
+    if (s_nwant == s_capwant) {
+        s_capwant = s_capwant ? s_capwant * 2 : 1024;
+        s_want = (VtxWant *)realloc(s_want, (size_t)s_capwant * sizeof *s_want);
+    }
+    s_want[s_nwant].src = (const uint8_t *)src;
+    s_want[s_nwant].n = n;
+    s_nwant++;
+}
+
+/* a display list of the model */
+void gx_mesh_list(const GfxData *d)
+{
+    mesh_add(d, 0);
+}
+
+/* a display list whose vertex arrays are the game's own, native ones */
+void gx_mesh_live(const GfxData *d)
+{
+    mesh_add(d, 1);
+}
+
+/* vertices of the model that no list names but the game moves (an animation's) */
+void gx_mesh_vertices(const void *v, int n)
+{
+    mesh_want(v, n);
+}
+
+/* The load is named: read what it named, and the lists those call. */
+void gx_mesh_end(void)
+{
+    int i, k;
+    /* which vertices, and which lists they and the calls lead to */
+    for (i = 0; i < s_npend; i++) {
+        const GfxData *d = s_pend[i].dl;
+        int live = s_pend[i].live, n = dl_len(d);
+        const uint8_t *p = (const uint8_t *)d;
+        for (k = 0; k < n; k++) {
+            uint32_t w0 = be32(p + k * 8), w1 = be32(p + k * 8 + 4);
+            if ((w0 >> 24) == 0x04) {
+                if (!live)
+                    mesh_want(word_ptr(w1), (int)((w0 >> 10) & 0x3F));
+            } else if ((w0 >> 24) == 0x06) {
+                mesh_add((const GfxData *)word_ptr(w1), live);
+            }
+        }
+    }
+    /* the vertices, in runs of what the lists and animations use together: a
+     * run already there is read again in place, else it is made */
+    if (s_nwant) {
+        VtxRun *add = NULL;
+        int nadd = 0;
+        qsort(s_want, (size_t)s_nwant, sizeof *s_want, want_cmp);
+        for (i = 0; i < s_nwant;) {
+            const uint8_t *a = s_want[i].src, *b = a + (size_t)s_want[i].n * 16;
+            const VtxRun *old = run_at(a);
+            VtxRun r;
+            for (i++; i < s_nwant && s_want[i].src <= b; i++)
+                if (s_want[i].src + (size_t)s_want[i].n * 16 > b)
+                    b = s_want[i].src + (size_t)s_want[i].n * 16;
+            r.src = a;
+            r.n = (int)((b - a) / 16);
+            if (old && old == run_at(b - 16)) {       /* (one run holds it all) */
+                vtx_read(gx_vtx_native(a), a, r.n);
+                continue;
+            }
+            for (k = 0; k < s_nrun;) {                /* what the new run lies over is gone */
+                if (s_run[k].src < b && a < s_run[k].src + (size_t)s_run[k].n * 16) {
+                    free(s_run[k].vtx);
+                    s_run[k] = s_run[--s_nrun];
+                } else {
+                    k++;
+                }
+            }
+            r.vtx = (Vtx *)malloc((size_t)r.n * sizeof(Vtx));
+            vtx_read(r.vtx, a, r.n);
+            add = (VtxRun *)realloc(add, (size_t)(nadd + 1) * sizeof *add);
+            add[nadd++] = r;
+        }
+        if (nadd) {
+            s_run = (VtxRun *)realloc(s_run, (size_t)(s_nrun + nadd) * sizeof *s_run);
+            memcpy(s_run + s_nrun, add, (size_t)nadd * sizeof *add);
+            s_nrun += nadd;
+            qsort(s_run, (size_t)s_nrun, sizeof *s_run, run_cmp);
+        }
+        free(add);
+    }
+    /* the lists, to commands */
+    for (i = 0; i < s_npend; i++) {
+        const GfxData *d = s_pend[i].dl;
+        int live = s_pend[i].live, n = dl_len(d);
+        const uint8_t *p = (const uint8_t *)d;
+        DataList *e = &s_dl[dl_find(d)];
+        Gfx *cmd = (Gfx *)malloc((size_t)n * sizeof(Gfx));
+        for (k = 0; k < n; k++) {
+            uint32_t w0 = be32(p + k * 8), w1 = be32(p + k * 8 + 4);
+            read_cmd(&cmd[k], w0, w1);
+            if (cmd[k].op == GX_VTX && !live) {
+                cmd[k].p = gx_vtx_native(cmd[k].p);
+                if (!cmd[k].p)
+                    cmd[k].x = 0;
+            }
+        }
+        free(e->cmd);
+        e->cmd = cmd;
+        e->n = n;
+    }
+    s_npend = s_nwant = 0;
+    tgr_gfx_unlock();
 }
 
 /* an address a command word holds, as the native pointer it names (segment 0
@@ -1208,11 +1443,34 @@ static const void *word_ptr(uint32_t a)
 }
 
 /* one of a data list's F3DEX commands, as the native command it says */
+/* a matrix a model's list names, in the cartridge's s15.16 layout (16 integer
+ * halves, then 16 fraction halves), as the float matrix the drawer takes: read
+ * once, with the list */
+static const Mtx *data_mtx(const uint8_t *p)
+{
+    Mtx *m = (Mtx *)malloc(sizeof *m);
+    int i, j;
+    if (!m)
+        return NULL;
+    for (i = 0; i < 4; i++)
+        for (j = 0; j < 4; j++) {
+            int32_t hi = (int16_t)be16(p + (i * 4 + j) * 2);
+            uint32_t lo = be16(p + 32 + (i * 4 + j) * 2);
+            m->m[i][j] = (float)((hi * 65536 + (int32_t)lo) / 65536.0);
+        }
+    return m;
+}
+
 static void read_cmd(Gfx *g, uint32_t w0, uint32_t w1)
 {
     int op = (int)(w0 >> 24);
     memset(g, 0, sizeof *g);
     switch (op) {
+    case 0x01:
+        g->op = GX_MTX;
+        g->x = (uint8_t)(w0 >> 16);
+        g->p = w1 ? data_mtx((const uint8_t *)word_ptr(w1)) : NULL;
+        break;
     case 0x03: {
         int idx = (w0 >> 16) & 0xFF;
         g->p = word_ptr(w1);
@@ -1432,7 +1690,7 @@ static void run(const Gfx *g)
             s_mvp_forced = 1;
             break;
         case GX_VTX:
-            load_vertices((const uint8_t *)c->p, c->x, c->y);
+            load_vertices((const Vtx *)c->p, c->x, c->y);
             break;
         case GX_TRI2:
             triangle(c->x, c->y, c->z);

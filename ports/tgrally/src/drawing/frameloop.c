@@ -1073,21 +1073,32 @@ typedef struct {
 extern DlSwap1 D_8028AB88[1];
 extern unsigned int D_8028AB98[2][2];
 
-/* WHAT IT DOES: Walk a display list up to its end command and patch it for
- * the race kind: each other-mode command found in the six-entry table is
- * replaced by that entry's variant for the kind (returns 1 if one of the last
- * three entries matched); a combine command is swapped for its kind-1/2
- * replacement, and with kind 3 set and the list flagged, a combine found in
- * the two-entry list marks the following primitive and environment colours
- * to be overridden. Clears the flag. */
+/* A command the same as another, to the last operand. */
+static int BrCmdSame(const Gfx *a, const Gfx *b)
+{
+  return a->op == b->op && a->x == b->x && a->y == b->y && a->z == b->z && a->a == b->a && a->b == b->b;
+}
+
+/* WHAT IT DOES: Walk a loaded display list's commands up to its end and patch
+ * them for the race kind: each other-mode command found in the six-entry
+ * table is replaced by that entry's variant for the kind (returns 1 if one of
+ * the last three entries matched); a combine command is swapped for its
+ * kind-1/2 replacement, and with kind 3 set and the list flagged, a combine
+ * found in the two-entry list marks the following primitive and environment
+ * colours to be overridden. Clears the flag.  The tables are the game's
+ * initialised data, F3DEX words; each entry is read as the command it is. */
 /* @implements 0x8021B72C tgr BrDlRaceKindPatch */
-int BrDlRaceKindPatch(unsigned int *dl, unsigned int (*table)[4][2])
+int BrDlRaceKindPatch(Gfx *dl, unsigned int (*table)[4][2])
 {
   int plain;
   int ret;
   int kind;
   int tint;
   int i;
+  Gfx from[6];
+  Gfx to[6];
+  Gfx t0;
+  Gfx t1;
 
   ret = 0;
   plain = D_8028AA80 == 0 && D_8028AA8C == 0;
@@ -1095,15 +1106,18 @@ int BrDlRaceKindPatch(unsigned int *dl, unsigned int (*table)[4][2])
   kind = D_8028AA78 + kind + 1;
   tint = 0;
   if (dl != 0) {
-    for (;; dl += 2) {
-      switch ((unsigned char)(tgr_rd32(&dl[0]) >> 24)) {
-      case 0xB8:
+    for (i = 0; i < 6; i++) {
+      gx_cmd_read(&from[i], table[i][0][0], table[i][0][1]);
+      gx_cmd_read(&to[i], table[i][kind][0], table[i][kind][1]);
+    }
+    for (;; dl++) {
+      switch (dl->op) {
+      case GX_END:
         goto done;
-      case 0xB9:
+      case GX_OTHERMODE_L:
         for (i = 0; i < 6; i++) {
-          if (tgr_rd32(&dl[0]) == table[i][0][0] && tgr_rd32(&dl[1]) == table[i][0][1]) {
-            tgr_wr32(&dl[0], table[i][kind][0]);
-            tgr_wr32(&dl[1], table[i][kind][1]);
+          if (BrCmdSame(dl, &from[i])) {
+            *dl = to[i];
             if (i >= 3) {
               ret = 1;
             }
@@ -1111,19 +1125,20 @@ int BrDlRaceKindPatch(unsigned int *dl, unsigned int (*table)[4][2])
           }
         }
         break;
-      case 0xFC:
+      case GX_COMBINE:
         if (plain) {
           for (i = 0; i < 1; i++) {
-            if (tgr_rd32(&dl[0]) == D_8028AB88[i].w0 && tgr_rd32(&dl[1]) == D_8028AB88[i].w1) {
-              tgr_wr32(&dl[0], D_8028AB88[i].to0);
-              tgr_wr32(&dl[1], D_8028AB88[i].to1);
+            gx_cmd_read(&t0, D_8028AB88[i].w0, D_8028AB88[i].w1);
+            if (BrCmdSame(dl, &t0)) {
+              gx_cmd_read(dl, D_8028AB88[i].to0, D_8028AB88[i].to1);
               break;
             }
           }
         }
         if (D_8028AA84 != 0 && D_8028ADE8 != 0) {
           for (i = 0; i < 2; i++) {
-            if (tgr_rd32(&dl[0]) == D_8028AB98[i][0] && tgr_rd32(&dl[1]) == D_8028AB98[i][1]) {
+            gx_cmd_read(&t1, D_8028AB98[i][0], D_8028AB98[i][1]);
+            if (BrCmdSame(dl, &t1)) {
               break;
             }
           }
@@ -1134,14 +1149,14 @@ int BrDlRaceKindPatch(unsigned int *dl, unsigned int (*table)[4][2])
           }
         }
         break;
-      case 0xFA:
+      case GX_PRIMCOLOR:
         if (tint && D_8028AA84 != 0) {
-          tgr_wr32(&dl[1], 0x60789000);
+          dl->a = 0x60789000;
         }
         break;
-      case 0xFB:
+      case GX_ENVCOLOR:
         if (tint && D_8028AA84 != 0) {
-          tgr_wr32(&dl[1], 0x8C9CA800);
+          dl->a = 0x8C9CA800;
         }
         break;
       }
@@ -1169,7 +1184,7 @@ void BrRaceFlagsApply(void)
     if ((BE16(objs[i].flags) & 4) == 0) {
       D_8028ADE8 = flag;
     }
-    if (BrDlRaceKindPatch(BEPTR(unsigned int *, objs[i].dl), D_8028ABA8)) {
+    if (BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, objs[i].dl)), D_8028ABA8)) {
       SET16(objs[i].flags, BE16(objs[i].flags) | 8);
     }
   }
@@ -1177,17 +1192,17 @@ void BrRaceFlagsApply(void)
     for (j = 0; j < 3; j++) {
       if (D_8031B760[n].colour[3] == 2) {
         for (i = 0; i < 10; i++) {
-          BrDlRaceKindPatch(BEPTR(unsigned int *, TGR_PTR(BrCarModel *, D_8031B760[n].model)->dl[j][i]), D_8028AC68);
+          BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, TGR_PTR(BrCarModel *, D_8031B760[n].model)->dl[j][i])), D_8028AC68);
         }
         for (i = 0; i < 3; i++) {
-          BrDlRaceKindPatch(BEPTR(unsigned int *, TGR_PTR(BrCarModel *, D_8031B760[n].model)->dl2[j][i]), D_8028AD28);
+          BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, TGR_PTR(BrCarModel *, D_8031B760[n].model)->dl2[j][i])), D_8028AD28);
         }
       } else {
         for (i = 0; i < 10; i++) {
-          BrDlRaceKindPatch(BEPTR(unsigned int *, TGR_PTR(BrCarModel *, D_8031B760[n].model)->dl[j][i]), D_8028ABA8);
+          BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, TGR_PTR(BrCarModel *, D_8031B760[n].model)->dl[j][i])), D_8028ABA8);
         }
         for (i = 0; i < 3; i++) {
-          BrDlRaceKindPatch(BEPTR(unsigned int *, TGR_PTR(BrCarModel *, D_8031B760[n].model)->dl2[j][i]), D_8028ABA8);
+          BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, TGR_PTR(BrCarModel *, D_8031B760[n].model)->dl2[j][i])), D_8028ABA8);
         }
       }
     }

@@ -228,6 +228,16 @@ void BrEntRebaseModel(BrCarModel *m)
   for (i = 0; i < 12; i++) {
     BrDlRebaseWord(&BEPTR(be32_t *, m->x11c)[i], lo, hi, base);
   }
+  gx_mesh_begin(m, (char *)m + sizeof(BrCarModelBuf));   /* the slot's model, read natively */
+  for (i = 0; i < 3; i++) {
+    for (j = 0; j < 10; j++) {
+      gx_mesh_list(BEPTR(const GfxData *, m->dl[i][j]));
+    }
+    for (j = 0; j < 3; j++) {
+      gx_mesh_list(BEPTR(const GfxData *, m->dl2[i][j]));
+    }
+  }
+  gx_mesh_end();
 }
 
 
@@ -333,7 +343,7 @@ void BrAnimSetPingPong(BrAnimSet *set)
  * interference to be coloured before the outer loop's values (a in t1).
  * The animation list is walked with an explicit byte offset, mentioned
  * first (fl = off, dead) so it is numbered before i and takes t2.  The
- * blend writes libultra Vtx fields (ob, cn); the colour pointers are
+ * blend writes the model's native Vtx fields (ob, cn); the colour pointers are
  * computed from the position pointers (nv * 3 shorts on). */
 /* @implements 0x8021D84C tgr BrAnimUpdate */
 void BrAnimUpdate(BrAnimSet *set)
@@ -396,14 +406,14 @@ void BrAnimUpdate(BrAnimSet *set)
         pb = (be16_t *)(kb + 4);
         ca = (signed char *)(pa + nv * 3);
         cb = (signed char *)(pb + nv * 3);
-        out = BEPTR(Vtx *, a->out);
-        for (k = 0; k < nv; k++) {
-          SET16(out[k].v.ob[0], ((BES16(pb[0]) - BES16(pa[0])) * f >> 12) + BES16(pa[0]));
-          SET16(out[k].v.ob[1], ((BES16(pb[1]) - BES16(pa[1])) * f >> 12) + BES16(pa[1]));
-          SET16(out[k].v.ob[2], ((BES16(pb[2]) - BES16(pa[2])) * f >> 12) + BES16(pa[2]));
-          out[k].v.cn[0] = ((cb[0] - ca[0]) * f >> 12) + ca[0];
-          out[k].v.cn[1] = ((cb[1] - ca[1]) * f >> 12) + ca[1];
-          out[k].v.cn[2] = ((cb[2] - ca[2]) * f >> 12) + ca[2];
+        out = gx_vtx_native(BEPTR(void *, a->out));   /* the model's native vertices */
+        for (k = 0; out != 0 && k < nv; k++) {
+          out[k].ob[0] = ((BES16(pb[0]) - BES16(pa[0])) * f >> 12) + BES16(pa[0]);
+          out[k].ob[1] = ((BES16(pb[1]) - BES16(pa[1])) * f >> 12) + BES16(pa[1]);
+          out[k].ob[2] = ((BES16(pb[2]) - BES16(pa[2])) * f >> 12) + BES16(pa[2]);
+          out[k].cn[0] = ((cb[0] - ca[0]) * f >> 12) + ca[0];
+          out[k].cn[1] = ((cb[1] - ca[1]) * f >> 12) + ca[1];
+          out[k].cn[2] = ((cb[2] - ca[2]) * f >> 12) + ca[2];
           pa += 3;
           pb += 3;
           ca += 3;
@@ -476,6 +486,29 @@ void BrAnimUpdate(BrAnimSet *set)
 }
 
 
+/* A model just loaded and rebased: read its parts' display lists and its
+ * animations' vertices into native commands and vertices (gx_mesh_*), so the
+ * drawer and the animation play on those. */
+static void BrModelMeshLoad(BrModel *m)
+{
+  int i;
+  BrAnimList *list;
+  BrAnim *a;
+
+  gx_mesh_begin(0, 0);
+  for (i = 0; i < BE32(m->nDl); i++) {
+    gx_mesh_list(BEPTR(const GfxData *, m->dls[i].dl));
+  }
+  if (BE32(m->anims) != 0) {
+    list = BEPTR(BrAnimList *, m->anims);
+    for (i = 0; i < BES32(list->n); i++) {
+      a = BEPTR(BrAnim *, list->anim[i]);
+      gx_mesh_vertices(BEPTR(void *, a->out), BES32(a->n));
+    }
+  }
+  gx_mesh_end();
+}
+
 /* WHAT IT DOES: Turn the offsets stored in a model just loaded from ROM
  * into real addresses: its part table, each part's geometry and each part's
  * display list. */
@@ -508,6 +541,7 @@ void BrModelRebase(BrModel *m)
       BrDlRebase(BEPTR(GfxData *, m->dls[i].dl), 0, 0x7fffffff, base);
     }
   }
+  BrModelMeshLoad(m);
 }
 
 /* WHAT IT DOES: Copy an unpacked model straight out of ROM, from start to
@@ -593,6 +627,12 @@ void BrTrackLoad(int track)
     sprintf(buf3, "ERROR: Track header size mismatch! (%d!=%d)", BES32(D_80025C00.hdrSize), 0x230);
     BrFatal(buf3);
   }
+  gx_mesh_begin(&D_80025C00, (char *)&D_80025C00 + 0x171400);   /* the track's models, read natively */
+  gx_mesh_list(BEPTR(const GfxData *, D_80025C00.x50));
+  for (track = 0; track < BES32(D_80025C00.nObjs); track++) {
+    gx_mesh_list(BEPTR(const GfxData *, objs[track].dl));
+  }
+  gx_mesh_end();
   BrScenePassRun();
 }
 

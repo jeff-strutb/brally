@@ -275,9 +275,9 @@ BrCar *car;
         }
       }
       car->skidKind[k][0] = surf;
-      SET16(car->skidVtx[k][1].ob[0], (short)(int)((at.x - car->pos1d78.x) * 127.0f));
-      SET16(car->skidVtx[k][1].ob[1], (short)(int)((at.y - car->pos1d78.y) * 127.0f));
-      SET16(car->skidVtx[k][1].ob[2], (short)(int)((at.z - car->pos1d78.z) * 127.0f));
+      car->skidVtx[k][1].ob[0] = (short)(int)((at.x - car->pos1d78.x) * 127.0f);
+      car->skidVtx[k][1].ob[1] = (short)(int)((at.y - car->pos1d78.y) * 127.0f);
+      car->skidVtx[k][1].ob[2] = (short)(int)((at.z - car->pos1d78.z) * 127.0f);
       car->skidVtx[k][0].ob[0] = car->skidVtx[k][1].ob[0];
       car->skidVtx[k][0].ob[1] = car->skidVtx[k][1].ob[1];
       car->skidVtx[k][0].ob[2] = car->skidVtx[k][1].ob[2];
@@ -537,32 +537,32 @@ void BrSkidAge(void)
           v1->cn[3] = v0->cn[3] = 0xff;
         }
         if (kind == 3) {
-          SET16(v0->tc[0], (short)(int)(0x410));
-          SET16(v1->tc[0], (short)(int)(0x10));
+          v0->tc[0] = (short)(int)(0x410);
+          v1->tc[0] = (short)(int)(0x10);
         } else {
-          SET16(v0->tc[0], (short)(int)(0x10));
-          SET16(v1->tc[0], (short)(int)(0x410));
+          v0->tc[0] = (short)(int)(0x10);
+          v1->tc[0] = (short)(int)(0x410);
         }
-        SET16(v0->tc[1], (short)(int)(j << 11));
+        v0->tc[1] = (short)(int)(j << 11);
         v1->tc[1] = v0->tc[1];
         if (kind == -1 || j == 1 || (j == 2 && car->skidEmit[k] != 0)) {
-          SET16(v0->ob[0], (short)(int)(BES16(v0->ob[0]) + (dx)));
-          SET16(v0->ob[1], (short)(int)(BES16(v0->ob[1]) + (dy)));
-          SET16(v0->ob[2], (short)(int)(BES16(v0->ob[2]) + (dz)));
-          SET16(v1->ob[0], (short)(int)(BES16(v1->ob[0]) + (dx)));
-          SET16(v1->ob[1], (short)(int)(BES16(v1->ob[1]) + (dy)));
-          SET16(v1->ob[2], (short)(int)(BES16(v1->ob[2]) + (dz)));
+          v0->ob[0] = (short)(int)(v0->ob[0] + (dx));
+          v0->ob[1] = (short)(int)(v0->ob[1] + (dy));
+          v0->ob[2] = (short)(int)(v0->ob[2] + (dz));
+          v1->ob[0] = (short)(int)(v1->ob[0] + (dx));
+          v1->ob[1] = (short)(int)(v1->ob[1] + (dy));
+          v1->ob[2] = (short)(int)(v1->ob[2] + (dz));
         } else if (j != 8) {
-          SET16(v0->ob[0], (short)(int)(BES16(v0->ob[0]) + (((car->skidPt[k][j].pos[0] * dt) >> 12) + dx)));
-          SET16(v0->ob[1], (short)(int)(BES16(v0->ob[1]) + (((car->skidPt[k][j].pos[1] * dt) >> 12) + dy)));
-          SET16(v0->ob[2], (short)(int)(BES16(v0->ob[2]) + (dz)));
+          v0->ob[0] = (short)(int)(v0->ob[0] + (((car->skidPt[k][j].pos[0] * dt) >> 12) + dx));
+          v0->ob[1] = (short)(int)(v0->ob[1] + (((car->skidPt[k][j].pos[1] * dt) >> 12) + dy));
+          v0->ob[2] = (short)(int)(v0->ob[2] + (dz));
           h = car->skidPt[k][j].half;
-          SET16(v1->ob[0], (short)(int)(BES16(v1->ob[0]) + (((car->skidPt[k][j].half[0] * dt) >> 12) + dx)));
-          SET16(v1->ob[1], (short)(int)(BES16(v1->ob[1]) + (((h[1] * dt) >> 12) + dy)));
-          SET16(v1->ob[2], (short)(int)(BES16(v1->ob[2]) + (((h[2] * dt) >> 12) + dz)));
+          v1->ob[0] = (short)(int)(v1->ob[0] + (((car->skidPt[k][j].half[0] * dt) >> 12) + dx));
+          v1->ob[1] = (short)(int)(v1->ob[1] + (((h[1] * dt) >> 12) + dy));
+          v1->ob[2] = (short)(int)(v1->ob[2] + (((h[2] * dt) >> 12) + dz));
           do {
           } while (0);
-          if (BES16(v1->ob[2]) < BES16(v0->ob[2])) {
+          if (v1->ob[2] < v0->ob[2]) {
             v1->ob[2] = v0->ob[2];
           } else {
             h[2] -= drop;

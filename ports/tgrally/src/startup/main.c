@@ -47,7 +47,35 @@ extern float D_8026FF60;                /* how far the scene model has risen */
 extern Gfx *D_8028A858;
 extern void *D_8028A878;
 extern float D_8031AB10[4][4];
+extern GfxData D_8028C368[];            /* the display lists in the game's initialised data: */
+extern GfxData D_8028C4F0[];            /* the menus' 3-D setups, */
+extern GfxData D_8028C5D8[];
+extern GfxData D_80271DB0[];            /* the menu ring and backdrop, */
+extern GfxData D_80271F28[];
+extern char D_8028A900[];               /* and the clip-ratio lists (0x28 bytes each, */
+extern GfxData D_8028A9C8[];            /* the last the car setup's) */
 /* -- end declarations -- */
+
+/* The display lists the game's initialised data holds, read into native
+ * commands and vertices: the menus' setups, ring and backdrop, and the clip
+ * ratios.  The backdrop's and ring's vertices are arrays the game fills itself
+ * (D_80351A20, D_80315FF0); the lists name them as they are. */
+static void BrGfxDataLoad(void)
+{
+  int i;
+
+  gx_mesh_begin(0, 0);
+  gx_mesh_live(D_8028C368);
+  gx_mesh_list(D_8028C4F0);
+  gx_mesh_list(D_8028C5D8);
+  gx_mesh_live(D_80271DB0);
+  gx_mesh_list(D_80271F28);
+  for (i = 0; i < 5; i++) {
+    gx_mesh_list((const GfxData *)(D_8028A900 + i * 0x28));
+  }
+  gx_mesh_list(D_8028A9C8);
+  gx_mesh_end();
+}
 
 /* WHAT IT DOES: The main game thread: bring up the scheduler, reset the
  * cars, set the first game mode (the title), unpack the front end's data,
@@ -59,6 +87,7 @@ extern float D_8031AB10[4][4];
 /* @implements 0x802001B4 tgr BrMainThread */
 void BrMainThread(void *arg)
 {
+  BrGfxDataLoad();
   BrSchedInit();
   BrStub8021C740();
   BrStub8021C6B0();

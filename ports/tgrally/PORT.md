@@ -103,7 +103,7 @@ map in `tgr_addr.h` sends those addresses to the native table).
 `.data` is copied into the arena and every symbol's multi-byte units swapped,
 by the layouts `tools/globals.py` reads from the source with libclang (each
 byte once; objects reached only through a pointer table are lifted with the
-table's pointee type). What the RSP reads (`Gfx`, `Vtx`, `Mtx`, `Vp`, lights,
+table's pointee type). What the RSP reads (`Mtx`, `Vp`, lights,
 textures, palettes) and what is loaded from the cartridge (track, models,
 animations, car models) stays big-endian, typed `be16_t`, `be32_t`, `bef_t`
 and read through `BE16`, `BE32`, `BEF`, `BEPTR`, `SET32` and friends
@@ -120,7 +120,7 @@ its definition exactly (`tools/abicheck.py`, `tools/protofix.py`).
 | | |
 |---|---|
 | `platform/os/` | what the game asks of the machine, natively: the game on a host thread of its own calling its frame, input and drawing steps directly, the display's retrace thread (60 a second) the game's frame waits on, the mixer's thread on its own tick, the cartridge's data (built into the executable) copied straight to where the game wants it, the controllers read straight into the game's pad state, the Controller Pak and EEPROM, the host clock |
-| `platform/gfx/` | the drawer: it runs the list of typed drawing commands the game builds each frame (`include/tgr/gbi.h`: an operation and its operands, native pointers, no packed words), transforming and lighting the vertices and decoding each texture from the game's own image, onto a renderer with the combiner and blender state. The game's data lists (the cartridge's models, F3DEX words) are read into commands once each, as a model file is read |
+| `platform/gfx/` | the drawer: it runs the list of typed drawing commands the game builds each frame (`include/tgr/gbi.h`: an operation and its operands, native pointers, no packed words), transforming and lighting the vertices and decoding each texture from the game's own image, onto a renderer with the combiner and blender state. A vertex (`Vtx`) is native (int16 position and texture coordinates, colour bytes). The cartridge's models (F3DEX words, big-endian vertices) are read into native commands and vertices once, when the game loads them (`gx_mesh_*`: car and track loading in `startup/boot.c`, the initialised-data lists in `startup/main.c`); the race-kind patch and the animations work on the native form |
 | `platform/render/` | renderers behind `rdr.h`: Metal (draws at the window's resolution: the frame scaled to the largest area of its shape the window holds, the N64's 4:3 or the whole window when a race fills it, `TGR_SCALE` without a window; 4x multisampling stands in for the RDP's coverage, alpha to coverage for texture edges, the VI's gamma), soft (the N64's own resolution, the reference: 8-sample coverage kept per pixel, 5-bit colour dithered as the RDP dithers, and the VI's anti-aliasing, dither filter, divot filter and gamma on each finished frame), null (headless) |
 | `platform/audio/` | the sound mixer: once a wake-up the music player (`src/audio/music.c`) calls `BrMixBlock`, which mixes the music and effects voices over the time elapsed straight into floats for the host's output (`out.c`: the sinc resampler to the device's rate); no buffer shared with an audio interface |
 | host | `ports/brally/platform/host/` (window, input, audio out, time, files) |

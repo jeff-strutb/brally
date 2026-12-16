@@ -7,9 +7,10 @@
  * reads as it always did; what they build is a native record.
  *
  * Display lists that are the game's data (the cartridge's models and the
- * lists in its initialised data) stay as the cartridge has them, F3DEX
- * words, and are named GfxData: the drawer reads one into native commands
- * once and keeps that (gx_data_list), the way a model file is read. */
+ * lists in its initialised data) are F3DEX words in the file, named GfxData.
+ * When the game loads a model it hands its lists and vertices to gx_mesh_*,
+ * which read them once into native commands and native vertices; the game
+ * finds a list's commands by the list's address (gx_data_list). */
 #ifndef TGR_GBI_H
 #define TGR_GBI_H
 #include <stdint.h>
@@ -82,23 +83,31 @@ typedef union {
     long long force_structure_alignment;
 } GfxData;
 
-const Gfx *gx_data_list(const GfxData *d);   /* its commands, read once (platform/gfx/rcp.c) */
-
 /* a matrix: 16 floats, row-major, as the game computes them */
 typedef struct { float m[4][4]; } Mtx;
 extern const Mtx tgr_identity_mtx;
 
-typedef struct {
-    be16_t ob[3];
-    be16_t flag;
-    be16_t tc[2];
-    unsigned char cn[4];
-} Vtx_t;
-
-typedef union {
-    Vtx_t v;
-    long long force_structure_alignment;
+/* a vertex: position in model units; texture coordinates in texels, 32 to
+ * one; the colour, or the normal when the geometry is lit, and the alpha */
+typedef struct Vtx {
+    int16_t  ob[3];
+    uint16_t flag;
+    int16_t  tc[2];
+    uint8_t  cn[4];
 } Vtx;
+
+/* loading a model (platform/gfx/rcp.c): begin (what [lo, hi) held before is gone, an
+ * empty range for none), name its lists and the vertices its animations
+ * move, end; its lists and the lists they call are then read, once.  A live
+ * list is one whose vertex arrays the game fills itself, native. */
+void gx_mesh_begin(const void *lo, const void *hi);
+void gx_mesh_list(const GfxData *d);
+void gx_mesh_live(const GfxData *d);
+void gx_mesh_vertices(const void *v, int n);
+void gx_mesh_end(void);
+Gfx *gx_data_list(const GfxData *d);     /* a loaded list's commands */
+void gx_cmd_read(Gfx *g, unsigned int w0, unsigned int w1);   /* a command the cartridge's data holds, as the native one */
+Vtx *gx_vtx_native(const void *v);       /* the native vertex a loaded model's file vertex became */
 
 typedef struct {
     be16_t vscale[4];

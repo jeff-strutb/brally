@@ -475,12 +475,12 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
           mark = dl;
           while (n--) {
             *vtx = *src++;
-            vx = (short)BE16(vtx->v.ob[0]);
-            vy = (short)BE16(vtx->v.ob[1]);
-            vz = (short)BE16(vtx->v.ob[2]);
-            SET16(vtx->v.tc[0], (short)(int)(vx * m00 + vy * m10 + vz * m20 + m30));
-            SET16(vtx->v.tc[1], (short)(int)(vx * m01 + vy * m11 + vz * m21 + m31));
-            c = (short)BE16(vtx->v.tc[0]);
+            vx = vtx->ob[0];
+            vy = vtx->ob[1];
+            vz = vtx->ob[2];
+            vtx->tc[0] = (short)(int)(vx * m00 + vy * m10 + vz * m20 + m30);
+            vtx->tc[1] = (short)(int)(vx * m01 + vy * m11 + vz * m21 + m31);
+            c = vtx->tc[0];
             if (c < 0) {
               f = 1;
             } else if (c >= 0x400) {
@@ -488,9 +488,9 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
             } else {
               f = 0;
             }
-            if ((short)BE16(vtx->v.tc[1]) < 0) {
+            if (vtx->tc[1] < 0) {
               f |= 4;
-            } else if ((short)BE16(vtx->v.tc[1]) >= 0x1000) {
+            } else if (vtx->tc[1] >= 0x1000) {
               f |= 8;
             }
             *fl++ = f;

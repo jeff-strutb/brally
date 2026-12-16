@@ -43,17 +43,17 @@ void BrMenuBackdropBegin(int unused)
   if (D_8028C360 == 0) {
     for (i = 0; i < 31; i++) {
       a = i * 0.20943952f;
-      SET16(D_80351A20[i].v.ob[0], (short)(cosf(a) * 256.0f));
-      SET16(D_80351A20[i].v.ob[1], (short)(sinf(a) * 256.0f));
-      SET16(D_80351A20[i].v.ob[2], (short)(0));
-      D_80351A20[i].v.cn[0] = 0xff;
-      D_80351A20[i].v.cn[1] = 0xff;
-      D_80351A20[i].v.cn[2] = 0xff;
-      D_80351A20[i].v.cn[3] = 0xff;
+      D_80351A20[i].ob[0] = (short)(cosf(a) * 256.0f);
+      D_80351A20[i].ob[1] = (short)(sinf(a) * 256.0f);
+      D_80351A20[i].ob[2] = (short)(0);
+      D_80351A20[i].cn[0] = 0xff;
+      D_80351A20[i].cn[1] = 0xff;
+      D_80351A20[i].cn[2] = 0xff;
+      D_80351A20[i].cn[3] = 0xff;
     }
-    SET16(D_80351A20[0].v.ob[0], (short)(0));
-    SET16(D_80351A20[0].v.ob[1], (short)(0));
-    SET16(D_80351A20[0].v.ob[2], (short)(0));
+    D_80351A20[0].ob[0] = (short)(0);
+    D_80351A20[0].ob[1] = (short)(0);
+    D_80351A20[0].ob[2] = (short)(0);
     guScaleF(D_8031AB10, 0.009765625f, 0.009765625f, 0.009765625f);
     guRotateF(D_8031AB50, -45.0f, 0.0f, 0.0f, 1.0f);
     guMtxCatF(D_8031AB10, D_8031AB50, D_8031AB50);

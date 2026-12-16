@@ -85,13 +85,7 @@ extern unsigned int D_8028C790[2];     /* the face loaded for each view: car | n
 extern int D_8028C798[2];              /* the lamp frame loaded for each view */
 extern be16_t D_80361530[2][0x100];          /* each view's dial palette, as the RSP reads it */
 extern be16_t D_80361930[0x100];     /* a dial palette as read from ROM */
-typedef struct BrHudVtx {       /* a Vtx (RSP data: big-endian) */
-  be16_t x, y, z;
-  be16_t flag;
-  be16_t s, t;
-  unsigned char r, g, b, a;
-} BrHudVtx;
-extern BrHudVtx D_80361B30[2][2][4];   /* the needle quad, per frame buffer and view */
+extern Vtx D_80361B30[2][2][4];   /* the needle quad, per frame buffer and view */
 extern int D_8028A85C;                 /* the frame buffer being built */
 extern int D_8028AA80;                 /* night */
 void BrRomRead(void *dst, int rom, int size);
@@ -212,7 +206,7 @@ void BrHudDialDraw(void)
   }
   {
     float rev;
-    BrHudVtx *q;
+    Vtx *q;
     float tip;
     float base;
 
@@ -240,34 +234,34 @@ void BrHudDialDraw(void)
       if (0.0f < rev) {
         a -= rev * (D_8028AE0C[D_8028AAF0->kind].needleRest - D_8028AE0C[D_8028AAF0->kind].needleMax) / 8000.0f;
       }
-      SET16(q[0].x, (short)(cosf(a - 0.05f) * tip + (float)x));
-      SET16(q[0].y, (short)(sinf(a - 0.05f) * tip + (float)y));
-      SET16(q[0].z, (short)(0));
-      SET16(q[1].x, (short)(cosf(a + 0.05f) * tip + (float)x));
-      SET16(q[1].y, (short)(sinf(a + 0.05f) * tip + (float)y));
-      SET16(q[1].z, (short)(0));
-      SET16(q[2].x, (short)(cosf(a + 0.3f) * base + (float)x));
-      SET16(q[2].y, (short)(sinf(a + 0.3f) * base + (float)y));
-      SET16(q[2].z, (short)(0));
-      SET16(q[3].x, (short)(cosf(a - 0.3f) * base + (float)x));
-      SET16(q[3].y, (short)(sinf(a - 0.3f) * base + (float)y));
-      SET16(q[3].z, (short)(0));
-      q[0].r = 0;
-      q[0].g = 0xFF;
-      q[0].b = 0;
-      q[0].a = 0xFF;
-      q[1].r = 0;
-      q[1].g = 0xFF;
-      q[1].b = 0;
-      q[1].a = 0xFF;
-      q[2].r = 0;
-      q[2].g = 0xFF;
-      q[2].b = 0;
-      q[2].a = 0xFF;
-      q[3].r = 0;
-      q[3].g = 0xFF;
-      q[3].b = 0;
-      q[3].a = 0xFF;
+      q[0].ob[0] = (short)(cosf(a - 0.05f) * tip + (float)x);
+      q[0].ob[1] = (short)(sinf(a - 0.05f) * tip + (float)y);
+      q[0].ob[2] = (short)(0);
+      q[1].ob[0] = (short)(cosf(a + 0.05f) * tip + (float)x);
+      q[1].ob[1] = (short)(sinf(a + 0.05f) * tip + (float)y);
+      q[1].ob[2] = (short)(0);
+      q[2].ob[0] = (short)(cosf(a + 0.3f) * base + (float)x);
+      q[2].ob[1] = (short)(sinf(a + 0.3f) * base + (float)y);
+      q[2].ob[2] = (short)(0);
+      q[3].ob[0] = (short)(cosf(a - 0.3f) * base + (float)x);
+      q[3].ob[1] = (short)(sinf(a - 0.3f) * base + (float)y);
+      q[3].ob[2] = (short)(0);
+      q[0].cn[0] = 0;
+      q[0].cn[1] = 0xFF;
+      q[0].cn[2] = 0;
+      q[0].cn[3] = 0xFF;
+      q[1].cn[0] = 0;
+      q[1].cn[1] = 0xFF;
+      q[1].cn[2] = 0;
+      q[1].cn[3] = 0xFF;
+      q[2].cn[0] = 0;
+      q[2].cn[1] = 0xFF;
+      q[2].cn[2] = 0;
+      q[2].cn[3] = 0xFF;
+      q[3].cn[0] = 0;
+      q[3].cn[1] = 0xFF;
+      q[3].cn[2] = 0;
+      q[3].cn[3] = 0xFF;
       gDPPipeSync(D_8028A858++);
       gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0);
       gDPSetCombine(D_8028A858++, 0xffffff, 0xfffe793c);
@@ -373,10 +367,10 @@ void BrHudArrowDraw(BrCar *car, BrVec3 *dir, short amount)
   int az;
   int k;
   int j;
-  unsigned int *dl;
+  const Gfx *c;
   unsigned int w;
   int n;
-  Vtx_t *v;
+  Vtx *v;
   int x;
   int y;
   int z;
@@ -469,50 +463,43 @@ void BrHudArrowDraw(BrCar *car, BrVec3 *dir, short amount)
     }
     for (k = 0; k < 3; k++) {
       for (j = 0; j < 10; j++) {
-        if (j != 9 && (dl = BEPTR(unsigned int *, ((BrCarModel *)TGR_PTR(char *, car->model))->dl[k][j])) != 0) {
-          for (;;) {
-            switch (tgr_rd32(dl) >> 24) {   /* the model's display list, big-endian */
-            case 4:
-              w = (tgr_rd32(dl++) >> 10) & 0x3f;
-              v = TGR_PTR(Vtx_t *, tgr_rd32(dl++));
-              while (w--) {
-                x = (short)(BES16(v->ob[0]) + off);
-                if (xmin < x && x < xmax) {
-                  y = (short)(BES16(v->ob[1]) + off);
-                  if (ymin < y && y < ymax) {
-                    z = (short)(BES16(v->ob[2]) + off);
-                    if (-0x30 < z && z < 0xe0) {
-                      if (y & 0x80) {
-                        SET16(v->ob[0], BES16(v->ob[0]) + ((int)(ax * (4 - (y & 0xfU))) >> 5));
-                      } else {
-                        SET16(v->ob[0], BES16(v->ob[0]) + ((int)(ax * ((y & 0xfU) - 12)) >> 5));
-                      }
-                      if (x & 0x80) {
-                        SET16(v->ob[1], BES16(v->ob[1]) + ((int)(ay * (4 - (x & 0xfU))) >> 5));
-                      } else {
-                        SET16(v->ob[1], BES16(v->ob[1]) + ((int)(ay * ((x & 0xfU) - 12)) >> 5));
-                      }
-                      x = (short)(x + y);
-                      if (x & 0x80) {
-                        SET16(v->ob[2], BES16(v->ob[2]) + ((int)(az * (8 - (x & 0xfU))) >> 6));
-                      } else {
-                        SET16(v->ob[2], BES16(v->ob[2]) + ((int)(az * ((x & 0xfU) - 8)) >> 6));
-                      }
+        if (j != 9 && BE32(((BrCarModel *)TGR_PTR(char *, car->model))->dl[k][j]) != 0) {
+          for (c = gx_data_list(BEPTR(const GfxData *, ((BrCarModel *)TGR_PTR(char *, car->model))->dl[k][j]));
+               c->op != GX_END; c++) {
+            if (c->op != GX_VTX) {
+              continue;
+            }
+            v = (Vtx *)c->p;
+            w = c->x;
+            while (w--) {
+              x = (short)(v->ob[0] + off);
+              if (xmin < x && x < xmax) {
+                y = (short)(v->ob[1] + off);
+                if (ymin < y && y < ymax) {
+                  z = (short)(v->ob[2] + off);
+                  if (-0x30 < z && z < 0xe0) {
+                    if (y & 0x80) {
+                      v->ob[0] += (int)(ax * (4 - (y & 0xfU))) >> 5;
+                    } else {
+                      v->ob[0] += (int)(ax * ((y & 0xfU) - 12)) >> 5;
+                    }
+                    if (x & 0x80) {
+                      v->ob[1] += (int)(ay * (4 - (x & 0xfU))) >> 5;
+                    } else {
+                      v->ob[1] += (int)(ay * ((x & 0xfU) - 12)) >> 5;
+                    }
+                    x = (short)(x + y);
+                    if (x & 0x80) {
+                      v->ob[2] += (int)(az * (8 - (x & 0xfU))) >> 6;
+                    } else {
+                      v->ob[2] += (int)(az * ((x & 0xfU) - 8)) >> 6;
                     }
                   }
                 }
-                v = (Vtx_t *)((Vtx *)v + 1);
               }
-              break;
-            case 0xb8:
-              goto next;
-            default:
-              dl++;
-              dl++;
-              break;
+              v++;
             }
           }
-        next:;
         }
       }
     }

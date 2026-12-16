@@ -80,17 +80,17 @@ void BrMenuRingDraw(void)
   if (D_80271DAC == 0) {
     for (i = 0; i < 31; i++) {
       a = i * 0.20943952f;
-      SET16(D_80315FF0[i].v.ob[0], (short)((short)(sinf(a) * 64.0f) + D_8028AAB0 / 2));
-      SET16(D_80315FF0[i].v.ob[1], (short)(D_8028AAB4 * 6 / 16));
-      SET16(D_80315FF0[i].v.ob[2], (short)(cosf(a) * 64.0f));
-      D_80315FF0[i].v.cn[0] = 0xff;
-      D_80315FF0[i].v.cn[1] = 0xff;
-      D_80315FF0[i].v.cn[2] = 0xff;
-      D_80315FF0[i].v.cn[3] = 0xff;
+      D_80315FF0[i].ob[0] = (short)((short)(sinf(a) * 64.0f) + D_8028AAB0 / 2);
+      D_80315FF0[i].ob[1] = (short)(D_8028AAB4 * 6 / 16);
+      D_80315FF0[i].ob[2] = (short)(cosf(a) * 64.0f);
+      D_80315FF0[i].cn[0] = 0xff;
+      D_80315FF0[i].cn[1] = 0xff;
+      D_80315FF0[i].cn[2] = 0xff;
+      D_80315FF0[i].cn[3] = 0xff;
     }
-    SET16(D_80315FF0[0].v.ob[0], (short)(D_8028AAB0 / 2));
-    SET16(D_80315FF0[0].v.ob[1], (short)(D_8028AAB4 * 5 / 16));
-    SET16(D_80315FF0[0].v.ob[2], (short)(0));
+    D_80315FF0[0].ob[0] = (short)(D_8028AAB0 / 2);
+    D_80315FF0[0].ob[1] = (short)(D_8028AAB4 * 5 / 16);
+    D_80315FF0[0].ob[2] = (short)(0);
   }
   gSPDisplayList(D_8028A858++, D_80271DB0);
 }

@@ -5,6 +5,7 @@
 #ifndef TGR_CAR_H
 #define TGR_CAR_H
 
+#include "tgr/gbi.h"
 #include "tgr/season.h"
 #include "tgr/vec.h"
 
@@ -58,14 +59,9 @@ typedef struct BrCarBody {
     char pad160[0x208 - 0x160];
 } BrCarBody;
 
-/* A skid-mark vertex (an F3DEX Vtx, 16 bytes) and point (0x18 bytes):
- * a point's half-width is drawn while non-zero. */
-typedef struct BrSkidVtx {     /* RSP memory: big-endian (tgr_core.h) */
-    be16_t ob[3];
-    be16_t flag;
-    be16_t tc[2];
-    unsigned char cn[4];
-} BrSkidVtx;
+/* A skid-mark vertex (a Vtx) and point (0x18 bytes): a point's half-width is
+ * drawn while non-zero. */
+typedef Vtx BrSkidVtx;
 typedef struct BrSkidPt {
     short pos[3];
     short half[3];              /* 0x06 */
