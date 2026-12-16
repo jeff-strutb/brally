@@ -11,7 +11,7 @@
  * here in ROM order from romread.c, entcolour.c, carselect.c, anim.c,
  * trackload.c, trackselect.c and the old boot.c; BrFaultThread then
  * matches.  Where those files declared one symbol with different types the
- * types are unified (tgr_mq_recv takes pointers; BrFatal a message).
+ * types are unified (BrFatal takes a message).
  */
 #include "tgr/common.h"
 
@@ -29,12 +29,8 @@ extern void *D_80368AC0;
 extern void *D_80368AC4;
 extern char D_80324550[];
 extern char D_8033CBF0[];
-extern TgrMsgQueue D_80319F88;
-extern int D_80272D44;
-extern int D_80272D40;
 void BrDlRebaseWord(be32_t *slot, unsigned int lo, unsigned int hi, unsigned int base);
 void BrDlRebase(GfxData *dl, unsigned int lo, unsigned int hi, unsigned int base);
-extern TgrIoMsg D_8031A020[32];
 
 #include "tgr/car.h"
 
@@ -79,33 +75,13 @@ extern int D_8028AE04;
 extern int D_8028B940;
 extern int D_80315EE0;
 
-void BrIdleThread(void *arg);
-extern TgrThread D_80272680;              /* the idle thread */
 void BrHaltLoop(int arg0);
 extern char *D_8028A88C;                 /* the fatal error's message */
-extern TgrMsgQueue D_8031A390;           /* the retrace queue */
-extern TgrMsgQueue D_8031B1B0;           /* the fault queue */
 void BrMainThread(void *arg);
-typedef struct BrArgs { int argc; TgrAddr argv; } BrArgs;   /* argv: char ** */
-extern char *D_80316450[];           /* argv */
-extern BrArgs *D_8026FF00;
-extern char **D_8026FF04;
 extern int D_8028AAB0;
 extern int D_8028AAB4;
 extern TgrVideoMode D_802A5D70;          /* MPAL video mode */
 extern TgrVideoMode D_802A54B0;          /* NTSC video mode */
-extern TgrMsgQueue D_80319ED0;       /* the PI manager's command queue */
-extern TgrMsg D_80319EE8[32];
-extern TgrMsg D_8031B1C8[1];
-extern TgrThread D_8031AC00;          /* the fault thread */
-extern TgrThread D_80272830;          /* the main game thread */
-extern unsigned long long D_80316CD0[0x400];
-#if TGR_REGION_EUR
-#endif
-extern unsigned long long D_8031ADB0[0x80];   /* the fault thread's stack */
-extern unsigned long long D_80318CD0[];
-extern unsigned long long D_80318ED0[0x100];
-extern unsigned long long D_803196D0[0x100];
 #if TGR_REGION_EUR
 #define VI_FLD(k, r) (9 + (k) * 5 + (r))   /* OSViMode: type word, comRegs[9], fldRegs[2] {origin, yScale, vStart, vBurst, vIntr} */
 extern TgrVideoMode osViModePalHaf1;
@@ -113,14 +89,10 @@ extern TgrVideoMode osViModePalLan1;
 extern TgrVideoMode eur_D_8028CD74;         /* the game's 640-wide PAL mode */
 extern TgrVideoMode eur_D_8028CDC4;         /* and its 320-wide one */
 extern int eur_D_8028CE14;
-extern int eur_D_8031C3B0[];            /* the PI manager's queue */
 #define BR_VI_UP eur_D_8028CE14         /* set once the video is up */
-#define BR_PI_QUEUE eur_D_8031C3B0
 #elif TGR_REGION_JPN
 extern int jpn_D_8028C844;
-extern int jpn_D_8031ADE0[];
 #define BR_VI_UP jpn_D_8028C844
-#define BR_PI_QUEUE jpn_D_8031ADE0
 #endif
 /* -- end declarations -- */
 
@@ -633,12 +605,11 @@ int BrTrackIsPresent(int n)
   return n < D_8028AE04 && D_80270854[n].present != 0;
 }
 
-/* WHAT IT DOES: Wait for the next vertical retrace: block until the video
- * interrupt posts its message. */
+/* WHAT IT DOES: Wait for the next vertical retrace. */
 /* @implements 0x8021E1C0 tgr BrWaitRetrace */
 void BrWaitRetrace(void)
 {
-  tgr_mq_recv(&D_8031A390,0,1);
+  tgr_retrace_wait();
 }
 
 /* WHAT IT DOES: The end of the line after a fatal error: takes the error
@@ -659,75 +630,20 @@ void BrFatal(char *msg)
   BrHaltLoop(0);
 }
 
-/* WHAT IT DOES: The fault thread: wait for the CPU-fault event, report it
- * on the debug output, and hand the faulted thread to the halt loop.
- * Never returns. */
-/* @implements 0x8021E21C tgr BrFaultThread */
-void BrFaultThread(void *arg)
+/* WHAT IT DOES: The game's entry point after the boot stub clears memory:
+ * set the screen size, start the video (MPAL or NTSC, 320x240) and run the
+ * main game thread's work for good.
+ * Europe first sets the TV type to PAL, whatever the console says, and also
+ * makes the game's two PAL video modes (640 and 320 wide, the picture's
+ * vertical window and scale set for 240 lines), starting in the 320-wide PAL
+ * mode unless the console is MPAL, and clears the frame buffers (the words
+ * from 0x800D4000 to the code). */
+/* @implements 0x8021E5C4 tgr BrBoot */
+void BrBoot(void)
 {
-  extern TgrAddr D_8031B1CC;     /* 0x8031B1CC: the faulted thread */
-  extern int D_8031B1D0;
-  TgrMsg msg;
-
-  tgr_event_mq(12, &D_8031B1B0, (TgrMsg)16);
-  D_8031B1D0 = 0;
-  for (;;) {
-    do {
-      tgr_mq_recv(&D_8031B1B0, &msg, 1);
-      tgr_print("\n=> faultproc - got a fault message...\n");
-      D_8031B1CC = tgr_faulted_thread();
-    } while (D_8031B1CC == 0);
-    BrHaltLoop(1);
-  }
-}
-
-/* WHAT IT DOES: The idle thread: read the argument string from the
- * cartridge (0xFFB000) and split it into argc/argv, start the video and PI
- * managers (MPAL or NTSC, 320x240), start the fault thread, paint the
- * thread stacks with a marker pattern, start the main game thread and drop
- * to the lowest priority for good.
- * The first two stack fills walk a pointer alongside the counter (which
- * keeps IDO from unrolling them) and the third indexes the array (which it
- * unrolls by four), as the ROM has them.
- * Europe also makes the game's two PAL video modes (640 and 320 wide, the
- * picture's vertical window and scale set for 240 lines), starts in the
- * 320-wide PAL mode unless the console is MPAL, clears the frame buffers
- * (the words from 0x800D4000 to the code) and gives the PI manager a queue
- * of its own; its main stack's top is the end of the stack array.  u is
- * two words of Europe's frame with no visible use. */
-/* @t4-pass 0x8021E2C8 1 2026-10-03 compiles 119 best 34 moved 0  (tools/tgrally/n64permute.py) */
-/* @t4-pass 0x8021E2C8 2 2026-10-03 compiles 117 best 34 moved 0  (tools/tgrally/n64permute.py) */
-/* @implements 0x8021E2C8 tgr BrIdleThread */
-void BrIdleThread(void *arg)
-{
-  extern BrArgs D_8028B2EC;   /* 0x8028B2EC; argv: D_80316450 */
-  char *p;
-  unsigned int i;
-  unsigned int buf[16];
-#if TGR_REGION_EUR || TGR_REGION_JPN
-  int u[2];
+#if TGR_REGION_EUR
+  tgr_tv_type = 0;                 /* OS_TV_PAL */
 #endif
-  unsigned long long *s;
-
-  for (i = 0; i < 16; i++) {
-    tgr_rom_word(0xFFB000 + i * 4, &buf[i]);
-    buf[i] = tgr_be32(buf[i]);          /* the words' bytes in ROM order: a string */
-  }
-  p = (char *)buf;
-  while (*p != 0) {
-    while (*p != 0 && *p == ' ') {
-      *p++ = 0;
-    }
-    if (*p != 0) {
-      D_80316450[D_8028B2EC.argc] = p;
-      D_8028B2EC.argc++;
-    }
-    while (*p != 0 && *p != ' ') {
-      p++;
-    }
-  }
-  D_8026FF04 = TGR_PTR(char **, D_8028B2EC.argv);
-  D_8026FF00 = &D_8028B2EC;
   D_8028AAB0 = 320;
   D_8028AAB4 = 240;
 #if TGR_REGION_EUR
@@ -756,35 +672,5 @@ void BrIdleThread(void *arg)
 #if TGR_REGION_EUR || TGR_REGION_JPN
   BR_VI_UP = 1;                         /* blanked; the frame buffers it clears start clear here */
 #endif
-  tgr_mq_init(&D_8031B1B0, D_8031B1C8, 1);
-  tgr_thread_new(&D_8031AC00, 5, BrFaultThread, TGR_PTR(char **, D_8028B2EC.argv), D_8031ADB0 + 0x80, 50);
-  tgr_thread_start(&D_8031AC00);
-  for (i = 0, s = D_80316CD0; i < 0x400; i++, s++) {
-    *s = 0x5015A1DBFED15C00ULL;
-  }
-  for (i = 0, s = D_80318ED0; i < 0x100; i++, s++) {
-    *s = 0x5015A1DBFED15C00ULL;
-  }
-  for (i = 0; i < 0x100; i++) {
-    D_803196D0[i] = 0x5015A1DBFED15C00ULL;
-  }
-  tgr_thread_new(&D_80272830, 3, BrMainThread, arg, D_80316CD0 + 0x400, 10);   /* the stack's top */
-  tgr_thread_start(&D_80272830);
-  tgr_thread_pri(0, 0);
-  tgr_thread_idle();                    /* port: the N64's spun here */
-}
-
-/* WHAT IT DOES: The game's entry point after the boot stub clears memory:
- * initialise the N64 operating system, then create and start the idle
- * thread that brings everything else up.  Europe first sets the TV type
- * to PAL and the video clock to the PAL rate, whatever the console says. */
-/* @implements 0x8021E5C4 tgr BrBoot */
-void BrBoot(void)
-{
-#if TGR_REGION_EUR
-  tgr_tv_type = 0;                 /* OS_TV_PAL */
-#endif
-  tgr_os_init();
-  tgr_thread_new(&D_80272680,1,BrIdleThread,0,D_80316CD0,10);
-  tgr_thread_start(&D_80272680);
+  BrMainThread(0);
 }

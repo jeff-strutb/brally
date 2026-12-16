@@ -42,7 +42,6 @@ extern int D_8027257C;
 extern int D_80272580;
 extern int D_80272584;
 extern int D_80272588;
-extern TgrMsgQueue D_80272D48;          /* the serial interface's queue */
 extern BrImage D_8028D0B0;              /* the A button */
 extern BrImage D_8028D0E0;              /* the B button */
 extern short D_802A4BE8;
@@ -142,7 +141,7 @@ void BrRumbleProbe(void)
   D_802A4BE8 = 0;
   for (i = 0; i < D_8026FF08; i++) {
     pfs = &D_8031A3F8[i];
-    if (tgr_rumble_open(&D_80272D48, pfs, i) == 0) {
+    if (tgr_rumble_open(pfs, i) == 0) {
       flag = &D_8031B1E8[i];
       tgr_rumble_off(pfs);
       *flag = 1;
@@ -164,14 +163,14 @@ int BrRumbleInitAll(void)
 
   D_802A4BE8 = 0;
   for (i = 0; i < D_8026FF08; i++) {
-    tgr_pak_present(&D_80272D48, &bits);
+    tgr_pak_present(&bits);
     if ((bits & (1 << i)) == 0)
       goto fail;
-    D_802724F0 = tgr_pak_open_new(&D_80272D48, &D_80369EC0[i], i);
+    D_802724F0 = tgr_pak_open_new(&D_80369EC0[i], i);
     if (D_802724F0 != 0) {
       if (D_802724F0 != 10)
         goto fail;
-      if (tgr_rumble_open(&D_80272D48, &D_8031A3F8[i], i) != 0)
+      if (tgr_rumble_open(&D_8031A3F8[i], i) != 0)
         goto fail;
       tgr_rumble_off(&D_8031A3F8[i]);
     }
@@ -263,16 +262,16 @@ int BrCpakCheck(int kind, unsigned char quiet)
     }
     break;
   case 2:                       /* probe the pak */
-    tgr_pak_present(&D_80272D48, &pakBits);
+    tgr_pak_present(&pakBits);
     if ((pakBits & (1 << D_80271FA8)) == 0) {
       D_802724F0 = 1;
       D_80316430 = 9;
     } else {
       CPAK_LOG(("\nInitializing controller pak...\n"));
-      D_802724F0 = tgr_pak_open_new(&D_80272D48, &D_80369EC0[D_80271FA8], D_80271FA8);
+      D_802724F0 = tgr_pak_open_new(&D_80369EC0[D_80271FA8], D_80271FA8);
       if (D_802724F0 != 0) {
         if (D_802724F0 == 10) {         /* a Rumble Pak */
-          if (tgr_rumble_open(&D_80272D48, &D_8031A3F8[D_80271FA8], D_80271FA8) == 0) {
+          if (tgr_rumble_open(&D_8031A3F8[D_80271FA8], D_80271FA8) == 0) {
             tgr_rumble_off(&D_8031A3F8[D_80271FA8]);
             D_802724F0 = 9999;
             D_802724FC = 1;
@@ -713,7 +712,7 @@ int BrCpakCheck(int kind, unsigned char quiet)
   case 10:                      /* offer to put the Rumble Pak back */
     if (BrRumbleInsertPrompt(0) != 0) {
       D_802724FC = 0;
-      if (tgr_rumble_open(&D_80272D48, &D_8031A3F8[D_80271FA8], D_80271FA8) == 0) {
+      if (tgr_rumble_open(&D_8031A3F8[D_80271FA8], D_80271FA8) == 0) {
         D_8031B1E8[D_80271FA8] = 1;
       }
       D_80316430 = 12;

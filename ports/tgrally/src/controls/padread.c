@@ -3,8 +3,6 @@
 #include "tgr/common.h"
 
 /* -- declarations -- */
-extern int D_80272D48;
-extern int D_8028AB6C;
 extern short D_802A4BE8;
 void BrPadStickRepeatPos(unsigned int *pressed, int *timer, float *axis, unsigned int bit);
 void BrPadStickRepeatNeg(unsigned int *pressed, int *timer, float *axis, unsigned int bit);
@@ -13,7 +11,6 @@ extern float D_802AB418;
 extern float D_802AB41C;
 extern float D_802AB420;
 extern int D_8028AADC;
-void BrPadStartRead(void);
 extern TgrPad D_8031A3E0[4];
 void BrPadEdges(unsigned int *param_1);
 extern unsigned int D_8036A8E0[4][0x57];

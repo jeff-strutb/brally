@@ -489,7 +489,6 @@ extern TgrPak D_8031A3F8[4];
 extern unsigned char D_803163E0[2][32];
 extern unsigned char D_80316420[4];
 extern unsigned char D_8031B1E8[4];
-extern char D_80272D48[];
 extern int D_80271FA8;
 
 extern short D_802A4BE8;
@@ -648,7 +647,7 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
     }
     break;
   case 3:                       /* probe the pak */
-    tgr_pak_present(D_80272D48, &pakBits);
+    tgr_pak_present(&pakBits);
     if ((pakBits & (1 << port)) == 0) {
       D_80369E54 = 1;
       D_80369E60 = 12;
@@ -656,7 +655,7 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
 #if !TGR_REGION_JPN
       tgr_print("\nInitializing controller pak...\n");
 #endif
-      D_80369E54 = tgr_pak_open_new(D_80272D48, PFS, port);
+      D_80369E54 = tgr_pak_open_new(PFS, port);
       if (D_80369E54 == 0) {
         D_8031B1E8[D_80271FA8] = 0;
         if (D_80316420[port] == 0) {
@@ -670,7 +669,7 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
           D_80369E60 = 6;
         }
       } else if (D_80369E54 == 10) {
-        if (tgr_rumble_open(D_80272D48, &D_8031A3F8[port], port) == 0) {
+        if (tgr_rumble_open(&D_8031A3F8[port], port) == 0) {
           tgr_rumble_off(&D_8031A3F8[port]);
           D_80369E54 = 9999;
           D_80369E50 = 1;
@@ -1203,7 +1202,7 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
         BrPadConsume(PAD, 0x8010);
         D_80369E50 = 0;
         D_80369E54 = 0;
-        if (tgr_rumble_open(D_80272D48, &D_8031A3F8[port], port) == 0) {
+        if (tgr_rumble_open(&D_8031A3F8[port], port) == 0) {
           D_8031B1E8[port] = 1;
         }
         D_80369E60 = 12;

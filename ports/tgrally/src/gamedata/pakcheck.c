@@ -6,7 +6,6 @@
 
 /* -- declarations -- */
 extern int D_802724F0;
-extern int D_80272D48;
 extern short D_802A4BE8;
 typedef struct { char raw[0x68]; } BrPfs;              /* an OSPfs */
 typedef struct BrPfsState {    /* an OSPfsState, 0x20 bytes */
@@ -52,15 +51,15 @@ int BrPakCheckFiles(void)
   int i;
 
   D_802A4BE8 = 0;
-  D_802724F0 = tgr_pak_open_new(&D_80272D48, &D_80369EC0[0], 0);
+  D_802724F0 = tgr_pak_open_new(&D_80369EC0[0], 0);
   if (D_802724F0 != 0 && D_802724F0 == 10) {
-    if (tgr_rumble_open(&D_80272D48, &D_8031A3F8[0], 0) == 0) {
+    if (tgr_rumble_open(&D_8031A3F8[0], 0) == 0) {
       D_802A4BE8 = 1;
       return 1;
     }
     D_802724F0 = tgr_pak_repair(&D_80369EC0[0]);
     if (D_802724F0 == 0) {
-      tgr_pak_open_new(&D_80272D48, &D_80369EC0[0], 0);
+      tgr_pak_open_new(&D_80369EC0[0], 0);
     }
   }
   if (D_802724F0 != 0) {

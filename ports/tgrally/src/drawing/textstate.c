@@ -826,10 +826,8 @@ void BrTextPrintAt(char *str, float x, float y, float unused)
 /* WHAT IT DOES: Print a string at (x, y) in the current font, honouring the
  * alignment: left as given, right-aligned so it ends at x, or centred on x. */
 /* @implements 0x8022F5DC tgr BrTextPrint */
-void tgr_trace(const char *kind, const char *fmt, ...);
 void BrTextPrint(char *s, int x, int y)
 {
-  tgr_trace("text", "%s", s);           /* port: for tools/lockstep comparisons */
   switch (D_8028BDC4) {
   case 0:
     D_803519D0[0] = x;

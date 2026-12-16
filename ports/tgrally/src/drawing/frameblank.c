@@ -48,32 +48,6 @@ extern int D_8028A8A4;                  /* the viewport being used */
 extern char D_8028A900[];               /* the viewports (0x28 bytes each) */
 extern char D_801B5000[];               /* the low-res frame buffers */
 extern char D_801DA800[];
-typedef struct BrTask {         /* an OSTask (0x40 bytes) */
-  unsigned int type;
-  unsigned int flags;
-  TgrAddr ucode_boot;  /* void * */
-  unsigned int ucode_boot_size;
-  TgrAddr ucode;  /* void * */
-  unsigned int ucode_size;
-  TgrAddr ucode_data;  /* void * */
-  unsigned int ucode_data_size;
-  TgrAddr dram_stack;  /* void * */
-  unsigned int dram_stack_size;
-  TgrAddr output_buff;  /* void * */
-  TgrAddr output_buff_size;  /* void * */
-  TgrAddr data_ptr;  /* void * */
-  unsigned int data_size;
-  TgrAddr yield_data_ptr;  /* void * */
-  unsigned int yield_data_size;
-} BrTask;
-extern BrTask D_8031A9A8[2];            /* one graphics task per display list */
-extern char rspbootTextStart[];
-extern char rspbootTextEnd[];
-extern char gspF3DEX_fifoTextStart[];
-extern char gspF3DEX_fifoDataStart[];
-extern char D_8031A598[];               /* the RSP's DRAM stack */
-extern long long *D_8028A860[2];        /* the RDP FIFO: start and end */
-extern int D_8028AB84;                  /* FIFO words kept back */
 extern int D_8028AB70;                  /* display-list commands this frame */
 extern int D_8028AB7C;                  /* the most commands in one frame */
 extern Gfx *D_8028C75C;                 /* the shadow display list: next and start */
@@ -83,9 +57,6 @@ typedef struct { char x[16]; } BrVtx16;
 extern BrVtx16 *D_8028C764;             /* vertex pool: next and start */
 extern BrVtx16 *D_8028C768;
 extern int D_8028AB78;                  /* the most vertices in one frame */
-extern char D_8031A320[];               /* RSP done queue */
-extern char D_8031A358[];               /* RDP done queue */
-extern char D_8031A390[];               /* retrace queue */
 extern void (*D_8031B31C)(void);        /* run once the RSP has finished */
 extern int D_8031B320;
 extern int D_8028AA94;                  /* debug: copy the low-memory frame into the display */

@@ -66,11 +66,7 @@ typedef struct BrSample {       /* a module instrument's sample header; 8-bit da
 } BrSample;
 extern BrSample *D_803787D0[];  /* by instrument number - 1 */
 extern unsigned long long D_80379568[10][12];
-extern TgrMsgQueue D_803746F0;          /* the music timer's message queue */
-extern char D_80374708[];               /* its two messages */
-extern char D_80374710[];               /* the music timer */
 extern short D_802A4A08[];              /* silence: where idle sound voices point */
-extern char D_80378FB8[];               /* the mixer thread */
 extern unsigned long long tgr_clock_rate;
 void BrMixStart(void);
 void BrMixBlock(void *music, int count, void *sfx, int second);   /* platform/audio/mixer.c */
@@ -488,9 +484,9 @@ void BrModTick(void)
   }
 }
 
-/* WHAT IT DOES: Bring up the music player: start a 10 ms timer on the music
- * queue, silence every music and sound voice, build the instrument and
- * note-rate tables, reset the module player, start the mixer's clock and
+/* WHAT IT DOES: Bring up the music player: start the 10 ms tick the mixer
+ * thread wakes on, silence every music and sound voice, build the instrument
+ * and note-rate tables, reset the module player, start the mixer's clock and
  * the mixer thread. */
 /* @implements 0x802575C4 tgr BrMusicInit */
 void BrMusicInit(int param_1, char *param_2)
@@ -498,9 +494,7 @@ void BrMusicInit(int param_1, char *param_2)
   int i;
   int j;
 
-  tgr_mq_init(&D_803746F0, D_80374708, 2);
-  tgr_timer(D_80374710, (unsigned long long)10000 * tgr_clock_rate / 1000000,
-             (unsigned long long)10000 * tgr_clock_rate / 1000000, &D_803746F0, 0);
+  tgr_audio_tick(10000);
   for (i = 0; i < D_802A49C0; i++) {
     D_802A4798[i].pos = tgr_addr32(D_802A4A08);
     D_802A4798[i].rate = 0;
@@ -519,8 +513,7 @@ void BrMusicInit(int param_1, char *param_2)
   BrModReset();
   D_80378F98 = 1;
   BrMixStart();
-  tgr_thread_new(D_80378FB8, 7, BrMusicThread, 0, D_80379568, 0x7f);
-  tgr_thread_start(D_80378FB8);
+  tgr_audio_start(BrMusicThread);
 }
 
 /* WHAT IT DOES: Stop the music: halt the module player and silence every
@@ -660,7 +653,7 @@ void BrMusicThread(void *arg)
 
   for (;;) {
     D_802A4A0C ^= 1;
-    tgr_mq_recv(&D_803746F0, 0, 1);
+    tgr_audio_wait();
     for (D_80379938 = 0; D_80379938 < D_802A49C0; D_80379938++) {
       D_802A4798[D_80379938].vol = (unsigned int)(D_802A4798[D_80379938].baseVol * D_802A49C4 * D_802A49C8) >> 16;
     }

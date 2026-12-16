@@ -1,26 +1,20 @@
-/* thread.c: the game's threads, message queues, events, timers and clock
- * (tgr_os.h), on the host's threads and the host's clock.
+/* thread.c: the game's run: its host thread, the display's retrace, the
+ * clock and the mixer's tick (tgr_os.h).
  *
- * Every game thread is a host thread of its own and runs whenever it can,
- * as many at once as the host has cores; priorities are kept but schedule
- * nothing.  The clock is real time: tgr_clock counts the N64's 46.875 MHz
- * ticks since the start.  One clock thread wakes for what falls due: the
- * retrace, 60 times a second (the controllers sampled, the finished frame
- * shown, the retrace queue and event posted), and the timers the game sets.
- * Message queues keep the layout the game gave them, in game memory; one
- * lock guards them, and a thread waiting on one sleeps until it changes.
- * While the window is in the background the clock stands still. */
+ * The game runs on one host thread of its own, calling its frame, input and
+ * drawing steps directly; the host's own thread keeps the window and the
+ * keyboard.  The display has a thread of its own too: 60 times a second (50 in
+ * Europe) it shows the finished frame and lets the game's wait for the retrace
+ * go.  The mixer is a third, woken every tick the game sets.  The clock is the
+ * host's: tgr_clock counts 46.875 MHz ticks since the start, and while the
+ * window is in the background it stands still. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "host.h"
 #include "plat.h"
-#include "checkrun.h"
 
-#define MAXT 16
-#define EV_MAX 16
-#define MAXTIMERS 16
 #define TICKS_HZ 46875000ull
 #if TGR_REGION_EUR
 #define VI_HZ 50                    /* Europe's PAL console retraces 50 times a second */
@@ -28,47 +22,41 @@
 #define VI_HZ 60
 #endif
 
-typedef struct TThread {
-    TgrThread *os;
-    int id, pri;
-    void (*entry)(void *);
-    void *arg;
-    host_thread *ht;
-    int started;
-} TThread;
-
-typedef struct TTimer {
-    int live;
-    uint64_t due, interval;         /* ticks */
-    TgrMsgQueue *mq;
-    TgrMsg msg;
-} TTimer;
-
-static host_mutex *G;               /* the queues, events, timers, threads */
-static host_cond *s_changed;        /* a queue changed, or the run ended */
-static host_cond *s_wake;           /* the clock thread: a timer was set */
-static TThread s_threads[MAXT];
-static int s_nthreads;
-static TTimer s_timers[MAXTIMERS];
-static struct { TgrMsgQueue *mq; TgrMsg msg; } s_events[EV_MAX];
-static TgrMsgQueue *s_vi_mq;
-static TgrMsg s_vi_msg;
-static uint32_t s_vi_every;
-static volatile uint32_t s_frame;
+static host_mutex *G;               /* the clock's pause, the retrace, the input */
+static host_cond *s_changed;        /* a retrace came, or the run ended */
 static uint64_t s_t0;               /* host ns at tick 0, moved on while paused */
+static uint64_t s_stopped;          /* host ns when the clock stopped, while it is stopped */
+static int s_stopped_on;
+static volatile uint32_t s_frame;   /* retraces so far */
+static uint32_t s_seen;             /* the retrace the game last waited for */
 static int s_finished;
 
-int tgr_check;                     /* TGR_CHECK=1: one thread at a time on a counted clock (checkrun.c) */
 volatile int tgr_paused;            /* set by the host loop while the window is not in front */
 
+/* the clock: host time, in the N64 counter's ticks; the window in the
+ * background stops it, and it goes on from where it stopped */
 static uint64_t now_ticks(void)
 {
-    uint64_t ns = host_ticks_ns() - s_t0;
+    uint64_t h = host_ticks_ns(), ns;
+    host_mutex_lock(G);
+    if (tgr_paused) {
+        if (!s_stopped_on) {
+            s_stopped_on = 1;
+            s_stopped = h;
+        }
+        h = s_stopped;
+    } else if (s_stopped_on) {
+        s_t0 += h - s_stopped;
+        s_stopped_on = 0;
+    }
+    ns = h - s_t0;
+    host_mutex_unlock(G);
     return ns / 1000000000ull * TICKS_HZ + ns % 1000000000ull * TICKS_HZ / 1000000000ull;
 }
 
-uint64_t tgr_count(void) { return tgr_check ? chk_count() : now_ticks(); }
-uint32_t tgr_frame(void) { return tgr_check ? chk_frame() : s_frame; }
+uint64_t tgr_count(void) { return now_ticks(); }
+uint32_t tgr_frame(void) { return s_frame; }
+uint32_t tgr_clock(void) { return (uint32_t)now_ticks(); }
 
 /* TGR_STATS: once a second of retraces, how they kept time and what reached
  * the window: retraces and frames finished, the worst gap between retraces,
@@ -120,384 +108,143 @@ static void stats(void)
     }
 }
 
-void tgr_os_lock(void)   { if (tgr_check) chk_lock(); else host_mutex_lock(G); }
-void tgr_os_unlock(void) { if (tgr_check) chk_unlock(); else host_mutex_unlock(G); }
+/* the input's lock: the host's thread sets the keys the game thread reads */
+void tgr_os_lock(void)   { host_mutex_lock(G); }
+void tgr_os_unlock(void) { host_mutex_unlock(G); }
 
-static TThread *find(TgrThread *t)
-{
-    int i;
-    for (i = 0; i < s_nthreads; i++)
-        if (s_threads[i].os == t)
-            return &s_threads[i];
-    return NULL;
-}
-
-/* ---- message queues: the game's layout, in game memory (the caller holds G) ---- */
-static int mq_send(TgrMsgQueue *mq, TgrMsg msg, int jam)
-{
-    TgrMsg *buf = TGR_PTR(TgrMsg *, mq->msg);
-    if (mq->validCount >= mq->msgCount)
-        return 0;
-    if (jam) {
-        mq->first = (mq->first + mq->msgCount - 1) % mq->msgCount;
-        buf[mq->first] = msg;
-    } else {
-        buf[(mq->first + mq->validCount) % mq->msgCount] = msg;
-    }
-    mq->validCount++;
-    host_cond_broadcast(s_changed);
-    return 1;
-}
-
-static int mq_recv(TgrMsgQueue *mq, TgrMsg *out)
-{
-    TgrMsg *buf = TGR_PTR(TgrMsg *, mq->msg);
-    if (mq->validCount == 0)
-        return 0;
-    if (out)
-        *out = buf[mq->first];
-    mq->first = (mq->first + 1) % mq->msgCount;
-    mq->validCount--;
-    host_cond_broadcast(s_changed);
-    return 1;
-}
-
-/* an event happening now: its queue gets its message (a full queue drops
- * it, as the N64's did); the caller holds G */
-void tgr_event(int ev)
-{
-    if (tgr_check) {
-        chk_event(ev);
-        return;
-    }
-    if (ev >= 0 && ev < EV_MAX && s_events[ev].mq)
-        mq_send(s_events[ev].mq, s_events[ev].msg, 0);
-}
-
-/* what the platform delivers when it has done the work: now, in order */
-void tgr_post_event(int event)
-{
-    if (tgr_check) {
-        chk_post_event(event);
-        return;
-    }
-    host_mutex_lock(G);
-    tgr_event(event);
-    host_mutex_unlock(G);
-}
-
-void tgr_post_mesg(TgrMsgQueue *mq, TgrMsg msg)
-{
-    if (tgr_check) {
-        chk_post_mesg(mq, msg);
-        return;
-    }
-    host_mutex_lock(G);
-    mq_send(mq, msg, 0);
-    host_mutex_unlock(G);
-}
-
-/* ---- the clock thread: retraces and timers ----------------------------------- */
+/* ---- the display's thread: the retrace ---------------------------------------- */
 static void retrace(void)
 {
     s_frame++;
-    tgr_vi_retrace();                           /* the controllers sampled, the frame shown */
+    tgr_gfx_present();                          /* the finished frame shown */
     stats();
     host_mutex_lock(G);
-    if (g_tgr.frames && s_frame >= (uint32_t)g_tgr.frames) {
+    if (g_tgr.frames && s_frame >= (uint32_t)g_tgr.frames)
         s_finished = 1;
-        host_cond_broadcast(s_changed);
-        host_mutex_unlock(G);
-        return;
-    }
-    if (s_vi_mq && s_frame % (s_vi_every ? s_vi_every : 1) == 0)
-        mq_send(s_vi_mq, s_vi_msg, 0);
-    tgr_event(TGR_EVENT_VI);
+    host_cond_broadcast(s_changed);
     host_mutex_unlock(G);
 }
 
-static void *clock_main(void *v)
+static void *vsync_main(void *v)
 {
     (void)v;
     host_thread_interactive();
-    host_mutex_lock(G);
     while (!s_finished) {
-        uint64_t next_vi = (uint64_t)(s_frame + 1) * TICKS_HZ / VI_HZ, next = next_vi, now;
-        int i;
+        uint64_t next = (uint64_t)(s_frame + 1) * TICKS_HZ / VI_HZ, now = now_ticks();
         if (tgr_paused) {
-            /* the window is in the background: the N64's time stands still */
-            uint64_t at = host_ticks_ns();
-            host_mutex_unlock(G);
-            while (tgr_paused && !s_finished)
-                host_sleep_ms(10);
-            host_mutex_lock(G);
-            s_t0 += host_ticks_ns() - at;
+            host_sleep_ms(10);                  /* in the background: time stands still */
             continue;
         }
-        for (i = 0; i < MAXTIMERS; i++)
-            if (s_timers[i].live && s_timers[i].due < next)
-                next = s_timers[i].due;
-        now = now_ticks();
-        if (now > next_vi + TICKS_HZ / 5) {
-            /* fell behind by more than 200 ms (the host stalled): the N64's
-               time stood still meanwhile, rather than racing to catch up */
-            s_t0 += (now - next_vi) * 1000000000ull / TICKS_HZ;
+        if (now > next + TICKS_HZ / 5) {
+            /* fell behind by more than 200 ms (the host stalled): time stood
+               still meanwhile, rather than racing to catch up */
+            host_mutex_lock(G);
+            s_t0 += (now - next) * 1000000000ull / TICKS_HZ;
+            host_mutex_unlock(G);
             continue;
         }
         if (now < next) {
             uint32_t ms = (uint32_t)((next - now) * 1000ull / TICKS_HZ);
             if (ms > 1)
-                host_cond_wait(s_wake, G, ms - 1);       /* to within a millisecond, */
-            else {
-                host_mutex_unlock(G);
-                while (now_ticks() < next)               /* then waited out exactly */
+                host_sleep_ms(ms - 1);          /* to within a millisecond, */
+            else
+                while (now_ticks() < next && !tgr_paused)   /* then waited out exactly */
                     ;
-                host_mutex_lock(G);
-            }
             continue;
         }
-        for (i = 0; i < MAXTIMERS; i++) {
-            TTimer *t = &s_timers[i];
-            if (t->live && t->due <= now) {
-                mq_send(t->mq, t->msg, 0);
-                if (t->interval)
-                    t->due += t->interval;
-                else
-                    t->live = 0;
-            }
-        }
-        if (now >= next_vi) {
-            host_mutex_unlock(G);
-            retrace();
-            host_mutex_lock(G);
-        }
+        retrace();
     }
-    host_mutex_unlock(G);
     return NULL;
 }
 
-/* ---- the calls ---------------------------------------------------------------- */
-/* the only part of libultra's start-up the game can see: the clock's rate is
- * the count's, 3/4 of the CPU's (initialize.c) */
-void tgr_os_init(void)
+/* the game waits for the next retrace; one that came while it was busy is
+ * waiting for it (at most one: a retrace the game missed is gone) */
+void tgr_retrace_wait(void)
 {
-    extern unsigned long long tgr_clock_rate;
-    tgr_clock_rate = tgr_clock_rate * 3 / 4;
+    host_mutex_lock(G);
+    while (s_finished || s_seen == s_frame)     /* a finished run holds the game here */
+        host_cond_wait(s_changed, G, 0xFFFFFFFFu);
+    s_seen = s_frame;
+    host_mutex_unlock(G);
 }
 
-static void *thread_main(void *v)
+/* ---- the mixer's tick ---------------------------------------------------------- */
+static uint64_t s_tick_len, s_tick_t0, s_tick_done;
+static void (*s_mixer)(void *);
+
+/* the mixer's period, counted from now */
+void tgr_audio_tick(uint32_t usec)
 {
-    TThread *t = (TThread *)v;
+    s_tick_len = (uint64_t)usec * TICKS_HZ / 1000000ull;
+    s_tick_t0 = now_ticks();
+    s_tick_done = 0;
+}
+
+/* the mixer's next tick: the one it is owed, at once; if it ran more than two
+ * ticks late, the others are gone */
+void tgr_audio_wait(void)
+{
+    for (;;) {
+        uint64_t now = now_ticks(), owed = (now - s_tick_t0) / s_tick_len, at;
+        uint32_t ms;
+        if (owed > s_tick_done + 2)
+            s_tick_done = owed - 2;
+        if (owed > s_tick_done) {
+            s_tick_done++;
+            return;
+        }
+        at = s_tick_t0 + (s_tick_done + 1) * s_tick_len;
+        ms = (uint32_t)((at - now) * 1000ull / TICKS_HZ);
+        host_sleep_ms(ms ? ms : 1);
+    }
+}
+
+static void *audio_main(void *v)
+{
+    (void)v;
     host_thread_interactive();
-    t->entry(t->arg);
-    fprintf(stderr, "tgr: thread %d returned from its entry function\n", t->id);
+    s_mixer(NULL);
+    fprintf(stderr, "tgr: the mixer returned\n");
     abort();
 }
 
-void tgr_thread_new(TgrThread *t, TgrId id, void (*entry)(void *), void *arg, void *sp, TgrPri pri)
+void tgr_audio_start(void (*mixer)(void *))
 {
-    TThread *th;
-    (void)sp;                       /* (the N64's stack: the host thread brings its own) */
-    if (tgr_check) {
-        chk_thread_new(t, id, entry, arg, pri);
-        return;
-    }
-    host_mutex_lock(G);
-    th = find(t);
-    if (!th) {
-        if (s_nthreads == MAXT) {
-            fprintf(stderr, "tgr: too many threads\n");
-            abort();
-        }
-        th = &s_threads[s_nthreads++];
-        memset(th, 0, sizeof *th);
-    }
-    th->os = t;
-    th->id = id;
-    th->pri = pri;
-    th->entry = entry;
-    th->arg = arg;
-    host_mutex_unlock(G);
+    s_mixer = mixer;
+    host_thread_start(audio_main, NULL);
 }
-
-void tgr_thread_start(TgrThread *t)
-{
-    TThread *th;
-    if (tgr_check) {
-        chk_thread_start(t);
-        return;
-    }
-    host_mutex_lock(G);
-    th = find(t);
-    if (th && !th->started) {
-        th->started = 1;
-        th->ht = host_thread_start(thread_main, th);
-    }
-    host_mutex_unlock(G);
-}
-
-void tgr_thread_pri(TgrThread *t, TgrPri pri)
-{
-    TThread *th;
-    if (tgr_check) {
-        chk_thread_pri(t, pri);
-        return;
-    }
-    host_mutex_lock(G);
-    th = t ? find(t) : NULL;
-    if (th)
-        th->pri = pri;
-    host_mutex_unlock(G);
-}
-
-/* the idle thread's rest: the N64's spun when nothing else could run */
-void tgr_thread_idle(void)
-{
-    for (;;)
-        host_sleep_ms(1000000);
-}
-
-void tgr_mq_init(TgrMsgQueue *mq, TgrMsg *msg, int32_t count)
-{
-    mq->mtqueue = TGR_VA(802A6230);       /* libultra's empty thread queue, as n64box sets it */
-    mq->fullqueue = TGR_VA(802A6230);
-    mq->validCount = 0;
-    mq->first = 0;
-    mq->msgCount = count;
-    mq->msg = tgr_addr32(msg);
-}
-
-static int32_t send(TgrMsgQueue *mq, TgrMsg msg, int32_t flag, int jam)
-{
-    host_mutex_lock(G);
-    while (!mq_send(mq, msg, jam)) {
-        if (flag != TGR_BLOCK || s_finished) {
-            host_mutex_unlock(G);
-            return -1;
-        }
-        host_cond_wait(s_changed, G, 0xFFFFFFFFu);
-    }
-    host_mutex_unlock(G);
-    return 0;
-}
-
-int32_t tgr_mq_send(TgrMsgQueue *mq, TgrMsg msg, int32_t flag) { return tgr_check ? chk_mq_send(mq, msg, flag) : send(mq, msg, flag, 0); }
-int32_t tgr_mq_jam(TgrMsgQueue *mq, TgrMsg msg, int32_t flag)  { return tgr_check ? chk_mq_jam(mq, msg, flag) : send(mq, msg, flag, 1); }
-
-int32_t tgr_mq_recv(TgrMsgQueue *mq, TgrMsg *msg, int32_t flag)
-{
-    if (tgr_check)
-        return chk_mq_recv(mq, msg, flag);
-    host_mutex_lock(G);
-    while (!mq_recv(mq, msg)) {
-        if (flag != TGR_BLOCK) {
-            host_mutex_unlock(G);
-            return -1;
-        }
-        while (s_finished)          /* the run is over: the game's threads stop here */
-            host_cond_wait(s_changed, G, 0xFFFFFFFFu);
-        host_cond_wait(s_changed, G, 0xFFFFFFFFu);
-    }
-    host_mutex_unlock(G);
-    return 0;
-}
-
-void tgr_event_mq(TgrEvent e, TgrMsgQueue *mq, TgrMsg msg)
-{
-    if (tgr_check) {
-        chk_event_mq(e, mq, msg);
-        return;
-    }
-    host_mutex_lock(G);
-    if (e < EV_MAX) {
-        s_events[e].mq = mq;
-        s_events[e].msg = msg;
-    }
-    host_mutex_unlock(G);
-}
-
-void tgr_retrace_mq(TgrMsgQueue *mq, TgrMsg msg, uint32_t retraceCount)
-{
-    if (tgr_check) {
-        chk_retrace_mq(mq, msg, retraceCount);
-        return;
-    }
-    host_mutex_lock(G);
-    s_vi_mq = mq;
-    s_vi_msg = msg;
-    s_vi_every = retraceCount;
-    host_mutex_unlock(G);
-}
-
-uint32_t tgr_clock(void) { return (uint32_t)tgr_count(); }
-
-int32_t tgr_timer(TgrTimer *t, TgrTime countdown, TgrTime interval, TgrMsgQueue *mq, TgrMsg msg)
-{
-    int i;
-    (void)t;
-    if (tgr_check) {
-        chk_timer(countdown, interval, mq, msg);
-        return 0;
-    }
-    host_mutex_lock(G);
-    for (i = 0; i < MAXTIMERS; i++)
-        if (!s_timers[i].live)
-            break;
-    if (i == MAXTIMERS) {
-        fprintf(stderr, "tgr: too many timers\n");
-        abort();
-    }
-    s_timers[i].live = 1;
-    s_timers[i].due = now_ticks() + (countdown > 0 ? (uint64_t)countdown : 1);
-    s_timers[i].interval = (uint64_t)interval;
-    s_timers[i].mq = mq;
-    s_timers[i].msg = msg;
-    host_cond_broadcast(s_wake);
-    host_mutex_unlock(G);
-    return 0;
-}
-
-TgrAddr tgr_faulted_thread(void) { return 0; }
 
 /* ---- the run ------------------------------------------------------------------- */
 static void (*s_boot)(void);
 
-static void *boot_main(void *v)
+static void *game_main(void *v)
 {
     (void)v;
-    s_boot();                       /* starts the idle thread, which starts the rest */
-    return NULL;
+    host_thread_interactive();
+    s_boot();
+    fprintf(stderr, "tgr: the game returned\n");
+    abort();
 }
 
+/* the game on a host thread of its own, and the display's */
 void tgr_os_start(void (*boot)(void))
 {
-    const char *c = getenv("TGR_CHECK");
-    if (c && atoi(c)) {
-        tgr_check = 1;
-        chk_start(boot);
-        return;
-    }
     G = host_mutex_new();
     s_changed = host_cond_new();
-    s_wake = host_cond_new();
     s_boot = boot;
     s_t0 = host_ticks_ns();
-    host_thread_start(clock_main, NULL);
-    host_thread_start(boot_main, NULL);
+    host_thread_start(vsync_main, NULL);
+    host_thread_start(game_main, NULL);
 }
 
 /* 1 once the run is over (--frames reached) */
 int tgr_os_finished(void)
 {
-    return tgr_check ? chk_finished() : s_finished;
+    return s_finished;
 }
 
 void tgr_os_wait(void)
 {
-    if (tgr_check) {
-        chk_wait();
-        return;
-    }
     host_mutex_lock(G);
     while (!s_finished)
         host_cond_wait(s_changed, G, 0xFFFFFFFFu);

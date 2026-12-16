@@ -119,7 +119,7 @@ its definition exactly (`tools/abicheck.py`, `tools/protofix.py`).
 
 | | |
 |---|---|
-| `platform/os/` | libultra's API, natively: threads (one runs at a time, scheduled at OS calls, as the VR4300 ran them), message queues and events, the video retrace, PI DMA from the cartridge's data built into the executable, the controllers and Controller Pak, timers, RCP tasks |
+| `platform/os/` | what the game asks of the machine, natively: the game on a host thread of its own calling its frame, input and drawing steps directly, the display's retrace thread (60 a second) the game's frame waits on, the mixer's thread on its own tick, the cartridge's data (built into the executable) copied straight to where the game wants it, the controllers read straight into the game's pad state, the Controller Pak and EEPROM, the host clock |
 | `platform/gfx/` | the drawer: it runs the list of typed drawing commands the game builds each frame (`include/tgr/gbi.h`: an operation and its operands, native pointers, no packed words), transforming and lighting the vertices and decoding each texture from the game's own image, onto a renderer with the combiner and blender state. The game's data lists (the cartridge's models, F3DEX words) are read into commands once each, as a model file is read |
 | `platform/render/` | renderers behind `rdr.h`: Metal (draws at the window's resolution: the frame scaled to the largest area of its shape the window holds, the N64's 4:3 or the whole window when a race fills it, `TGR_SCALE` without a window; 4x multisampling stands in for the RDP's coverage, alpha to coverage for texture edges, the VI's gamma), soft (the N64's own resolution, the reference: 8-sample coverage kept per pixel, 5-bit colour dithered as the RDP dithers, and the VI's anti-aliasing, dither filter, divot filter and gamma on each finished frame), null (headless) |
 | `platform/audio/` | the sound mixer: once a wake-up the music player (`src/audio/music.c`) calls `BrMixBlock`, which mixes the music and effects voices over the time elapsed straight into floats for the host's output (`out.c`: the sinc resampler to the device's rate); no buffer shared with an audio interface |
@@ -165,14 +165,20 @@ this port with its own files and changes over it (`ports/remastered/tree.sh`):
 a race that fills a window of any shape, Boss Rally's engine running the
 races, the iPhone's touch controls. None of that is here.
 
-Time is the console's: 60 retraces a second against the wall clock, the
-N64's count advancing exactly a retrace's worth (781,250) each, and audio
+Time is the host's: 60 retraces a second against the wall clock, the
+clock counting the N64 counter's 46.875 MHz ticks (781,250 a retrace), and audio
 mixed for the time that has passed at each wake-up of the mixer's thread, played
 60 ms behind, trimmed by up to 0.2% to the output device's clock. `TGR_STATS=1` reports, each second, the
 retraces and the N64 time they covered, frames drawn (and, with the Metal renderer, how many the screen showed), the worst gap between
 retraces, the time spent presenting and the audio buffered.
 
 ## Verification
+
+The port's counted-clock check mode (`TGR_CHECK=1`, one game thread at a time
+on a virtual clock) and its per-retrace trace (`--trace`) are gone with the N64
+OS model they ran on, so the tools below that drive them (`suite.py`,
+`streamcmp.py`, `lockstep.py`, the `TGR_CHECK` run in Regions) no longer run
+against the port as it is.
 
 `tools/tgrally/n64box.py` runs the original ROM headless (the CPU under Unicorn,
 the OS modelled exactly as the platform layer implements it: one game

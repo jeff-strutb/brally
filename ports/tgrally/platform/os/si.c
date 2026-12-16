@@ -1,9 +1,10 @@
-/* si.c: the controllers, the Controller Pak and the Rumble Pak.
+/* si.c: the controllers, the Controller Pak, the Rumble Pak and the
+ * cartridge's EEPROM.
  *
- * Input is either a script (n64box's format: `frame buttons [x y]` lines,
- * `p2 ...` for port 2, `pak`, `rumble`, `frames N`) or the host's keyboard
- * and game pad.  The pads are sampled once per retrace, so a run reads the
- * same input at the same frames as the original under n64box. */
+ * Input is either a script (`frame buttons [x y]` lines, `p2 ...` for port 2,
+ * `pak`, `rumble`, `frames N`) or the host's keyboard and game pad.  The
+ * game's read of the pads takes the host's state (or the script's, at the
+ * retrace it is on) straight into its pad state. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -398,6 +399,8 @@ static void n64_stick(float fx, float fy, int *ox, int *oy)
     *oy = (int)lroundf(fy * k);
 }
 
+/* the pads' state for the frame the game is on (a script's at the retrace
+ * `frame`; else the keyboard and the game pad as they are now) */
 void tgr_input_frame(uint32_t frame)
 {
     int p, i;
@@ -465,33 +468,25 @@ void tgr_input_frame(uint32_t frame)
     }
 }
 
-/* ---- libultra ---------------------------------------------------------------- */
-int32_t tgr_pad_init(TgrMsgQueue *mq, uint8_t *bitpattern, TgrPadStatus *status)
+/* ---- the controllers ---------------------------------------------------------- */
+int32_t tgr_pad_init(uint8_t *bitpattern, TgrPadStatus *status)
 {
     int i;
-    (void)mq;
     *bitpattern = (uint8_t)((1 << s_pads) - 1);
     for (i = 0; i < 4; i++) {
-        status[i].type = i < s_pads ? 0x0500 : 0;     /* n64box's bytes 05 00 */
+        status[i].type = i < s_pads ? 0x0500 : 0;     /* a standard controller */
         status[i].status = 0;
         status[i].errnum = i < s_pads ? 0 : 8;
     }
     return 0;
 }
 
-int32_t tgr_pad_read(TgrMsgQueue *mq)
-{
-    (void)mq;
-    tgr_post_event(TGR_EVENT_SI);
-    return 0;
-}
-
-void tgr_pad_get(TgrPad *pad)
+/* all four pads, as they are now */
+void tgr_pad_read(TgrPad *pad)
 {
     int i;
     tgr_os_lock();
-    if (s_scripted)
-        tgr_input_frame(tgr_frame());   /* the script's input at this frame, as n64box reads it */
+    tgr_input_frame(tgr_frame());
     for (i = 0; i < 4; i++) {
         if (i < s_pads) {
             pad[i].button = s_now[i].b;
@@ -507,19 +502,17 @@ void tgr_pad_get(TgrPad *pad)
 }
 
 /* ---- the Controller Pak: absent unless a script plugs one in -------------------- */
-int32_t tgr_pak_present(TgrMsgQueue *mq, uint8_t *pattern)
+int32_t tgr_pak_present(uint8_t *pattern)
 {
-    (void)mq;
     *pattern = (s_pak || s_rumble) ? 1 : 0;
     return 0;
 }
 
-int32_t tgr_pak_open(TgrMsgQueue *mq, TgrPak *pfs, int32_t channel)
+int32_t tgr_pak_open(TgrPak *pfs, int32_t channel)
 {
     if (!s_pak)
         return s_rumble ? TGR_PAK_ID_FATAL : TGR_PAK_NONE;
     pfs->status = 0;
-    pfs->queue = tgr_addr32(mq);
     pfs->channel = channel;
     {
         int i;
@@ -529,12 +522,12 @@ int32_t tgr_pak_open(TgrMsgQueue *mq, TgrPak *pfs, int32_t channel)
     return 0;
 }
 
-int32_t tgr_pak_open_new(TgrMsgQueue *mq, TgrPak *pfs, int32_t channel) { return tgr_pak_open(mq, pfs, channel); }
+int32_t tgr_pak_open_new(TgrPak *pfs, int32_t channel) { return tgr_pak_open(pfs, channel); }
 int32_t tgr_pak_repair(TgrPak *pfs) { (void)pfs; return s_pak ? 0 : TGR_PAK_NONE; }
 int32_t tgr_pak_check(TgrPak *pfs) { (void)pfs; return s_pak ? 0 : TGR_PAK_NONE; }
 
-/* the pak's notes: in a scripted run an empty pak whose saves last the run
- * (as n64box models it); in play, a pak kept in a file in the host's save
+/* the pak's notes: in a scripted run an empty pak whose saves last the run;
+ * in play, a pak kept in a file in the host's save
  * folder, written after every change */
 #define PAK_BYTES (123 * 256)
 #define PAK_NOTES 16
@@ -631,9 +624,8 @@ static int pak_load(const char *path)
  * Europe's and Japan's cartridges carry a 4 Kbit EEPROM (64 blocks of 8
  * bytes) for the settings.  In play it is <save folder>/eeprom.bin; in a
  * scripted run TGR_EEPROM_FILE, else a blank part that is not kept.  A blank
- * part reads 0xFF, as n64box models it.  libultra's osEepromLongRead and
- * LongWrite wait 12 ms on a timer after each block; so do these, so the game's clock
- * runs as on the console. */
+ * part reads 0xFF.  The part takes 12 ms a block, read or written; so do these,
+ * so the game's clock runs as on the console. */
 #define EEP_BLOCKS 64
 static uint8_t s_eep[EEP_BLOCKS * 8];
 static char s_eep_path[1024];
@@ -675,27 +667,20 @@ static void eep_save(void)
         host_rename(tmp, s_eep_path);
 }
 
-int32_t tgr_eeprom_probe(TgrMsgQueue *mq)
+int32_t tgr_eeprom_probe(void)
 {
-    (void)mq;
     eep_init();
     return 1;
 }
 
-/* the part's 12 ms after each block (libultra's long read and write) */
+/* the part's 12 ms after each block */
 static void eep_wait(void)
 {
-    static TgrMsgQueue q;
-    static TgrMsg qmsg[1];
-    static TgrTimer t;
-    tgr_mq_init(&q, qmsg, 1);
-    tgr_timer(&t, (TgrTime)(12000 * tgr_clock_rate / 1000000), 0, &q, 0);
-    tgr_mq_recv(&q, NULL, TGR_BLOCK);
+    host_sleep_ms(12);
 }
 
-int32_t tgr_eeprom_long_read(TgrMsgQueue *mq, uint8_t address, uint8_t *buffer, int32_t length)
+int32_t tgr_eeprom_long_read(uint8_t address, uint8_t *buffer, int32_t length)
 {
-    (void)mq;
     eep_init();
     if (address > EEP_BLOCKS)
         return -1;
@@ -710,9 +695,8 @@ int32_t tgr_eeprom_long_read(TgrMsgQueue *mq, uint8_t address, uint8_t *buffer, 
     return 0;
 }
 
-int32_t tgr_eeprom_long_write(TgrMsgQueue *mq, uint8_t address, uint8_t *buffer, int32_t length)
+int32_t tgr_eeprom_long_write(uint8_t address, uint8_t *buffer, int32_t length)
 {
-    (void)mq;
     eep_init();
     if (address > EEP_BLOCKS)
         return -1;
@@ -884,12 +868,11 @@ int32_t tgr_pak_stat(TgrPak *pfs, int32_t file_no, TgrPakFile *st)
 }
 
 /* ---- the Rumble Pak ------------------------------------------------------------ */
-int32_t tgr_rumble_open(TgrMsgQueue *mq, TgrPak *pfs, int32_t channel)
+int32_t tgr_rumble_open(TgrPak *pfs, int32_t channel)
 {
     if (!s_rumble || channel != 0)
         return TGR_PAK_NONE;
     pfs->status = 0;
-    pfs->queue = tgr_addr32(mq);
     pfs->channel = 0;
     pfs->activebank = 0xFF;
     return 0;

@@ -9,7 +9,6 @@ void BrRaceTick(void);
 int BrModeIs(void (*mode)(void));
 extern int D_8026FF10;                  /* the race is paused */
 extern int D_8026FF18;
-extern int D_80272D48[6];               /* the controller message queue */
 extern short D_802A4BE8;                /* rumble is on */
 extern short D_802A4BEC[2];             /* each player's effect is running */
 extern short D_802A4BF0[2];             /* the motor is on */
@@ -55,7 +54,7 @@ void BrRumbleUpdate(int arg0)
       if (D_802A4BE8 != 0) {
         D_802A4BEC[i] = 0;
         D_8031B1E8[i] = 0;
-        if (tgr_rumble_open(D_80272D48, &D_8031A3F8[i], i) == 0) {
+        if (tgr_rumble_open(&D_8031A3F8[i], i) == 0) {
           D_8031B1E8[i] = 1;
           tgr_rumble_off(&D_8031A3F8[i]);
         }
@@ -97,7 +96,7 @@ void BrRumbleUpdate(int arg0)
   if (k == 0 && D_802A4BE8 != 0) {
     for (i = 0; i != 2; i++) {
       D_8031B1E8[i] = 0;
-      if (tgr_rumble_open(D_80272D48, &D_8031A3F8[i], i) == 0) {
+      if (tgr_rumble_open(&D_8031A3F8[i], i) == 0) {
         D_8031B1E8[i] = 1;
       }
     }

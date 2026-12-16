@@ -9,7 +9,6 @@
 extern short D_802A4BE8;
 extern Gfx *D_8028A858;                 /* the display list */
 extern int D_802724F0;                  /* the last Controller Pak status */
-extern char D_80272D48[];               /* the serial message queue */
 extern int D_8028AAB0;                  /* the screen width */
 extern int D_8028AAB4;                  /* and height */
 extern BrImage D_8028CB40;              /* the backdrop */
@@ -173,7 +172,7 @@ void BrPakManager(void)
     BrFrameEnd();
     D_8028A884 = 0;
 #endif
-    tgr_pak_present(D_80272D48, &pattern);
+    tgr_pak_present(&pattern);
     if ((pattern & 1) == 0) {
       BrModeSet(BrFrontReturnToTitle);
       D_8028DD94 = 0;
@@ -322,9 +321,9 @@ void BrPakManager(void)
 #endif
   switch (D_8036A270) {
   case 0:
-    D_802724F0 = tgr_pak_open_new(D_80272D48, &D_80369EC0[0], 0);
+    D_802724F0 = tgr_pak_open_new(&D_80369EC0[0], 0);
     if (D_802724F0 != 0 && D_802724F0 == 10) {
-      if (tgr_rumble_open(D_80272D48, &D_8031A3F8[0], 0) == 0) {
+      if (tgr_rumble_open(&D_8031A3F8[0], 0) == 0) {
         D_802724F0 = 0;
         BrModeSet(BrFrontReturnToTitle);
         D_802A4BE8 = 1;
@@ -332,7 +331,7 @@ void BrPakManager(void)
       }
       D_802724F0 = tgr_pak_repair(&D_80369EC0[0]);
       if (D_802724F0 == 0) {
-        tgr_pak_open_new(D_80272D48, &D_80369EC0[0], 0);
+        tgr_pak_open_new(&D_80369EC0[0], 0);
       }
     }
     if (D_802724F0 == 0) {

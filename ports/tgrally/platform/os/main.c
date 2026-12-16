@@ -1,7 +1,7 @@
-/* main.c: the process.  What the N64 did from power-on: the cartridge's data
- * put in place (here: built into the executable or read from romdata.bin,
- * os/romdata.c, and lifted into the arena), then the game's entry point, BrBoot, on the first game
- * thread; the host's own thread runs the window, input and presentation. */
+/* main.c: the process.  The cartridge's data put in place (built into the
+ * executable or read from romdata.bin, os/romdata.c, and lifted into the
+ * arena), then the game's entry point, BrBoot, on the game's thread; the
+ * host's own thread runs the window and the keyboard. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,7 +32,7 @@ void tgr_log(const char *fmt, ...)
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: tgrally [--headless] [--frames N] [--script FILE] [--trace FILE]\n"
+            "usage: tgrally [--headless] [--frames N] [--script FILE]\n"
             "               [--shots DIR --shot-at F1,F2,...]\n");
     exit(2);
 }
@@ -44,7 +44,6 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--headless")) g_tgr.headless = 1;
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) g_tgr.frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--script") && i + 1 < argc) g_tgr.script = argv[++i];
-        else if (!strcmp(argv[i], "--trace") && i + 1 < argc) g_tgr.trace = argv[++i];
         else if (!strcmp(argv[i], "--shots") && i + 1 < argc) g_tgr.shot_dir = argv[++i];
         else if (!strcmp(argv[i], "--shot-at") && i + 1 < argc) g_tgr.shot_at = argv[++i];
         else usage();

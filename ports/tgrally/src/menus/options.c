@@ -29,7 +29,6 @@ void BrDemoRaceStartB(void);
 #if TGR_REGION_EUR || TGR_REGION_JPN
 void BrOptionsEepromSave(void);
 extern unsigned char *D_80272500;      /* the paint shop's data buffer */
-extern TgrMsgQueue D_80272D48;          /* the SI message queue */
 extern short D_802A4BE8;               /* the SI is free for the pak code */
 #endif
 extern int D_80271FA0;
@@ -307,10 +306,10 @@ int BrOptionsEepromLoad(void)
   p2 = (int *)(data + 0x128);
   n = (data - D_80272500 + 0x14f) & ~7;
   D_802A4BE8 = 0;
-  if (tgr_eeprom_probe(&D_80272D48) == 0) {
+  if (tgr_eeprom_probe() == 0) {
     goto fail;
   }
-  if (tgr_eeprom_long_read(&D_80272D48, 0, D_80272500, n) != 0) {
+  if (tgr_eeprom_long_read(0, D_80272500, n) != 0) {
     goto fail;
   }
   memcpy(&stored, D_80272500, 4);
@@ -361,8 +360,8 @@ void BrOptionsEepromSave(void)
   p2 = (int *)(data + 0x128);
   n = (data - D_80272500 + 0x14f) & ~7;
   D_802A4BE8 = 0;
-  if (tgr_eeprom_probe(&D_80272D48) != 0) {
-    if (tgr_eeprom_long_read(&D_80272D48, 0, D_80272500, n) == 0) {
+  if (tgr_eeprom_probe() != 0) {
+    if (tgr_eeprom_long_read(0, D_80272500, n) == 0) {
       memcpy(&sum, D_80272500, 4);
       check = 0xBFED812;
       for (i = 4; i < n; i++) {
@@ -401,7 +400,7 @@ void BrOptionsEepromSave(void)
       tgr_print("checksum is (%08x/%02x%02x%02x%02x) (%d)\n", sum,
                    D_80272500[0], D_80272500[1], D_80272500[2], D_80272500[3], n);
 #endif
-      tgr_eeprom_long_write(&D_80272D48, 0, D_80272500, n);
+      tgr_eeprom_long_write(0, D_80272500, n);
     }
   }
   D_802A4BE8 = 1;

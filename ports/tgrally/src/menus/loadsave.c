@@ -30,7 +30,6 @@ extern TgrPak D_8031A3F8[4];     /* the Rumble Pak's, one per port */
 extern unsigned char D_803163E0[2][32];  /* the id of the pak last used on each port */
 extern unsigned char D_80316420[2];          /* a pak has been used on the port (ports 2-3 run on into the statics) */
 extern unsigned char D_8031B1E8[4];      /* the port has a Rumble Pak */
-extern char D_80272D48[];       /* the serial interface's message queue */
 
 extern short D_802A4BE8;        /* a mode change is under way */
 extern int D_80271FA8;          /* the port of the controlling pad */
@@ -430,7 +429,7 @@ void BrLoadSaveScreen(void)
     break;
   case 4:                       /* the Game Pak's EEPROM: load, or save */
     D_802724FC = 0;
-    if (jpn_D_80316D38 == 0 && tgr_eeprom_probe((TgrMsgQueue *)D_80272D48) == 0) {
+    if (jpn_D_80316D38 == 0 && tgr_eeprom_probe() == 0) {
       D_802724F0 = 1;
       D_80272554 = 15;
       break;
@@ -439,7 +438,7 @@ void BrLoadSaveScreen(void)
     p2 = (int *)(data + 0x128);
     len = (data - D_80272500 + 0x14f) & ~7;
     if (jpn_D_80316D38 == 0) {
-      if (tgr_eeprom_long_read((TgrMsgQueue *)D_80272D48, 0, D_80272500, len) != 0 &&
+      if (tgr_eeprom_long_read(0, D_80272500, len) != 0 &&
           ((mode = items[D_80272550].kind) == 6 || mode == 8)) {
         D_802724F0 = 5;
         D_80272554 = 15;
@@ -531,7 +530,7 @@ void BrLoadSaveScreen(void)
       memcpy(D_80272500, &sum, 4);
       DBG(("checksum is (%08x/%02x%02x%02x%02x) (%d)\n", sum, D_80272500[0], D_80272500[1],
            D_80272500[2], D_80272500[3], len));
-      if (tgr_eeprom_long_write((TgrMsgQueue *)D_80272D48, 0, D_80272500, len) != 0) {
+      if (tgr_eeprom_long_write(0, D_80272500, len) != 0) {
         D_802724F0 = 5;
         D_80272554 = 15;
       } else {
@@ -542,7 +541,7 @@ void BrLoadSaveScreen(void)
     break;
   case 5:                       /* erase: both seasons afresh, written to the EEPROM */
     D_802724FC = 0;
-    if (tgr_eeprom_probe((TgrMsgQueue *)D_80272D48) == 0) {
+    if (tgr_eeprom_probe() == 0) {
       D_802724F0 = 1;
       D_80272554 = 15;
     } else {
@@ -574,7 +573,7 @@ void BrLoadSaveScreen(void)
       tgr_print("checksum is (%08x/%02x%02x%02x%02x) (%d)\n", s, D_80272500[0], D_80272500[1],
                    D_80272500[2], D_80272500[3], n);
 #endif
-      if (tgr_eeprom_long_write((TgrMsgQueue *)D_80272D48, 0, D_80272500, n) != 0) {
+      if (tgr_eeprom_long_write(0, D_80272500, n) != 0) {
         D_802724F0 = 5;
         D_80272554 = 15;
       } else {
@@ -583,7 +582,7 @@ void BrLoadSaveScreen(void)
     }
     break;
   case 7:                       /* probe the pak */
-    tgr_pak_present(D_80272D48, &pakBits);
+    tgr_pak_present(&pakBits);
     if ((pakBits & (1 << D_80271FA8)) == 0) {
       D_802724F0 = 1;
       D_80272554 = 15;
@@ -591,10 +590,10 @@ void BrLoadSaveScreen(void)
 #if TGR_REGION_EUR
       tgr_print("\nInitializing controller pak...\n");
 #endif
-      D_802724F0 = tgr_pak_open_new(D_80272D48, PFS, D_80271FA8);
+      D_802724F0 = tgr_pak_open_new(PFS, D_80271FA8);
       if (D_802724F0 != 0) {
         if (D_802724F0 == 10) {
-          if (tgr_rumble_open(D_80272D48, &D_8031A3F8[D_80271FA8], D_80271FA8) == 0) {
+          if (tgr_rumble_open(&D_8031A3F8[D_80271FA8], D_80271FA8) == 0) {
             tgr_rumble_off(&D_8031A3F8[D_80271FA8]);
             D_802724F0 = 9999;
             D_802724FC = 1;
@@ -1505,7 +1504,7 @@ void BrLoadSaveScreen(void)
         D_80272554 = 1;
       }
       D_802724FC = 0;
-      if (tgr_rumble_open(D_80272D48, &D_8031A3F8[D_80271FA8], D_80271FA8) == 0) {
+      if (tgr_rumble_open(&D_8031A3F8[D_80271FA8], D_80271FA8) == 0) {
         D_8031B1E8[D_80271FA8] = 1;
       }
     }
@@ -1746,16 +1745,16 @@ void BrLoadSaveScreen(void)
     }
     break;
   case 4:                       /* probe the pak */
-    tgr_pak_present(D_80272D48, &pakBits);
+    tgr_pak_present(&pakBits);
     if ((pakBits & (1 << D_80271FA8)) == 0) {
       D_802724F0 = 1;
       D_80272554 = 12;
     } else {
       tgr_print("\nInitializing controller pak...\n");
-      D_802724F0 = tgr_pak_open_new(D_80272D48, PFS, D_80271FA8);
+      D_802724F0 = tgr_pak_open_new(PFS, D_80271FA8);
       if (D_802724F0 != 0) {
         if (D_802724F0 == 10) {
-          if (tgr_rumble_open(D_80272D48, &D_8031A3F8[D_80271FA8], D_80271FA8) == 0) {
+          if (tgr_rumble_open(&D_8031A3F8[D_80271FA8], D_80271FA8) == 0) {
             tgr_rumble_off(&D_8031A3F8[D_80271FA8]);
             D_802724F0 = 9999;
             D_802724FC = 1;
@@ -2250,7 +2249,7 @@ void BrLoadSaveScreen(void)
         D_80272554 = 15;
       }
       D_802724FC = 0;
-      if (tgr_rumble_open(D_80272D48, &D_8031A3F8[D_80271FA8], D_80271FA8) == 0) {
+      if (tgr_rumble_open(&D_8031A3F8[D_80271FA8], D_80271FA8) == 0) {
         D_8031B1E8[D_80271FA8] = 1;
       }
     }

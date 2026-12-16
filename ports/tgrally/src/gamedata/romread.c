@@ -19,22 +19,15 @@ typedef struct BrUnpack {      /* a streamed unpack in flight (BrStreamInit star
 } BrUnpack;
 unsigned int BrRomUnpack(unsigned char *dst, unsigned int rom, BrUnpack *s);
 int BrInflate(unsigned char *dst, int *dstLen, unsigned char *src, unsigned int srcLen);
-extern unsigned long long tgr_clock_rate;
 extern unsigned char D_802F7F00[];
 extern void *D_80368AC0;
 extern void *D_80368AC4;
 extern char D_80324550[];
 extern char D_8033CBF0[];
-TgrIoMsg *BrRomDmaSlot(void);
-void BrRomWaitAll(void);
-extern TgrMsgQueue D_80319F88;     /* the ROM transfers' queue */
-extern int D_80272D44;
-extern int D_80272D40;
 void BrDlRebaseWord(unsigned int *param_1,unsigned int param_2,unsigned int param_3,int param_4);
 void BrDlRebase(unsigned int *dl, unsigned int lo, unsigned int hi, int base);
 extern int D_8021DC94;
 extern int D_8021DC98;
-extern TgrIoMsg D_8031A020[32];
 
 /* -- end declarations -- */
 
@@ -220,33 +213,11 @@ int BrRlePlanesUnpack(unsigned char *dst, int max, signed char *data, int n)
   return out;
 }
 
-/* WHAT IT DOES: Copy len bytes from cartridge ROM into RAM: invalidate the
- * data cache over the destination, then DMA it across in 4 KB pieces, each
- * queued on the ROM message queue. */
+/* WHAT IT DOES: Copy len bytes from cartridge ROM into RAM. */
 /* @implements 0x8021C748 tgr BrRomRead */
 void BrRomRead(void *dst, unsigned int rom, int len)
 {
-  TgrIoMsg *mb;
-  
-  for (; 0x1000 < len; len = len + -0x1000) {
-    mb = BrRomDmaSlot();
-    tgr_rom_load(mb,0,0,rom,dst,0x1000,(&D_80319F88));
-    rom = rom + 0x1000;
-    dst = (char *)dst + 0x1000;
-  }
-  mb = BrRomDmaSlot();
-  tgr_rom_load(mb,0,0,rom,dst,len,(&D_80319F88));
-  BrRomWaitAll();
-}
-
-/* WHAT IT DOES: Wait until every ROM transfer still outstanding has
- * finished, taking one completion message off the ROM queue for each. */
-/* @implements 0x8021735C tgr BrRomWaitAll */
-void BrRomWaitAll(void)
-{
-  for (; D_80272D44 != 0; D_80272D44 = D_80272D44 + -1) {
-    tgr_mq_recv((&D_80319F88),0,1);
-  }
+  tgr_rom_read(rom, dst, len);
 }
 
 /* WHAT IT DOES: Reset a load stream: nothing consumed yet, and the given
@@ -264,8 +235,7 @@ void BrStreamInit(BrUnpack *s, unsigned char *buf)
  * inflated from the other.  Without a stream it runs to the end; with one
  * it does one chunk per call, keeping its place in the stream.  Returns the
  * unpacked length.  The ROM's 0x88 frame holds every declared local in
- * declaration order (register ones too); the timing is computed and dropped,
- * as the ROM still makes its 64-bit multiply and divide calls.  The length
+ * declaration order (register ones too).  The length
  * reads go through a `void *` prototype so the static length can live in a
  * register, and the read position steps past each length word before its
  * DMA, as the ROM does; the size matches, which keeps the car-sound unpack
@@ -285,7 +255,6 @@ unsigned int BrRomUnpack(unsigned char *dst, unsigned int rom, BrUnpack *s)
   int first;
   unsigned int prev;
   unsigned char *buf;
-  unsigned int t0;
 
   if (s != 0 && s->dst != 0) {
     rom = s->pos;
@@ -317,7 +286,6 @@ unsigned int BrRomUnpack(unsigned char *dst, unsigned int rom, BrUnpack *s)
     first = 1;
     D_8031B348 = 0;
   }
-  t0 = tgr_clock();
   for (;;) {
     prev = D_8031B348;
     if (((int)(D_8031B348 + 5) & ~1) < left) {
@@ -327,10 +295,8 @@ unsigned int BrRomUnpack(unsigned char *dst, unsigned int rom, BrUnpack *s)
       BrRomRead(&D_8031B348, rom, 4);
       D_8031B348 = tgr_be32(D_8031B348);
       rom += 4;
-      tgr_rom_load(BrRomDmaSlot(), 0, 0, rom, buf + half, (D_8031B348 + 1) & ~1, &D_80319F88);
+      tgr_rom_read(rom, buf + half, (D_8031B348 + 1) & ~1);
       rom += (int)(D_8031B348 + 1) & ~1;
-    } else {
-      BrRomWaitAll();
     }
     half ^= 16000;
     if (first) {
@@ -355,8 +321,6 @@ unsigned int BrRomUnpack(unsigned char *dst, unsigned int rom, BrUnpack *s)
       break;
     }
   }
-  t0 = tgr_clock() - t0;
-  (unsigned long long)t0 * 1000000 / tgr_clock_rate;
   if (s != 0) {
     s->pos = rom;
     s->dst = tgr_addr32(dst);
@@ -368,19 +332,4 @@ unsigned int BrRomUnpack(unsigned char *dst, unsigned int rom, BrUnpack *s)
     s->len = D_8031B348;
   }
   return size;
-}
-
-/* WHAT IT DOES: Take the next of the 32 ROM transfer slots: if all are in
- * use, wait for one transfer to finish first; returns the slot's I/O
- * message block. */
-/* @implements 0x802172D0 tgr BrRomDmaSlot */
-TgrIoMsg *BrRomDmaSlot(void)
-{
-  if (D_80272D44 == 32) {
-    tgr_mq_recv(&D_80319F88, 0, 1);
-  } else {
-    D_80272D44++;
-  }
-  D_80272D40 = (D_80272D40 + 1) % 32;
-  return &D_8031A020[D_80272D40];
 }
