@@ -9,6 +9,8 @@
  * fixed-function blends; a finished frame is resolved, then scaled into the
  * window, letterboxed, through the VI's gamma when it is on.
  *
+ * Consecutive draws under the same state are one draw (rdr_batch.h).
+ *
  * The target's rows are stored top first, as Vulkan's are (the clip-space
  * mapping is rcp.vert's, unchanged): scissors, gl_FragCoord and the
  * read-back need no flip; only the blit into the window turns it over.
@@ -21,7 +23,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../rdr.h"
+#include "../rdr_batch.h"
 #include "host.h"
 #include "gl/gl_api.h"
 
@@ -231,6 +233,20 @@ static GLuint   s_ms_fbo, s_ms_col, s_ms_dep, s_fbo, s_col;
 static int      s_tw, s_th, s_first, s_in_frame, s_gamma;
 static float    s_fb_w, s_fb_h, s_sx, s_sy, s_scale;
 static uint32_t s_frames;                     /* the noise's seed */
+
+/* the draw being gathered: its state and vertices (count 0: none) */
+static struct {
+    int mode, sc[4], tex[NTEX];
+    U u;
+    int count, cap;
+    RdrVtx *v;
+    RdrState st;                              /* the state of the last draw added, */
+    int depth;                                /* and whether it tested depth */
+} s_b;
+static U   s_ubound;                          /* the uniforms bound, at s_uoff */
+static long s_uoff = -1;
+
+static void flush(void);
 /* the finished frames read back on the GL thread (rdr_frame_end) for rdr_frame_pixels, which
    runs on the retrace's thread (no context there): every frame headless, else once asked */
 static host_mutex *s_pix_mu;
@@ -402,6 +418,7 @@ void rdr_texture_free(int tex)
     int k;
     if (tex <= 0 || tex >= s_ntex || !s_tex[tex])
         return;
+    flush();                                          /* the gathered draw reads it */
     for (k = 0; k < NTEX; k++)
         if (s_bound[k] == s_tex[tex])
             s_bound[k] = 0;
@@ -520,6 +537,8 @@ void rdr_frame_begin(float fb_w, float fb_h)
     glBindBuffer(GL_UNIFORM_BUFFER, s_ubo);
     glBufferData(GL_UNIFORM_BUFFER, RING_SIZE, NULL, GL_STREAM_DRAW);
     s_vbo_used = s_ubo_used = 0;
+    s_b.count = 0;
+    s_uoff = -1;
     glBindFramebuffer(GL_FRAMEBUFFER, s_ms_fbo);
     glViewport(0, 0, s_tw, s_th);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -583,17 +602,14 @@ static void uniforms(const RdrState *st, U *u)
 }
 
 /* the draw's ten textures on units 0..9 (an unused slot reads the empty one) */
-static void tex_bind(const RdrState *st)
+static void tex_bind(const int h[NTEX])
 {
-    int k, h;
+    int k;
     for (k = 0; k < NTEX; k++) {
-        h = k < 2 ? st->tile[k].tex : (k - 2 < st->lod_levels ? st->lod[k - 2].tex : 0);
-        if (h <= 0 || h >= s_ntex || !s_tex[h])
-            h = 0;
-        if (s_bound[k] != s_tex[h]) {
+        if (s_bound[k] != s_tex[h[k]]) {
             glActiveTexture(GL_TEXTURE0 + k);
-            glBindTexture(GL_TEXTURE_2D, s_tex[h]);
-            s_bound[k] = s_tex[h];
+            glBindTexture(GL_TEXTURE_2D, s_tex[h[k]]);
+            s_bound[k] = s_tex[h[k]];
         }
     }
     glActiveTexture(GL_TEXTURE0);
@@ -619,38 +635,34 @@ static long ring_put(GLenum kind, GLuint buf, long *used, long align, const void
     return off;
 }
 
-static void draw(const RdrState *st, const RdrVtx *v, int n, int depth)
+/* the gathered draw, issued */
+static void flush(void)
 {
-    U u;
-    long uo, vo;
-    int x0, y0, x1, y1, b;
-    if (!s_in_frame || n <= 0 || n * (long)sizeof *v > RING_SIZE)
+    long vo;
+    int b, test, write, decal;
+    if (!s_b.count)
         return;
-    x0 = (int)(st->scissor[0] * s_sx + 0.5f);
-    y0 = (int)(st->scissor[1] * s_sy + 0.5f);
-    x1 = (int)(st->scissor[2] * s_sx + 0.5f);
-    y1 = (int)(st->scissor[3] * s_sy + 0.5f);
-    x0 = x0 < 0 ? 0 : x0;
-    y0 = y0 < 0 ? 0 : y0;
-    x1 = x1 > s_tw ? s_tw : x1;
-    y1 = y1 > s_th ? s_th : y1;
-    if (x1 <= x0 || y1 <= y0)
-        return;
-    b = st->aa && st->cvg_x_alpha && !st->force_bl ? 4 : st->blend_mode & 3;
-    uniforms(st, &u);
-    uo = ring_put(GL_UNIFORM_BUFFER, s_ubo, &s_ubo_used, s_ualign, &u, sizeof u);
-    vo = ring_put(GL_ARRAY_BUFFER, s_vbo, &s_vbo_used, sizeof *v, v, n * (long)sizeof *v);
+    b = s_b.mode >> 3;                                /* (rectangles: no depth test or write) */
+    test = (s_b.mode >> 2) & 1;
+    write = (s_b.mode >> 1) & 1;
+    decal = s_b.mode & 1;
+    /* a ring orphaned takes the uniforms bound with it */
+    if (s_uoff < 0 || memcmp(&s_ubound, &s_b.u, sizeof s_b.u) || s_ubo_used + s_ualign + (long)sizeof s_b.u > RING_SIZE) {
+        memcpy(&s_ubound, &s_b.u, sizeof s_b.u);
+        s_uoff = ring_put(GL_UNIFORM_BUFFER, s_ubo, &s_ubo_used, s_ualign, &s_b.u, sizeof s_b.u);
+    }
+    vo = ring_put(GL_ARRAY_BUFFER, s_vbo, &s_vbo_used, sizeof *s_b.v, s_b.v, s_b.count * (long)sizeof *s_b.v);
     glUseProgram(s_prog);
     glBindVertexArray(s_vao);
-    glBindBufferRange(GL_UNIFORM_BUFFER, 0, s_ubo, uo, sizeof u);
-    tex_bind(st);
+    glBindBufferRange(GL_UNIFORM_BUFFER, 0, s_ubo, s_uoff, sizeof s_b.u);
+    tex_bind(s_b.tex);
     glEnable(GL_SCISSOR_TEST);
-    glScissor(x0, y0, x1 - x0, y1 - y0);              /* rows top first: no flip */
+    glScissor(s_b.sc[0], s_b.sc[1], s_b.sc[2] - s_b.sc[0], s_b.sc[3] - s_b.sc[1]);   /* rows top first: no flip */
     /* depth: the RDP's test (decal: equal passes), its write; rects test nothing */
-    if (depth) {
+    if (s_b.depth) {
         glEnable(GL_DEPTH_TEST);
-        glDepthFunc(!st->z_test ? GL_ALWAYS : st->z_decal ? GL_LEQUAL : GL_LESS);
-        glDepthMask(st->z_write ? GL_TRUE : GL_FALSE);
+        glDepthFunc(!test ? GL_ALWAYS : decal ? GL_LEQUAL : GL_LESS);
+        glDepthMask(write ? GL_TRUE : GL_FALSE);
     } else
         glDisable(GL_DEPTH_TEST);
     if (b == RDR_BLEND_MEM)
@@ -667,7 +679,49 @@ static void draw(const RdrState *st, const RdrVtx *v, int n, int depth)
         glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     else
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    glDrawArrays(GL_TRIANGLES, (GLint)(vo / (long)sizeof *v), n);
+    glDrawArrays(GL_TRIANGLES, (GLint)(vo / (long)sizeof *s_b.v), s_b.count);
+    s_b.count = 0;
+}
+
+static void draw(const RdrState *st, const RdrVtx *v, int n, int depth)
+{
+    if (!s_in_frame || n <= 0 || n * (long)sizeof *v > RING_SIZE)
+        return;
+    /* not the last draw's state again: its own run, unless it comes to the same */
+    if (!(s_b.count && depth == s_b.depth && !memcmp(st, &s_b.st, sizeof *st))) {
+        U u;
+        int sc[4], h[NTEX], k, mode;
+        if (!rdr_scissor(st, s_sx, s_sy, s_tw, s_th, sc))
+            return;
+        mode = rdr_mode(st, depth);
+        rdr_handles(st, h);
+        for (k = 0; k < NTEX; k++)
+            if (h[k] < 0 || h[k] >= s_ntex || !s_tex[h[k]])
+                h[k] = 0;
+        uniforms(st, &u);
+        if (!s_b.count || depth != s_b.depth || mode != s_b.mode || memcmp(sc, s_b.sc, sizeof sc) ||
+            memcmp(h, s_b.tex, sizeof h) || memcmp(&u, &s_b.u, sizeof u)) {
+            flush();
+            s_b.mode = mode;
+            memcpy(s_b.sc, sc, sizeof sc);
+            memcpy(s_b.tex, h, sizeof h);
+            memcpy(&s_b.u, &u, sizeof u);
+        }
+        memcpy(&s_b.st, st, sizeof *st);
+        s_b.depth = depth;
+    }
+    if ((s_b.count + n) * (long)sizeof *v > RING_SIZE)
+        flush();                                      /* (the state stays: a run of its own) */
+    if (s_b.count + n > s_b.cap) {
+        int cap = (s_b.count + n) * 2 + 1024;
+        RdrVtx *p = (RdrVtx *)realloc(s_b.v, sizeof *p * (size_t)cap);
+        if (!p)
+            return;
+        s_b.v = p;
+        s_b.cap = cap;
+    }
+    memcpy(s_b.v + s_b.count, v, sizeof *v * (size_t)n);
+    s_b.count += n;
 }
 
 void rdr_triangles(const RdrState *st, const RdrVtx *v, int n)
@@ -714,8 +768,10 @@ void rdr_rect(const RdrState *st, float x0, float y0, float x1, float y1, float 
 
 void rdr_clear_depth(void)
 {
-    if (s_in_frame)
-        clear_depth();
+    if (!s_in_frame)
+        return;
+    flush();
+    clear_depth();
 }
 
 void rdr_frame_end(void)
@@ -723,6 +779,7 @@ void rdr_frame_end(void)
     int ww, wh;
     if (!s_in_frame)
         return;
+    flush();
     s_in_frame = 0;
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
