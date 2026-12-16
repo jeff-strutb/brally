@@ -2861,18 +2861,23 @@ void BrObjResetMsgHdr(struct BrBitStream *);
 #undef BrObjSelCycle
 void BrObjSelCycle(void);
 #pragma pop_macro("BrObjSelCycle")
+/* the window's events (br_os.h BrOsHandlers), and the network's calls the main loop runs */
+int  BrWmArmed(void);
+void BrOnFocus(int);
+void BrOnChar(uint32_t);
+void BrOnCdEnded(int);
+void BrOnEarCd(int);
+extern const BrOsHandlers g_brWindowHandlers;
+void BrOnNetTick(uintptr_t, intptr_t);
+void BrOnNetText(uintptr_t, intptr_t);
 #pragma push_macro("BrOnActivate")
 #undef BrOnActivate
 void BrOnActivate(uintptr_t);
 #pragma pop_macro("BrOnActivate")
 #pragma push_macro("BrOnActivateApp")
 #undef BrOnActivateApp
-intptr_t BrOnActivateApp(void *, uintptr_t, intptr_t);
+void BrOnActivateApp(int);
 #pragma pop_macro("BrOnActivateApp")
-#pragma push_macro("BrOnSysCommand")
-#undef BrOnSysCommand
-intptr_t BrOnSysCommand(void *, uintptr_t, intptr_t);
-#pragma pop_macro("BrOnSysCommand")
 #pragma push_macro("BrOpt3710")
 #undef BrOpt3710
 int BrOpt3710(struct GameObj *);
@@ -4285,10 +4290,6 @@ void BrSub100586A0(void);
 #undef BrSub10058700
 int BrSub10058700(void);
 #pragma pop_macro("BrSub10058700")
-#pragma push_macro("BrSub100590D0")
-#undef BrSub100590D0
-int BrSub100590D0(struct Obj400 *, void *, unsigned int, unsigned int, int);
-#pragma pop_macro("BrSub100590D0")
 #pragma push_macro("BrSub10060260")
 #undef BrSub10060260
 void BrSub10060260(void);
@@ -5289,18 +5290,10 @@ int BrWindowCreate(void);
 #undef BrWindowEarStartup
 int BrWindowEarStartup(void *);
 #pragma pop_macro("BrWindowEarStartup")
-#pragma push_macro("BrWmAppHook35A30")
-#undef BrWmAppHook35A30
-int BrWmAppHook35A30(char *, unsigned int, uintptr_t, intptr_t);
-#pragma pop_macro("BrWmAppHook35A30")
 #pragma push_macro("BrWmHook36130")
 #undef BrWmHook36130
 int BrWmHook36130(int, int, const struct BrNetName *, unsigned int, void *);
 #pragma pop_macro("BrWmHook36130")
-#pragma push_macro("BrWndProc")
-#undef BrWndProc
-intptr_t BrWndProc(void *, unsigned int, uintptr_t, intptr_t);
-#pragma pop_macro("BrWndProc")
 #pragma push_macro("BrWrap_10067940")
 #undef BrWrap_10067940
 void BrWrap_10067940(void *);

@@ -244,7 +244,7 @@ void BrDPlaySysMsgLog(BrDPlayCtx *pCtx, const BrDPlaySysMsg *pMsg,
         }
         if (pszB != NULL) {
             if (g_BrDPlay.pWnd != NULL) {
-                br_os_post(g_BrDPlay.pWnd, 0x501u, 0u, (intptr_t)pszB);
+                br_os_defer(BrOnNetText, 0, (intptr_t)pszB);
                 return;
             }
             free(pszB);

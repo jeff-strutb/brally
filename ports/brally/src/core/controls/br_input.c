@@ -207,7 +207,7 @@ int FUN_100703d0(void)
 }
 
 /* ================================================================== *
- * 0x10019350 -- WM_ACTIVATEAPP. 294 bytes, __cdecl, three arguments.
+ * 0x10019350 -- the player switching away from the game and back.
  *
  * ESP TRACE, because the lParam read is late and unbracketed:
  *   entry                      esp = R;  hWnd R+4, wParam R+8, lParam R+0xC
@@ -257,10 +257,10 @@ int FUN_100703d0(void)
  * Getting this wrong is what leaves a full-screen game holding the display
  * after the player has switched away. */
 /* @implements 0x10019350 glide BrOnActivateApp */
-BrWndResult BrOnActivateApp(void *hWnd, BrWParam wParam, BrLParam lParam)
+void BrOnActivateApp(int on)
 {
-    (*(uint32_t *)&DAT_105bc740) = (uint32_t)wParam;
-    if (wParam == 0) {
+    (*(uint32_t *)&DAT_105bc740) = (uint32_t)on;
+    if (on == 0) {
         if (g_BrX06909B4 == 0 && (DAT_105ccb68[8]) == 0) {
             BrWrap_10067980();
             BrCdPause();
@@ -282,163 +282,89 @@ BrWndResult BrOnActivateApp(void *hWnd, BrWParam wParam, BrLParam lParam)
         if ((*(int32_t *)&g_brRaceRules) == 1 && (*(uint32_t *)&DAT_105bc748) == 0) {
             if (BrGlideResOpen((*(int32_t *)&BrGbiRectG_A7514), (*(int32_t *)&BrGbiRectG_A7518)) == 0) {
                 br_os_message_box(BrStrGet(0x129), 0);
-                br_os_post(hWnd, 0x10, 0, 0);
+                br_os_quit(0);
             }
             (*(int32_t *)&g_brRaceRules) = 2;
         }
         BrPodNop();
         BrRaceClockReset();
     }
-    return br_os_default_proc(hWnd, 0x1C, (uint32_t)wParam, (int32_t)lParam);
 }
 
 /* ================================================================== *
- * 0x10019480 -- WM_SYSCOMMAND. 61 bytes, __cdecl, three arguments.
- *
- * ESP TRACE:
- *   entry                      esp = R;  hWnd R+4, wParam R+8, lParam R+0xC
- *   10019480 push esi          esp = R-4
- *   10019481 mov esi,[esp+8]   R-4 + 8    = R+4    -> hWnd
- *   10019485 push -0x15 / push esi / call GetWindowLongA   stdcall, pops both
- *   1001948E mov ecx,[esp+0xC] R-4 + 0xC  = R+8    -> wParam
- *   100194A5 mov eax,[esp+0x10]R-4 + 0x10 = R+0xC  -> lParam
- * Bare `ret`, caller does `add esp,0xC`: __cdecl.
+ * The window's events (br_os.h BrOsHandlers).
  * ================================================================== */
-/* WHAT IT DOES: refuses to let the player resize, move or maximise the game
- * window from the system menu, so the display stays the size the game set it
- * to; anything else on that menu is passed through to Windows untouched. It
- * also asks Windows for the window's user data and throws the answer away. */
-/* @implements 0x10019480 glide BrOnSysCommand */
-BrWndResult BrOnSysCommand(void *hWnd, BrWParam wParam, BrLParam lParam)
+/* The menu system and the multiplayer layer see the window's events while
+ * the current phase arms them (its f68). */
+/* 64-bit core: declared once, in br_globals.h or its struct's header */
+int BrWmArmed(void)
 {
-    uint32_t sc;
-
-    sc = (uint32_t)wParam;
-    switch (sc) {
-    case 0xF000u:
-    case 0xF010u:
-    case 0xF030u:
-        return 0;
-    default:
-        return br_os_default_proc(hWnd, 0x112, sc, (int32_t)lParam);
-    }
-}
-
-/* ================================================================== *
- * 0x100194C0 -- THE WINDOW PROCEDURE. 423 bytes, __stdcall, four arguments.
- * See br_input.h for the prologue's ESP trace and for what this function is
- * and is not.
- * ================================================================== */
-/* WHAT IT DOES: the game's window procedure -- everything Windows wants to
- * tell the game arrives here first. It offers each message to two optional
- * hooks, deals with music-player notifications and CD/device arrival and
- * removal, remembers the window handle when the window is created, quits when
- * it is destroyed, keeps the mouse pointer hidden, and hands focus changes to
- * the handlers above. Anything it does not recognise goes back to Windows for
- * the default treatment. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */      /* 0x1007B074 */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */         /* 0x104B1620 */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* BrGet1021C788: prototype in br_funcs.h */
-/* 64-bit core: declared once, by its definition's header */
-/* BrSub10035A30: prototype in br_funcs.h */
-/* BrSub10002CF0: prototype in br_funcs.h */
-/* BrSub10002580: prototype in br_funcs.h */
-/* BrSub10002AF0: prototype in br_funcs.h */
-/* BrSub10002F70: prototype in br_funcs.h */
-/* BrSub10002760: prototype in br_funcs.h */
-/* BrSub100325B0: prototype in br_funcs.h */
-/* BrSub10002830: prototype in br_funcs.h */
-
-/* RESIDUE (+17 bytes, +10 insns, 11+1 register-blind): ours emits the
- * DefWindowProcA tail THREE times where the original emits it twice. The
- * original places the shared copy immediately after case 2, which case 2
- * falls into and which the dispatch default and the 0x3B9 arm both jump
- * BACK to (`jne 0x100195ac`); ours puts default's own copy at the end and
- * reaches it with a `je` around it. DEAD PROBES, none of which moved the
- * placement: putting `default:` (with the label and the return on it)
- * textually between case 2 and case 6 so case 2 falls through, and leaving
- * `default: goto defwnd;` with the label after the switch. VC5 orders the
- * arms itself and places default last regardless of source position; this
- * is block layout, not source shape. */
-/* WHAT IT DOES: the game window's message handler -- everything Windows
- * sends the game arrives here and is routed: input, focus changes, painting,
- * close. Gives a registered hook first refusal on each message before
- * handling it. */
-/* @implements 0x100194C0 glide BrWndProc */
-BrWndResult __stdcall BrWndProc(void *hWnd, uint32_t uMsg, BrWParam wParam, BrLParam lParam)
-{
-    int32_t iMode;
-    /* the current phase; its f68 (phase +0x68 in the original) arms the hook */
     BrPhase_ *pHook = (BrPhase_ *)g_brPAA29B8;
-
-    if (pHook != 0 && pHook->f68 != 0) {
-        BrSub100590D0(g_obj400, hWnd, uMsg, (uint32_t)wParam, (int32_t)lParam);
-        if ((*(int32_t *)&g_guardA) != 0)
-            BrWmAppHook35A30(hWnd, uMsg, (uintptr_t)wParam, (intptr_t)lParam);
-    }
-
-    iMode = (*(int32_t *)&DAT_1007b074);
-    if (iMode == 2) {
-        if ((int32_t)uMsg == (*(int32_t *)&DAT_104b1620)) {
-            if (lParam == 2) {
-                if ((int32_t)wParam == BrGetGlobal_1C788())
-                    BrCdTrackNextWrap();
-            }
-            return 0;
-        }
-        if (uMsg == 0x219u) {
-            if (wParam == 0x8000u) {
-                BrCdEarChannelOpen();
-                BrCdTrackPlay(1);
-            }
-            if (wParam == 0x8001u || wParam == 0x8003u || wParam == 0x8004u) {
-                BrCdStop();
-                BrCdMaybeClose();
-            }
-            return 1;
-        }
-    }
-
-    /* Case order and exits as the original lays them out.  WM_ACTIVATE
-     * BREAKS to the shared DefWindowProcA call like WM_DESTROY and a
-     * non-EAR 0x3B9: VC5 tail-duplicates that call for it AFTER constant
-     * propagation, so the copy pushes uMsg's register, as the original's
-     * does.  Returning DefWindowProcA from the case pushes the constant 6. */
-    switch (uMsg) {
-    case 1:
-        (*(void * *)&g_brOwner5BC72C) = hWnd;
-        return 0;
-    case 2:
-        BrExt_10038F30(0);
-        br_os_quit(0);
-        break;
-    case 0x1C:
-        return BrOnActivateApp(hWnd, wParam, lParam);
-    case 0x20:
-        return 1;
-    case 0x112:
-        return BrOnSysCommand(hWnd, wParam, lParam);
-    case 0x3B9:
-        if (iMode == 1) {
-            if (lParam == (BrLParam)(*(int32_t *)&g_220C40) &&
-                wParam == 1 &&
-                g_BrX06909B4 == 0)
-                FUN_10002830();
-            return 0;
-        }
-        break;
-    case 6:
-        BrOnActivate(wParam);
-        break;
-    }
-defwnd:
-    return br_os_default_proc(hWnd, uMsg, (uint32_t)wParam, (int32_t)lParam);
+    return pHook != 0 && pHook->f68 != 0;
 }
+
+/* 0x100597C0 is a 2-arg thiscall: `this` in ecx is the device pointer held
+ * at 0x10AC61E0, plus one unread stack dword (`ret 4`). */
+#include "br_match.h"
+extern void BR_THISCALL1 BrSub10060750(BrObj2C *pDev);
+
+/* WHAT IT DOES: the game window gained (on) or lost the player's attention:
+ * the menu system's pause state and layout refresh, then the focus handlers
+ * above. */
+void BrOnFocus(int on)
+{
+    BrOnActivateApp(on);
+    if (BrWmArmed()) {
+        (*(int32_t *)&g_BrAA33E0) = (on == 0);
+        if (g_pBrAA2E80 != 0)
+            BrSub10060750(g_pBrAA2E80);
+    }
+    BrOnActivate((uintptr_t)(on ? 1 : 0));
+}
+
+/* WHAT IT DOES: a typed character. Recorded as the pending menu key unless
+ * a modifier byte is held or the keyboard is locked out. */
+void BrOnChar(uint32_t ch)
+{
+    if (!BrWmArmed())
+        return;
+    if (BrGlNavOff5B9C != 0)
+        return;
+    if ((*(unsigned char *)&g_BrDikState[200]) & 0x80)
+        return;
+    if ((*(unsigned char *)&g_BrDikState[208]) & 0x80)
+        return;
+    if ((*(unsigned char *)&g_BrDikState[203]) & 0x80)
+        return;
+    if ((*(unsigned char *)&g_BrDikState[205]) & 0x80)
+        return;
+    (*(int32_t *)&DAT_10ac6744) = (int32_t)ch;
+}
+
+/* WHAT IT DOES: the CD music ended (in mode 1, the game's own CD player):
+ * on to the next track unless the game is paused away. */
+/* BrSub10002830: prototype in br_funcs.h */
+void BrOnCdEnded(int device)
+{
+    if ((*(int32_t *)&DAT_1007b074) != 1)
+        return;
+    if (device == (*(int32_t *)&g_220C40) && g_BrX06909B4 == 0)
+        FUN_10002830();
+}
+
+/* WHAT IT DOES: the EAR sound system finished a CD track (mode 2): on to
+ * the next track if it was the one the game is playing. */
+/* BrGet1021C788: prototype in br_funcs.h */
+void BrOnEarCd(int event)
+{
+    if ((*(int32_t *)&DAT_1007b074) != 2)
+        return;
+    if (event == BrGetGlobal_1C788())
+        BrCdTrackNextWrap();
+}
+
+/* what the platform tells the game about its window */
+const BrOsHandlers g_brWindowHandlers = { BrOnFocus, BrOnChar, BrOnCdEnded, BrOnEarCd };
 
 /* -- Ghidra-matched functions --------------------------- */
 /* 0x10070170, the seek to a WAV file's data chunk, is part of BrWavLoad's
@@ -598,142 +524,6 @@ int BrInputPollPressed(void)
     }
     return -1;
 }
-
-/* ================================================================== *
- * 0x100590D0 -- hook A, the first refusal BrWndProc offers every message.
- * __stdcall, five arguments (`ret 0x14`); the first is never read.
- * ================================================================== */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */    /* 0x10AC6740 */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */    /* 0x10AC6744 */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */   /* 0x10AC61E0 */
-/* 0x100597C0 is a 2-arg thiscall: `this` in ecx is the device pointer held
- * at 0x10AC61E0, plus one unread stack dword (`ret 4`).  BR_THISCALL1
- * (= __fastcall) would pass that dword in edx; a struct is never
- * register-eligible, so it is forced back onto the stack -- same arm as the
- * definition in br_dik.c. */
-#include "br_match.h"
-typedef struct { void *v; } BrSub10060750Arg;
-extern void BR_THISCALL1 BrSub10060750(BrObj2C *pDev);
-
-/* 64-bit core: declared by the platform headers */
-/* 64-bit core: declared by the platform headers */
-/* 64-bit core: declared by the platform headers */
-
-/* WHAT IT DOES: the menu system's look at each window message before the
- * game's own handler. Keystrokes (WM_CHAR) are recorded as the pending menu
- * key unless a modifier byte is held or the keyboard is locked out; the one
- * menu command it knows (0x9C41) becomes key 0x1B; entering a menu or a
- * size/move loop marks the game as paused; leaving one asks whether the
- * window is still active and un-minimised and posts WM_USER to itself, and
- * WM_USER / WM_ACTIVATE / WM_SYSCOMMAND re-run the layout refresh when there
- * is a live screen. Returns 1 except after WM_SYSCOMMAND, where it returns
- * what DefWindowProcA said. */
-/* PARKED T2, 123/123 insns, REGNORM 0+0, RAW 8+8 (2026-09-09): scratch
- * registers only. The original loads 0x10AC61E0 into ecx at all three test
- * sites (ours: eax, whose short `a1` encoding is the whole 2-byte size gap)
- * and pushes WM_SYSCOMMAND's lParam/wParam from ecx/edx (ours: edx/eax); in
- * the WM_CHAR arm it stores wParam through eax before the `mov eax,edi`
- * return move (ours: ecx, with the move hoisted). Facts that DID land: the
- * result is one local, 1 at the top, assigned by DefWindowProcA in the
- * WM_SYSCOMMAND arm and returned ONCE after the switch (per-arm `return r`
- * lets the front end fold it to `mov eax,1`); the refresh callee 0x100597C0
- * is a 2-arg thiscall (`this` in ecx = the 0x10AC61E0 pointer, one unread
- * stack dword, `ret 4` so no `add esp,4` at the call sites).  The original's
- * ecx load at all three test sites is the argument, not colouring: an eax
- * load there leaves ecx dead at the call and the callee faults on a null
- * `this` (2026-09-21, invalid page fault at 0x100597C0 on Win98 hardware).
- * DEAD (12 compiles): `register` on r; `g = r` for the two 1-stores; uMsg
- * instead of the 0x112 literal in the DefWindowProcA call; positive
- * `if (g != 0) call` arms; a named `b = IsWindow()` local; a named local
- * for the 0x10AC61E0 load at all three sites; the global typed as a pointer;
- * a hWnd local; per-arm returns with `register` (worse, +29 B); placement at
- * the top of the TU and at its end. */
-/* @t4-pass 0x100590D0 1 2026-09-09 probes 12 bytes 417 insns 123 regions 0 rows 8 census no  (hand) */
-/* @t4-pass 0x100590D0 2 2026-09-09 probes 10 bytes 417 insns 123 regions 5 rows 0 census no  (hand, fn.py variants: literal/comparison/cast spellings across the case arms, all inert or worse) */
-/* @t4-pass 0x100590D0 3 2026-09-09 probes 10 bytes 417 insns 123 regions 5 rows 0 census yes  (hand, fn.py variants: switch/decl/guard forms, all inert; corpus MISS at +0x8 len 10) */
-/* @t3 0x100590D0 2026-09-09 -- CERTIFIED COMPLETE, NOT BYTE-EXACT.
- * @t3-measure bytes 420/419 insns 123/123 rows 0+0 regions 5 oracle UNCLASSIFIED
- * @t3-effort passes 3 zero-movement 2 3
- * RE-OPENED 2026-09-21: the 2026-09-09 cert mis-read the 0x100597C0 callee as
- * __stdcall and its ecx call-site loads as colouring; that "residue" was a
- * live ABI argument and crashed on hardware.  Fixed (thiscall via
- * BR_THISCALL1, `this` = g_pBrAC61E0).  Residue now: two swapped scratch
- * registers at the [esp+0x10] reloads (rows 0+0 register-blind), +1 B.
- * Do not reopen before the end-grind. */
-/* @implements 0x100590D0 glide BrSub100590D0 */
-int32_t __stdcall BrSub100590D0(struct Obj400 * iArg, void *hWnd, uint32_t uMsg,
-                                uint32_t wParam, int32_t lParam)
-{
-    int32_t r;
-    int32_t b;
-
-    r = 1;
-    switch (uMsg) {
-    case 6:
-        (*(int32_t *)&g_BrAA33E0) = (wParam == 0);
-        goto user;
-    case 0x102:
-        if (BrGlNavOff5B9C != 0)
-            break;
-        if ((*(unsigned char *)&g_BrDikState[200]) & 0x80)
-            break;
-        if ((*(unsigned char *)&g_BrDikState[208]) & 0x80)
-            break;
-        if ((*(unsigned char *)&g_BrDikState[203]) & 0x80)
-            break;
-        if ((*(unsigned char *)&g_BrDikState[205]) & 0x80)
-            break;
-        (*(int32_t *)&DAT_10ac6744) = wParam;
-        break;
-    case 0x111:
-        if ((uint16_t)wParam != 0x9C41u)
-            break;
-        (*(int32_t *)&DAT_10ac6744) = 0x1B;
-        break;
-    case 0x112:
-        r = br_os_default_proc(hWnd, 0x112, wParam, lParam);
-        if (br_os_window_valid(hWnd) == 0)
-            break;
-        if (g_pBrAA2E80 == 0)
-            break;
-        BrSub10060750(g_pBrAA2E80);
-        break;
-    case 0x211:
-    case 0x231:
-        (*(int32_t *)&g_BrAA33E0) = 1;
-        if (g_pBrAA2E80 == 0)
-            break;
-        BrSub10060750(g_pBrAA2E80);
-        break;
-    case 0x212:
-    case 0x232:
-        if (br_os_active_window() == hWnd) {
-            b = 0;
-            (*(int32_t *)&g_BrAA33E0) = 0;
-            if (b == 0)
-                goto post;
-        }
-        (*(int32_t *)&g_BrAA33E0) = 1;
-    post:
-        br_os_post(hWnd, 0x400, 0, 0);
-        break;
-    case 0x400:
-    user:
-        if (g_pBrAA2E80 == 0)
-            break;
-        BrSub10060750(g_pBrAA2E80);
-        break;
-    default:
-        break;
-    }
-    return r;
-}
-
 
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 

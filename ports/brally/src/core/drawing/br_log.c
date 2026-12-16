@@ -122,7 +122,7 @@ void BrLogPrint(const void *p)
     DAT_10b73530(aDl);
 
     for (;;) {
-        if (br_os_key(0x1B) != 0)
+        if (br_os_key_pressed(0x1B) || br_os_key_held(0x1B))
             BrExt_10038F30(1);
         br_os_sleep(1);
     }

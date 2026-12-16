@@ -28,14 +28,12 @@
 int FUN_100377a0(int param_1)
 
 {
-  char path[260];
   char vol[260];
   
-  sprintf(path, DAT_100acad0, param_1 + 0x40);
   if (br_chdrive(param_1) == 0) {
-    if (br_os_drive_type((const char *)0) == 5) {
+    if (br_os_disc_in_drive(param_1, 0, 0) != 0) {
       if (br_chdir(DAT_100acacc) == 0) {
-        if (br_os_volume_info(path, vol, 0x104, 0, 0, 0, 0, 0) != 0) {
+        if (br_os_disc_in_drive(param_1, vol, 0x104) != 0) {
           if (strcmp(vol, s_Boss_Rally_1007b384) == 0) {
             return 1;
           }

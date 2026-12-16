@@ -86,7 +86,7 @@ int FUN_100368a0(void * param_1, BrDPlayCtx *param_2, int param_3)
     strcpy((char *)lpString, g_szBrName4DB0);
     result = FUN_10036a30((struct BrDPlayObj *)param_2->pDP, (int)param_2->idPlayer, lpString, &local_4, param_3);
     if (result >= 0) {
-      br_os_post(param_1, 0x501, 0, (intptr_t)local_4);
+      br_os_defer(BrOnNetText, 0, (intptr_t)local_4);
       local_4 = 0;
       {
         int n = br_os_strlen(lpString);

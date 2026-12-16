@@ -83,16 +83,16 @@ static int32_t s_cEarStartupBodies;
  * calls and the 0x1001971E return are all here, and the WNDCLASSA/
  * CreateWindowExA argument block is filled by BrWindowDescribe above. */
 /* WHAT IT DOES: makes the game's main window, at the game's resolution,
- * with BrWndProc handling what happens to it, and reports whether one came
- * back. It does not remember the window: the window's own handler does that
- * when it is told the window exists. */
+ * with the game's handlers (g_brWindowHandlers) told what happens to it, and
+ * reports whether one came back. */
 
 /* @implements 0x10019670 glide BrWindowCreate */
 int BrWindowCreate(void)
 {
     g_brhInstance2 = (*(void * *)&s_args);
-    return br_os_window_open(BrWndProc, (*(int32_t *)&BrGbiRectG_A7514), (*(int32_t *)&BrGbiRectG_A7518),
-                             "Boss Rally") != NULL;
+    g_brOwner5BC72C = br_os_window_open((*(int32_t *)&BrGbiRectG_A7514), (*(int32_t *)&BrGbiRectG_A7518),
+                                        "Boss Rally", &g_brWindowHandlers);
+    return g_brOwner5BC72C != NULL;
 }
 
 /* ================================================================== *

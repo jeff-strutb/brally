@@ -130,7 +130,7 @@ int BrDPlayCreate(void)
         return 0;
       }
     }
-    DAT_10ac306c = br_os_timer((void *)g_brOwner5BC72C, 1, 1000);
+    br_os_every(BrOnNetTick, 1000);
     g_guardA = 1;
   }
   return 1;
@@ -160,7 +160,7 @@ void BrExt_1003BF60(void)
 
 {
   BrSub100586A0();
-  br_os_timer_kill(g_brOwner5BC72C, DAT_10ac306c);
+  br_os_every_stop(BrOnNetTick);
   if (g_host != 0) {
     BrSndThreadStop();
   }
@@ -231,7 +231,7 @@ void FUN_100356b0(void)
   
   pAddr = 0;
   cbAddr = 0;
-  br_os_timer_kill(g_brOwner5BC72C, DAT_10ac306c);
+  br_os_every_stop(BrOnNetTick);
   BrDpShutdown();
   iVar1 = BrDpAddressBuild(&pAddr,&cbAddr);
   if (pAddr != 0) {
@@ -242,7 +242,7 @@ void FUN_100356b0(void)
       if ((DAT_10ac5bd4 != 2) && (DAT_10ac5bd4 != 3)) {
         if ((g_brPAA29D4 != 0) && (iVar1 = BrNetEnumSessionsStart((*(int * *)&g_brP277B40)), iVar1 < 0))
         goto LAB_100357b5;
-        DAT_10ac306c = br_os_timer(g_brOwner5BC72C, 1, 1000);
+        br_os_every(BrOnNetTick, 1000);
         g_guardA = 1;
       }
       if (DAT_1027332c != (void *)0x0) {
@@ -313,7 +313,7 @@ int BrTimerStart1003C230(void)
 
 {
   FUN_100356b0();
-  DAT_10ac306c = br_os_timer(g_brOwner5BC72C, 1, 1000);
+  br_os_every(BrOnNetTick, 1000);
   g_guardA = 1;
   return 1;
 }

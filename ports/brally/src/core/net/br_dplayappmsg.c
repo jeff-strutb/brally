@@ -202,7 +202,7 @@ void BrDpAppMsgHandle(BrDPlayCtx *pNet, int *pMsg, int a3, int idFrom, int a5)
         }
         if (pText != 0) {
             if (g_brOwner5BC72C != (void *)0) {
-                br_os_post(g_brOwner5BC72C, 0x501, 0, pText);
+                br_os_defer(BrOnNetText, 0, (intptr_t)pText);
                 return;
             }
             free((void *)pText);

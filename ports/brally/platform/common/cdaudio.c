@@ -2,16 +2,14 @@
  *
  * The drive answers as device 1 with its tracks counted from the files
  * host_music_dir() names; play runs from a track to a track and, when it
- * ends, posts the window the game named the message (0x3B9, wParam 1,
- * lParam the device) its window procedure answers by choosing the next
- * track. Positions are tracks. Every call but open fails with 0x101 while
+ * ends, tells the game (br_os_cd_ended), which answers by choosing the
+ * next track. Positions are tracks. Every call but open fails with 0x101 while
  * the drive is closed. */
 #include "plat.h"
 #include "br_snd.h"
 
 #define CD_DEVICE  1
 #define CD_CLOSED  0x101
-#define CD_ENDED   0x3B9
 
 static int   s_open;
 static void *s_notify;
@@ -20,7 +18,7 @@ static void cd_end(void *user)
 {
     (void)user;
     if (s_notify)
-        br_os_post((void *)s_notify, CD_ENDED, 1, CD_DEVICE);
+        br_os_cd_ended(CD_DEVICE);
 }
 
 int br_cd_open(uint32_t *pDevice, uint32_t *pLast)

@@ -93,7 +93,8 @@
 void * BR_THISCALL1 BrX100751D0(void *pThis)
 {
     if (g_br86Probed == 0) {
-        g_br86HasPerf = br_os_perf_hz((int64_t *)(&g_br86PerfFreq));
+        g_br86PerfFreq = br_os_tick_hz();
+        g_br86HasPerf = 1;
         g_br86Probed  = 1;
     }
     if (g_br86HasPerf) {

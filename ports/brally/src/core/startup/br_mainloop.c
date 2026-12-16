@@ -29,23 +29,16 @@ static int s_fSuspended;
 /* (port-only BrMainLoopFrameAllowed removed) */
 
 
-/* WHAT IT DOES: the message loop: the outer loop the game sits in from
- * startup to shutdown. Windows messages are drained first and completely,
- * and only when the queue is empty does a frame get to run -- and then only
- * if three separate readiness flags allow it. The loop ends when the window
- * closes or a frame reports that the game should stop. */
+/* WHAT IT DOES: the main loop: the outer loop the game sits in from
+ * startup to shutdown. The queued calls (the window's events, what the game
+ * defers to itself, its timers) run first and completely, and only when
+ * there are none does a frame get to run -- and then only if three separate
+ * readiness flags allow it. The loop ends when the game is asked to quit or
+ * a frame reports that it should stop. */
 /* @implements 0x10019730 glide BrMainLoopRun */
-/* The port's ops table turned four direct USER32 calls into `call [ops+N]`,
- * and the whole window bring-up in front of the loop -- ShowWindow,
- * UpdateWindow, SetFocus and the mode-2 gate -- had never been transcribed.
- * The gate helper above is a real call here too; the original tests the three
- * globals inline, so this arm spells them out.
- *
- * MSG is the frame: `sub esp,0x1c` is exactly one of them, and the three
- * `lea` displacements (0x1c / 0x18 / 0x10 at three different esp values) all
- * resolve to it. */
-typedef BrOsMsg BrMsg;      /* the original's MSG, 0x1C bytes there */
-
+/* The window bring-up in front of the loop -- shown and given the focus --
+ * and the mode-2 gate. The original tests the three readiness globals
+ * inline, so this arm spells them out. */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */    /* the game window */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */    /* nCmdShow, stashed by RallyMain */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */    /* renderer mode; 2 takes the extra hook */
@@ -56,36 +49,25 @@ typedef BrOsMsg BrMsg;      /* the original's MSG, 0x1C bytes there */
 /* BrWindowEarStartup: prototype in br_funcs.h */
 /* BrAppFrame: prototype in br_funcs.h */
 
-/* 64-bit core: ShowWindow is declared by the platform headers */
-/* 64-bit core: UpdateWindow is declared by the platform headers */
-/* 64-bit core: SetFocus is declared by the platform headers */
-/* 64-bit core: PeekMessageA is declared by the platform headers */
-/* 64-bit core: GetMessageA is declared by the platform headers */
-/* 64-bit core: TranslateMessage is declared by the platform headers */
-/* 64-bit core: DispatchMessageA is declared by the platform headers */
-/* 64-bit core: WaitMessage is declared by the platform headers */
 
 void BrMainLoopRun(void)
 {
-    BrMsg msg;
-
-    br_os_window_show((*(void * *)&g_brOwner5BC72C), (*(int32_t *)&s_args.nCmdShow));      /* 0x10019744 */
+    br_os_window_show();                                       /* 0x10019744 */
 
     if ((*(int32_t *)&DAT_1007b074) == 2) {                     /* 0x10019763 */
         BrWindowEarStartup((*(void * *)&g_brOwner5BC72C));        /* 0x10019773, cdecl */
     }
 
     for (;;) {
-        /* 0x10019793: the queue is only peeked here. */
-        if (br_os_peek(&msg) != 0) {
-            /* 0x100197B1: zero is the quit message, and the loop ends
-             * without running a frame. */
-            if (br_os_get(&msg) == 0) {
-                return;
-            }
-            br_os_dispatch(&msg);              /* 0x100197C3 */
+        /* 0x10019793: the queued calls (the window's events, the game's own
+         * deferred ones, the timers) run first and completely. */
+        if (br_os_poll() != 0)
             continue;
-        }
+
+        /* 0x100197B1: quit asked, with nothing left queued: the loop ends
+         * without running a frame. */
+        if (br_os_quit_asked())
+            return;
 
         /* 0x100197C7 -- three separate tests, and the third is INVERTED. */
         if (DAT_105bc740 != 0 && DAT_105bc744 != 0 && DAT_105bc748 == 0) {
@@ -95,6 +77,6 @@ void BrMainLoopRun(void)
             continue;
         }
 
-        br_os_wait_message();                           /* 0x100197ED -- BLOCK */
+        br_os_idle();                                   /* 0x100197ED -- BLOCK */
     }
 }

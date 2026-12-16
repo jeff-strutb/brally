@@ -37,7 +37,7 @@ void __fastcall br86_timer_restart(int *param_1)
   int uVar1;
   
   if ((*(int *)&g_br86HasPerf) != 0) {
-    br_os_perf((int64_t *)((int64_t *)(param_1 + 2)));
+    *(int64_t *)(param_1 + 2) = br_os_ticks();
     param_1[4] = *param_1;
     param_1[5] = param_1[1];
     return;
@@ -82,14 +82,15 @@ int32_t BrSub10075020(void)
     __int64 t;
 
     if (DAT_100bb2dc != 0) {
-        DAT_118ee240 = br_os_perf_hz((int64_t *)(&DAT_118ee238));
-        br_os_perf((int64_t *)(&t));
+        DAT_118ee240 = 1;
+        DAT_118ee238 = br_os_tick_hz();
+        t = br_os_ticks();
         DAT_118ee248 = (int)((t * 1000 + 500) / DAT_118ee238);
         DAT_100bb2dc = 0;
     }
     if (DAT_118ee240 != 0) {
-        if (br_os_perf((int64_t *)(&t)) != 0)
-            return (int)((t * 1000 + 500) / DAT_118ee238) - DAT_118ee248;
+        t = br_os_ticks();
+        return (int)((t * 1000 + 500) / DAT_118ee238) - DAT_118ee248;
     }
     return (int)br_os_ms();
 }
@@ -114,7 +115,7 @@ int BrTimerStart(void)
 
 {
   FUN_100356b0();
-  DAT_10ac306c = br_os_timer(g_brOwner5BC72C, 1, 1000);
+  br_os_every(BrOnNetTick, 1000);
   g_guardA = 1;
   if (g_brPAA29D4 != 0) {
     BrNetEnumSessionsStart(g_brP277B40);

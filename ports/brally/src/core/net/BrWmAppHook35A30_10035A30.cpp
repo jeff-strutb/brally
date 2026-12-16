@@ -1,18 +1,8 @@
 #include "slice2_25.h"   /* br_globals: its objects */
 #include "br_ui.h"   /* BrUiCtl_, the canonical record */
-/* WHAT IT DOES: handle the private window messages the multiplayer layer
- * posts to itself -- each case selects the affected slot and runs the
- * matching update. */
-/* @implements 0x10035A30 glide BrWmAppHook35A30
- * @cpp_kind method
- * @cpp_symbol ?BrWmAppHook35A30@@YGHHHHH@Z
- *
- * Window-message hook (ret 0x10, hwnd unused). 0x501: slot-4 vcall on
- * the sel member at +0x3838 (vtbl load interleaved in the pushes: C++
- * member-call order), then three one-arg stdcall imports with the
- * first CSEd into edi (called twice). 0x113 (WM_TIMER): two local
- * calls gated on globals. Every path returns 0.
- */
+/* WHAT IT DOES: the multiplayer layer's own calls on the main loop: a chat
+ * line arrived (BrOnNetText) and the once-a-second session tick
+ * (BrOnNetTick); each runs while the menu system's window hooks are armed. */
 #define _CRTIMP __declspec(dllimport)
 
 class Sel {
@@ -41,30 +31,34 @@ extern "C" {
 /* BrTick36510: prototype in br_funcs.h */
 }
 
-/* The three imports (IAT 0x118F0454, 0x118F0450, 0x118F04C0) are
- * KERNEL32 GlobalHandle, GlobalUnlock and GlobalFree: lParam is a locked
- * GlobalAlloc block that this message hands over. */
+/* The chat line is a block the poster allocated (a GlobalAlloc block
+ * there, malloc here); this call hands it over. */
 
-int __stdcall BrWmAppHook35A30(char * hwnd, unsigned int msg, uintptr_t wp, intptr_t lp)
+/* a chat line (lp: its text) arrived: append it to the list */
+void BrOnNetText(uintptr_t wp, intptr_t lp)
 {
     GameObjS *p;
-
-    switch (msg) {
-    case 0x501:
-        p = g_pGame;
-        if (p != 0) {
-            /* append the chat line: the list's slot 4 */
-            BrTextList *pl = &((BrUiCtl_ *)(p))->list;
-            pl->pVtbl->f10(pl, (const void *)lp, 0, 1, &g_selArg, 1);
-        }
-        free((void *)lp);
-        break;
-    case 0x113:
-        if (g_brPAA29D4)
-            BrNetEnumSessionsStart(g_brP277B40);
-        if (g_host == 0)
-            BrNetSessionApply();
-        break;
+    (void)wp;
+    if (!BrWmArmed() || g_guardA == 0)
+        return;
+    p = g_pGame;
+    if (p != 0) {
+        /* append the chat line: the list's slot 4 */
+        BrTextList *pl = &((BrUiCtl_ *)(p))->list;
+        pl->pVtbl->f10(pl, (const void *)lp, 0, 1, &g_selArg, 1);
     }
-    return 0;
+    free((void *)lp);
+}
+
+/* the session tick, once a second */
+void BrOnNetTick(uintptr_t wp, intptr_t lp)
+{
+    (void)wp;
+    (void)lp;
+    if (!BrWmArmed() || g_guardA == 0)
+        return;
+    if (g_brPAA29D4)
+        BrNetEnumSessionsStart(g_brP277B40);
+    if (g_host == 0)
+        BrNetSessionApply();
 }

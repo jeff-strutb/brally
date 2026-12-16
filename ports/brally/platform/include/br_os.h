@@ -43,54 +43,43 @@ void br_os_lock_free(void *cs);
 
 /* the clock */
 uint32_t br_os_ms(void);
-int      br_os_perf(int64_t *count);
-int      br_os_perf_hz(int64_t *hz);
+int64_t  br_os_ticks(void);         /* a counter since the start ... */
+int64_t  br_os_tick_hz(void);       /* ... and its ticks a second */
 void     br_os_sleep(uint32_t ms);
 
-/* the window and its messages: the numbers the game's window procedure
- * was written for (it handles these and passes the rest back to
- * br_os_default_proc) */
-#define BR_MSG_CREATE       0x001u
-#define BR_MSG_DESTROY      0x002u
-#define BR_MSG_ACTIVATE     0x006u
-#define BR_MSG_SETFOCUS     0x007u
-#define BR_MSG_CLOSE        0x010u
-#define BR_MSG_QUIT         0x012u
-#define BR_MSG_SHOWWINDOW   0x018u
-#define BR_MSG_ACTIVATEAPP  0x01Cu
-#define BR_MSG_KEYDOWN      0x100u
-#define BR_MSG_KEYUP        0x101u
-#define BR_MSG_CHAR         0x102u
-#define BR_MSG_SYSCOMMAND   0x112u
-#define BR_MSG_TIMER        0x113u
-#define BR_MSG_MOUSEMOVE    0x200u
+/* The window, and what happens to it. The host's events, what the game
+ * defers to itself and its timers are calls the main loop runs one at a
+ * time (br_os_poll), between frames. */
+typedef void (*br_os_call)(uintptr_t a, intptr_t b);
 
-typedef struct BrOsMsg {
-    void     *hwnd;
-    uint32_t  message;
-    uintptr_t wParam;
-    intptr_t  lParam;
-    uint32_t  time;
-    int32_t   x, y;
-} BrOsMsg;
-typedef intptr_t (*br_os_proc)(void *hwnd, uint32_t msg, uintptr_t wParam, intptr_t lParam);
+typedef struct BrOsHandlers {
+    void (*focus)(int on);            /* the player switched to the game's window (1) or away from it (0) */
+    void (*character)(uint32_t ch);   /* a character typed */
+    void (*cd_ended)(int device);     /* the CD music reached the end of what it was playing */
+    void (*ear_cd)(int event);        /* the EAR sound system finished a CD track */
+} BrOsHandlers;
 
-void     *br_os_window_open(br_os_proc proc, int cx, int cy, const char *title);
-int       br_os_window_show(void *hwnd, int cmd);
-int       br_os_window_valid(void *hwnd);
-void     *br_os_active_window(void);
-intptr_t  br_os_default_proc(void *hwnd, uint32_t msg, uintptr_t wParam, intptr_t lParam);
-int       br_os_post(void *hwnd, uint32_t msg, uintptr_t wParam, intptr_t lParam);
-void      br_os_quit(int code);
-int       br_os_peek(BrOsMsg *m);
-int       br_os_get(BrOsMsg *m);
-intptr_t  br_os_dispatch(const BrOsMsg *m);
-void      br_os_wait_message(void);
-uintptr_t br_os_timer(void *hwnd, uintptr_t id, uint32_t ms);
-int       br_os_timer_kill(void *hwnd, uintptr_t id);
-int16_t   br_os_key(int vk);
-uint32_t  br_os_message_id(const char *name);
-int       br_os_message_box(const char *text, const char *caption);
+void *br_os_window_open(int cx, int cy, const char *title, const BrOsHandlers *h);
+void  br_os_window_show(void);
+/* fn(a, b) runs from the main loop, in order (any thread may defer) */
+void  br_os_defer(br_os_call fn, uintptr_t a, intptr_t b);
+/* fn runs every ms milliseconds; set again it starts over */
+void  br_os_every(br_os_call fn, uint32_t ms);
+void  br_os_every_stop(br_os_call fn);
+/* the next queued call, run; 0 when there is none */
+int   br_os_poll(void);
+/* waits until a call is queued or the game is asked to quit */
+void  br_os_idle(void);
+void  br_os_quit(int code);
+int   br_os_quit_asked(void);
+/* events the platform's audio raises for the game's handlers above */
+void  br_os_cd_ended(int device);
+void  br_os_ear_cd(int event);
+
+/* the keyboard by the game's key numbers (the Windows virtual keys) */
+int   br_os_key_held(int vk);
+int   br_os_key_pressed(int vk);       /* went down since last asked; asking clears it */
+int   br_os_message_box(const char *text, const char *caption);
 
 /* the game's text: the string table of the resource DLL on its CD */
 void *br_os_strings_open(const char *path);
@@ -101,9 +90,8 @@ void  br_os_strings_close(void *strings);
 void     br_os_debug(const char *s);
 int      br_os_strlen(const char *s);
 int      br_os_user_name(char *out, uint32_t *n);
-uint32_t br_os_drive_type(const char *root);      /* 5 the CD, 3 the hard disk, 1 none */
-int      br_os_volume_info(const char *root, char *label, uint32_t nlabel, uint32_t *serial,
-                           uint32_t *maxlen, uint32_t *flags, char *fs, uint32_t nfs);
+/* whether drive (1 = A:) is the CD drive with the game disc's kind of medium in it, and its label */
+int      br_os_disc_in_drive(int drive, char *label, uint32_t n);
 
 #ifdef __cplusplus
 }

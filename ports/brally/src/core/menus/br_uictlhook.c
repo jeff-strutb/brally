@@ -604,7 +604,7 @@ int FUN_1003ee90(void)
     if (br_chdrive(d) != 0) {
       continue;
     }
-    if (br_os_drive_type((const char *)0) != 5) {
+    if (br_os_disc_in_drive(d, 0, 0) == 0) {
       continue;
     }
     if (br_chdir(DAT_100acacc) != 0) {

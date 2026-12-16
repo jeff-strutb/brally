@@ -356,22 +356,18 @@ static uint64_t since_start(void)
 /* the performance counter at a PC-typical 1.193182 MHz, so values the game
  * keeps in 32 bits wrap no sooner than they did on the original */
 #define PERF_HZ 1193182u
-int br_os_perf_hz(int64_t *f)
+int64_t br_os_tick_hz(void)
 {
-    *f = plat_vclock() ? 1000000 : PERF_HZ;
-    return 1;
+    return plat_vclock() ? 1000000 : PERF_HZ;
 }
 
-int br_os_perf(int64_t *c)
+int64_t br_os_ticks(void)
 {
     uint64_t ns;
-    if (plat_vclock()) {
-        *c = (int64_t)(vclock_read_us() + 1000000u);
-        return 1;
-    }
+    if (plat_vclock())
+        return (int64_t)(vclock_read_us() + 1000000u);
     ns = since_start();
-    *c = (int64_t)(ns / 1000000000u * PERF_HZ + ns % 1000000000u * PERF_HZ / 1000000000u);
-    return 1;
+    return (int64_t)(ns / 1000000000u * PERF_HZ + ns % 1000000000u * PERF_HZ / 1000000000u);
 }
 
 /* the clock as br_os_ms reads it, without spending a virtual tick: the
@@ -383,40 +379,21 @@ uint32_t plat_time_ms(void)
     return (uint32_t)(since_start() / 1000000u);
 }
 
-/* milliseconds since the start (the original's timeGetTime) */
+/* milliseconds since the start */
 uint32_t br_os_ms(void)
 {
     if (plat_vclock())
         return (uint32_t)(vclock_read_us() / 1000u) + 1000u;
     return (uint32_t)(since_start() / 1000000u);
 }
-/* what the drive the path names is: 5 the CD, 3 the hard disk, 1 none */
-uint32_t br_os_drive_type(const char *root)
+/* whether the drive (1 = A:) is the CD drive with its disc in, and the disc's label */
+int br_os_disc_in_drive(int drive, char *label, uint32_t n)
 {
-    int d = root && root[0] && root[1] == ':' ? toupper((unsigned char)root[0]) - 'A' + 1 : plat_drive();
-    if (d == PLAT_CD_DRIVE)
-        return 5;
-    if (d == 3)
-        return 3;
+    if (drive != PLAT_CD_DRIVE)
+        return 0;
+    if (label && n)
+        snprintf(label, n, "%s", PLAT_CD_LABEL);
     return 1;
-}
-
-/* the drive's label, serial, name length, flags and file system */
-int br_os_volume_info(const char *root, char *label, uint32_t nlabel, uint32_t *serial,
-                      uint32_t *maxlen, uint32_t *flags, char *fs, uint32_t nfs)
-{
-    int d = root && root[0] && root[1] == ':' ? toupper((unsigned char)root[0]) - 'A' + 1 : plat_drive();
-    if (label && nlabel)
-        snprintf(label, nlabel, "%s", d == PLAT_CD_DRIVE ? PLAT_CD_LABEL : "");
-    if (serial)
-        *serial = 0x19980000u;
-    if (maxlen)
-        *maxlen = 255;
-    if (flags)
-        *flags = 0;
-    if (fs && nfs)
-        snprintf(fs, nfs, "%s", d == PLAT_CD_DRIVE ? "CDFS" : "FAT32");
-    return d == PLAT_CD_DRIVE || d == 3;
 }
 
 /* the player's name: the host user's */
