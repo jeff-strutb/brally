@@ -102,7 +102,6 @@ void BrScreenFlush2Layout0(void);
 #if TGR_REGION_JPN
 extern void *D_80315E84;                  /* the two publisher logos */
 extern void *D_80315E88;
-extern unsigned short D_80315E8C[256];  /* the title picture's palette */
 #elif TGR_REGION_EUR
 extern void *D_80315E84;                  /* the two publisher logos, */
 extern void *D_80315E88;

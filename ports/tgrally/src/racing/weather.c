@@ -43,7 +43,6 @@ extern Gfx *D_8028A858;
 extern int D_8028A898;                  /* the texture filter mode */
 extern int D_8028A8A8;                  /* mirror flags: they differ when the view is mirrored */
 extern int D_8028A8AC;
-extern int D_802A3790;                  /* the snowflake texture */
 extern float D_8031AB10[4][4];
 extern float D_8031AB50[4][4];
 extern float D_8031AA90[4][4];

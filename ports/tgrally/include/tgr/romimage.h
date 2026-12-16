@@ -1,5 +1,5 @@
-/* romimage.h -- a ROM file holding an image: BrRomFile's range and load
- * address, then the image's size and format.  The records are defined in
+/* romimage.h -- a ROM file holding an image: BrRomFile's range, then the image's size
+ * and format, and its pixels (the builder's: textures.h).  The records are defined in
  * menus/frontdata.c; BrRomImageDraw (gamedata/romfile.c) draws them.
  */
 #ifndef TGR_ROMIMAGE_H
@@ -8,7 +8,7 @@
 #include "tgr_image.h"
 
 typedef struct BrRomImage {
-    BrRomFile file;             /* its ROM range and where it was loaded */
+    BrRomFile file;             /* its ROM range */
     unsigned short w;
     unsigned short h;
     unsigned char fmt;          /* G_IM_FMT_*; 2 = colour-indexed */

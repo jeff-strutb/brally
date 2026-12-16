@@ -39,7 +39,6 @@ extern Gfx *D_8028A858;
 extern int D_8028A898;
 extern int D_8028A89C;
 extern int D_8028A8A0;
-extern int D_802A3790;
 int BrRandStep(void);
 void BrVec3Scale(BrVec3 *pOut, BrVec3 *pV, float s);
 void BrVec3Sub(BrVec3 *pOut, BrVec3 *pA, BrVec3 *pB);
@@ -273,7 +272,6 @@ BrCar *car;
 
 /* -- declarations: BrSkidDraw -- */
 extern Mtx *D_8028A878;
-extern char D_802A2978[];       /* the skid-mark texture */
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Draw the skid marks, unless the race kind steps the

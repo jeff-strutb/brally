@@ -65,7 +65,6 @@ void BrVec3Cross(BrVec3 *out, BrVec3 *a, BrVec3 *b);
 void BrIfaceMemReset(void);
 void *BrIfaceMemAlloc(int size);
 void BrAllocPaintShopGfxMem(BrImage *img);
-unsigned char *BrFrontFile(unsigned int rom, int *size);
 void BrPaintPaletteLoad(void);
 void BrPaintPaletteDraw(void);
 void BrFadeTo(float level, float seconds);

@@ -282,18 +282,18 @@ BrImage *BrImgsStyleOval[4] = { &BrImg_D3B0, &BrImg_D3E0, &BrImg_D410, &BrImg_D4
 
 /* ---- the front end's ROM pictures: ROM range, where loaded, size and format */
 
-BrRomImage BrRomImgBackground = { { BR_BY_REGION(0x1c07c0, 0x1bf900, 0x1d7140), BR_BY_REGION(0x1c4560, 0x1c36a0, 0x1daee0), NULL }, 0x140, 0xf0, 4, 0 };   /* the menu background */
-BrRomImage BrRomImgPanel = { { BR_BY_REGION(0xdc0d0, 0xdf0b0, 0xf8b60), BR_BY_REGION(0xdd030, 0xe0010, 0xf9e50), NULL }, 0x118, BR_BY_REGION(0x2a, 0x2a, 0x22), 3, 2 };   /* the title bar */
-BrRomImage BrRomImgMainPanel = { { BR_BY_REGION(0xdade0, 0xdddc0, 0xf8b60), BR_BY_REGION(0xdc0d0, 0xdf0b0, 0xf9e50), NULL }, 0x118, 0x22, 3, 2 };   /* the main menu's panel */
-BrRomImage BrRomImgBtnA = { { BR_BY_REGION(0x1c77a0, 0x1c68e0, 0x1dc5a0), BR_BY_REGION(0x1c79b0, 0x1c6af0, 0x1dc7b0), NULL }, 0x18, 0x18, 0, 2 };   /* the A button */
-BrRomImage BrRomImgBtnB = { { BR_BY_REGION(0x1c79b0, 0x1c6af0, 0x1dc7b0), BR_BY_REGION(0x1c7ba0, 0x1c6ce0, 0x1dc9a0), NULL }, 0x18, 0x18, 0, 2 };   /* the B button */
-BrRomImage BrRomImgLayoutA = { { BR_BY_REGION(0x201a00, 0x1ff730, 0x2131f0), BR_BY_REGION(0x201d20, 0x1ffa50, 0x213510), NULL }, 0xd0, 0x60, 4, 0 };   /* the controller diagram, type A */
-BrRomImage BrRomImgLayoutB = { { BR_BY_REGION(0x201d20, 0x1ffa50, 0x213510), BR_BY_REGION(0x202090, 0x1ffdc0, 0x213880), NULL }, 0xd0, 0x60, 4, 0 };   /* type B */
-BrRomImage BrRomImgLayoutC = { { BR_BY_REGION(0x202090, 0x1ffdc0, 0x213880), BR_BY_REGION(0x202370, 0x2000a0, 0x213b60), NULL }, 0xd0, 0x60, 4, 0 };   /* type C */
-BrRomImage BrRomImgLayoutD = { { BR_BY_REGION(0x202370, 0x2000a0, 0x213b60), BR_BY_REGION(0x202680, 0x2003b0, 0x213e70), NULL }, 0xd0, 0x60, 4, 0 };   /* type D */
-BrRomImage BrRomImgWheel = { { BR_BY_REGION(0x202680, 0x2003b0, 0x213e70), BR_BY_REGION(0x202950, 0x200680, 0x214140), NULL }, 0xd0, 0x60, 4, 0 };   /* the steering wheel */
+BrRomImage BrRomImgBackground = { { BR_BY_REGION(0x1c07c0, 0x1bf900, 0x1d7140), BR_BY_REGION(0x1c4560, 0x1c36a0, 0x1daee0) }, 0x140, 0xf0, 4, 0 };   /* the menu background */
+BrRomImage BrRomImgPanel = { { BR_BY_REGION(0xdc0d0, 0xdf0b0, 0xf8b60), BR_BY_REGION(0xdd030, 0xe0010, 0xf9e50) }, 0x118, BR_BY_REGION(0x2a, 0x2a, 0x22), 3, 2 };   /* the title bar */
+BrRomImage BrRomImgMainPanel = { { BR_BY_REGION(0xdade0, 0xdddc0, 0xf8b60), BR_BY_REGION(0xdc0d0, 0xdf0b0, 0xf9e50) }, 0x118, 0x22, 3, 2 };   /* the main menu's panel */
+BrRomImage BrRomImgBtnA = { { BR_BY_REGION(0x1c77a0, 0x1c68e0, 0x1dc5a0), BR_BY_REGION(0x1c79b0, 0x1c6af0, 0x1dc7b0) }, 0x18, 0x18, 0, 2 };   /* the A button */
+BrRomImage BrRomImgBtnB = { { BR_BY_REGION(0x1c79b0, 0x1c6af0, 0x1dc7b0), BR_BY_REGION(0x1c7ba0, 0x1c6ce0, 0x1dc9a0) }, 0x18, 0x18, 0, 2 };   /* the B button */
+BrRomImage BrRomImgLayoutA = { { BR_BY_REGION(0x201a00, 0x1ff730, 0x2131f0), BR_BY_REGION(0x201d20, 0x1ffa50, 0x213510) }, 0xd0, 0x60, 4, 0 };   /* the controller diagram, type A */
+BrRomImage BrRomImgLayoutB = { { BR_BY_REGION(0x201d20, 0x1ffa50, 0x213510), BR_BY_REGION(0x202090, 0x1ffdc0, 0x213880) }, 0xd0, 0x60, 4, 0 };   /* type B */
+BrRomImage BrRomImgLayoutC = { { BR_BY_REGION(0x202090, 0x1ffdc0, 0x213880), BR_BY_REGION(0x202370, 0x2000a0, 0x213b60) }, 0xd0, 0x60, 4, 0 };   /* type C */
+BrRomImage BrRomImgLayoutD = { { BR_BY_REGION(0x202370, 0x2000a0, 0x213b60), BR_BY_REGION(0x202680, 0x2003b0, 0x213e70) }, 0xd0, 0x60, 4, 0 };   /* type D */
+BrRomImage BrRomImgWheel = { { BR_BY_REGION(0x202680, 0x2003b0, 0x213e70), BR_BY_REGION(0x202950, 0x200680, 0x214140) }, 0xd0, 0x60, 4, 0 };   /* the steering wheel */
 #if TGR_REGION_JPN
-BrRomImage BrRomImgJpnTitle = { { 0x1f29d0, 0x1f5ea0, NULL }, 400, 300, 2, 1 };   /* the Japanese title picture */
+BrRomImage BrRomImgJpnTitle = { { 0x1f29d0, 0x1f5ea0 }, 400, 300, 2, 1 };   /* the Japanese title picture */
 #endif
 
 /* the six seasons: the name on the season screens, and the one on the car
@@ -335,10 +335,10 @@ const char *const BrCarNames[13] = {
 /* the race's rev counter: each view's dial face and its rev-lamp frame, 64 by 64 texels of 8 bits,
  * each in a buffer of its own */
 BrRomImage BrHudDial[2] = {
-  { { 0, 0, NULL }, 64, 64, 2, 1 },
-  { { 0, 0, NULL }, 64, 64, 2, 1 },
+  { { 0, 0 }, 64, 64, 2, 1 },
+  { { 0, 0 }, 64, 64, 2, 1 },
 };
 BrRomImage BrHudLamp[2] = {
-  { { 0, 0, NULL }, 64, 64, 2, 1 },
-  { { 0, 0, NULL }, 64, 64, 2, 1 },
+  { { 0, 0 }, 64, 64, 2, 1 },
+  { { 0, 0 }, 64, 64, 2, 1 },
 };

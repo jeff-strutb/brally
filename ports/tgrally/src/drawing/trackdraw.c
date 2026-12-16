@@ -128,7 +128,6 @@ extern Gfx *D_8028C75C;           /* the shadow display list: next command, */
 extern Gfx *D_8028C760;           /* its start */
 extern Vtx *D_8028C764;         /* the shadow vertices: next, */
 extern Vtx *D_8028C768;         /* and their start */
-extern int D_802A3790;          /* the shadow texture */
 extern int D_8028AA60;          /* clipping off */
 extern unsigned char D_8028AB20;  /* the fog colour */
 extern unsigned char D_8028AB24;

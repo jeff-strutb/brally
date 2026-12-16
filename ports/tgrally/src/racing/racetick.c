@@ -191,8 +191,6 @@ void BrRaceClockReset(void);
 void BrClockTick(void);
 void BrFrameSetHook(void (*hook)(void));
 void BrModeSet(void (*mode)(void));
-int BrRomReadSize(int rom);
-unsigned int BrRomUnpack(void *, unsigned int, void *);
 unsigned char *BrFrontFile(unsigned int rom, int *size);
 void BrEntPaintTexture(void *, unsigned int, unsigned int, int);
 void BrAnimSetOnce(void *);
