@@ -13,7 +13,7 @@ extern Gfx *D_8028C760;
 extern short *D_8028C764;               /* vertex pool: next and start */
 extern short *D_8028C768;
 typedef struct BrLight { int w[4]; } BrLight;         /* a Light */
-typedef struct BrVp { be16_t v[16]; } BrVp;            /* 32 bytes */
+typedef struct BrVp { short v[16]; } BrVp;            /* 32 bytes */
 extern Mtx D_8036AE50[2][257];
 extern BrLight D_80372ED0[2][21];
 extern BrVp D_80373170[2][21];
