@@ -52,6 +52,12 @@ unsigned char *BrJpGlyphSlot(int c);
 /* -- end declarations -- */
 
 #if TGR_REGION_JPN
+/* a word of the cartridge's glyph data, which is stored big-endian */
+static unsigned int jp_rom_word(const unsigned char *p)
+{
+  return (unsigned int)p[0] << 24 | (unsigned int)p[1] << 16 | (unsigned int)p[2] << 8 | p[3];
+}
+
 /* WHAT IT DOES: Empty the Japanese glyph cache: no character has a slot,
  * and the slots (0x5A0 bytes each, slot 0 unused) fill the free memory from
  * the end of .bss, 8-byte aligned, to 0x803B1000. */
@@ -109,6 +115,9 @@ void BrJpGlyphLoad(void)
   if (jpn_D_8028DF60 == 0) {
     jpn_D_8028DF60 = 1;
     BrRomRead(jpn_D_80352258, (int)jpn_D_000DCF40, 0x344);
+    for (c = 0; c < 0x344 / 4; c++) {   /* the offsets, as stored: big-endian */
+      jpn_D_80352258[c] = (int)jp_rom_word((const unsigned char *)&jpn_D_80352258[c]);
+    }
   }
   for (c = 0; c < 256; c++) {
     slot = jpn_D_80352058[c];
@@ -117,19 +126,18 @@ void BrJpGlyphLoad(void)
       a = 0;                    /* dead: numbers a ahead of b */
       dst = slot * 0x5A0 + jpn_D_8028DF54;
       c -= 0x20;
-      b = (int)tgr_rd32(&jpn_D_80352258[c + 1]);   /* the offsets as read from ROM: big-endian */
+      b = jpn_D_80352258[c + 1];
       if (b < 0) {
         b = -b;
       }
-      a = (int)tgr_rd32(&jpn_D_80352258[c]);
+      a = jpn_D_80352258[c];
       if (a < 0) {
         BrRomRead(dst, (int)(jpn_D_000DCF40 - a), a + b);
       } else {
         BrRomRead(jpn_D_803525A0, (a | 0) + (int)jpn_D_000DCF40, b - a);
         {
-          /* port: the plane's length word as the cartridge stores it (big-endian);
-             the unpacker reads it natively */
-          unsigned int len = tgr_rd32(jpn_D_803525A0);
+          /* the plane's length word is stored big-endian; the unpacker reads it natively */
+          unsigned int len = jp_rom_word(jpn_D_803525A0);
           memcpy(jpn_D_803525A0, &len, 4);
         }
         BrRlePlanesUnpack(dst, 0x5A0, jpn_D_803525A0, 1);
