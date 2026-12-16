@@ -48,7 +48,7 @@ extern float D_802AB7F8;               /* 1e-4 */
 extern float D_802AB7FC;               /* 0.9 */
 extern float D_802AB800;               /* 0.2 */
 extern float D_802AB804;               /* 1.05 */
-void BrCollTriResolve(BrBody *b, float *pA, float planeD, float *pEdgeN, float *v);
+void BrCrPlaneResolve(BrBody *b, float *pA, float planeD, float *pEdgeN, float *v);
 
 extern unsigned short D_8037EA80[4];   /* the grid cache: each slot's cell */
 extern unsigned int D_8037EA90[4];     /* when each slot was last used */
@@ -143,8 +143,8 @@ short BrCrTriContainsPoint(BrCollPlane *pT, float *pP)
 }
 
 /* WHAT IT DOES: Signed distance of a point from a plane: n . p + d. */
-/* @implements 0x8025B704 tgr BrCollTriDist */
-float BrCollTriDist(float n[3], float d, float p[3])
+/* @implements 0x8025B704 tgr BrCrPlaneDist */
+float BrCrPlaneDist(float n[3], float d, float p[3])
 {
   return n[0] * p[0] + n[1] * p[1] + n[2] * p[2] + d;
 }
@@ -498,7 +498,7 @@ int BrCollRespTipKick(BrBody *b)
     p[1] = SIGN(pW->st.pos.y) * (b->box[1] * 0.5f);
     p[2] = -b->box[2] * 0.5f + b->box[3];
     BrMat3MulVecRows(w, b->m, p);
-    t = ABS(BrCollTriDist(pW->plane, pW->plane[3], w));
+    t = ABS(BrCrPlaneDist(pW->plane, pW->plane[3], w));
     best = MIN(best, t);
   }
   if (b->wheel[1]->ground != 0) {
@@ -508,7 +508,7 @@ int BrCollRespTipKick(BrBody *b)
     p[1] = SIGN(pW->st.pos.y) * (b->box[1] * 0.5f);
     p[2] = -b->box[2] * 0.5f + b->box[3];
     BrMat3MulVecRows(w, b->m, p);
-    t = ABS(BrCollTriDist(pW->plane, pW->plane[3], w));
+    t = ABS(BrCrPlaneDist(pW->plane, pW->plane[3], w));
     best = MIN(best, t);
   }
   if (b->wheel[2]->ground != 0) {
@@ -518,7 +518,7 @@ int BrCollRespTipKick(BrBody *b)
     p[1] = SIGN(pW->st.pos.y) * (b->box[1] * 0.5f);
     p[2] = -b->box[2] * 0.5f + b->box[3];
     BrMat3MulVecRows(w, b->m, p);
-    t = ABS(BrCollTriDist(pW->plane, pW->plane[3], w));
+    t = ABS(BrCrPlaneDist(pW->plane, pW->plane[3], w));
     best = MIN(best, t);
   }
   if (b->wheel[3]->ground != 0) {
@@ -528,7 +528,7 @@ int BrCollRespTipKick(BrBody *b)
     p[1] = SIGN(pW->st.pos.y) * (b->box[1] * 0.5f);
     p[2] = -b->box[2] * 0.5f + b->box[3];
     BrMat3MulVecRows(w, b->m, p);
-    t = ABS(BrCollTriDist(pW->plane, pW->plane[3], w));
+    t = ABS(BrCrPlaneDist(pW->plane, pW->plane[3], w));
     best = MIN(best, t);
   }
   if (count > 2 || count < 1)
@@ -569,9 +569,9 @@ int BrCollRespTipKick(BrBody *b)
  * given (mode other than 2) or, for the box-face case, after picking the
  * box face the triangle's centroid lies most flush against (sign from the
  * centroid's x) and scaling the face by the body's extents.  The PC twin is
- * BrCollTriResolve. */
-/* @implements 0x8025DCB8 tgr BrCollTriResolve */
-void BrCollTriResolve(BrBody *b, float *pA, float planeD, float *pEdgeN, float *v)
+ * BrCrPlaneResolve. */
+/* @implements 0x8025DCB8 tgr BrCrPlaneResolve */
+void BrCrPlaneResolve(BrBody *b, float *pA, float planeD, float *pEdgeN, float *v)
 {
   int pad0;                     /* pad0, u: declared, never used; */
   float c[3];
@@ -733,7 +733,7 @@ int BrCrRespWalk(BrBody *b, float m[4][4])
     D_8037EAA8[1] = sign[1] * b->box[1];
     D_8037EAA8[2] = sign[2] * b->box[2] + b->box[3];
     D_802A4A2C = (float *)pP;
-    BrCollTriResolve(b, nrm, planeD, sign, v);
+    BrCrPlaneResolve(b, nrm, planeD, sign, v);
     if (b->m[2][2] > 0.5f) {
       flag = 0;
     }
