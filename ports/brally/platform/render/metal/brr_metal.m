@@ -1,8 +1,12 @@
 /* brr_metal.m: the renderer backend on Metal (macOS).
  *
- * The game's frame is drawn at Glide's size into an offscreen colour and
- * depth target, then scaled into the window's CAMetalLayer at present,
- * aspect kept. Glide's model maps onto the GPU directly:
+ * The game's frame is drawn into an offscreen colour and depth target at the
+ * window's size, then into the window's CAMetalLayer at present, aspect
+ * kept. A frame is recorded as the game hands it over (brr_rec.c: one vertex
+ * array, consecutive triangles under one state merged into one draw, equal
+ * states' uniforms shared) and drawn at the present, from one of three
+ * frames' buffers, so the CPU never waits for the GPU unless it is three
+ * frames ahead. Glide's model maps onto the GPU directly:
  *
  *   combiners   the fragment shader evaluates grColorCombine, grAlphaCombine
  *               and TMU0's grTexCombine from their own parameters, the same
@@ -28,6 +32,7 @@
 #include <string.h>
 
 #include "brr.h"
+#include "brr_rec.h"
 
 CAMetalLayer *host_macos_metal_layer(void);
 void host_macos_layer_fit(int *w, int *h);   /* host_macos.m: drawable = the view in pixels */      /* host_macos.m */
@@ -89,11 +94,18 @@ static NSString *const k_src = @
 "  case 4: return a > b; case 5: return a != b; case 6: return a >= b; default: return true; }\n"
 "}\n"
 "static float fogw(int i) { return pow(2.0, 3.0 + float(i >> 2)) / float(8 - (i & 3)); }\n"
+/* table entries 4e..4e+3 lie in [2^e, 2^(e+1)), so w's exponent names the
+   group and three comparisons the entry (brr_hlsl.h) */
 "static float fogt(constant U &u, float w) {\n"
 "  if (w <= fogw(0)) return u.fog[0];\n"
-"  for (int i = 0; i < 63; i++) { float w0 = fogw(i), w1 = fogw(i + 1);\n"
-"    if (w < w1) { float k = (w - w0) / (w1 - w0); return u.fog[i] * (1 - k) + u.fog[i + 1] * k; } }\n"
-"  return u.fog[63];\n"
+"  int e = ((as_type<int>(w) >> 23) & 0xFF) - 127;\n"
+"  if (e > 15) return u.fog[63];\n"
+"  int i = 4 * e;\n"
+"  i += (w >= fogw(i + 1) ? 1 : 0) + (w >= fogw(i + 2) ? 1 : 0) + (w >= fogw(i + 3) ? 1 : 0);\n"
+"  if (i >= 63) return u.fog[63];\n"
+"  float w0 = fogw(i), w1 = fogw(i + 1);\n"
+"  float k = (w - w0) / (w1 - w0);\n"
+"  return u.fog[i] * (1 - k) + u.fog[i + 1] * k;\n"
 "}\n"
 "/* The Voodoo's 16-bit W-buffer word: 4-bit exponent, 12-bit mantissa of\n"
 "   1/w as a .32 fraction.  Depth is stored and compared at this precision,\n"
@@ -158,17 +170,6 @@ static NSString *const k_src = @
 "  f = clamp((f - 0.5) / d + 0.5, 0.0, 1.0);\n"
 "  return float4(t.sample(s, (i + 0.5 + f) / ts).rgb, 1); }\n";
 
-typedef struct V { float pos[2]; float z, oow; float col[4]; float st[2]; } V;
-typedef struct U {
-    int32_t cc_fn, cc_factor, cc_local, cc_other, cc_invert;
-    int32_t ac_fn, ac_factor, ac_local, ac_other, ac_invert;
-    int32_t tc_rgb_fn, tc_rgb_factor, tc_alpha_fn, tc_alpha_factor, tc_rgb_invert, tc_alpha_invert;
-    int32_t has_tex, atest_fn, fog_mode, depth_mode;
-    float atest_ref, vw, vh, xf;
-    float konst[4], fog_color[4];
-    float fog[64];
-} U;
-
 /* ---- state --------------------------------------------------------------------------- */
 static id<MTLDevice> s_dev;
 static id<MTLCommandQueue> s_q;
@@ -177,19 +178,22 @@ static id<MTLTexture> s_col, s_dep;
 static int s_fresh;                 /* the targets are new: the next pass clears them */
 static id<MTLRenderPipelineState> s_pipes[16][16];     /* by blend src, dst */
 static id<MTLRenderPipelineState> s_clear[2], s_blit, s_sharp, s_lfbpipe, s_lfbsharp;
-static int s_nxf[3];
-static id<MTLBuffer> s_xt[3];           /* each frame's map table (glide.c), with its vertex buffer */
 static id<MTLDepthStencilState> s_ds[2][8][2];         /* depth on, function, write */
 static id<MTLDepthStencilState> s_clear_ds[2];
 static id<MTLSamplerState> s_samp[2][2][2];            /* filter, clamp s, clamp t */
 static id<MTLSamplerState> s_near;
 static id<MTLTexture> s_white;                       /* a texture the game named but never made */
-static id<MTLCommandBuffer> s_cmd;
-static id<MTLRenderCommandEncoder> s_enc;
-static id<MTLBuffer> s_vb[3];
-static int s_vbi;
-static size_t s_vused;
-#define VB_SIZE (8u << 20)
+/* a frame's buffers, one of NF in flight: its vertices, its uniform table
+ * (UNI apart) and the screen map */
+#define NF 3
+#define UNI ((sizeof(BrrU) + 255) & ~(size_t)255)
+static struct { id<MTLBuffer> vb, ub, xt; } s_slot[NF];
+static int s_slot_i;
+static float s_xt[BRR_XF_MAX][4];    /* this frame's map table (brr_xf) */
+static int s_xt_n;                   /* the entries ever set: what a frame's copy holds */
+/* textures replaced or freed while the frame's record may name them: held until
+ * it is encoded */
+static NSMutableArray *s_retired;
 static int s_w, s_h;                /* the game's frame: Glide's coordinates */
 static int s_rw, s_rh;              /* the targets drawn into: the window's pixels, letterboxed */
 #define TEX_MAX 4096
@@ -365,18 +369,18 @@ int brr_open(int width, int height)
             else
                 targets(width, height);
         }
-        for (i = 0; i < 3; i++) {
-            s_vb[i] = [s_dev newBufferWithLength:VB_SIZE options:MTLResourceStorageModeShared];
-            s_xt[i] = [s_dev newBufferWithLength:BRR_XF_MAX * 16 options:MTLResourceStorageModeShared];
-            {                                   /* until a frame sets it: the identity */
-                float *t = (float *)[s_xt[i] contents];
-                int k;
-                for (k = 0; k < BRR_XF_MAX; k++) {
-                    t[4 * k + 0] = 2.0f / width;  t[4 * k + 1] = -1;
-                    t[4 * k + 2] = -2.0f / height; t[4 * k + 3] = 1;
-                }
+        {                                       /* until a frame sets it: the identity */
+            int k;
+            for (k = 0; k < BRR_XF_MAX; k++) {
+                s_xt[k][0] = 2.0f / width;  s_xt[k][1] = -1;
+                s_xt[k][2] = -2.0f / height; s_xt[k][3] = 1;
             }
+            s_xt_n = 0;
         }
+        for (i = 0; i < NF; i++)
+            s_slot[i].xt = [s_dev newBufferWithBytes:s_xt length:sizeof s_xt options:MTLResourceStorageModeShared];
+        brrec_reset();
+        s_retired = [NSMutableArray array];
         s_clear[0] = simple_pipe(@"cvs", @"cfs", 0, 1);
         s_clear[1] = simple_pipe(@"cvs", @"cfs", 1, 1);
         s_lfbpipe = simple_pipe(@"bvs", @"bfs", 1, 1);
@@ -401,7 +405,8 @@ int brr_open(int width, int height)
             s_white = [s_dev newTextureWithDescriptor:td];
             [s_white replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:&one bytesPerRow:4];
         }
-        s_inflight = dispatch_semaphore_create(3);
+        if (!s_inflight)
+            s_inflight = dispatch_semaphore_create(NF);
         s_offscreen = getenv("BR_VCLOCK") != NULL;
         ml = host_macos_metal_layer();
         if (ml) {
@@ -444,6 +449,10 @@ uint32_t brr_texture(uint32_t tid, const uint8_t *rgba, int w, int h)
         td.usage = MTLTextureUsageShaderRead;
         t = [s_dev newTextureWithDescriptor:td];
         [t replaceRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0 withBytes:rgba bytesPerRow:(NSUInteger)w * 4];
+        if (s_tex[tid]) {
+            [s_retired addObject:s_tex[tid]];
+            brrec_batch_end();
+        }
         s_tex[tid] = t;
         return tid;
     }
@@ -452,230 +461,205 @@ uint32_t brr_texture(uint32_t tid, const uint8_t *rgba, int w, int h)
 void brr_texture_free(uint32_t id)
 {
     if (id && id < TEX_MAX) {
+        if (s_tex[id]) {
+            [s_retired addObject:s_tex[id]];
+            brrec_batch_end();
+        }
         s_tex[id] = nil;
         if (id < s_next_id)
             s_next_id = id;
     }
 }
 
-/* the frame's command buffer and vertex buffer slot, begun on first use */
-static void frame_begin(void)
-{
-    if (!s_cmd) {
-        dispatch_semaphore_wait(s_inflight, DISPATCH_TIME_FOREVER);
-        s_cmd = [s_q commandBuffer];
-        {
-            dispatch_semaphore_t sem = s_inflight;
-            [s_cmd addCompletedHandler:^(id<MTLCommandBuffer> b) { (void)b; dispatch_semaphore_signal(sem); }];
-        }
-        s_vbi = (s_vbi + 1) % 3;
-        s_vused = 0;
-    }
-}
-
-/* the frame's encoder into the offscreen target, begun on first use */
-static id<MTLRenderCommandEncoder> enc(void)
-{
-    if (!s_enc) {
-        MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
-        frame_begin();
-        rp.colorAttachments[0].texture = s_col;
-        rp.colorAttachments[0].loadAction = s_fresh ? MTLLoadActionClear : MTLLoadActionLoad;
-        rp.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
-        rp.colorAttachments[0].storeAction = MTLStoreActionStore;
-        rp.depthAttachment.texture = s_dep;
-        rp.depthAttachment.loadAction = s_fresh ? MTLLoadActionClear : MTLLoadActionLoad;
-        rp.depthAttachment.clearDepth = 1.0;
-        s_fresh = 0;
-        rp.depthAttachment.storeAction = MTLStoreActionStore;
-        s_enc = [s_cmd renderCommandEncoderWithDescriptor:rp];
-    }
-    return s_enc;
-}
-
-/* the draw's scissor, in target pixels (glide.c); 0 when it is empty */
-static int scissor(id<MTLRenderCommandEncoder> e, const brr_state *st)
-{
-    int x0 = st->sx0 < 0 ? 0 : st->sx0, y0 = st->sy0 < 0 ? 0 : st->sy0;
-    int x1 = st->sx1 > s_rw ? s_rw : st->sx1, y1 = st->sy1 > s_rh ? s_rh : st->sy1;
-    if (x1 <= x0 || y1 <= y0)
-        return 0;
-    [e setScissorRect:(MTLScissorRect){ (NSUInteger)x0, (NSUInteger)y0, (NSUInteger)(x1 - x0), (NSUInteger)(y1 - y0) }];
-    return 1;
-}
-
-/* room for n bytes in this frame's vertex buffer: the offset, or -1 */
-static long vb_take(size_t n)
-{
-    size_t o = (s_vused + 15) & ~(size_t)15;
-    if (o + n > VB_SIZE)
-        return -1;
-    s_vused = o + n;
-    return (long)o;
-}
-
 void brr_clear(uint32_t argb, float depth, int colour, int depthbuf, const brr_state *clip)
 {
-    @autoreleasepool {
-        id<MTLRenderCommandEncoder> e = nil;
-        float x0 = (float)(clip->sx0 < 0 ? 0 : clip->sx0), y0 = (float)(clip->sy0 < 0 ? 0 : clip->sy0);
-        float x1 = (float)(clip->sx1 > s_rw ? s_rw : clip->sx1), y1 = (float)(clip->sy1 > s_rh ? s_rh : clip->sy1);
-        float c[4] = { ((argb >> 16) & 0xFF) / 255.0f, ((argb >> 8) & 0xFF) / 255.0f, (argb & 0xFF) / 255.0f, 1 };
-        float q[6][4];
-        long off;
-        int i;
-        static const int ix[6] = { 0, 1, 2, 2, 1, 3 };
-        float px[4][2] = { { x0, y0 }, { x1, y0 }, { x0, y1 }, { x1, y1 } };
-        if ((!colour && !depthbuf) || x1 <= x0 || y1 <= y0)
-            return;
-        for (i = 0; i < 6; i++) {
-            q[i][0] = px[ix[i]][0] / s_rw * 2 - 1;
-            q[i][1] = 1 - px[ix[i]][1] / s_rh * 2;
-            q[i][2] = 0;
-            q[i][3] = 1;
-        }
-        frame_begin();
-        if ((off = vb_take(sizeof q)) < 0)
-            return;
-        memcpy((char *)[s_vb[s_vbi] contents] + off, q, sizeof q);
-        e = enc();
-        [e setRenderPipelineState:s_clear[colour ? 1 : 0]];
-        [e setDepthStencilState:s_clear_ds[depthbuf ? 1 : 0]];
-        [e setScissorRect:(MTLScissorRect){ 0, 0, (NSUInteger)s_rw, (NSUInteger)s_rh }];
-        [e setVertexBuffer:s_vb[s_vbi] offset:(NSUInteger)off atIndex:0];
-        [e setFragmentBytes:c length:sizeof c atIndex:0];
-        [e setFragmentBytes:&depth length:sizeof depth atIndex:1];
-        [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
-    }
+    brrec_clear(argb, depth, colour, depthbuf, clip, s_rw, s_rh);
 }
 
 void brr_draw(const brr_state *st, const brr_vertex *v, int n)
 {
-    @autoreleasepool {
-        id<MTLRenderCommandEncoder> e;
-        U u;
-        long off;
-        int i;
-        if (n < 3)
-            return;
-        frame_begin();
-        if ((off = vb_take((size_t)n * sizeof(V))) < 0)
-            return;
-        {
-            V *o = (V *)((char *)[s_vb[s_vbi] contents] + off);
-            for (i = 0; i < n; i++) {
-                o[i].pos[0] = v[i].x;
-                o[i].pos[1] = v[i].y;
-                o[i].z = v[i].z;
-                o[i].oow = v[i].oow;
-                o[i].col[0] = v[i].r;
-                o[i].col[1] = v[i].g;
-                o[i].col[2] = v[i].b;
-                o[i].col[3] = v[i].a;
-                o[i].st[0] = v[i].s;
-                o[i].st[1] = v[i].t;
-            }
-        }
-        memset(&u, 0, sizeof u);
-        u.cc_fn = st->cc_fn; u.cc_factor = st->cc_factor; u.cc_local = st->cc_local;
-        u.cc_other = st->cc_other; u.cc_invert = st->cc_invert;
-        u.ac_fn = st->ac_fn; u.ac_factor = st->ac_factor; u.ac_local = st->ac_local;
-        u.ac_other = st->ac_other; u.ac_invert = st->ac_invert;
-        u.tc_rgb_fn = st->tc_rgb_fn; u.tc_rgb_factor = st->tc_rgb_factor;
-        u.tc_alpha_fn = st->tc_alpha_fn; u.tc_alpha_factor = st->tc_alpha_factor;
-        u.tc_rgb_invert = st->tc_rgb_invert; u.tc_alpha_invert = st->tc_alpha_invert;
-        u.has_tex = st->texture != 0;
-        u.atest_fn = st->atest_fn;
-        u.atest_ref = st->atest_ref;
-        u.fog_mode = st->fog_mode & 0xFF;
-        u.depth_mode = st->depth_mode;
-        u.vw = (float)s_w;
-        u.vh = (float)s_h;
-        u.xf = (float)(st->xf >= 0 && st->xf < BRR_XF_MAX ? st->xf : 0);
-        u.konst[0] = ((st->constant >> 16) & 0xFF) / 255.0f;
-        u.konst[1] = ((st->constant >> 8) & 0xFF) / 255.0f;
-        u.konst[2] = (st->constant & 0xFF) / 255.0f;
-        u.konst[3] = (st->constant >> 24) / 255.0f;
-        u.fog_color[0] = ((st->fog_color >> 16) & 0xFF) / 255.0f;
-        u.fog_color[1] = ((st->fog_color >> 8) & 0xFF) / 255.0f;
-        u.fog_color[2] = (st->fog_color & 0xFF) / 255.0f;
-        for (i = 0; i < 64; i++)
-            u.fog[i] = st->fog_table[i] / 255.0f;
-        e = enc();
-        [e setRenderPipelineState:pipe_for(st->blend_rgb_src, st->blend_rgb_dst)];
-        [e setDepthStencilState:ds_for(st->depth_mode, st->depth_fn, st->depth_mask)];
-        if (!scissor(e, st))
-            return;
-        [e setVertexBuffer:s_xt[s_vbi] offset:0 atIndex:2];
-        [e setVertexBuffer:s_vb[s_vbi] offset:(NSUInteger)off atIndex:0];
-        [e setVertexBytes:&u length:sizeof u atIndex:1];
-        [e setFragmentBytes:&u length:sizeof u atIndex:0];
-        if (u.has_tex) {
-            id<MTLTexture> t = st->texture < TEX_MAX && s_tex[st->texture] ? s_tex[st->texture] : s_white;
-            [e setFragmentTexture:t atIndex:0];
-            [e setFragmentSamplerState:samp_for(st->mag_filter || st->min_filter, st->clamp_s, st->clamp_t) atIndex:0];
-        }
-        [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:(NSUInteger)n];
+    void *t = NULL;
+    if (st->texture)
+        t = (__bridge void *)(st->texture < TEX_MAX && s_tex[st->texture] ? s_tex[st->texture] : s_white);
+    brrec_draw(st, v, n, s_w, s_h, s_rw, s_rh, (uintptr_t)t);
+}
+
+/* LFB writes: the pixels kept with the frame, drawn over target rectangle d
+ * (glide.c's screen map), sharp bilinear when scaled */
+void brr_lfb_write(int x, int y, int w, int h, const uint16_t *p, int stride, const int d[4])
+{
+    (void)x; (void)y;
+    if (w <= 0 || h <= 0 || d[2] <= d[0] || d[3] <= d[1])
+        return;
+    brrec_lfb_placed(d, w, h, p, stride);
+}
+
+/* a quad over target rectangle r, each corner's position and texture coordinate */
+static void quad(float q[6][4], const int r[4])
+{
+    static const int ix[6] = { 0, 1, 2, 2, 1, 3 };
+    float c[4][4] = { { (float)r[0], (float)r[1], 0, 0 }, { (float)r[2], (float)r[1], 1, 0 },
+                      { (float)r[0], (float)r[3], 0, 1 }, { (float)r[2], (float)r[3], 1, 1 } };
+    int i;
+    for (i = 0; i < 6; i++) {
+        q[i][0] = c[ix[i]][0] / s_rw * 2 - 1;
+        q[i][1] = 1 - c[ix[i]][1] / s_rh * 2;
+        q[i][2] = c[ix[i]][2];
+        q[i][3] = c[ix[i]][3];
     }
 }
 
-/* LFB writes: the pixels into a texture of their own, drawn over target
- * rectangle d (glide.c's screen map), sharp bilinear when scaled */
-void brr_lfb_write(int x, int y, int w, int h, const uint16_t *p, int stride, const int d[4])
+static void lfb_replay(id<MTLRenderCommandEncoder> e, const rec_op *o)
 {
-    @autoreleasepool {
-        uint32_t *px;
-        float q[6][4];
-        long off;
-        int i, j;
-        static const int ix[6] = { 0, 1, 2, 2, 1, 3 };
-        id<MTLRenderCommandEncoder> e;
-        MTLTextureDescriptor *td;
-        id<MTLTexture> t;
-        (void)x; (void)y;
-        if (w <= 0 || h <= 0 || d[2] <= d[0] || d[3] <= d[1])
-            return;
-        px = (uint32_t *)malloc((size_t)w * (size_t)h * 4);
-        if (!px)
-            return;
-        for (j = 0; j < h; j++) {
-            const uint16_t *r = (const uint16_t *)((const uint8_t *)p + (size_t)j * (size_t)stride);
-            for (i = 0; i < w; i++) {
-                uint32_t c = r[i];
-                uint32_t R = (c >> 11) * 255 / 31, G = ((c >> 5) & 63) * 255 / 63, B = (c & 31) * 255 / 31;
-                px[(size_t)j * (size_t)w + (size_t)i] = 0xFF000000u | R << 16 | G << 8 | B;
-            }
-        }
-        td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
-                                                                width:(NSUInteger)w height:(NSUInteger)h mipmapped:NO];
-        td.usage = MTLTextureUsageShaderRead;
-        t = [s_dev newTextureWithDescriptor:td];
-        [t replaceRegion:MTLRegionMake2D(0, 0, (NSUInteger)w, (NSUInteger)h) mipmapLevel:0
-               withBytes:px bytesPerRow:(NSUInteger)w * 4];
-        free(px);
-        frame_begin();
-        {
-            float px4[4][4] = { { (float)d[0], (float)d[1], 0, 0 }, { (float)d[2], (float)d[1], 1, 0 },
-                                { (float)d[0], (float)d[3], 0, 1 }, { (float)d[2], (float)d[3], 1, 1 } };
-            for (i = 0; i < 6; i++) {
-                q[i][0] = px4[ix[i]][0] / s_rw * 2 - 1;
-                q[i][1] = 1 - px4[ix[i]][1] / s_rh * 2;
-                q[i][2] = px4[ix[i]][2];
-                q[i][3] = px4[ix[i]][3];
-            }
-        }
-        if ((off = vb_take(sizeof q)) < 0)
-            return;
-        memcpy((char *)[s_vb[s_vbi] contents] + off, q, sizeof q);
-        e = enc();
-        [e setRenderPipelineState:d[2] - d[0] == w && d[3] - d[1] == h ? s_lfbpipe : s_lfbsharp];
-        [e setDepthStencilState:s_clear_ds[0]];
-        [e setScissorRect:(MTLScissorRect){ 0, 0, (NSUInteger)s_rw, (NSUInteger)s_rh }];
-        [e setVertexBuffer:s_vb[s_vbi] offset:(NSUInteger)off atIndex:0];
-        [e setFragmentTexture:t atIndex:0];
-        [e setFragmentSamplerState:s_near atIndex:0];
-        [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                                                            width:(NSUInteger)o->w height:(NSUInteger)o->h mipmapped:NO];
+    id<MTLTexture> t;
+    float q[6][4];
+    td.usage = MTLTextureUsageShaderRead;
+    t = [s_dev newTextureWithDescriptor:td];
+    [t replaceRegion:MTLRegionMake2D(0, 0, (NSUInteger)o->w, (NSUInteger)o->h) mipmapLevel:0
+           withBytes:brrec.px + o->px bytesPerRow:(NSUInteger)o->w * 4];
+    quad(q, o->sc);
+    [e setRenderPipelineState:o->sc[2] - o->sc[0] == o->w && o->sc[3] - o->sc[1] == o->h ? s_lfbpipe : s_lfbsharp];
+    [e setDepthStencilState:s_clear_ds[0]];
+    [e setScissorRect:(MTLScissorRect){ 0, 0, (NSUInteger)s_rw, (NSUInteger)s_rh }];
+    [e setVertexBytes:q length:sizeof q atIndex:0];
+    [e setFragmentTexture:t atIndex:0];
+    [e setFragmentSamplerState:s_near atIndex:0];
+    [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
+}
+
+static void clear_replay(id<MTLRenderCommandEncoder> e, const rec_op *o)
+{
+    float q[6][4];
+    int i;
+    quad(q, o->sc);
+    for (i = 0; i < 6; i++) {
+        q[i][2] = 0;
+        q[i][3] = 1;
     }
+    [e setRenderPipelineState:s_clear[o->colour ? 1 : 0]];
+    [e setDepthStencilState:s_clear_ds[o->depthbuf ? 1 : 0]];
+    [e setScissorRect:(MTLScissorRect){ 0, 0, (NSUInteger)s_rw, (NSUInteger)s_rh }];
+    [e setVertexBytes:q length:sizeof q atIndex:0];
+    [e setFragmentBytes:o->rgba length:sizeof o->rgba atIndex:0];
+    [e setFragmentBytes:&o->depth length:sizeof o->depth atIndex:1];
+    [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
+}
+
+/* the recorded frame into the offscreen target, binding only what changes */
+static void replay(id<MTLCommandBuffer> cb, int slot)
+{
+    MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+    id<MTLRenderCommandEncoder> e;
+    id<MTLRenderPipelineState> pipe = nil;
+    id<MTLDepthStencilState> ds = nil;
+    const rec_op *o;
+    uintptr_t tex = 0;
+    int i = 0, u = -1, smp = -1, sc[4] = { -1, -1, -1, -1 }, bound = 0;
+    rp.colorAttachments[0].texture = s_col;
+    rp.colorAttachments[0].loadAction = s_fresh ? MTLLoadActionClear : MTLLoadActionLoad;
+    rp.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
+    rp.colorAttachments[0].storeAction = MTLStoreActionStore;
+    rp.depthAttachment.texture = s_dep;
+    rp.depthAttachment.loadAction = s_fresh ? MTLLoadActionClear : MTLLoadActionLoad;
+    rp.depthAttachment.clearDepth = 1.0;
+    rp.depthAttachment.storeAction = MTLStoreActionStore;
+    s_fresh = 0;
+    /* a frame that begins by clearing the whole target: the pass clears it,
+     * and nothing of the last frame is loaded */
+    o = brrec.ops;
+    if (brrec.nops && o->kind == REC_CLEAR && o->colour && o->depthbuf &&
+        o->sc[0] == 0 && o->sc[1] == 0 && o->sc[2] == s_rw && o->sc[3] == s_rh) {
+        rp.colorAttachments[0].loadAction = rp.depthAttachment.loadAction = MTLLoadActionClear;
+        rp.colorAttachments[0].clearColor = MTLClearColorMake(o->rgba[0], o->rgba[1], o->rgba[2], o->rgba[3]);
+        rp.depthAttachment.clearDepth = o->depth;
+        i = 1;
+    }
+    e = [cb renderCommandEncoderWithDescriptor:rp];
+    for (; i < brrec.nops; i++) {
+        o = &brrec.ops[i];
+        if (o->kind == REC_DRAW) {
+            id<MTLRenderPipelineState> p = pipe_for(o->blend_src, o->blend_dst);
+            id<MTLDepthStencilState> d = ds_for(o->depth_on, o->depth_fn, o->depth_write);
+            if (!o->count)
+                continue;
+            if (!bound) {
+                [e setVertexBuffer:s_slot[slot].vb offset:0 atIndex:0];
+                [e setVertexBuffer:s_slot[slot].ub offset:0 atIndex:1];
+                [e setFragmentBuffer:s_slot[slot].ub offset:0 atIndex:0];
+                [e setVertexBuffer:s_slot[slot].xt offset:0 atIndex:2];
+                pipe = nil; ds = nil; tex = 0; u = smp = -1; sc[0] = -1;
+                bound = 1;
+            }
+            if (p != pipe)
+                [e setRenderPipelineState:pipe = p];
+            if (d != ds)
+                [e setDepthStencilState:ds = d];
+            if (memcmp(sc, o->sc, sizeof sc)) {
+                memcpy(sc, o->sc, sizeof sc);
+                [e setScissorRect:(MTLScissorRect){ (NSUInteger)sc[0], (NSUInteger)sc[1],
+                                                    (NSUInteger)(sc[2] - sc[0]), (NSUInteger)(sc[3] - sc[1]) }];
+            }
+            if (o->u != u) {
+                u = o->u;
+                [e setVertexBufferOffset:(NSUInteger)u * UNI atIndex:1];
+                [e setFragmentBufferOffset:(NSUInteger)u * UNI atIndex:0];
+            }
+            if (o->tex && o->tex != tex) {
+                tex = o->tex;
+                [e setFragmentTexture:(__bridge id<MTLTexture>)(void *)tex atIndex:0];
+            }
+            if (o->tex && o->smp != smp) {
+                smp = o->smp;
+                [e setFragmentSamplerState:samp_for(smp & 4, smp & 2, smp & 1) atIndex:0];
+            }
+            [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:o->first vertexCount:o->count];
+        } else {
+            if (o->kind == REC_CLEAR)
+                clear_replay(e, o);
+            else if (o->kind == REC_LFB)
+                lfb_replay(e, o);
+            bound = 0;
+        }
+    }
+    [e endEncoding];
+}
+
+/* n bytes of p in buffer *b, which grows to hold them */
+static void buffer_fill(id<MTLBuffer> __strong *b, const void *p, size_t n)
+{
+    if (!*b || (*b).length < n)
+        *b = [s_dev newBufferWithLength:n + n / 2 + 4096 options:MTLResourceStorageModeShared];
+    if (n)
+        memcpy([*b contents], p, n);
+}
+
+/* the frame's command buffer: its record into a free slot's buffers, then drawn
+ * into the target */
+static id<MTLCommandBuffer> frame(void)
+{
+    id<MTLCommandBuffer> cb;
+    int slot, i;
+    size_t n;
+    dispatch_semaphore_wait(s_inflight, DISPATCH_TIME_FOREVER);
+    slot = s_slot_i;
+    s_slot_i = (slot + 1) % NF;
+    cb = [s_q commandBuffer];
+    {
+        dispatch_semaphore_t sem = s_inflight;
+        [cb addCompletedHandler:^(id<MTLCommandBuffer> b) { (void)b; dispatch_semaphore_signal(sem); }];
+    }
+    buffer_fill(&s_slot[slot].vb, brrec.vtx, (size_t)brrec.nvtx * sizeof(BrrV));
+    n = (size_t)brrec.nus * UNI;
+    if (!s_slot[slot].ub || s_slot[slot].ub.length < n)
+        s_slot[slot].ub = [s_dev newBufferWithLength:n + n / 2 + 4096 options:MTLResourceStorageModeShared];
+    for (i = 0; i < brrec.nus; i++)
+        memcpy((char *)[s_slot[slot].ub contents] + (size_t)i * UNI, &brrec.us[i], sizeof brrec.us[i]);
+    if (s_xt_n)
+        memcpy([s_slot[slot].xt contents], s_xt, (size_t)s_xt_n * 16);
+    replay(cb, slot);
+    return cb;
 }
 
 void brr_target(int *w, int *h)
@@ -684,16 +668,16 @@ void brr_target(int *w, int *h)
     *h = s_rh;
 }
 
-/* this frame's map table: into the buffer its draws read, before it is committed */
+/* this frame's map table: its draws read it, at the present */
 void brr_xf(const float (*t)[4], int n)
 {
-    @autoreleasepool {
-        if (n > BRR_XF_MAX)
-            n = BRR_XF_MAX;
-        frame_begin();                          /* the frame's command buffer, and so its slot */
-        memcpy([s_xt[s_vbi] contents], t, (size_t)n * 16);
-        s_nxf[s_vbi] = n;
-    }
+    if (n > BRR_XF_MAX)
+        n = BRR_XF_MAX;
+    if (n <= 0)
+        return;
+    memcpy(s_xt, t, (size_t)n * 16);
+    if (n > s_xt_n)
+        s_xt_n = n;
 }
 
 /* the frame read back (BGRA) to a PNG */
@@ -730,17 +714,19 @@ static int write_shot(const char *path)
  * those handed to it) */
 static volatile int s_shown;
 
-static void stats(void)
+static void stats(int draws, uint32_t vtx)
 {
     static int on = -1;
     static double t0;
-    static unsigned long f0;
+    static unsigned long f0, nd, nv;
     static int s0;
     double now;
     if (on < 0)
         on = getenv("BR_STATS") != NULL;
     if (!on)
         return;
+    nd += (unsigned long)draws;
+    nv += vtx;
     now = CACurrentMediaTime();
     if (t0 == 0) {
         t0 = now;
@@ -748,7 +734,10 @@ static void stats(void)
         s0 = s_shown;
     } else if (now - t0 >= 1.0) {
         int shown = s_shown;
-        fprintf(stderr, "brr stats: %lu frames drawn, %d shown in %.3f s\n", s_frame - f0, shown - s0, now - t0);
+        unsigned long f = s_frame - f0;
+        fprintf(stderr, "brr stats: %dx%d, %lu frames drawn, %d shown in %.3f s, %lu draws %lu vertices a frame\n",
+                s_rw, s_rh, f, shown - s0, now - t0, nd / f, nv / f);
+        nd = nv = 0;
         t0 = now;
         f0 = s_frame;
         s0 = shown;
@@ -763,11 +752,16 @@ void brr_present(void)
          * offscreen as always but not shown */
         CAMetalLayer *ml = s_offscreen || !host_window_visible() ? nil : host_macos_metal_layer();
         id<CAMetalDrawable> dr;
-        int want_shot = (long)(s_frame + 1) == s_shot_frame;
-        frame_begin();
-        enc();                             /* a frame with nothing drawn still presents */
-        [s_enc endEncoding];
-        s_enc = nil;
+        id<MTLCommandBuffer> cb;
+        int want_shot = (long)(s_frame + 1) == s_shot_frame, draws = 0, i;
+        uint32_t vtx = brrec.nvtx;
+        if (!s_dev)
+            return;
+        for (i = 0; i < brrec.nops; i++)
+            draws += brrec.ops[i].kind == REC_DRAW;
+        cb = frame();
+        brrec_reset();
+        [s_retired removeAllObjects];
         if (ml) {
             int fw, fh;
             host_macos_layer_fit(&fw, &fh);
@@ -784,21 +778,17 @@ void brr_present(void)
                 float c4[4][4] = { { (float)-qw, (float)qh, 0, 0 }, { (float)qw, (float)qh, 1, 0 },
                                    { (float)-qw, (float)-qh, 0, 1 }, { (float)qw, (float)-qh, 1, 1 } };
                 int i;
-                long off;
                 for (i = 0; i < 6; i++)
                     memcpy(q[i], c4[ix[i]], sizeof q[i]);
                 rp.colorAttachments[0].texture = [dr texture];
                 rp.colorAttachments[0].loadAction = MTLLoadActionClear;
                 rp.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
                 rp.colorAttachments[0].storeAction = MTLStoreActionStore;
-                e = [s_cmd renderCommandEncoderWithDescriptor:rp];
-                if ((off = vb_take(sizeof q)) >= 0) {
-                    memcpy((char *)[s_vb[s_vbi] contents] + off, q, sizeof q);
-                    [e setRenderPipelineState:s_sharp];
-                    [e setVertexBuffer:s_vb[s_vbi] offset:(NSUInteger)off atIndex:0];
-                    [e setFragmentTexture:s_col atIndex:0];
-                    [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
-                }
+                e = [cb renderCommandEncoderWithDescriptor:rp];
+                [e setRenderPipelineState:s_sharp];
+                [e setVertexBytes:q length:sizeof q atIndex:0];
+                [e setFragmentTexture:s_col atIndex:0];
+                [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
                 [e endEncoding];
                 if (getenv("BR_STATS")) {
 #if TARGET_OS_SIMULATOR                 /* (no presented time there: each frame handed over) */
@@ -810,12 +800,12 @@ void brr_present(void)
                     }];
 #endif
                 }
-                [s_cmd presentDrawable:dr];
+                [cb presentDrawable:dr];
             }
         }
-        [s_cmd commit];
+        [cb commit];
         if (want_shot) {
-            [s_cmd waitUntilCompleted];
+            [cb waitUntilCompleted];
             if (!s_shot_rgba)
                 s_shot_rgba = (uint8_t *)malloc((size_t)s_rw * (size_t)s_rh * 4);
             [s_col getBytes:s_shot_rgba bytesPerRow:(NSUInteger)s_rw * 4
@@ -823,9 +813,8 @@ void brr_present(void)
             if (write_shot(s_shot_path))
                 fprintf(stderr, "brr: frame %ld -> %s\n", s_shot_frame, s_shot_path);
         }
-        s_cmd = nil;
         s_frame++;
-        stats();
+        stats(draws, vtx);
         if (ml) {                              /* the next frame at the window's size */
             int w, h;
             CGSize ds = [ml drawableSize];

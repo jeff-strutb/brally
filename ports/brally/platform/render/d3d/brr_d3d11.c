@@ -33,7 +33,7 @@
 #include "d3d/brr_d3d_api.h"
 #include "d3d/brr_hlsl.h"
 #include "d3d/d3d_common.h"
-#include "d3d/d3d_rec.h"
+#include "brr_rec.h"
 
 typedef BrrV V;
 
@@ -153,7 +153,7 @@ static uint32_t d11_texture(uint32_t tid, const uint8_t *rgba, int w, int h)
     }
     if (tid >= TEX_MAX || w <= 0 || h <= 0)
         return 0;
-    d3dr_batch_end();
+    brrec_batch_end();
     tex_retire(&s_tex[tid]);
     if (!tex_make(&s_tex[tid], rgba, w, h, DXGI_FORMAT_R8G8B8A8_UNORM))
         return 0;
@@ -163,7 +163,7 @@ static uint32_t d11_texture(uint32_t tid, const uint8_t *rgba, int w, int h)
 static void d11_texture_free(uint32_t tid)
 {
     if (tid && tid < TEX_MAX) {
-        d3dr_batch_end();
+        brrec_batch_end();
         tex_retire(&s_tex[tid]);
         if (tid < s_next_id)
             s_next_id = tid;
@@ -578,12 +578,12 @@ static void d11_close(void)
 static void d11_draw(const brr_state *st, const brr_vertex *v, int n)
 {
     const dtex *t = st->texture && st->texture < TEX_MAX && s_tex[st->texture].srv ? &s_tex[st->texture] : &s_white;
-    d3dr_draw(st, v, n, s_w, s_h, s_rw, s_rh, (uintptr_t)t->srv);
+    brrec_draw(st, v, n, s_w, s_h, s_rw, s_rh, (uintptr_t)t->srv);
 }
 
 static void d11_clear(uint32_t argb, float depth, int colour, int depthbuf, const brr_state *clip)
 {
-    d3dr_clear(argb, depth, colour, depthbuf, clip, s_rw, s_rh);
+    brrec_clear(argb, depth, colour, depthbuf, clip, s_rw, s_rh);
 }
 
 static void d11_lfb_write(int x, int y, int w, int h, const uint16_t *p, int stride, const int d[4])
@@ -594,17 +594,17 @@ static void d11_lfb_write(int x, int y, int w, int h, const uint16_t *p, int str
         /* placed anywhere but its own pixels: a texture of its own, drawn over
          * target rectangle d sharp bilinear */
         dtex t;
-        size_t at = d3dr_pixels(w, h, p, stride);
-        int ok = at != (size_t)-1 && tex_make(&t, d3dr.px + at, w, h, DXGI_FORMAT_B8G8R8A8_UNORM);
+        size_t at = brrec_pixels(w, h, p, stride);
+        int ok = at != (size_t)-1 && tex_make(&t, brrec.px + at, w, h, DXGI_FORMAT_B8G8R8A8_UNORM);
         if (at != (size_t)-1)
-            d3dr.npx = at;                          /* (its pixels are the texture's now) */
+            brrec.npx = at;                          /* (its pixels are the texture's now) */
         if (!ok)
             return;
-        d3dr_lfb_scaled(d, (uintptr_t)t.srv);
+        brrec_lfb_scaled(d, (uintptr_t)t.srv);
         tex_retire(&t);                             /* released once the frame is replayed */
         return;
     }
-    d3dr_lfb(x, y, w, h, p, stride);
+    brrec_lfb(x, y, w, h, p, stride);
 }
 
 static void d11_target(int *w, int *h)
@@ -697,29 +697,29 @@ static void replay(void)
     } b;
     int i;
 
-    if (d3dr.nvtx > s_vb_cap) {                     /* the frame's vertices, in one upload */
+    if (brrec.nvtx > s_vb_cap) {                     /* the frame's vertices, in one upload */
         REL(s_vb);
-        s_vb_cap = d3dr.nvtx + d3dr.nvtx / 2 + 4096;
+        s_vb_cap = brrec.nvtx + brrec.nvtx / 2 + 4096;
         if (!buffer(s_vb_cap * sizeof(V), D3D11_BIND_VERTEX_BUFFER, 0, 0, &s_vb)) {
             s_vb_cap = 0;
             return;
         }
     }
-    if (d3dr.nvtx && !upload(s_vb, d3dr.vtx, (size_t)d3dr.nvtx * sizeof(V)))
+    if (brrec.nvtx && !upload(s_vb, brrec.vtx, (size_t)brrec.nvtx * sizeof(V)))
         return;
     upload(s_xt, s_xt_tab, sizeof s_xt_tab);
     ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_col_rtv, s_dep_dsv);
     ID3D11DeviceContext_RSSetState(s_ctx, s_rast);
     bind_main();
     memset(&b, 0xFF, sizeof b);                     /* (nothing bound yet) */
-    for (i = 0; i < d3dr.nops; i++) {
-        const rec_op *o = &d3dr.ops[i];
+    for (i = 0; i < brrec.nops; i++) {
+        const rec_op *o = &brrec.ops[i];
         switch (o->kind) {
         case REC_DRAW:
             if (!o->count)
                 break;
             if (b.u != o->u) {
-                upload(s_cb, &d3dr.us[o->u], sizeof(BrrU));
+                upload(s_cb, &brrec.us[o->u], sizeof(BrrU));
                 b.u = o->u;
             }
             if (b.tex != o->tex) {
@@ -781,7 +781,7 @@ static void replay(void)
             box.right = (UINT)(o->x + o->w);
             box.bottom = (UINT)(o->y + o->h);
             box.back = 1;
-            ID3D11DeviceContext_UpdateSubresource(s_ctx, (ID3D11Resource *)s_col, 0, &box, d3dr.px + o->px,
+            ID3D11DeviceContext_UpdateSubresource(s_ctx, (ID3D11Resource *)s_col, 0, &box, brrec.px + o->px,
                                                   (UINT)o->w * 4, 0);
             break;
         }
@@ -863,7 +863,7 @@ static int read_back(void)
 static void d11_present(void)
 {
     int i, show, want_shot = (long)(s_frame + 1) == s_shot_frame || s_want_read;
-    d3dr_batch_end();
+    brrec_batch_end();
     replay();
     if (want_shot && read_back() && (long)(s_frame + 1) == s_shot_frame &&
         brr_png_write(s_shot_path, s_last, s_rw, s_rh, s_rw * 4, BRR_PNG_BGRA))
@@ -875,8 +875,8 @@ static void d11_present(void)
         HRESULT hr;
         to_window();
         uint64_t t = host_ticks_ns();
-        hr = IDXGISwapChain_Present(s_swap, d3dr_vsync() ? 1 : 0, 0);
-        d3dr.ns_swap = host_ticks_ns() - t;
+        hr = IDXGISwapChain_Present(s_swap, brrec_vsync() ? 1 : 0, 0);
+        brrec.ns_swap = host_ticks_ns() - t;
         if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
             fprintf(stderr, "brr: d3d11 device lost (0x%08lx)\n", (unsigned long)hr);
     }
@@ -884,7 +884,7 @@ static void d11_present(void)
     for (i = 0; i < s_ndead; i++)
         IUnknown_Release(s_dead[i]);
     s_ndead = 0;
-    d3dr_reset();
+    brrec_reset();
     s_frame++;
     if (s_swap) {                                   /* the next frame at the window's size */
         swap_follow();
@@ -897,7 +897,7 @@ static int d11_shot(const char *path)
 {
     if (!s_dev)
         return 0;
-    if (d3dr.nops) {                                   /* (a frame under way: it goes out first) */
+    if (brrec.nops) {                                   /* (a frame under way: it goes out first) */
         s_want_read = 1;
         d11_present();
         s_want_read = 0;

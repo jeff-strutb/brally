@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include "brr_d3d_api.h"
 #include "d3d/d3d_common.h"
-#include "d3d/d3d_rec.h"
+#include "brr_rec.h"
 #include "host.h"
 
 static const brr_api *s_api;
@@ -69,8 +69,8 @@ static void stats(uint64_t t0, uint64_t t1, int ops, uint32_t vtx)
         since = t0;
     frames++;
     busy += t1 - t0;
-    wait += d3dr.ns_wait;
-    swap += d3dr.ns_swap;
+    wait += brrec.ns_wait;
+    swap += brrec.ns_swap;
     nops += (unsigned long)ops;
     nvtx += vtx;
     last = t1;
@@ -95,9 +95,9 @@ void brr_present(void)
     uint32_t vtx;
     if (!s_api)
         return;
-    ops = d3dr.nops;
-    d3dr.ns_wait = d3dr.ns_swap = 0;
-    vtx = d3dr.nvtx;
+    ops = brrec.nops;
+    brrec.ns_wait = brrec.ns_swap = 0;
+    vtx = brrec.nvtx;
     t0 = host_ticks_ns();
     s_api->present();
     stats(t0, host_ticks_ns(), ops, vtx);

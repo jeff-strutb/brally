@@ -18,7 +18,7 @@
      }
 +    if (x < 0 || y < 0 || x + w > s_w || y + h > s_h)
 +        return;
-     d3dr_lfb(x, y, w, h, p, stride);
+     brrec_lfb(x, y, w, h, p, stride);
  }
  
 @@ -906,10 +908,50 @@
@@ -38,7 +38,7 @@
 +    RmOvD3D11 c;
 +    double k;
 +    int drew;
-+    if (!s_dev || s_offscreen || !s_hwnd || !host_window_visible() || !d3dc_window_drawable(s_hwnd) || d3dr.nops)
++    if (!s_dev || s_offscreen || !s_hwnd || !host_window_visible() || !d3dc_window_drawable(s_hwnd) || brrec.nops)
 +        return 0;
 +    if (!s_swap)
 +        swap_make();
@@ -63,7 +63,7 @@
 +    drew = rm_ov_d3d11_record(&c);
 +    if (!drew)
 +        to_window();                                /* (shut meanwhile: the last frame as it was) */
-+    IDXGISwapChain_Present(s_swap, d3dr_vsync() ? 1 : 0, 0);
++    IDXGISwapChain_Present(s_swap, brrec_vsync() ? 1 : 0, 0);
 +    return drew;
  }
  

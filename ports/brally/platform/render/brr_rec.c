@@ -1,12 +1,12 @@
-/* d3d_rec.c: see d3d_rec.h. */
+/* brr_rec.c: see brr_rec.h. */
 #include <stdlib.h>
 #include <string.h>
 
-#include "d3d/d3d_rec.h"
+#include "brr_rec.h"
 
-d3d_rec d3dr;
+brr_record brrec;
 
-int d3dr_vsync(void)
+int brrec_vsync(void)
 {
     static int v = -1;
     if (v < 0) {
@@ -35,27 +35,27 @@ static void *grow(void *p, size_t *cap, size_t need, size_t size, size_t first)
     do { size_t c_ = (size_t)(cap); void *q_ = grow((arr), &c_, (size_t)(need), sizeof *(arr), (first)); \
          if (q_) { (arr) = q_; (cap) = c_; } } while (0)
 
-void d3dr_reset(void)
+void brrec_reset(void)
 {
-    d3dr.nops = 0;
-    d3dr.nvtx = 0;
-    d3dr.nus = 0;
-    d3dr.npx = 0;
-    d3dr.batch_on = 0;
+    brrec.nops = 0;
+    brrec.nvtx = 0;
+    brrec.nus = 0;
+    brrec.npx = 0;
+    brrec.batch_on = 0;
 }
 
-void d3dr_batch_end(void)
+void brrec_batch_end(void)
 {
-    d3dr.batch_on = 0;
+    brrec.batch_on = 0;
 }
 
 static rec_op *op_new(int kind)
 {
     rec_op *o;
-    GROW(d3dr.ops, d3dr.nops, d3dr.capops, d3dr.nops + 1, 256);
-    if (d3dr.nops >= d3dr.capops)
+    GROW(brrec.ops, brrec.nops, brrec.capops, brrec.nops + 1, 256);
+    if (brrec.nops >= brrec.capops)
         return NULL;
-    o = &d3dr.ops[d3dr.nops++];
+    o = &brrec.ops[brrec.nops++];
     memset(o, 0, sizeof *o);
     o->kind = kind;
     return o;
@@ -65,10 +65,10 @@ static int uniforms(const brr_state *st, int vw, int vh)
 {
     BrrU *u;
     int i;
-    GROW(d3dr.us, d3dr.nus, d3dr.capus, d3dr.nus + 1, 256);
-    if (d3dr.nus >= d3dr.capus)
+    GROW(brrec.us, brrec.nus, brrec.capus, brrec.nus + 1, 256);
+    if (brrec.nus >= brrec.capus)
         return -1;
-    u = &d3dr.us[d3dr.nus];
+    u = &brrec.us[brrec.nus];
     memset(u, 0, sizeof *u);
     u->cc_fn = st->cc_fn; u->cc_factor = st->cc_factor; u->cc_local = st->cc_local;
     u->cc_other = st->cc_other; u->cc_invert = st->cc_invert;
@@ -95,9 +95,9 @@ static int uniforms(const brr_state *st, int vw, int vh)
     if (u->fog_mode == 2)                           /* (the table is read only for table fog) */
         for (i = 0; i < 64; i++)
             u->fog[i] = st->fog_table[i] / 255.0f;
-    if (d3dr.nus && !memcmp(u, &d3dr.us[d3dr.nus - 1], sizeof *u))
-        return d3dr.nus - 1;
-    return d3dr.nus++;
+    if (brrec.nus && !memcmp(u, &brrec.us[brrec.nus - 1], sizeof *u))
+        return brrec.nus - 1;
+    return brrec.nus++;
 }
 
 static int clip_rect(int x0, int y0, int x1, int y1, int rw, int rh, int sc[4])
@@ -115,21 +115,21 @@ static int clip_rect(int x0, int y0, int x1, int y1, int rw, int rh, int sc[4])
     return 1;
 }
 
-void d3dr_draw(const brr_state *st, const brr_vertex *v, int n, int vw, int vh, int rw, int rh, uintptr_t tex)
+void brrec_draw(const brr_state *st, const brr_vertex *v, int n, int vw, int vh, int rw, int rh, uintptr_t tex)
 {
     BrrV *o;
     int i;
     if (n < 3)
         return;
-    if (!(d3dr.batch_on && !memcmp(st, &d3dr.batch_st, sizeof *st))) {
+    if (!(brrec.batch_on && !memcmp(st, &brrec.batch_st, sizeof *st))) {
         rec_op *d;
         int sc[4], u;
-        d3dr.batch_on = 0;
+        brrec.batch_on = 0;
         if (!clip_rect(st->sx0, st->sy0, st->sx1, st->sy1, rw, rh, sc))
             return;                                 /* (nothing of it inside its scissor) */
         if ((u = uniforms(st, vw, vh)) < 0 || !(d = op_new(REC_DRAW)))
             return;
-        d->first = d3dr.nvtx;
+        d->first = brrec.nvtx;
         d->u = u;
         d->tex = tex;
         d->smp = ((st->mag_filter || st->min_filter) ? 4 : 0) | (st->clamp_s ? 2 : 0) | (st->clamp_t ? 1 : 0);
@@ -139,14 +139,14 @@ void d3dr_draw(const brr_state *st, const brr_vertex *v, int n, int vw, int vh, 
         d->depth_fn = st->depth_fn & 7;
         d->depth_write = st->depth_mask != 0;
         memcpy(d->sc, sc, sizeof sc);
-        d3dr.batch_on = 1;
-        d3dr.batch_st = *st;
-        d3dr.batch_op = d3dr.nops - 1;
+        brrec.batch_on = 1;
+        brrec.batch_st = *st;
+        brrec.batch_op = brrec.nops - 1;
     }
-    GROW(d3dr.vtx, d3dr.nvtx, d3dr.capvtx, d3dr.nvtx + (uint32_t)n, 16384);
-    if (d3dr.nvtx + (uint32_t)n > d3dr.capvtx)
+    GROW(brrec.vtx, brrec.nvtx, brrec.capvtx, brrec.nvtx + (uint32_t)n, 16384);
+    if (brrec.nvtx + (uint32_t)n > brrec.capvtx)
         return;
-    o = d3dr.vtx + d3dr.nvtx;
+    o = brrec.vtx + brrec.nvtx;
     for (i = 0; i < n; i++) {
         o[i].pos[0] = v[i].x;
         o[i].pos[1] = v[i].y;
@@ -159,17 +159,17 @@ void d3dr_draw(const brr_state *st, const brr_vertex *v, int n, int vw, int vh, 
         o[i].st[0] = v[i].s;
         o[i].st[1] = v[i].t;
     }
-    d3dr.nvtx += (uint32_t)n;
-    d3dr.ops[d3dr.batch_op].count += (uint32_t)n;
+    brrec.nvtx += (uint32_t)n;
+    brrec.ops[brrec.batch_op].count += (uint32_t)n;
 }
 
-void d3dr_clear(uint32_t argb, float depth, int colour, int depthbuf, const brr_state *clip, int rw, int rh)
+void brrec_clear(uint32_t argb, float depth, int colour, int depthbuf, const brr_state *clip, int rw, int rh)
 {
     rec_op *c;
     int sc[4];
     if ((!colour && !depthbuf) || !clip_rect(clip->sx0, clip->sy0, clip->sx1, clip->sy1, rw, rh, sc))
         return;
-    d3dr.batch_on = 0;
+    brrec.batch_on = 0;
     if (!(c = op_new(REC_CLEAR)))
         return;
     memcpy(c->sc, sc, sizeof sc);
@@ -182,15 +182,15 @@ void d3dr_clear(uint32_t argb, float depth, int colour, int depthbuf, const brr_
     c->depthbuf = depthbuf;
 }
 
-size_t d3dr_pixels(int w, int h, const uint16_t *p, int stride)
+size_t brrec_pixels(int w, int h, const uint16_t *p, int stride)
 {
-    size_t at = d3dr.npx, n = (size_t)w * (size_t)h * 4;
+    size_t at = brrec.npx, n = (size_t)w * (size_t)h * 4;
     uint32_t *o;
     int i, j;
-    GROW(d3dr.px, d3dr.npx, d3dr.cappx, d3dr.npx + n, (size_t)1 << 20);
-    if (d3dr.npx + n > d3dr.cappx)
+    GROW(brrec.px, brrec.npx, brrec.cappx, brrec.npx + n, (size_t)1 << 20);
+    if (brrec.npx + n > brrec.cappx)
         return (size_t)-1;
-    o = (uint32_t *)(d3dr.px + at);
+    o = (uint32_t *)(brrec.px + at);
     for (j = 0; j < h; j++) {
         const uint16_t *r = (const uint16_t *)((const uint8_t *)p + (size_t)j * (size_t)stride);
         for (i = 0; i < w; i++) {
@@ -199,16 +199,16 @@ size_t d3dr_pixels(int w, int h, const uint16_t *p, int stride)
             o[(size_t)j * (size_t)w + (size_t)i] = 0xFF000000u | R << 16 | G << 8 | B;   /* B8G8R8A8 */
         }
     }
-    d3dr.npx += n;
+    brrec.npx += n;
     return at;
 }
 
-void d3dr_lfb(int x, int y, int w, int h, const uint16_t *p, int stride)
+void brrec_lfb(int x, int y, int w, int h, const uint16_t *p, int stride)
 {
     rec_op *c;
     size_t at;
-    d3dr.batch_on = 0;
-    if ((at = d3dr_pixels(w, h, p, stride)) == (size_t)-1 || !(c = op_new(REC_LFB)))
+    brrec.batch_on = 0;
+    if ((at = brrec_pixels(w, h, p, stride)) == (size_t)-1 || !(c = op_new(REC_LFB)))
         return;
     c->px = at;
     c->x = x;
@@ -217,10 +217,18 @@ void d3dr_lfb(int x, int y, int w, int h, const uint16_t *p, int stride)
     c->h = h;
 }
 
-void d3dr_lfb_scaled(const int d[4], uintptr_t tex)
+void brrec_lfb_placed(const int d[4], int w, int h, const uint16_t *p, int stride)
+{
+    int n = brrec.nops;
+    brrec_lfb(d[0], d[1], w, h, p, stride);
+    if (brrec.nops > n)
+        memcpy(brrec.ops[n].sc, d, sizeof brrec.ops[n].sc);
+}
+
+void brrec_lfb_scaled(const int d[4], uintptr_t tex)
 {
     rec_op *c;
-    d3dr.batch_on = 0;
+    brrec.batch_on = 0;
     if (!(c = op_new(REC_LFB_SCALED)))
         return;
     c->tex = tex;

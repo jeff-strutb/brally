@@ -1,6 +1,6 @@
 --- a/platform/host/windows/host_windows.c
 +++ b/platform/host/windows/host_windows.c
-@@ -277,6 +277,20 @@
+@@ -275,6 +275,20 @@
      }
  }
  
@@ -21,7 +21,7 @@
  static void client_point(LPARAM lp, int *x, int *y)
  {
      RECT r;
-@@ -290,6 +304,10 @@
+@@ -288,6 +302,10 @@
      host_event e;
      memset(&e, 0, sizeof e);
      switch (m) {
@@ -32,7 +32,7 @@
      case WM_KEYDOWN:
      case WM_SYSKEYDOWN:
          if (m == WM_SYSKEYDOWN && wp == VK_RETURN) {   /* Alt+Enter: full screen (the game never sees the Enter) */
-@@ -315,13 +333,15 @@
+@@ -313,13 +331,15 @@
      case WM_MOUSEMOVE:
      case WM_LBUTTONDOWN:
      case WM_LBUTTONUP:
@@ -51,7 +51,7 @@
              ReleaseCapture();
          return 0;
      case WM_SETFOCUS:
-@@ -402,6 +422,8 @@
+@@ -400,6 +420,8 @@
      if (getenv("BR_FULLSCREEN") && getenv("BR_FULLSCREEN")[0] == '1' && !s_full)
          fullscreen_toggle();
      SetForegroundWindow(s_win);
@@ -60,7 +60,7 @@
      return 1;
  }
  
-@@ -732,3 +754,13 @@
+@@ -730,3 +752,13 @@
  
  /* ---- game controllers: SDL's gamepads (host/sdl/sdl_pads.c) ------------------------ */
  int host_pad_read(host_pad *o) { return sdl_pads_read(0, o); }

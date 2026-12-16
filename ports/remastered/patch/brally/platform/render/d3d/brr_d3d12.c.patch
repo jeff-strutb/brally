@@ -18,7 +18,7 @@
      }
 +    if (x < 0 || y < 0 || x + w > s_w || y + h > s_h)
 +        return;
-     d3dr_lfb(x, y, w, h, p, stride);
+     brrec_lfb(x, y, w, h, p, stride);
  }
  
 @@ -1282,10 +1284,80 @@
@@ -39,7 +39,7 @@
 +    slot *s;
 +    double k;
 +    int bb, drew = 0;
-+    if (!s_dev || s_offscreen || !s_hwnd || !host_window_visible() || !d3dc_window_drawable(s_hwnd) || d3dr.nops)
++    if (!s_dev || s_offscreen || !s_hwnd || !host_window_visible() || !d3dc_window_drawable(s_hwnd) || brrec.nops)
 +        return 0;
 +    if (!s_swap)
 +        swap_make();
@@ -88,7 +88,7 @@
 +    if (FAILED(ID3D12GraphicsCommandList_Close(s_cl)))
 +        goto done;
 +    ID3D12CommandQueue_ExecuteCommandLists(s_queue, 1, (ID3D12CommandList **)&s_cl);
-+    IDXGISwapChain3_Present(s_swap, d3dr_vsync() ? 1 : 0, 0);
++    IDXGISwapChain3_Present(s_swap, brrec_vsync() ? 1 : 0, 0);
 +    if (SUCCEEDED(ID3D12CommandQueue_Signal(s_queue, s_fence, ++s_fence_val)))
 +        s->fence = s_fence_val;
 +done:

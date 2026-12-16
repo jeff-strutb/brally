@@ -1,5 +1,5 @@
---- a/platform/render/d3d/d3d_rec.c
-+++ b/platform/render/d3d/d3d_rec.c
+--- a/platform/render/brr_rec.c
++++ b/platform/render/brr_rec.c
 @@ -95,6 +95,9 @@
      if (u->fog_mode == 2)                           /* (the table is read only for table fog) */
          for (i = 0; i < 64; i++)
@@ -7,9 +7,9 @@
 +    u->fade_mode = st->fade_mode;
 +    u->fade_near = st->fade_near;
 +    u->fade_far = st->fade_far;
-     if (d3dr.nus && !memcmp(u, &d3dr.us[d3dr.nus - 1], sizeof *u))
-         return d3dr.nus - 1;
-     return d3dr.nus++;
+     if (brrec.nus && !memcmp(u, &brrec.us[brrec.nus - 1], sizeof *u))
+         return brrec.nus - 1;
+     return brrec.nus++;
 @@ -133,8 +136,9 @@
          d->u = u;
          d->tex = tex;

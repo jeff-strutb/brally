@@ -76,12 +76,14 @@ elif [ "$RENDER" = vulkan ]; then
     VKLIBS="-L$OUT -lvulkan-1"
   fi
 fi
+# the frame's record, which the Metal, OpenGL and Direct3D backends draw from
+case "$RENDER" in metal|gl|d3d) SRCS="$SRCS $P/render/brr_rec.c";; esac
 if [ "$RENDER" = d3d ]; then
   [ -n "$EXE" ] || { echo "link64: RENDER=d3d needs a Windows compiler" >&2; exit 2; }
   # the two backends behind brr_d3d.c, and what they share; the ones that talk
   # to Direct3D built with the system's headers as the OS layer is
   D3DOS="$P/render/d3d/brr_d3d12.c $P/render/d3d/brr_d3d11.c $P/render/d3d/d3d_common.c"
-  SRCS="$SRCS $P/render/d3d/d3d_rec.c $D3DOS"
+  SRCS="$SRCS $D3DOS"
   D3DLIBS="-ld3d11 -ldxgi"                     # (d3d12.dll and d3dcompiler_47.dll: loaded at run time)
 fi
 if [ "$RENDER" = gl ]; then
