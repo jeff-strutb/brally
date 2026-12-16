@@ -717,16 +717,17 @@ extern int D_8026FF10;
 /* WHAT IT DOES: Bring the track's textures up to date: each animated one
  * loads the frame for the current time (with kind 3 at night, the first
  * frame of a 16-colour-bank texture; a day/night pair switches frame when
- * kind 3 is toggled), copying its texture and palette from the frames the
- * pack holds; a plain texture reloads its palette when kind 3 changed.
- * Remembers kind 3. */
+ * kind 3 is toggled), setting its image's pixels and its palette's entries
+ * from the frames the builder converted; a plain texture reloads its palette
+ * when kind 3 changed.  A texture whose frame is the one it holds is left
+ * alone.  Remembers kind 3. */
 /* @implements 0x8021A5B8 tgr BrTexAnimUpdate */
 void BrTexAnimUpdate(void)
 {
   int i;
   BrTexAnim *anim;
-  const unsigned char *tex;
-  const unsigned char *pal;
+  const void *tex;
+  const uint32_t *pal;
   unsigned int period;
   int k;
   int night;
@@ -736,7 +737,7 @@ void BrTexAnimUpdate(void)
   night = D_8028AA84 != 0 && D_8028B940 != 2 && D_8028B940 != 7;
   for (i = 0; i < (int)tgr_track.nTex; i++) {
     slot = &tgr_track.tex[i];
-    if (slot->dst == 0) {
+    if (slot->img == 0 && slot->pal == 0) {
       continue;
     }
     if (BR_TEXSLOT_ANIMATED(slot)) {
@@ -767,16 +768,20 @@ void BrTexAnimUpdate(void)
         }
       }
       k--;
+      if (k == anim->cur) {
+        continue;
+      }
+      anim->cur = k;
 frame:
       tex = anim->key[k].tex;
 palette:
       pal = anim->key[k].pal;
-      if (BR_TEXSLOT_SIZE(slot) != 0 && tex != 0) {
-        memcpy(slot->dst, tex, BR_TEXSLOT_SIZE(slot));
+      if (slot->img != 0 && tex != 0) {
+        tgr_image_set(slot->img, tex);
       }
 load:
-      if (slot->palDst != 0 && pal != 0) {
-        memcpy(slot->palDst, pal, BR_TEXSLOT_FMT(slot) == 1 ? 0x20 : 0x200);
+      if (slot->pal != 0 && pal != 0) {
+        tgr_palette_set(slot->pal, pal);
       }
     } else if (D_8028AA88 != D_8028AA84) {
       pal = slot->palSrc;

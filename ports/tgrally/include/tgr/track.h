@@ -19,6 +19,7 @@
 #define TGR_TRACK_H
 #include "tgr/vec.h"
 #include "tgr/gbi.h"
+#include "tgr_image.h"
 
 
 /* a track object */
@@ -35,10 +36,10 @@ typedef struct BrTrackObj {
     unsigned short x52;
 } BrTrackObj;
 
-/* one frame of an animated track texture */
+/* one frame of an animated track texture: native pixels and colours, converted by the builder */
 typedef struct BrTexKey {
-    const unsigned char *tex;   /* texture's bytes, in the pack (NULL for none) */
-    const unsigned char *pal;   /* palette's (NULL for none) */
+    const void *tex;            /* the image's pixels (tgr_image_frame; NULL for none) */
+    const uint32_t *pal;        /* the palette's entries (NULL for none) */
     unsigned int time;          /* when the next frame starts */
 } BrTexKey;
 typedef struct BrTexAnim {
@@ -46,15 +47,17 @@ typedef struct BrTexAnim {
     unsigned short n;           /* frames + 1 */
     unsigned int x4;
     unsigned int t0;            /* -1: a day/night pair */
+    int cur;                    /* the frame the image holds (-1: as converted) */
     BrTexKey key[1];            /* n of them */
 } BrTexAnim;
 
-/* a track texture in RAM */
+/* a track texture: the image and palette the track's lists bind (the builder found them by
+ * where the texture lay in the file) */
 typedef struct BrTexSlot {
-    unsigned char *dst;         /* the texture's bytes, in the blob */
-    unsigned char *palDst;      /* its palette's */
+    TgrImage *img;              /* the texture's image (NULL: no list binds it, or none) */
+    TgrPalette *pal;            /* its palette's */
     BrTexAnim *anim;            /* animated: its frames */
-    const unsigned char *palSrc; /* not animated: its palette's bytes, in the pack */
+    const uint32_t *palSrc;     /* not animated: its palette's entries when it is night (or day again) */
     unsigned short w, h;
     unsigned short ult, uls, lrt, lrs;
     unsigned int x18, x1c;

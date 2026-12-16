@@ -203,7 +203,7 @@ static BrCarModel *BrCarModelConvert(int car)
     BrFatal(msg);
     return NULL;
   }
-  raw = (unsigned char *)tgr_pack_alloc(size);
+  raw = (unsigned char *)tgr_pack_alloc(size + 0x100);      /* (a texture's last row may be read past the file) */
   BrRomUnpack(raw, D_8028AE0C[car].rom, 0);
   m = (BrCarModel *)tgr_pack_alloc(sizeof *m);
   nParts = (int)tgr_rd32(raw + 0x10);
@@ -215,12 +215,13 @@ static BrCarModel *BrCarModelConvert(int car)
   m->polys = (int)tgr_rd32(raw);
   m->nParts = nParts;
   m->parts = parts;
+  for (i = 0; i < 12; i++) {
+    m->decalPart[i] = raw[0x110 + i];
+  }
   rec = BrCarFilePtr(raw, size, tgr_rd32(raw + 0x14));
   for (i = 0; i < nParts; i++, rec += 0x24) {
     BrCarModelPart *p = &parts[i];
 
-    p->tex = BrCarFilePtr(raw, size, tgr_rd32(rec + 0x00));
-    p->pal = (unsigned short *)BrCarFilePtr(raw, size, tgr_rd32(rec + 0x04));
     p->w = tgr_rd16(rec + 0x0c);
     p->h = tgr_rd16(rec + 0x0e);
     p->ult = (short)tgr_rd16(rec + 0x10);
@@ -228,8 +229,6 @@ static BrCarModel *BrCarModelConvert(int car)
     p->lrt = (short)tgr_rd16(rec + 0x14);
     p->lrs = (short)tgr_rd16(rec + 0x16);
     p->bits = tgr_rd32(rec + 0x20);
-    p->img = BrCarPartImage(p, BrCarFilePtr(raw, tgr_rd32(rec + 0x00)), BrCarFilePtr(raw, tgr_rd32(rec + 0x04)),
-                            i == m->decal[0] || i == m->decal[1]);
   }
   for (i = 0; i < 3; i++) {
     for (j = 0; j < 10; j++) {
@@ -249,9 +248,6 @@ static BrCarModel *BrCarModelConvert(int car)
       m->mount[i][j] = BrCarFileFloat(raw + 0xe0 + 12 * i + 4 * j);
     }
   }
-  for (i = 0; i < 12; i++) {
-    m->decalPart[i] = raw[0x110 + i];
-  }
   tab = BrCarFilePtr(raw, size, tgr_rd32(raw + 0x11c));
   for (i = 0; i < 12; i++) {
     m->mask[i] = tab != NULL ? BrCarFilePtr(raw, size, tgr_rd32(tab + 4 * i)) : NULL;
@@ -268,6 +264,14 @@ static BrCarModel *BrCarModelConvert(int car)
   }
   gx_mesh_end();
   gx_mesh_base(BR_CARMODEL_BASE, NULL, 0);     /* (they mean nothing once it is read) */
+  /* each part's image and palette, made in the car's own file (so a slot's copy of it has its own), now
+   * that the lists are read: what they bound for the same texels is shared */
+  rec = BrCarFilePtr(raw, size, tgr_rd32(raw + 0x14));
+  for (i = 0; i < nParts; i++, rec += 0x24) {
+    parts[i].img = BrCarPartImage(&parts[i], BrCarFilePtr(raw, size, tgr_rd32(rec + 0x00)),
+                                  BrCarFilePtr(raw, size, tgr_rd32(rec + 0x04)),
+                                  i == m->decal[0] || i == m->decal[1]);
+  }
   for (i = 0; i < 3; i++) {
     for (j = 0; j < 10; j++) {
       m->dl[i][j] = gx_data_list(dl[i][j]);
@@ -895,12 +899,13 @@ static BrPathSeg *trk_seg(unsigned int a)
   return seg;
 }
 
-/* a texture slot's animation */
-static BrTexAnim *trk_anim(unsigned int a, unsigned int texSize, unsigned int palSize)
+/* a texture slot's animation: its frames' pixels and palettes' entries, converted for the
+ * slot's image (one for each place after the file that more than one key names) */
+static BrTexAnim *trk_anim(unsigned int a, const TgrImage *img, unsigned int texSize, unsigned int palSize)
 {
   const unsigned char *p;
   BrTexAnim *an;
-  unsigned int n, i;
+  unsigned int n, i, j;
 
   if (a == 0) {
     return 0;
@@ -915,9 +920,21 @@ static BrTexAnim *trk_anim(unsigned int a, unsigned int texSize, unsigned int pa
   an->n = tgr_rd16(p + 2);
   an->x4 = tgr_rd32(p + 4);
   an->t0 = tgr_rd32(p + 8);
+  an->cur = -1;
   for (i = 0; i < n; i++) {
-    an->key[i].tex = texSize != 0 ? trk_extra(tgr_rd32(p + 0xC + 12 * i), texSize) : 0;
-    an->key[i].pal = palSize != 0 ? trk_extra(tgr_rd32(p + 0xC + 12 * i + 4), palSize) : 0;
+    unsigned int texOff = tgr_rd32(p + 0xC + 12 * i);
+    unsigned int palOff = tgr_rd32(p + 0xC + 12 * i + 4);
+
+    if (img != 0 && texSize != 0 && texOff != 0xFFFFFFFFu) {
+      for (j = 0; j < i && tgr_rd32(p + 0xC + 12 * j) != texOff; j++) {
+      }
+      an->key[i].tex = j < i ? an->key[j].tex : tgr_image_frame(img, trk_extra(texOff, texSize));
+    }
+    if (palSize != 0 && palOff != 0xFFFFFFFFu) {
+      for (j = 0; j < i && tgr_rd32(p + 0xC + 12 * j + 4) != palOff; j++) {
+      }
+      an->key[i].pal = j < i ? an->key[j].pal : tgr_palette_n64_entries(trk_extra(palOff, palSize), (int)(palSize / 2));
+    }
     an->key[i].time = tgr_rd32(p + 0xC + 12 * i + 8);
   }
   return an;
@@ -1012,37 +1029,8 @@ static void trk_build(BrTrackHdr *t, unsigned int *lists)
     t->queue2 = trk_u16s(tgr_rd32(h + 0x68), t->x6c[64 * 64]);
   }
 
-  /* the textures */
-  p = trk_at(tgr_rd32(h + 0x1C), t->nTex * 0x24);
+  /* the textures: their images are known once the lists are read (trk_textures) */
   t->tex = (BrTexSlot *)trk_alloc(t->nTex * sizeof(BrTexSlot));
-  for (i = 0; p != 0 && i < t->nTex; i++) {
-    BrTexSlot *s = &t->tex[i];
-    const unsigned char *q = p + 0x24 * i;
-
-    s->bits = tgr_rd32(q + 0x20);
-    s->dst = (unsigned char *)trk_at(tgr_rd32(q), 0);
-    s->palDst = (unsigned char *)trk_at(tgr_rd32(q + 4), 0);
-    if (s->dst != 0) {                                  /* (a slot with no texture is never updated) */
-      unsigned int texSize = BR_TEXSLOT_SIZE(s);
-      unsigned int palSize = s->palDst == 0 ? 0 : BR_TEXSLOT_FMT(s) == 1 ? 0x20 : 0x200;
-
-      if (BR_TEXSLOT_ANIMATED(s)) {
-        s->anim = trk_anim(tgr_rd32(q + 8), texSize, palSize);
-      } else if (palSize != 0) {
-        s->palSrc = trk_extra((tgr_rd32(q + 8) & 0xFFF) << 5, palSize);   /* the palette bank's place after the file */
-      }
-    } else if (BR_TEXSLOT_ANIMATED(s)) {
-      s->anim = trk_anim(tgr_rd32(q + 8), 0, 0);
-    }
-    s->w = tgr_rd16(q + 0x0C);
-    s->h = tgr_rd16(q + 0x0E);
-    s->ult = tgr_rd16(q + 0x10);
-    s->uls = tgr_rd16(q + 0x12);
-    s->lrt = tgr_rd16(q + 0x14);
-    s->lrs = tgr_rd16(q + 0x16);
-    s->x18 = tgr_rd32(q + 0x18);
-    s->x1c = tgr_rd32(q + 0x1C);
-  }
 
   /* the objects, and the names of them */
   p = trk_at(tgr_rd32(h + 0x60), t->nObjs * 0x54);
@@ -1120,6 +1108,44 @@ static void trk_build(BrTrackHdr *t, unsigned int *lists)
     } else {
       t->specials[i].obj = tgr_rd32(p);
     }
+  }
+}
+
+/* The track's textures: each slot's image and palette are the ones the lists bound (found by where
+ * the texture and its palette lay in the file), its frames and palettes converted for them.  After
+ * the lists are read: what they bound is known then. */
+static void trk_textures(BrTrackHdr *t)
+{
+  const unsigned char *p = trk_at(tgr_rd32(s_blob + 0x1C), t->nTex * 0x24);
+  unsigned int i;
+
+  for (i = 0; p != 0 && i < t->nTex; i++) {
+    BrTexSlot *s = &t->tex[i];
+    const unsigned char *q = p + 0x24 * i;
+    const unsigned char *dst = trk_at(tgr_rd32(q), 0);
+    const unsigned char *palDst = trk_at(tgr_rd32(q + 4), 0);
+
+    s->bits = tgr_rd32(q + 0x20);
+    if (dst != 0) {                                     /* (a slot with no texture is never updated) */
+      unsigned int texSize = BR_TEXSLOT_SIZE(s);
+      unsigned int palSize = palDst == 0 ? 0 : BR_TEXSLOT_FMT(s) == 1 ? 0x20 : 0x200;
+
+      s->img = tgr_image_find(dst);
+      s->pal = palSize != 0 ? tgr_palette_n64(palDst, (int)(palSize / 2)) : 0;
+      if (BR_TEXSLOT_ANIMATED(s)) {
+        s->anim = trk_anim(tgr_rd32(q + 8), s->img, texSize, palSize);
+      } else if (palSize != 0) {
+        s->palSrc = tgr_palette_n64_entries(trk_extra((tgr_rd32(q + 8) & 0xFFF) << 5, palSize), (int)(palSize / 2));
+      }
+    }
+    s->w = tgr_rd16(q + 0x0C);
+    s->h = tgr_rd16(q + 0x0E);
+    s->ult = tgr_rd16(q + 0x10);
+    s->uls = tgr_rd16(q + 0x12);
+    s->lrt = tgr_rd16(q + 0x14);
+    s->lrs = tgr_rd16(q + 0x16);
+    s->x18 = tgr_rd32(q + 0x18);
+    s->x1c = tgr_rd32(q + 0x1C);
   }
 }
 
@@ -1214,6 +1240,7 @@ static void trk_convert(int track)
   }
   gx_mesh_end();
   gx_mesh_base(TRK_BASE, 0, 0);                  /* the file's addresses mean nothing after it is read */
+  trk_textures(&pk->hdr);
   pk->hdr.sky = gx_data_list((const GfxData *)trk_at(lists[0], 8));
   for (i = 0; i < (int)pk->hdr.nObjs; i++) {
     objs[i].dl = gx_data_list((const GfxData *)trk_at(lists[1 + i], 8));
