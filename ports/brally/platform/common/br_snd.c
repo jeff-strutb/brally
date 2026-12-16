@@ -34,10 +34,9 @@ struct BrSnd {
     double   fpos;                 /* the mixer's cursor, frames */
     float    gl, gr;               /* gains at the end of the last block */
 };
-typedef struct BrSnd dsbuf;
 
 static host_mutex *s_lock;
-static dsbuf *s_live[512];
+static BrSnd *s_live[512];
 static int s_nlive;
 static int s_mixing;               /* the host mixer runs: it moves the cursors */
 
@@ -58,7 +57,7 @@ static float herm(float s0, float s1, float s2, float s3, float x)
     return ((c3 * x + c2) * x + c1) * x + s1;
 }
 
-static float at(const dsbuf *b, int64_t i, int k)
+static float at(const BrSnd *b, int64_t i, int k)
 {
     if (i < 0 || i >= (int64_t)b->frames) {
         if (!b->looping || !b->frames)
@@ -72,7 +71,7 @@ static float at(const dsbuf *b, int64_t i, int k)
 
 static float cb_gain(int32_t cb) { return cb <= -10000 ? 0.0f : cb >= 0 ? 1.0f : powf(10.0f, (float)cb / 2000.0f); }
 
-static void unlive(dsbuf *b)
+static void unlive(BrSnd *b)
 {
     int i;
     if (!b->live)
@@ -93,7 +92,7 @@ void br_snd_mix(float *lr, int n)
     int v, i;
     lock();
     for (v = 0; v < s_nlive; v++) {
-        dsbuf *b = s_live[v];
+        BrSnd *b = s_live[v];
         float g = cb_gain(b->vol);
         float gl = g * (b->pan > 0 ? cb_gain(-b->pan) : 1.0f);
         float gr = g * (b->pan < 0 ? cb_gain(b->pan) : 1.0f);
@@ -144,8 +143,8 @@ void br_snd_mix(float *lr, int n)
 /* The play cursor in bytes; called locked. While the host's mixer runs it is
  * the cursor; without one the clock is, so the game's state moves the same
  * and nothing is heard. The clock is the one the game reads (timeGetTime),
- * so a BR_VCLOCK run reads it where the original's DirectSound did. */
-static uint32_t cursor(dsbuf *b)
+ * so a BR_VCLOCK run reads it where the original read it. */
+static uint32_t cursor(BrSnd *b)
 {
     uint64_t p;
     if (s_mixing) {
@@ -199,13 +198,13 @@ void br_snd_close(void)
  * format makes a sample that plays silence */
 BrSnd *br_snd_new(const BrWavFmt *w, const void *data, uint32_t bytes)
 {
-    dsbuf *b;
+    BrSnd *b;
     uint32_t frames, i, n;
     int k, bits;
     const uint8_t *mem = (const uint8_t *)data;
     if (!w || !bytes)
         return NULL;
-    b = (dsbuf *)calloc(1, sizeof *b);
+    b = (BrSnd *)calloc(1, sizeof *b);
     if (!b)
         return NULL;
     bits = w->wBitsPerSample;
