@@ -158,7 +158,7 @@
                      BrSndBankMute();
                      BrSndTableClear();
                  }
-@@ -1286,7 +1309,7 @@
+@@ -1281,7 +1304,7 @@
          return;                                   /* 0x1001c57b epilogue */
  
      Lc583:  /* 0x1001c583 replay-advance clock (after the ret; forward-goto only) */

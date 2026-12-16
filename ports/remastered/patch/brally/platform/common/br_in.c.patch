@@ -1,6 +1,6 @@
 --- a/platform/common/br_in.c
 +++ b/platform/common/br_in.c
-@@ -191,25 +191,40 @@
+@@ -49,25 +49,40 @@
   * game exactly the step from its cursor to the pointer; then it stops, so a
   * still mouse reads as still (the race reads the mouse as an axis). The
   * wasm lane did the same (host_dx.c abs_step). */

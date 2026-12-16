@@ -10,10 +10,12 @@
  
  void host_present(const uint32_t *argb, int w, int h)
  {
-@@ -111,6 +114,49 @@
+@@ -111,8 +114,49 @@
      p->pov = -1;
      return 0;
  }
+-int host_pad_can_rumble(int i) { (void)i; return 0; }
+-int host_pad_rumble(int i, int on) { (void)i; (void)on; return 0; }
 +int host_pad_read_n(int i, host_pad *p)
 +{
 +    (void)i;

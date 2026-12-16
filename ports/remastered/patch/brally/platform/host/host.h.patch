@@ -15,18 +15,18 @@
  /* the next event, waiting up to wait_ms for one; 1 if *ev was filled */
  int  host_poll_event(host_event *ev, uint32_t wait_ms);
  void host_message_box(const char *text, const char *caption);
-@@ -135,6 +140,14 @@
+@@ -135,8 +140,12 @@
      int      pov;
  } host_pad;
  int host_pad_read(host_pad *p);
+-/* the i-th controller's rumble: whether it has a motor, and its heavy one on
+- * or off (held until changed); 1 when it was done */
 +/* the i-th game controller (0: the first, as host_pad_read), for a second player;
 + * 0 when there is none */
 +int host_pad_read_n(int i, host_pad *p);
 +/* the i-th game controller's rumble (counted as host_pad_read_n's): the N64
 + * Rumble Pak's one motor, on or off; 1 if it took it.  host_pad_can_rumble:
 + * 1 if the i-th is there and can */
-+int host_pad_can_rumble(int i);
-+int host_pad_rumble(int i, int on);
+ int host_pad_can_rumble(int i);
+ int host_pad_rumble(int i, int on);
  
- /* ---- network: IPv4 UDP ---------------------------------------------------------- */
- typedef struct host_addr {

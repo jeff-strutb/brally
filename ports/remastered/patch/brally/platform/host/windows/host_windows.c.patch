@@ -60,10 +60,12 @@
      return 1;
  }
  
-@@ -730,3 +752,13 @@
+@@ -730,5 +752,13 @@
  
  /* ---- game controllers: SDL's gamepads (host/sdl/sdl_pads.c) ------------------------ */
  int host_pad_read(host_pad *o) { return sdl_pads_read(0, o); }
+-int host_pad_can_rumble(int i) { return sdl_pads_can_rumble(i); }
+-int host_pad_rumble(int i, int on) { return sdl_pads_rumble(i, on); }
 +
 +/* Remastered: the n-th controller (0: the first), and its rumble: the N64
 + * Rumble Pak's one motor, on or off at one strength, as the pad's heavy

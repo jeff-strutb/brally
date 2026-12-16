@@ -1,6 +1,6 @@
 --- a/platform/common/br_os.c
 +++ b/platform/common/br_os.c
-@@ -346,13 +346,30 @@
+@@ -378,13 +378,30 @@
  }
  
  static uint64_t s_t0;

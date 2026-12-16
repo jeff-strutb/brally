@@ -20,10 +20,12 @@
      {   /* the window's icon: icon.png beside the game, when the release
             builder put one there (Remastered's, or the disc's for Boss Rally) */
          char png[1100];
-@@ -294,6 +298,30 @@
+@@ -292,8 +296,32 @@
+     float a = (float)s_w / (float)s_h;
+     if (s_win)
          SDL_SetWindowAspectRatio(s_win, lock ? a : 0.0f, lock ? a : 0.0f);
- }
- 
++}
++
 +/* full screen: SDL's, on the main thread (SDL_RunOnMainThread) */
 +
 +static void SDLCALL full_apply(void *p)
@@ -31,8 +33,8 @@
 +    int on = (int)(intptr_t)p;
 +    if (s_win && !!(SDL_GetWindowFlags(s_win) & SDL_WINDOW_FULLSCREEN) != on)
 +        SDL_SetWindowFullscreen(s_win, on);
-+}
-+
+ }
+ 
 +void host_window_fullscreen(int on)
 +{
 +    on = on != 0;
@@ -56,10 +58,11 @@
      case SDL_EVENT_MOUSE_BUTTON_DOWN:
      case SDL_EVENT_MOUSE_BUTTON_UP:
 -        if (ev->button.button == SDL_BUTTON_LEFT) {
+-            if (ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+-                s_buttons |= 1;
 +        if (ev->button.button == SDL_BUTTON_LEFT || ev->button.button == SDL_BUTTON_RIGHT) {
 +            int b = ev->button.button == SDL_BUTTON_LEFT ? 1 : 2;
-             if (ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
--                s_buttons |= 1;
++            if (ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
 +                s_buttons |= b;
              else
 -                s_buttons &= ~1;
@@ -67,10 +70,12 @@
              mouse_event(ev->button.x, ev->button.y);
          }
          break;
-@@ -652,3 +681,13 @@
+@@ -652,5 +681,13 @@
  
  /* ---- game controllers: SDL's gamepads (host/sdl/sdl_pads.c) ------------------------ */
  int host_pad_read(host_pad *o) { return sdl_pads_read(0, o); }
+-int host_pad_can_rumble(int i) { return sdl_pads_can_rumble(i); }
+-int host_pad_rumble(int i, int on) { return sdl_pads_rumble(i, on); }
 +
 +/* Remastered: the n-th controller (0: the first), and its rumble: the N64
 + * Rumble Pak's one motor, on or off at one strength, as the pad's heavy

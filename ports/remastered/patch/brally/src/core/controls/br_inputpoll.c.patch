@@ -8,7 +8,7 @@
  #include "br_coretypes.h"   /* br_globals: its objects */
  #include "br_race.h"   /* br_globals: its objects */
  #include "slice1_10.h"   /* br_globals: its objects */
-@@ -344,6 +345,8 @@
+@@ -304,6 +305,8 @@
          } else {
              (*(int32_t *)&DAT_10226a50) = 1;
              (*(int32_t *)&g_BrX18ABAD0) = 0x4000;
@@ -17,7 +17,7 @@
              return 0x4000;
          }
      }
-@@ -534,6 +537,8 @@
+@@ -494,6 +497,8 @@
          if (BrInputJustPressed(1))  flags |= 2;
          if (BrInputJustPressed(2))  flags |= 4;
          (*(int32_t *)&g_BrX18ABAD0) = flags;
@@ -26,12 +26,12 @@
          return flags;
      }
  
-@@ -636,7 +641,7 @@
+@@ -596,7 +601,7 @@
          }
          br_os_key_pressed(0x1B);
-         if ((((intptr_t)(g_brFfb.pEffectSquare))) == 1) {
+         if (g_brFfb.frames == 1) {
 -            g_BrFpsGuard = 1;
 +            /* (Remastered: no frame-rate readout over a demo; the app's Show FPS option has one) */
              flags = 0x400;
          } else {
-             flags = ((((intptr_t)(g_brFfb.pEffectSquare))) < 60) ? 0 : 4;
+             flags = (g_brFfb.frames < 60) ? 0 : 4;
