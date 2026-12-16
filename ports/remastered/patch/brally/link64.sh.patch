@@ -36,7 +36,7 @@
  # the OS layer under the host: Windows or POSIX
  LINUX=
  case "$($CC -dumpmachine 2>/dev/null)" in
-@@ -108,9 +123,10 @@
+@@ -108,7 +123,8 @@
           HOSTFLAGS="-I$P/host/sdl -I$TL/sdl3/include"
           case "$RENDER" in vulkan) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_VULKAN";; gl) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_GL";; esac
           LIBS="$TL/sdl3/lib/libSDL3.a $SL/libFLAC.a $SL/libogg.a";;
@@ -44,8 +44,5 @@
 +  lib)   SRCS="$SRCS $OSHOST";;                  # the app's own (ports/remastered)
 +         # (the app's Remaster Options are its own, platform/options.c)
    macos) SRCS="$SRCS $OSHOST $P/host/macos/host_macos.m"
--         LIBS="-framework Cocoa -framework Metal -framework QuartzCore -framework ImageIO -framework AudioToolbox -framework GameController";;
-+         LIBS="-framework Cocoa -framework Metal -framework QuartzCore -framework ImageIO -framework AudioToolbox -framework GameController -framework CoreHaptics";;
+          LIBS="-framework Cocoa -framework Metal -framework QuartzCore -framework ImageIO -framework AudioToolbox -framework GameController -framework CoreHaptics";;
  esac
- OBJS=""
- for s in $SRCS; do

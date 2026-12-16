@@ -1,6 +1,6 @@
 --- a/platform/common/br_gfx.c
 +++ b/platform/common/br_gfx.c
-@@ -15,8 +15,16 @@
+@@ -15,6 +15,11 @@
  #include "plat.h"
  #include "br_gfx.h"
  #include "brr.h"
@@ -10,15 +10,9 @@
 +#include "../../include/rm_view.h"   /* Remastered: View Distance (the core's header) */
 +#include "../../include/rm_sky.h"    /* Remastered: the sky as one picture */
  
--#define TEX_RAM   (4u << 20)        /* the game sizes its texture memory to 4 MB */
-+/* the texture memory the game is given: Top Gear Rally Remastered gives it
-+ * 64 MB, not the original card's 4 (at a far View Distance a frame draws far
-+ * more of a track's textures than 4 MB holds) */
-+#define TEX_RAM   (64u << 20)
+ BrGfxState g_brGfx;                     /* the game's drawing state */
  
- static brr_state s_st;
- static int s_w = 640, s_h = 480;
-@@ -103,22 +111,101 @@
+@@ -121,22 +126,101 @@
  }
  
  /* ---- the screen map ---------------------------------------------------------------- */
@@ -129,7 +123,7 @@
      int uw, uh;
      double tx, ty;
      plat_pointer_units(&uw, &uh);         /* (the window's units, not the game's resolution) */
-@@ -126,6 +213,57 @@
+@@ -144,6 +228,57 @@
      ty = (double)*y * s_rh / uh;
      *x = (int)floor((tx - m.bx) / m.ax);
      *y = (int)floor((ty - m.by) / m.ay);
@@ -187,7 +181,7 @@
  }
  
  static void map_ndc(xmap m, float *T)
-@@ -136,18 +274,133 @@
+@@ -154,18 +289,133 @@
      T[3] = (float)(1.0 - 2.0 * m.by / s_rh);
  }
  
@@ -325,7 +319,7 @@
      px0 = lround(m.ax * x0 + m.bx); px1 = lround(m.ax * x1 + m.bx);
      py0 = lround(m.ay * y0 + m.by); py1 = lround(m.ay * y1 + m.by);
      if (px0 < 0) px0 = 0;
-@@ -160,11 +413,211 @@
+@@ -178,12 +428,212 @@
      s_st.sx1 = (int32_t)px1; s_st.sy1 = (int32_t)py1;
  }
  
@@ -494,6 +488,7 @@
      uint32_t c = (argb(color) & 0x00FFFFFFu) | (uint32_t)alpha << 24;
 +    float r[4];
      gllog("clear %08X %u %u", color, alpha, depth);
+     load_state(&g_brGfx);
 -    scissor();
 +    frame_start();
 +    clip_rect(r);
@@ -538,7 +533,7 @@
      brr_clear(c, depth / 65536.0f, 1, s_st.depth_mode != 0, &s_st);
  }
  
-@@ -174,10 +627,19 @@
+@@ -193,10 +643,19 @@
  {
      gllog("present");
      plat_text_swap();
@@ -560,46 +555,18 @@
      plat_pump(0);
  }
  
-@@ -414,6 +876,21 @@
+@@ -371,6 +830,24 @@
              break;
          }
      }
 +}
 +
-+/* Top Gear Rally Remastered: a texture's texels for the sky's picture (rm_sky.c) */
-+uint8_t *br_gfx_tex_rgba(uint32_t start, const BrGfxTexInfo *info, int *w, int *h)
-+{
-+    uint8_t *rgba;
-+    uint32_t n;
-+    if (!info || start >= TEX_RAM)
-+        return NULL;
-+    dims(info->largeLod, info->aspectRatio, w, h);
-+    n = (uint32_t)(*w * *h * texel_bytes(info->format));
-+    if (start + n > TEX_RAM || !(rgba = (uint8_t *)malloc((size_t)*w * (size_t)*h * 4)))
-+        return NULL;
-+    decode(info->format, s_tmem + start, rgba, *w * *h);
-+    return rgba;
- }
- 
- /* the current source, re-read before a draw when a download changed its
-@@ -424,6 +901,12 @@
- static int s_src_set, s_src_dirty;
- 
- static void tex_resolve(void);
 +int rm_sign_paint(unsigned long long key, unsigned char *rgba, int w, int h, int texidx);   /* Remastered (signlogos.c) */
 +int g_rm_tex_index = -1;                /* Remastered: the track texture being bound (BrTex3dMakeCurrent) */
 +static uint32_t s_signid[16];           /* (a check, RM_SIGN_SHOTS: the logo signs' textures) */
 +static uint64_t s_signkey[16];
 +static int s_nsign, s_signlogged[16];
-+static const char *s_signdir;           /* (RM_SIGN_SHOTS, read once: br_gfx_tex_upload) */
- 
- void br_gfx_tex_upload(int32_t unit, uint32_t start, const BrGfxTexInfo *info)
- {
-@@ -469,6 +952,17 @@
-     s_src_info = *info;
-     s_src_set = 1;
-     tex_resolve();
-+}
++static const char *s_signdir;           /* (RM_SIGN_SHOTS, read once) */
 +
 +/* Top Gear Rally Remastered: signlogos.c knows the logo signs by this hash of
 + * their bytes (FNV-1a, 64 bits): taken only for a texture not met before */
@@ -612,30 +579,27 @@
 +    return h;
  }
  
- static void tex_resolve(void)
-@@ -505,8 +999,16 @@
-         if (!rgba)
-             return;
-         decode(info->format, s_tmem + start, rgba, w * h);
--        k = kept_slot();
--        s_kept[k].id = brr_texture(0, rgba, w, h);
-+        {
-+            uint64_t fnv = bytes_fnv(s_tmem + start, n);
-+            int sign = rm_sign_paint((unsigned long long)fnv, rgba, w, h, g_rm_tex_index);   /* Remastered: a logo sign's logo (signlogos.c) */
-+            k = kept_slot();
-+            s_kept[k].id = brr_texture(0, rgba, w, h);
-+            if (sign && s_nsign < 16 && (s_signdir || (s_signdir = getenv("RM_SIGN_SHOTS")) != NULL)) {
+ uint8_t *br_gfx_image_rgba(const BrGfxTexInfo *info, int *w, int *h)
+@@ -415,8 +892,15 @@
+     if (k < 0) {
+         uint8_t *rgba = (uint8_t *)malloc((size_t)w * (size_t)h * 4);
+         if (rgba && (k = kept_slot()) >= 0) {
++            uint64_t fnv = bytes_fnv(bytes, n);
++            int sign;
+             decode(info->format, bytes, rgba, w * h);
++            sign = rm_sign_paint((unsigned long long)fnv, rgba, w, h, g_rm_tex_index);   /* Remastered: a logo sign's logo (signlogos.c) */
+             s_kept[k].id = brr_texture(0, rgba, w, h);
++            if (sign && s_kept[k].id && s_nsign < 16 && (s_signdir || (s_signdir = getenv("RM_SIGN_SHOTS")) != NULL)) {
 +                s_signid[s_nsign] = s_kept[k].id;
 +                s_signkey[s_nsign++] = fnv;
 +            }
-+        }
-         free(rgba);
-         if (!s_kept[k].id)
-             return;
-@@ -567,21 +1069,40 @@
-     gllog_vtx(a);
+             if (!s_kept[k].id)
+                 k = -1;
+             else {
+@@ -507,13 +991,32 @@
      gllog_vtx(b);
      gllog_vtx(c);
+     load_state(&g_brGfx);
 -    if (culled(a, b, c))
 +    if (culled(a, b, c)) {
 +        s_view = 1;
@@ -661,8 +625,6 @@
      vert(&v[0], a);
      vert(&v[1], b);
      vert(&v[2], c);
-     if (s_src_dirty && s_src_set)
-         tex_resolve();
 -    scissor();
 -    brr_draw(&s_st, v, 3);
 +    route(v, 3);
@@ -670,6 +632,8 @@
  }
  
  void br_gfx_polygon(int n, const BrGfxVertex vl[])
+@@ -524,7 +1027,7 @@
+ void br_gfx_draw(const BrGfxState *st, int n, const BrGfxVertex vl[])
  {
      brr_vertex v[3 * 64];
 -    int i, k = 0;
@@ -677,7 +641,7 @@
      gllog("polygon %d", n);
      for (i = 0; i < n && i < 16; i++)
          gllog_vtx(&vl[i]);
-@@ -591,8 +1112,9 @@
+@@ -533,8 +1036,9 @@
          if (culled(&vl[0], &vl[i], &vl[i + 1]))
              continue;
          if (k == 3 * 64) {
@@ -689,7 +653,7 @@
              k = 0;
          }
          vert(&v[k++], &vl[0]);
-@@ -600,19 +1122,24 @@
+@@ -542,19 +1046,24 @@
          vert(&v[k++], &vl[i + 1]);
      }
      if (k) {
