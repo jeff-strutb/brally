@@ -7,8 +7,8 @@
 +void rm_paint_choose(int x, int y, int w, int h, unsigned char *sel, int i);   /* Remastered (rmpaintptr.c) */
  /* -- end declarations -- */
  
- /* WHAT IT DOES: Take the chosen preset's rectangle, and make every view
-@@ -177,7 +178,7 @@
+ /* the decal buffers hold a byte a texel (the decal's colour index), as the images' own
+@@ -195,7 +196,7 @@
  /* @implements 0x80244D84 tgr BrPakMessage */
  void BrPakMessage(int msg, char op, char mode)
  {
@@ -17,7 +17,7 @@
    int x;
    int y;
    int w;
-@@ -441,7 +442,7 @@
+@@ -459,7 +460,7 @@
      }
      break;
    case 4:
@@ -26,7 +26,7 @@
      y = 0xaf;
      if (mode == 1) {
        y = 0xdb;
-@@ -592,7 +593,7 @@
+@@ -610,7 +611,7 @@
        y = 285 - BrImg_D0B0.w;
        bx = 361 - BrImg_D0E0.w;
        BrBevelPanel(0xbf, 0xbb, 0x102, 0x6a, 3, 0, 0, 0x80, 0x80, 0x80);
@@ -35,7 +35,7 @@
        BrTextHighlightOff();
        BrTextSetColours(0xff, 0xff, 0xff, 0xff, 0xca, 0);
        BrTextAlignCentre();
-@@ -601,7 +602,7 @@
+@@ -619,7 +620,7 @@
        BrTextPrint("EXIT%jB6R1%%", D_8028AAB0 / 2, 123);
        BrTextAlignLeft();
  #else
@@ -44,7 +44,7 @@
        BrTextHighlightOff();
        BrTextSetColours(0xff, 0xff, 0xff, 0xff, 0xca, 0);
        BrTextAlignLeft();
-@@ -941,6 +942,8 @@
+@@ -961,6 +962,8 @@
    BrTextAlignLeft();
    BrTextPrint("%wwSELECT", (unsigned int)(BrImg_D0B0.w + 222) >> 1, (y + 18) >> 1);
    BrTextPrint("%wwCANCEL", (unsigned int)(bx + BrImg_D0E0.w + 6) >> 1, (y + 18) >> 1);
@@ -53,7 +53,7 @@
    BrPadStickToButtons(&D_8036A8E0[D_8028DBBC]);
    if (D_8036A8E0[D_8028DBBC].pressed & 5) {
      BrPadConsume(&D_8036A8E0[D_8028DBBC], 5);
-@@ -1179,6 +1182,9 @@
+@@ -1192,6 +1195,9 @@
    BrTextPrint("%wwCANCEL", (unsigned int)(bx + BrImg_D0E0.w + 6) >> 1, (y + 18) >> 1);
    BrImageDrawAt(&BrImg_D0B0, 213, y);
    BrImageDrawAt(&BrImg_D0E0, bx, y);
@@ -63,7 +63,7 @@
    BrPadStickToButtons(&D_8036A8E0[D_8028DBBC]);
    if (D_8036A8E0[D_8028DBBC].pressed & 4) {
      BrPadConsume(&D_8036A8E0[D_8028DBBC], 4);
-@@ -1721,6 +1727,9 @@
+@@ -1727,6 +1733,9 @@
    BrTextPrint("%wwCANCEL", (unsigned int)(bx + BrImg_D0E0.w + 6) >> 1, (y + 18) >> 1);
    BrImageDrawAt(&BrImg_D0B0, 214, y);
    BrImageDrawAt(&BrImg_D0E0, bx, y);

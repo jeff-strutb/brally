@@ -30,11 +30,11 @@
  * The monitor and the console are built by hand
  * (ports/remastered/tools/handicons.py: platform/os/rm_icons.c, the game's own
  * icon format), the boxes from their pictures (tools/boxicons.py:
- * platform/os/rm_boxes.c, the same format, their faces textured).  They are
- * copied into memory of their own, the wide monitor's vertices stretched
- * across, and built into models as BrModelLoad builds a model from the
- * cartridge (BrModelRebase); built again at each visit of the screen, as the
- * loader keeps only the last sixty-four.
+ * platform/os/rm_boxes.c, the same format, their faces textured).  The builder
+ * (rm_conv_options, rmconv.c) copies each into the pack, the wide monitor's
+ * vertices stretched across, and builds it into a model there as it builds
+ * the game's own (BrModelRebase); the screen takes them from the pack (a
+ * visit puts each back as converted, as the game's icons are).
  *
  * options.c (port) asks for the screen's items (rm_options_items), passes its
  * rows through rm_options_row (ours handled here, the game's given back the
@@ -44,9 +44,11 @@
 #include "tgr/menu.h"
 #include "tgr/model.h"
 #include "tgr/load.h"
+#include "tgr/core.h"
+#include "../../platform/os/pack.h"
 
 /* -- declarations -- */
-BrModel *BrModelRebase(unsigned char *raw, unsigned int size);
+BrModel *BrModelRebase(unsigned char *raw, unsigned int size);   /* convert only (startup/boot.c) */
 float floorf(float x);
 int  rm_option(int which);              /* the app's (ports/remastered/platform/options.h) */
 void rm_option_set(int which, int value);
@@ -82,7 +84,6 @@ static MenuItem *s_items[16];
 static BrModel *s_crt, *s_wide, *s_n64;   /* the icons, built */
 static BrModel *s_course, *s_coursecut; /* View Distance's: Unlimited's, Original's */
 static BrModel *s_box[3];               /* the boxes, by Menus choice: TGR USA, Boss Rally, TGR PAL/Japan */
-static unsigned char *s_raw[RM_M_COUNT]; /* each model's file, kept (its lists and vertices are read from it) */
 static int s_menus_next = -1;           /* the Menus chosen, taken on leaving the screen (-1: none) */
 static int s_turn_row = -1;             /* the row whose box is turning (-1: none) */
 static float s_turn;                    /* its turn left, 1 to 0 */
@@ -92,26 +93,24 @@ static float s_turn_at;                 /* its angle as drawn, unwrapped (BrMenu
 static int s_turn_half;                 /* the half turn of the spin it started in */
 static int s_turn_fresh;                /* started this frame: rm_options_row's own rm_options_frame */
 
+/* each model is the pack's TGR_PK_MODEL, this and its slot above (the game's own are by ROM offset) */
+#define RM_MODEL_BASE 0x900000
+#define RM_MODEL_ID(slot) TGR_PK(TGR_PK_MODEL, RM_MODEL_BASE + (slot))
+
+/* ---- the builder's (rm_conv_options) ---------------------------------------------------- */
 static unsigned int rd32(const unsigned char *b) { return (unsigned int)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
 static void wr32(unsigned char *b, unsigned int w) { b[0] = (unsigned char)(w >> 24); b[1] = (unsigned char)(w >> 16); b[2] = (unsigned char)(w >> 8); b[3] = (unsigned char)w; }
 static float rdf(const unsigned char *b) { unsigned int w = rd32(b); float f; memcpy(&f, &w, 4); return f; }
 
-/* the memory of model `slot`'s file, n bytes, got once */
-static unsigned char *raw_of(int slot, unsigned int n)
+/* model `slot` converted from the file src (n bytes): copied into the pack, its vertices' x
+ * stretched across by kx, built into a model */
+static void place(int slot, const unsigned char *src, unsigned int n, float kx)
 {
-  if (s_raw[slot] == NULL) {
-    s_raw[slot] = (unsigned char *)malloc(n);
-  }
-  return s_raw[slot];
-}
-
-/* model `slot` built from the file src (n bytes), its vertices' x stretched
- * across by kx */
-static BrModel *place(int slot, const unsigned char *src, unsigned int n, float kx)
-{
-  unsigned char *raw = raw_of(slot, n);
+  unsigned char *raw;
   unsigned int i, k;
 
+  tgr_pack_begin(RM_MODEL_ID(slot));
+  raw = (unsigned char *)tgr_pack_alloc(n);
   memcpy(raw, src, n);
   if (kx != 1.0f) {
     for (i = 0; i < rd32(raw); i++) {
@@ -137,21 +136,24 @@ static BrModel *place(int slot, const unsigned char *src, unsigned int n, float 
       }
     }
   }
-  return BrModelRebase(raw, n);
+  tgr_pack_end(BrModelRebase(raw, n));
 }
 
-/* the Coastline course's icon unpacked, built; with `cut`, as Original's
+/* the Coastline course's icon unpacked and converted; with `cut`, as Original's
  * view sees it: every triangle reaching past RM_CUT_X gone, the far end of
  * the course with the lighthouse (the model's -x end: the course runs from
  * x -1674 to 1608, the lighthouse stands at -1437..-1304, the windmill at the
  * other end) not drawn */
 #define RM_CUT_X (-360)
-static BrModel *course(int slot, int cut)
+static void course(int slot, int cut)
 {
   unsigned int rom = BrMenuTracks[2]->iconRomStart;
-  unsigned char *raw = raw_of(slot, (unsigned int)BrRomReadSize((int)rom));
-  unsigned int n = BrRomUnpack(raw, rom, 0);
-  unsigned int i, k;
+  unsigned int i, k, n;
+  unsigned char *raw;
+
+  tgr_pack_begin(RM_MODEL_ID(slot));
+  raw = (unsigned char *)tgr_pack_alloc((unsigned int)BrRomReadSize((int)rom));
+  n = BrRomUnpack(raw, rom, 0);
 
   for (i = 0; cut && i < rd32(raw); i++) {
     const unsigned char *rec = raw + 8 + 0x14 * i;
@@ -194,23 +196,50 @@ static BrModel *course(int slot, int cut)
       }
     }
   }
-  return BrModelRebase(raw, n);
+  tgr_pack_end(BrModelRebase(raw, n));
 }
 
-/* the icons, built (again, with `again`: the loader has let the last go) */
+/* WHAT IT DOES: (The builder's.)  The Remaster Options' icons, each a model in the pack. */
+void rm_conv_options(void)
+{
+  place(RM_M_CRT, rm_icon_crt, rm_icon_crt_len, 1.0f);
+  place(RM_M_WIDE, rm_icon_crt, rm_icon_crt_len, 16.0f / 12.0f);
+  place(RM_M_N64, rm_icon_n64, rm_icon_n64_len, 1.0f);
+  course(RM_M_COURSE, 0);
+  course(RM_M_COURSECUT, 1);
+  place(RM_M_BOX + RM_MENUS_TGR, rm_box_usa, rm_box_usa_len, 1.0f);
+  place(RM_M_BOX + RM_MENUS_BR, rm_box_br, rm_box_br_len, 1.0f);
+  place(RM_M_BOX + RM_MENUS_TGR_PAL, rm_box_jpn, rm_box_jpn_len, 1.0f);
+}
+
+/* ---- play ------------------------------------------------------------------------------- */
+/* model `slot` as converted */
+static BrModel *model(int slot)
+{
+  BrModel *m;
+
+  tgr_pack_reset(RM_MODEL_ID(slot));
+  m = (BrModel *)tgr_pack_root(RM_MODEL_ID(slot));
+  if (m == NULL) {
+    BrFatal("Model missing from the pack");
+  }
+  return m;
+}
+
+/* the icons, from the pack (again, with `again`: a visit puts them back as converted) */
 static void icons(int again)
 {
   if (s_crt != NULL && !again) {
     return;
   }
-  s_crt = place(RM_M_CRT, rm_icon_crt, rm_icon_crt_len, 1.0f);
-  s_wide = place(RM_M_WIDE, rm_icon_crt, rm_icon_crt_len, 16.0f / 12.0f);
-  s_n64 = place(RM_M_N64, rm_icon_n64, rm_icon_n64_len, 1.0f);
-  s_course = course(RM_M_COURSE, 0);
-  s_coursecut = course(RM_M_COURSECUT, 1);
-  s_box[RM_MENUS_TGR] = place(RM_M_BOX + RM_MENUS_TGR, rm_box_usa, rm_box_usa_len, 1.0f);
-  s_box[RM_MENUS_BR] = place(RM_M_BOX + RM_MENUS_BR, rm_box_br, rm_box_br_len, 1.0f);
-  s_box[RM_MENUS_TGR_PAL] = place(RM_M_BOX + RM_MENUS_TGR_PAL, rm_box_jpn, rm_box_jpn_len, 1.0f);
+  s_crt = model(RM_M_CRT);
+  s_wide = model(RM_M_WIDE);
+  s_n64 = model(RM_M_N64);
+  s_course = model(RM_M_COURSE);
+  s_coursecut = model(RM_M_COURSECUT);
+  s_box[RM_MENUS_TGR] = model(RM_M_BOX + RM_MENUS_TGR);
+  s_box[RM_MENUS_BR] = model(RM_M_BOX + RM_MENUS_BR);
+  s_box[RM_MENUS_TGR_PAL] = model(RM_M_BOX + RM_MENUS_TGR_PAL);
 }
 
 /* the screen is entered: the icons built afresh, no box turning */

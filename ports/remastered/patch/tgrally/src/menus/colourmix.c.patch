@@ -7,8 +7,8 @@
 +void rm_paint_bar(int *step);           /* Remastered (rmpaintptr.c) */
  /* -- end declarations -- */
  
- /* WHAT IT DOES: The paint shop's colour mixer: a preview of the chosen
-@@ -123,6 +124,7 @@
+ /* a decal palette entry set to an 8-bit colour, kept to the 5 bits the RDP's palette holds; its alpha as it was */
+@@ -141,6 +142,7 @@
    } else if (D_8036A8E0[D_8028DBBC].pressed & 0x800) {
      step = -1;
    }

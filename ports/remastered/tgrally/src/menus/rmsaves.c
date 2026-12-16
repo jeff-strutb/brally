@@ -35,8 +35,6 @@ extern int D_80271FB4, D_80271FB8, D_80271FBC, D_80271FC0;
 extern int D_8028AAB0;                  /* screen width */
 extern int D_8028AAB4;                  /* screen height */
 extern int (*rm_menu_icon_hook)(MenuItem *item, int x, int y, float spin);   /* frontbuttons.c */
-void *BrIfaceMemAlloc(int size);
-int  BrRomReadSize(int rom);
 void BrFrontMenuEnter(MenuItem **items, int *count);
 int  BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r1, int g1, int b1, int r2,
             int g2, int b2);
@@ -108,7 +106,7 @@ static void course_icon(int i)
   k = course_of(i);
   if (!s_icon[k]) {
     int rom = BrMenuTracks[k]->iconRomStart;
-    s_icon[k] = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(rom)), rom);
+    s_icon[k] = BrModelLoad(NULL, rom);   /* (the pack's: converted with the menus' icons) */
   }
   s_item[i].icon = s_icon[k];
   s_item[i].iconRomStart = BrMenuTracks[k]->iconRomStart;

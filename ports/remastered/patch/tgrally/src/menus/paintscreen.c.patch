@@ -1,6 +1,6 @@
 --- a/src/menus/paintscreen.c
 +++ b/src/menus/paintscreen.c
-@@ -58,6 +58,8 @@
+@@ -59,6 +59,8 @@
  extern unsigned char D_8028DBEC;        /* the eyedropper is held */
  void BrCarDefaultColour(BrCar *car);
  void BrEntLoadRecord(BrCar *car, int slot, int kind);
@@ -9,7 +9,7 @@
  void BrVec3Negate(BrVec3 *out, BrVec3 *v);
  void BrVec3Normalise(BrVec3 *v);
  void BrVec3Cross(BrVec3 *out, BrVec3 *a, BrVec3 *b);
-@@ -100,6 +102,8 @@
+@@ -101,6 +103,8 @@
  int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMenu, unsigned char *done);
  void BrPaintClick(void);
  extern unsigned char tgr_dash_slot;
@@ -18,7 +18,7 @@
  void BrPaintStickMove(void);
  void BrPaintColourMix(void);
  void BrPaintBrushSelect(void);
-@@ -169,7 +173,9 @@
+@@ -165,7 +169,9 @@
      car->xed8 = BrCarCamStep;
      n = D_8028DBBC;
      D_8031B760[n].kind = D_8031B760[0].kind;
@@ -28,7 +28,7 @@
      D_8028AB08 = D_8031B760[D_8028DBBC].model;
      {
        float *p = D_8031B760[D_8028DBBC].mtx0[3];
-@@ -477,6 +483,7 @@
+@@ -467,6 +473,7 @@
      BrMenuCameraSet((float)D_8028AAB0, (float)D_8028AAB4);
      BrViewportSet(0, 0, D_8028AAB0, D_8028AAB4, 1);
    }
@@ -36,7 +36,7 @@
    if (BrPaintCursorInRect(&D_8028DB94)) {
      BrPaintClick();
      BrPaintStickMove();
-@@ -602,6 +609,7 @@
+@@ -592,6 +599,7 @@
    } else {
      D_8028DBEC = 0;
    }

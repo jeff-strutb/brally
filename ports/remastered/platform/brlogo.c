@@ -8,9 +8,10 @@
  * in them (every channel at most 40 of 255), which on the disc's is rows 0 to
  * 153 (the copyright line follows at 165); its width the whole picture's, cut to
  * a multiple of four (the game's pictures load 16-bit rows in 8-byte lines).
- * Given as the game's pictures are, RGBA 5551 big-endian, its bottom row first
- * (the game draws a picture from its foot up, as its font), every texel opaque:
- * its black stands on the start screen's black. */
+ * Given as the game's native images are (tgr_image.h), RGBA8 with the bytes r, g,
+ * b, a in memory, each channel kept to the 5 bits the game's pictures have,
+ * its bottom row first (the game draws a picture from its foot up, as its font),
+ * every texel opaque: its black stands on the start screen's black. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,16 +76,18 @@ int rm_br_logo(uint8_t *out, int max_bytes, int *w, int *h)
             break;
     }
     ww = (int)bw & ~3;
-    if (!rows || ww * rows * 2 > max_bytes) {
+    if (!rows || ww * rows * 4 > max_bytes) {
         free(b);
         return 0;
     }
     for (y = 0; y < rows; y++)
         for (x = 0; x < ww; x++) {
             const uint8_t *p = PX(x, rows - 1 - y);   /* (blue, green, red); the foot first */
-            unsigned v = (unsigned)(p[2] >> 3) << 11 | (unsigned)(p[1] >> 3) << 6 | (unsigned)(p[0] >> 3) << 1 | 1;
-            out[(y * ww + x) * 2] = (uint8_t)(v >> 8);
-            out[(y * ww + x) * 2 + 1] = (uint8_t)v;
+            uint8_t *o = out + ((size_t)y * ww + x) * 4;
+            o[0] = (uint8_t)((p[2] >> 3) * 255 / 31);
+            o[1] = (uint8_t)((p[1] >> 3) * 255 / 31);
+            o[2] = (uint8_t)((p[0] >> 3) * 255 / 31);
+            o[3] = 255;
         }
 #undef PX
     free(b);

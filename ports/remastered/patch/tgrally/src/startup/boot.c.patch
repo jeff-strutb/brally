@@ -1,0 +1,29 @@
+--- a/src/startup/boot.c
++++ b/src/startup/boot.c
+@@ -182,7 +182,7 @@
+  * pointers.  Each display list is read into native commands and vertices
+  * (gx_mesh_*), its addresses being offsets from the file's load address, and
+  * the header points at the commands. */
+-static BrCarModel *BrCarModelConvert(int car)
++BrCarModel *BrCarModelConvert(int car)   /* (Remastered converts the other cartridge's cars too: menus/rmregion.c) */
+ {
+   BrCarModel *m;
+   BrCarModelPart *parts;
+@@ -300,6 +300,8 @@
+     tgr_pack_end(m);
+   }
+ }
++
++uint32_t rm_car_pack_id(int car);       /* Remastered: car n's file in the pack (menus/rmregion.c) */
+ 
+ /* each slot's private copy of its car's model (grown by the pack as needed) */
+ static void *s_slotMem[4];
+@@ -311,7 +313,7 @@
+ /* @implements 0x8021D5E4 tgr BrCarModelInstall */
+ void BrCarModelInstall(int slot, int car)
+ {
+-  BrCarModel *m = (BrCarModel *)tgr_pack_clone(TGR_PK(TGR_PK_CAR, car), &s_slotMem[slot]);
++  BrCarModel *m = (BrCarModel *)tgr_pack_clone(rm_car_pack_id(car), &s_slotMem[slot]);   /* Remastered: its own or the other cartridge's car (rmregion.c) */
+ 
+   if (m == NULL) {
+     BrFatal("Car model missing from the pack");

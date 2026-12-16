@@ -11,13 +11,13 @@
  */
 #include "tgr/common.h"
 #include "tgr/track.h"
+#include "../../platform/os/pack.h"
 
 /* -- declarations -- */
 int  rm_option(int which);              /* the app's (ports/remastered/platform/options.h) */
 void BrMusicStop(void);
-unsigned int BrRomUnpack(unsigned char *dst, unsigned int rom, void *s);
-void BrMusicStart(unsigned char *xm, unsigned char *buf);
-extern char D_802AC400[];               /* the music's voices */
+void BrMusicStart(const void *module);
+void BrModPack(unsigned int rom);       /* convert: a music module into the pack (audio/music.c) */
 /* -- end declarations -- */
 
 enum { RM_OPT_MUSIC = 1 };
@@ -25,7 +25,9 @@ enum { RM_MUSIC_PC, RM_MUSIC_N64, RM_MUSIC_N64_PAL };
 
 #define RM_ROM_TUNE 0x800000            /* the other cartridge's tune */
 
-/* the front-end tune's ROM offset, for the Music in force */
+/* the front-end tune's ROM offset, for the Music in force.  Both tunes are in the pack, each a
+ * music module the builder made (rm_conv_region: its own cartridge's with the start-up's, the
+ * other's from the extras), by its ROM offset */
 static int tune_want(void)
 {
   int pal = rm_option(RM_OPT_MUSIC) == RM_MUSIC_N64_PAL;
@@ -36,58 +38,40 @@ static int tune_want(void)
 #endif
 }
 
-/* the buffer the front-end tune is unpacked into: the track's own, so that a
- * track loaded over it (a race) is seen (the tune is not playing then) */
-#define TUNE_BUF tgr_trackblob
-
-/* the tune in the music's buffer: its ROM offset (-1: none known) and the
- * buffer's first bytes as it was put there, which tell whether the buffer
- * still holds it (the races' pieces and a track use the same buffer) */
-#define RM_TUNE_SIG 64
-static int s_tune = -1, s_tune_sig_due;
-static unsigned char s_tune_sig[RM_TUNE_SIG];
+/* the tune the music plays (its ROM offset; -1: none known: a track's piece is playing) */
+static int s_tune = -1;
 
 /* the front-end tune to load now: the game's own loads of it, at start-up and
- * back on the main menu (startup/main.c, menus/mainmenu.c), unpack it into the
- * buffer straight after */
+ * back on the main menu (startup/main.c, menus/mainmenu.c), install it from
+ * the pack straight after */
 int rm_menu_tune(void)
 {
   s_tune = tune_want();
-  s_tune_sig_due = 1;
   return s_tune;
+}
+
+/* the music is a track's piece now (BrMusicLoadTrack, startup/main.c) */
+void rm_menu_tune_gone(void)
+{
+  s_tune = -1;
 }
 
 /* the front-end tune again, from its start */
 void rm_menu_tune_restart(void)
 {
-  unsigned char *b = TUNE_BUF;
-
   BrMusicStop();
-  BrRomUnpack(b, rm_menu_tune(), 0);
-  memcpy(s_tune_sig, b, RM_TUNE_SIG);
-  s_tune_sig_due = 0;
-  BrMusicStart(b, (unsigned char *)D_802AC400);
+  BrMusicStart(tgr_pack_root(TGR_PK(TGR_PK_STARTUP, rm_menu_tune())));
 }
 
 /* each frame of the game, and of the pause screen over its menus: the
  * Soundtrack moved between the two cartridges' (or from Boss Rally's CD to
  * one of them) while the front-end tune plays, so the other cartridge's tune
- * starts.  Not while the buffer holds something else: the main menu loads the
- * tune the Soundtrack chose when the game is back there */
+ * starts.  Not while a track's piece plays: the main menu loads the tune the
+ * Soundtrack chose when the game is back there */
 void rm_menu_tune_follow(void)
 {
-  unsigned char *b = TUNE_BUF;
-
   if (s_tune < 0) {
-    return;
-  }
-  if (s_tune_sig_due) {
-    memcpy(s_tune_sig, b, RM_TUNE_SIG);
-    s_tune_sig_due = 0;
-  }
-  if (memcmp(b, s_tune_sig, RM_TUNE_SIG) != 0) {
-    s_tune = -1;                        /* (the buffer was used for something else) */
-    return;
+    return;                             /* (a track's piece plays: the main menu loads the tune chosen when it is back) */
   }
   if (rm_option(RM_OPT_MUSIC) != RM_MUSIC_PC && tune_want() != s_tune) {
     tgr_print("menu tune: 0x%x -> 0x%x\n", s_tune, tune_want());   /* (TGR_LOG) */
@@ -109,46 +93,62 @@ void rm_menu_tune_follow(void)
  * TR and MN its 13, 14 and 15; the other cars it has once, and races the
  * same car for either cartridge's livery. */
 #include "tgr/car.h"
+#include "tgr/gbi.h"
+#include "tgr/load.h"
 
-void BrRomRead(void *dst, unsigned int rom, int n);
 extern BrCarModelRec D_8028AE0C[];      /* car n's record */
 extern int D_8028AE08;                  /* cars */
 int BrCarSelectable(int n);
+BrCarModel *BrCarModelConvert(int car);   /* convert: car n's model from the file its record names (startup/boot.c) */
 
 #define RM_ROM_TWINS 0x840000
 #define RM_TW 11                        /* kinds 0..10 (regionextras.py, TWINS) */
+#define RM_TWIN_CAR 0x100               /* a twin's model is the pack's TGR_PK_CAR, this and its kind */
 
-static struct { int kind; BrCarModelRec rec; char name[16]; } s_tw[RM_TW];
-static int s_ntw = -1;
+/* the other cartridge's cars as the builder made them (rm_conv_region): the pack's file
+ * TGR_PK(TGR_PK_FRONT, RM_ROM_TWINS) */
+typedef struct RmTwins {
+  int n;
+  struct { int kind; BrCarModelRec rec; } tw[RM_TW];
+} RmTwins;
+static const RmTwins *s_twins;
 static BrCarModelRec s_saved;
 static int s_saved_kind = -1;
 unsigned char rm_twin_car[4];             /* each player's: the other cartridge's car of its kind */
 static unsigned char rm_slot_twin[16];    /* a model buffer holds the other cartridge's car of its kind */
 
+/* convert mode: the cartridge's words */
 static unsigned int rd32(const unsigned char *b) { return (unsigned int)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
 static int rdi(const unsigned char *b) { return (int)rd32(b); }
 static float rdf(const unsigned char *b) { unsigned int w = rd32(b); float f; memcpy(&f, &w, 4); return f; }
 
-static void twin_load(void)
+/* WHAT IT DOES: (The builder's.)  The other cartridge's cars (regionextras.py's block at ROM
+ * 0x840000: a count, then each its kind, its 0x60-byte record as that cartridge has it and its
+ * name): the records in the pack, native, and each car's model converted from its file there as
+ * the game's own cars are (a record's `rom' names it), the pack's file TGR_PK_CAR, RM_TWIN_CAR
+ * and the kind.  The other cartridge's front-end tune is converted with the start-up's
+ * (rm_conv_tune). */
+static void rm_conv_twins(void)
 {
   unsigned char buf[4 + RM_TW * (4 + 0x60 + 16)];
-  int i, k;
+  RmTwins *t;
+  int n, i, k;
 
-  if (s_ntw >= 0) {
-    return;
-  }
   BrRomRead(buf, RM_ROM_TWINS, sizeof buf);
-  s_ntw = (int)rd32(buf);
-  if (s_ntw < 0 || s_ntw > RM_TW) {
-    s_ntw = 0;                          /* (no extras: a library built without them) */
+  n = (int)rd32(buf);
+  if (n < 0 || n > RM_TW) {
+    n = 0;                              /* (no extras: a library built without them) */
   }
-  for (i = 0; i < s_ntw; i++) {
+  tgr_pack_begin(TGR_PK(TGR_PK_FRONT, RM_ROM_TWINS));
+  t = (RmTwins *)tgr_pack_alloc(sizeof *t);
+  t->n = n;
+  for (i = 0; i < n; i++) {
     const unsigned char *e = buf + 4 + i * (4 + 0x60 + 16);
-    BrCarModelRec *r = &s_tw[i].rec;
+    BrCarModelRec *r = &t->tw[i].rec;
     const unsigned char *c = e + 4;     /* the record as the cartridge has it (0x60 bytes) */
+    char *name = (char *)tgr_pack_alloc(16);
 
-    s_tw[i].kind = (int)rd32(e);
-    memset(r, 0, sizeof *r);
+    t->tw[i].kind = (int)rd32(e);
     for (k = 0; k < 4; k++) {
       r->x04[k] = rdi(c + 0x04 + k * 4);
     }
@@ -177,20 +177,59 @@ static void twin_load(void)
     r->gears = rdi(c + 0x54);
     r->len = rdf(c + 0x58);
     r->wid = rdf(c + 0x5C);
-    memcpy(s_tw[i].name, c + 0x60, 16);
-    s_tw[i].name[15] = 0;
-    r->name = s_tw[i].name;
+    memcpy(name, c + 0x60, 16);
+    name[15] = 0;
+    r->name = name;
   }
+  tgr_pack_end(t);
+  for (i = 0; i < n; i++) {             /* each model, from the file its record names, as the game's own cars are */
+    int kind = t->tw[i].kind;
+    BrCarModelRec saved;
+    BrCarModel *m;
+
+    if (kind < 0 || kind >= D_8028AE08 || t->tw[i].rec.rom == 0 || t->tw[i].rec.present == 0) {
+      continue;
+    }
+    saved = D_8028AE0C[kind];
+    D_8028AE0C[kind] = t->tw[i].rec;
+    tgr_pack_begin(TGR_PK(TGR_PK_CAR, RM_TWIN_CAR + kind));
+    m = BrCarModelConvert(kind);
+    tgr_pack_end(m);
+    D_8028AE0C[kind] = saved;
+  }
+}
+
+/* the pack's id of the model car `car` has installed (BrCarModelInstall): the other cartridge's
+ * while the game loads it (rm_car_rec_begin has its record in the car's place), else its own */
+uint32_t rm_car_pack_id(int car)
+{
+  return TGR_PK(TGR_PK_CAR, D_8028AE0C[car].rom >= RM_ROM_TWINS ? RM_TWIN_CAR + car : car);
+}
+
+/* the other cartridge's front-end tune and cars, converted by the builder after the game's own
+ * (platform/os/pack.c) */
+void rm_conv_region(void)
+{
+  BrModPack(RM_ROM_TUNE);               /* its music module, the pack's TGR_PK_STARTUP, its ROM offset */
+  rm_conv_twins();
+}
+
+static const RmTwins *twins(void)
+{
+  if (s_twins == NULL) {
+    s_twins = (const RmTwins *)tgr_pack_root(TGR_PK(TGR_PK_FRONT, RM_ROM_TWINS));
+  }
+  return s_twins;
 }
 
 static BrCarModelRec *twin_rec(int kind)
 {
+  const RmTwins *t = twins();
   int i;
 
-  twin_load();
-  for (i = 0; i < s_ntw; i++) {
-    if (s_tw[i].kind == kind) {
-      return &s_tw[i].rec;
+  for (i = 0; t != NULL && i < t->n; i++) {
+    if (t->tw[i].kind == kind) {
+      return (BrCarModelRec *)&t->tw[i].rec;    /* (the pack's: a copy loaded for the game to write to) */
     }
   }
   return 0;

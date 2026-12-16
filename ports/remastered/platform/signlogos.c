@@ -111,16 +111,7 @@ static void usa_load(void)
     s_logo[L_USA].h = h;
 }
 
-/* RGBA 5551, big-endian, to 8 bits a channel */
-static void c5551(unsigned v, uint8_t *o)
-{
-    o[0] = (uint8_t)(((v >> 11) & 31) * 255 / 31);
-    o[1] = (uint8_t)(((v >> 6) & 31) * 255 / 31);
-    o[2] = (uint8_t)(((v >> 1) & 31) * 255 / 31);
-    o[3] = (v & 1) ? 255 : 0;
-}
-
-/* Boss Rally's: the game's 16-bit picture, its bottom row first */
+/* Boss Rally's: brlogo.c's picture, RGBA8 with its bottom row first */
 static void br_load(void)
 {
     int w = 0, h = 0, x, y, max = 1 << 22;
@@ -129,21 +120,18 @@ static void br_load(void)
         return;
     if (rm_br_logo(buf, max, &w, &h) && w > 0 && h > 0 && (s_logo[L_BR].px = (uint8_t *)malloc((size_t)w * h * 4))) {
         for (y = 0; y < h; y++)
-            for (x = 0; x < w; x++) {
-                const uint8_t *p = buf + ((size_t)(h - 1 - y) * w + x) * 2;
-                uint8_t *o = s_logo[L_BR].px + ((size_t)y * w + x) * 4;
-                c5551((unsigned)(p[0] << 8 | p[1]), o);
-                o[3] = 255;             /* (every texel opaque: its black is the sign's) */
-            }
+            for (x = 0; x < w; x++)
+                memcpy(s_logo[L_BR].px + ((size_t)y * w + x) * 4, buf + ((size_t)(h - 1 - y) * w + x) * 4, 4);
         s_logo[L_BR].w = w;
         s_logo[L_BR].h = h;
     }
     free(buf);
 }
 
-/* Japan's: its 8-bit colour-indexed picture and palette (RGBA 5551, big-endian),
-   its bottom row first (the game draws a picture from its foot up) */
-void rm_sign_logo_jpn(const unsigned char *ci, const unsigned char *pal, int w, int h)
+/* Japan's: its 8-bit colour-indexed picture and palette (native colours, the
+   bytes r, g, b, a in memory), its bottom row first (the game draws a picture
+   from its foot up) */
+void rm_sign_logo_jpn(const unsigned char *ci, const uint32_t *pal, int w, int h)
 {
     int x, y;
     if (s_logo[L_JPN].px || !ci || !pal || w <= 0 || h <= 0)
@@ -152,10 +140,8 @@ void rm_sign_logo_jpn(const unsigned char *ci, const unsigned char *pal, int w, 
     if (!s_logo[L_JPN].px)
         return;
     for (y = 0; y < h; y++)
-        for (x = 0; x < w; x++) {
-            unsigned c = ci[(size_t)(h - 1 - y) * w + x];
-            c5551((unsigned)(pal[c * 2] << 8 | pal[c * 2 + 1]), s_logo[L_JPN].px + ((size_t)y * w + x) * 4);
-        }
+        for (x = 0; x < w; x++)
+            memcpy(s_logo[L_JPN].px + ((size_t)y * w + x) * 4, &pal[ci[(size_t)(h - 1 - y) * w + x]], 4);
     s_logo[L_JPN].w = w;
     s_logo[L_JPN].h = h;
 }

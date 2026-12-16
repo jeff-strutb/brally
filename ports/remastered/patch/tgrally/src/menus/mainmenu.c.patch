@@ -9,7 +9,7 @@
  #include "tgr/pad.h"
  #include "tgr/car.h"
  #endif
-@@ -23,6 +23,10 @@
+@@ -24,6 +24,10 @@
  void BrCarSelect(void);
  void BrLoadSaveScreen(void);
  void BrIntroScreen(void);
@@ -20,16 +20,16 @@
  void BrOptionsScreen(void);
  extern int D_8026FF08;
  extern int D_8026FF18;
-@@ -41,7 +45,8 @@
+@@ -42,7 +46,8 @@
  extern int D_80272380;
  extern unsigned char D_802724F4;
  extern int D_80316380;
 -#define D_000EBC00 TGR_AT(000EBC00)        /* a ROM offset */
-+int rm_menu_tune(void);                 /* Remastered: the front-end tune the Music chose (rmregion.c) */
++int rm_menu_tune(void);                 /* Remastered: the front-end tune the Music chose (rmregion.c): its ROM offset */
 +#define D_000EBC00 rm_menu_tune()
- extern char D_802AC400[];
  extern int D_8028AAB0;                  /* the screen's width */
  void BrTextSetFont(int size);
+ void BrTextHighlightOff(void);
 @@ -51,8 +56,9 @@
  void BrTextPrint(char *s, int x, int y);
  int tgr_exit_shown(void);               /* port: Exit Game (platform/os/si.c, tgr_keys.h) */
@@ -60,8 +60,8 @@
 +    BrFrontMenuEnter(rm_mainmenu_items(BrMenuMain), &D_80316380);   /* port: Saves, no Options */
      if (D_802A49C0 < 8) {
        BrMusicStop();
-       BrRomUnpack(tgr_trackblob, D_000EBC00, 0);         /* (staged where the track file goes) */
-@@ -126,8 +130,12 @@
+       BrMusicStart(tgr_pack_root(TGR_PK(TGR_PK_STARTUP, D_000EBC00)));
+@@ -125,8 +129,12 @@
        D_80316384 = 0;
      }
      D_80272384 = 1;
@@ -75,7 +75,7 @@
    case 1:
      D_80272070 = 0;
      switch (D_80316384) {
-@@ -137,7 +145,12 @@
+@@ -136,7 +144,12 @@
      case 1:
        D_8026FF08 = 2;
        D_8026FF18 = 1;
@@ -89,7 +89,7 @@
        break;
      case 2:
        BrTimeAttackStart();
-@@ -145,7 +158,12 @@
+@@ -144,7 +157,12 @@
      case 3:
        D_8026FF08 = 2;
        D_8026FF18 = 3;
@@ -103,7 +103,7 @@
        break;
      case 4:
        D_80272070 = 1;
-@@ -155,11 +173,10 @@
+@@ -154,11 +172,10 @@
        BrModeSet(BrCarSelect);
        break;
      case 5:
@@ -118,7 +118,7 @@
        break;
      }
      D_80272384 = -1;
-@@ -178,19 +195,12 @@
+@@ -177,19 +194,12 @@
      BrTextPrint("%wwEsc: Exit Game", D_8028AAB0 - 8, 12);
      BrTextAlignCentre();
    }

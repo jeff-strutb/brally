@@ -3,9 +3,10 @@
 
 #include "ui.h"
 
-/* the Top Gear Rally object's fonts (tgrally/platform/os/rmfont.c) */
-void tgr_font_get(int large, const unsigned char **glyphs, int *texw, int *cell, int *pad, const int **tbl,
-                  const unsigned char **map, const unsigned char **ramp);
+/* the Top Gear Rally object's fonts (tgrally/platform/os/rmfont.c): the game's native images,
+ * RGBA8 in memory (intensity in r, g and b, alpha in a); 0 until its data is loaded */
+int tgr_font_get(int large, const unsigned int **glyphs, int *texw, int *cell, int *pad, const int **tbl,
+                 const unsigned char **map, const unsigned int **ramp);
 
 /* the text codes' colours (drawing/textstate.c): prim at a cell's top, env at its foot */
 const UiInk UI_INK_MENU   = { { 0xBE, 0x00, 0x00 }, { 0xD2, 0xBE, 0x00 } };   /* %ry */
@@ -63,7 +64,8 @@ void ui_frame(UiCanvas *c, int x, int y, int w, int h, int t, uint32_t v)
 
 /* ---- the game's letters ------------------------------------------------------------- */
 typedef struct {
-    const unsigned char *glyphs, *map, *ramp;
+    const unsigned int *glyphs, *ramp;
+    const unsigned char *map;
     const int *tbl;
     int texw, cell, pad;
 } Font;
@@ -74,10 +76,10 @@ static const Font *font(int size)
     static int got;
     int large = size >= 25;             /* as the game picks (textstate.c) */
     if (!got) {
-        int i;
+        int i, ok = 1;
         for (i = 0; i < 2; i++)
-            tgr_font_get(i, &f[i].glyphs, &f[i].texw, &f[i].cell, &f[i].pad, &f[i].tbl, &f[i].map, &f[i].ramp);
-        got = 1;
+            ok &= tgr_font_get(i, &f[i].glyphs, &f[i].texw, &f[i].cell, &f[i].pad, &f[i].tbl, &f[i].map, &f[i].ramp);
+        got = ok;
     }
     return &f[large];
 }
@@ -86,7 +88,7 @@ static const Font *font(int size)
 static int glyph(const Font *f, int c, int size, int *g)
 {
     int k, w;
-    if (c < 0x21 || c >= 0x80)
+    if (!f->map || c < 0x21 || c >= 0x80)
         return size * 12 / 40 + 1;      /* a space (and what the font lacks) */
     k = f->map[c - 0x21];
     w = f->tbl[k + 1] - f->tbl[k] + 1;
@@ -107,7 +109,7 @@ int ui_text_width(int size, const char *s)
 /* one glyph g at (x, top), size high: each pixel the mean of 4 x 4 samples of
  * the glyph's texels under it, as the game's (point-sampled, bilinear when the
  * renderer filters) text reads at any size.  The shading is the game's second
- * tile (textstate.c): the ramp read as IA8, eight texels a row, its rows the
+ * tile (textstate.c): the ramp, eight texels a row, its rows the
  * glyph's texel rows and its columns the glyph's wrapped at eight (the tile's
  * mask), its intensity how far that texel is from env to prim, the same for
  * all three channels (the combiner's TEXEL1 colour) */
@@ -128,9 +130,9 @@ static void draw_glyph(UiCanvas *c, const Font *f, int g, int x, int top, int si
                     /* the cell's rows bottom up: the game's rectangle starts at its last
                        row and steps t back (textstate.c: -dtdy) */
                     int ty = f->cell - 1 - (int)(((float)j + (sj + 0.5f) / 4) * (float)f->cell / (float)size);
-                    int t = f->glyphs[(row + ty) * f->texw + u0 + tx];
-                    float in = (float)(t >> 4) / 15.0f, al = (float)(t & 15) / 15.0f;
-                    float k = (float)(f->ramp[ty * 8 + (tx & 7)] >> 4) / 15.0f;   /* IA8: its intensity */
+                    unsigned int t = f->glyphs[(row + ty) * f->texw + u0 + tx];
+                    float in = (float)(t & 255) / 255.0f, al = (float)(t >> 24) / 255.0f;
+                    float k = (float)(f->ramp[ty * 8 + (tx & 7)] & 255) / 255.0f;   /* its intensity */
                     /* (prim - env) * ramp + env, then times the glyph's intensity */
                     r += (ink->foot[0] + (ink->top[0] - ink->foot[0]) * k) * in * al;
                     gg += (ink->foot[1] + (ink->top[1] - ink->foot[1]) * k) * in * al;

@@ -9,7 +9,7 @@
  /* -- end declarations -- */
  
  /* WHAT IT DOES: Draw one of the car-select screen's stat bars at (x, y),
-@@ -328,6 +330,7 @@
+@@ -329,6 +331,7 @@
  void BrTextPrint(char *s, int x, int y);
  void BrCarStatBarDraw(int x, int y, int w, int h, float frac);
  void BrFrontPromptSelect(void);
@@ -17,7 +17,7 @@
  void BrFrontPromptContinue(void);
  void BrFadeBarsDraw(void);
  void BrPerfMeterDraw(void);
-@@ -380,6 +383,19 @@
+@@ -381,6 +384,19 @@
  /* -- end declarations -- */
  
  #define CAR(i) (&D_8031B760[i])
@@ -37,7 +37,7 @@
  /* the pad loop's car: Japan indexes the array outside the colour block */
  #if TGR_REGION_JPN
  #else
-@@ -533,7 +549,9 @@
+@@ -534,7 +550,9 @@
          }
          CAR(p)->kind = n;
          CAR(p)->x2058 = n;
@@ -47,7 +47,7 @@
        }
      }
      /* the two players' turntable frames and the camera that looks at them */
-@@ -937,7 +955,7 @@
+@@ -926,7 +944,7 @@
      if (D_8026FF08 == 2) {
        BrTextSetFont(17);
        if (D_803162B0[0] == 0) {
@@ -56,7 +56,7 @@
        } else if (D_803162B0[0] == 6) {
          sprintf(buf, "%%ryREADY!");
        } else {
-@@ -945,14 +963,14 @@
+@@ -934,14 +952,14 @@
        }
        BrTextPrint(buf, D_8028AAB0 / 2, D_8028AAB4 / 4);
        if (D_803162B0[1] == 0) {
@@ -73,7 +73,7 @@
        BrTextSetFont(14);
        BrTextAlignLeft();
        if (D_803162B0[0] == 5 && D_80316278[0] != 1 && D_80316260[0] == 0) {
-@@ -974,14 +992,14 @@
+@@ -963,14 +981,14 @@
          BrTextPrint("%wwthe Rumble Pak, you", D_8028AAB0 * 11 / 16, D_8028AAB4 / 4 + 28);
          BrTextPrint("%wwshould ensure that it", D_8028AAB0 * 11 / 16, D_8028AAB4 / 4 + 37);
          BrTextPrint("%wwis plugged in before", D_8028AAB0 * 11 / 16, D_8028AAB4 / 4 + 45);
@@ -90,7 +90,7 @@
        }
  #endif
        BrTextAlignRight();
-@@ -991,15 +1009,18 @@
+@@ -980,15 +998,18 @@
          BrTextPrint("%wwAcceleration", D_8028AAB0 / 4 - 5, D_8028AAB4 / 4 + 2);
          BrTextPrint("%wwMax Speed", D_8028AAB0 / 4 - 5, D_8028AAB4 / 4 - 6);
          BrTextAlignCentre();
@@ -114,7 +114,7 @@
        }
        if (D_803162B0[1] == 0) {
          car = CAR(1);
-@@ -1007,24 +1028,30 @@
+@@ -996,24 +1017,30 @@
          BrTextPrint("%wwAcceleration", D_8028AAB0 / 4 - 5, D_8028AAB4 * 3 / 5 + 2);
          BrTextPrint("%wwMax Speed", D_8028AAB0 / 4 - 5, D_8028AAB4 * 3 / 5 - 6);
          BrTextAlignCentre();
@@ -152,7 +152,7 @@
          } else if (D_803162B0[0] == 6) {
            sprintf(buf, "%%ryLET'S GO!");
          } else {
-@@ -1033,7 +1060,7 @@
+@@ -1022,7 +1049,7 @@
          BrTextPrint(buf, D_8028AAB0 / 2, D_8028AAB4 * 20 / 64);
          BrTextSetFont(8);
          BrTextAlignCentre();
@@ -161,7 +161,7 @@
          if (D_803162B0[0] == 5 && D_80316278[0] != 1 && D_80316260[0] == 0) {
            BrTextSetFont(14);
            BrTextPrint("%ww %j\xD2\xD3" "2b3@sA5'\xD2\xD3\x8D\x8F\xA1w2Bc\xDB" "2@&", D_8028AAB0 / 2,
-@@ -1044,7 +1071,7 @@
+@@ -1033,7 +1060,7 @@
          if (D_803162B0[0] == 5 && D_80316278[0] != 1 && D_80316260[0] == 0) {
            BrTextPrint("%wwIf you wish to use the Rumble Pak, you should", D_8028AAB0 / 2,
                        D_8028AAB4 * 3 / 8 - 6);
@@ -170,7 +170,7 @@
                        D_8028AAB4 * 3 / 8 + 2);
          }
  #endif
-@@ -1055,15 +1082,19 @@
+@@ -1044,15 +1071,19 @@
            BrTextPrint("%wwMax Speed", D_8028AAB0 * 3 / 8, D_8028AAB4 * 3 / 8 - 6);
            BrTextPrint("%wwAcceleration", D_8028AAB0 * 3 / 8, D_8028AAB4 * 3 / 8 + 2);
            BrTextAlignCentre();
@@ -195,7 +195,7 @@
          }
        }
      }
-@@ -1130,17 +1161,13 @@
+@@ -1119,17 +1150,13 @@
              D_80270850 = CAR(0)->season->race != 0;
              if (D_803162FC == CAR(0)->season->round) {
                BrSeasonPickRace();
@@ -215,7 +215,7 @@
              BrModeSet(BrMainMenu);
            }
          } else if (D_80272070 != 0) {
-@@ -1193,21 +1220,35 @@
+@@ -1182,21 +1209,35 @@
            /* the car (step 0): left and right pick the next selectable car */
            if (D_803162B0[p] == 0) {
              if (car->pad->pressed & 4) {
@@ -261,7 +261,7 @@
                  D_80316260[p] = -1.0f;
                newcar:
                  v = BrSfxFreeVoice();
-@@ -1215,7 +1256,9 @@
+@@ -1204,7 +1245,9 @@
                    BrSfxVoiceStart(v, (const signed char *)D_8031629C, D_803162A0, 0);
                  }
                  D_80316258[p] ^= 2;
@@ -271,7 +271,7 @@
                }
              }
            }
-@@ -1553,10 +1596,14 @@
+@@ -1542,10 +1585,14 @@
                  BrSfxVoiceStart(v, (const signed char *)D_803162A4, D_803162A8, 0);
                }
                back = 0;

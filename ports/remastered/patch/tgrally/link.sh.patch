@@ -10,7 +10,7 @@
  #        RENDER  null (default) | soft (deprecated: the CPU reference the renderers
  #                are checked against) | metal (needs HOST=macos) | d3d (Windows: Direct3D 12,
  #                else 11) | vulkan (Linux; macOS through MoltenVK: VULKAN_SDK, else
-@@ -35,9 +36,9 @@
+@@ -40,9 +41,9 @@
  TGR_TARGET=$($CC -dumpmachine 2>/dev/null); export TGR_TARGET
  P=ports/tgrally/platform
  H=ports/brally/platform/host
@@ -22,16 +22,16 @@
  mkdir -p $OUT/plat
  
  ports/tgrally/build.sh
-@@ -58,7 +59,7 @@
+@@ -75,7 +76,7 @@
    BLOB=
  fi
  
 -SRCS="$P/os/romdata.c $P/os/lift.c $P/os/thread.c $P/os/io.c $P/os/si.c $P/os/main.c \
 +SRCS="$P/os/romdata.c $P/os/lift.c $P/os/thread.c $P/os/io.c $P/os/si.c $P/os/main.c $P/os/view.c $P/os/touch.c $P/os/rm_icons.c $P/os/rm_boxes.c $P/os/rmcheat.c $P/os/rmfont.c \
-       $P/audio/mixer.c $P/audio/out.c $P/gfx/gfx.c $P/gfx/rcp.c $P/libc/xprintf.c $P/libc/bstring.c \
+       $P/audio/mixer.c $P/audio/out.c $P/gfx/gfx.c $P/gfx/rcp.c $P/gfx/tgr_image.c $P/libc/xprintf.c $P/libc/bstring.c \
        ports/brally/platform/render/brr_png.c"
  # the OS layer under the host: Windows or POSIX (Linux: POSIX)
-@@ -119,7 +120,7 @@
+@@ -136,7 +137,7 @@
           HOSTFLAGS="-I$H/sdl -I$TL/sdl3/include"
           case "$RENDER" in vulkan) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_VULKAN";; gl) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_GL";; esac
           LIBS="$LIBS $TL/sdl3/lib/libSDL3.a $SL/libFLAC.a $SL/libogg.a";;

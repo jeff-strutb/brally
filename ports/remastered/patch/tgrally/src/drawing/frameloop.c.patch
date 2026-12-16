@@ -19,7 +19,7 @@
  extern char D_80270840;
  extern int D_802724F0;
  extern char D_803163E0[];
-@@ -821,6 +826,102 @@
+@@ -826,6 +831,102 @@
   * Europe switches to its own 240-line PAL modes after a resolution change,
   * and only while nothing holds the picture blank (a flush, the blank
   * counter, the reset button), and shows the picture through BrVideoUnblank. */
@@ -122,7 +122,7 @@
  /* @implements 0x8021AA08 tgr BrFrameEnd */
  void BrFrameEnd(void)
  {
-@@ -833,6 +934,18 @@
+@@ -838,6 +939,18 @@
    int i;
    void *fb;
  
@@ -141,7 +141,7 @@
    gDPFullSync(D_8028A858++);
    gSPEndDisplayList(D_8028A858++);
    m = D_8028A858 - (D_8028A848[D_8028A85C] + 0x40);
-@@ -912,7 +1025,16 @@
+@@ -917,7 +1030,16 @@
      fb = D_8031AA28[D_8028A85C ^ 1];
      tgr_retrace_wait();
      tgr_video_show(fb);
@@ -159,7 +159,7 @@
  #if TGR_REGION_EUR
      if (D_8028A884 == 0 && D_8028A888 == 0 && eur_D_8028CA8C == 0) {
        BrVideoUnblank();
-@@ -942,6 +1064,9 @@
+@@ -947,6 +1069,9 @@
    D_8028AA24 = D_8028AA20;
    BrPerfMark(2, 200, 0, 0, 0xff);
    BrPerfMark(1, 200, 100, 0, 0xff);
@@ -169,7 +169,7 @@
    tgr_gfx_task(D_8028A848[D_8028A85C] + 0x40);
    BrPerfMark(1, 0, 0, 0, 0xff);
    BrPerfMark(2, 0, 0, 0, 0xff);
-@@ -965,6 +1090,7 @@
+@@ -970,6 +1095,7 @@
    if (D_8028AB0C == 2) {
      halfH *= 0.5f;
    }
@@ -177,7 +177,7 @@
    D_8031B1F0.eye[0] = m[3][0];
    D_8031B1F0.eye[1] = m[3][1];
    D_8031B1F0.eye[2] = m[3][2];
-@@ -997,15 +1123,18 @@
+@@ -1002,15 +1128,18 @@
  /* @implements 0x8021B2F8 tgr BrCameraSet */
  void BrCameraSet(float m[4][4], float fov, float far, float w, float h)
  {
@@ -198,7 +198,7 @@
  }
  
  /* WHAT IT DOES: Set the front end's 3D camera: looking straight into a
-@@ -1036,11 +1165,16 @@
+@@ -1041,11 +1170,16 @@
      D_8028A86C = 1.0;
      D_8028A870 = 500.0f;
    }

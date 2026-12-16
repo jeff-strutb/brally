@@ -1,6 +1,6 @@
 --- a/platform/os/main.c
 +++ b/platform/os/main.c
-@@ -9,6 +9,7 @@
+@@ -15,6 +15,7 @@
  #include "host.h"
  #include "plat.h"
  #include "../render/rdr.h"
@@ -8,7 +8,7 @@
  
  TgrConfig g_tgr;
  extern volatile int tgr_quit;       /* Exit Game (si.c) */
-@@ -17,6 +18,7 @@
+@@ -23,6 +24,7 @@
  void tgr_script_load(const char *path);
  void tgr_input_key(int vk, int down);
  void tgr_input_release(void);
@@ -16,7 +16,7 @@
  extern volatile int tgr_paused;
  
  void tgr_log(const char *fmt, ...)
-@@ -89,9 +91,12 @@
+@@ -101,9 +103,12 @@
                      tgr_os_unlock();
                      tgr_paused = !ev.down;
                  }

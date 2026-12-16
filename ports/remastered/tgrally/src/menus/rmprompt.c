@@ -12,6 +12,7 @@
 #include "tgr/common.h"
 #include "tgr/image.h"
 #include "tgr/romimage.h"
+#include "tgr_image.h"
 #include <math.h>
 
 /* -- declarations -- */
@@ -113,11 +114,12 @@ static TextState save(void)
  * shaded the same way more gently (1.3 by the rim at the top left, 0.78 at
  * the bottom right), measured from the pictures as the game draws them.  A
  * button here is drawn the same way at the size asked, with round ends when
- * it is longer than it is high, as a picture (RGBA 5551, four texels a pixel
- * of the 320-wide screen) made once a size and colour in a buffer of their own
- * and drawn as the
- * game draws its pictures (BrRomImageDraw). */
-#define RM_CAPS_BYTES 0x40000u            /* the caps' pictures' room */
+ * it is longer than it is high, as a picture (native colours, four texels a
+ * pixel of the 320-wide screen) made once a size and colour in a buffer of
+ * their own and drawn as the game draws its pictures (BrRomImageDraw).  They
+ * are the app's own art, made as the screen asks (a name's size is the font's),
+ * not the cartridge's: nothing of the cartridge's formats. */
+#define RM_CAPS_TEXELS 0x20000u           /* the caps' pictures' room */
 #define CAP_TEX 4
 #define NCAP 16
 
@@ -127,10 +129,10 @@ static const unsigned char k_face[3][3] = {
   { 0x58, 0x58, 0x60 },                 /* the others: the N64's grey */
 };
 
-typedef struct { int col, w, h; BrRomImage img; } Cap;
+typedef struct { int col, w, h; BrRomImage img; TgrImage tex; } Cap;
 static Cap s_cap[NCAP];
 static int s_ncap;
-static unsigned char s_capbuf[RM_CAPS_BYTES] __attribute__((aligned(16)));
+static uint32_t s_capbuf[RM_CAPS_TEXELS] __attribute__((aligned(16)));
 static unsigned int s_capat;            /* the next free place in it */
 
 static unsigned char shade(int c, float k)
@@ -140,7 +142,7 @@ static unsigned char shade(int c, float k)
 }
 
 /* the picture of a w by h texel button in colour `col` */
-static void cap_make(unsigned char *t, int col, int w, int h)
+static void cap_make(uint32_t *t, int col, int w, int h)
 {
   const unsigned char *f = k_face[col];
   float r0 = h * 0.5f - 0.5f;           /* the outline's outside: the picture's edge, as the cartridge's */
@@ -171,12 +173,8 @@ static void cap_make(unsigned char *t, int col, int w, int h)
           c[k] = shade(f[k], m);
         }
       }
-      {
-        unsigned int v = (c[0] >> 3) << 11 | (c[1] >> 3) << 6 | (c[2] >> 3) << 1 | a;
-        unsigned char *o = t + ((h - 1 - j) * w + i) * 2;   /* (the bottom row first, as BrRomImageDraw has them) */
-        o[0] = (unsigned char)(v >> 8);  /* (big-endian, as the RDP reads RDRAM) */
-        o[1] = (unsigned char)v;
-      }
+      /* (5 bits a channel, as the cartridge's buttons have them; the bottom row first, as BrRomImageDraw has them) */
+      t[(h - 1 - j) * w + i] = tgr_rgba(tgr_c5(c[0] >> 3), tgr_c5(c[1] >> 3), tgr_c5(c[2] >> 3), a ? 255 : 0);
     }
   }
 }
@@ -185,7 +183,7 @@ static void cap_make(unsigned char *t, int col, int w, int h)
 static BrRomImage *cap_image(int col, int w, int h)
 {
   int i;
-  unsigned int n = (unsigned int)(w * h * 2 + 15) & ~15u;
+  unsigned int n = (unsigned int)(w * h);
   Cap *c;
 
   for (i = 0; i < s_ncap; i++) {
@@ -193,7 +191,7 @@ static BrRomImage *cap_image(int col, int w, int h)
       return &s_cap[i].img;
     }
   }
-  if (s_ncap == NCAP || s_capat + n > RM_CAPS_BYTES) {   /* (full: begin again) */
+  if (s_ncap == NCAP || s_capat + n > RM_CAPS_TEXELS) {   /* (full: begin again) */
     s_ncap = 0;
     s_capat = 0;
   }
@@ -202,11 +200,16 @@ static BrRomImage *cap_image(int col, int w, int h)
   c->w = w;
   c->h = h;
   memset(&c->img, 0, sizeof c->img);
-  c->img.file.data = s_capbuf + s_capat;
+  c->tex.w = w;                         /* (its place may have held another: the drawer builds it again by its gen) */
+  c->tex.h = h;
+  c->tex.indexed = 0;
+  c->tex.rgba = s_capbuf + s_capat;
+  c->tex.gen++;
+  c->img.tex = &c->tex;
   c->img.w = (unsigned short)w;
   c->img.h = (unsigned short)h;
   c->img.fmt = 0;                       /* G_IM_FMT_RGBA */
-  c->img.siz = 2;                       /* 16-bit */
+  c->img.siz = 2;                       /* 16 bits a texel, as the strips are cut */
   cap_make(s_capbuf + s_capat, col, w, h);
   s_capat += n;
   return &c->img;

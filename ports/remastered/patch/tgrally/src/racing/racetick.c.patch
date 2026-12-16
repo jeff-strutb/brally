@@ -34,7 +34,7 @@
    if (D_802707C8 == 0) {
      D_8028A884 = 1;
      RACE_BLANK();
-@@ -1094,6 +1100,7 @@
+@@ -1092,6 +1098,7 @@
    }
  
    /* each view */
@@ -42,7 +42,7 @@
    for (j = 0; j < D_8028AB0C; j++) {
      BrPerfMark(0, 0, 0, 0, 0xFF);
      D_8028AAF0 = &D_8031B760[D_8031B2C8[j].car];
-@@ -1281,6 +1288,7 @@
+@@ -1279,6 +1286,7 @@
      }
      BrViewOutline(D_8031B2C8[j].x, D_8031B2C8[j].y, D_8031B2C8[j].w, D_8031B2C8[j].h);
    }
@@ -50,7 +50,7 @@
    BrStub80217C8C();
    BrScissorSet(0, 0, D_8028AAB0, D_8028AAB4);
  #if TGR_REGION_JPN || TGR_REGION_EUR
-@@ -1390,16 +1398,21 @@
+@@ -1388,16 +1396,21 @@
        BrTextPrint("%ryPAUSED", x, D_8028AAB4 * 5 / 16);
        y = D_8028AAB4 * 5 / 11;
        BrTextSetFont(20);

@@ -1,6 +1,6 @@
 --- a/platform/os/romdata.c
 +++ b/platform/os/romdata.c
-@@ -24,17 +24,23 @@
+@@ -23,17 +23,23 @@
      return 1;
  }
  #else
@@ -26,7 +26,7 @@
      if (!(f = fopen(path, "rb"))) {
          fprintf(stderr, "tgr: no game data at %s\n", path);
          return 0;
-@@ -42,7 +48,7 @@
+@@ -41,7 +47,7 @@
      fseek(f, 0, SEEK_END);
      n = ftell(f);
      fseek(f, 0, SEEK_SET);

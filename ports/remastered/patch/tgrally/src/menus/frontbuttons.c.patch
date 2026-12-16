@@ -1,6 +1,6 @@
 --- a/src/menus/frontbuttons.c
 +++ b/src/menus/frontbuttons.c
-@@ -62,40 +62,56 @@
+@@ -63,40 +63,56 @@
  void guRotateF(float mf[4][4], float a, float x, float y, float z);
  void guMtxF2L(float mf[4][4], Mtx *m);
  void BrMenuRingDraw(void);
@@ -69,7 +69,7 @@
  }
  
  /* WHAT IT DOES: Set the front-end flag that the season and track-select
-@@ -240,6 +256,10 @@
+@@ -227,6 +243,10 @@
        guMtxF2L(D_8031AB10, mtx);
        gSPMatrix(D_8028A858++, mtx, G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
        BrMenuRingDraw();
@@ -80,7 +80,7 @@
        row = D_80316244;
        do {
          row = (row + n - 1) % n;
-@@ -274,7 +294,9 @@
+@@ -261,7 +281,9 @@
            BrMenuIconDraw(items[D_80316244]->icon, D_8028AAB0 / 2 - off * D_8028AAB0 / 6.0f,
                           (D_8028AAB4 * 6) / 16, 0.0f, D_80316228);
            D_8028A8A8 = 0;
@@ -91,7 +91,7 @@
            sprintf(buf, "%%ww%s", items[D_80316244]->label);
            BrTextHighlightOff();
            BrTextAlignCentre();
-@@ -289,7 +311,10 @@
+@@ -276,7 +298,10 @@
                           D_8028AAB0 / 2 - ((off < 0.0f ? 5.0f : -5.0f) + off) * D_8028AAB0 / 6.0f,
                           (D_8028AAB4 * 6) / 16, 0.0f, D_80316228);
            D_8028A8A8 = 0;
@@ -103,7 +103,7 @@
            sprintf(buf, "%%ww%s", items[D_80316220]->label);
            BrTextHighlightOff();
            BrTextAlignCentre();
-@@ -304,10 +329,12 @@
+@@ -291,10 +316,12 @@
            if (items[D_80316244]->flags & 0x10) {
              D_8028A8A8 = 1;
            }
@@ -119,7 +119,7 @@
            BrTextPrint(buf, D_8028AAB0 / 2, (D_8028AAB4 * 9) / 16);
          }
        label:
-@@ -397,7 +424,7 @@
+@@ -384,7 +411,7 @@
                goto choose;
              }
            }
