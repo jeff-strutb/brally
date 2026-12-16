@@ -24,7 +24,7 @@ principles as the Boss Rally port (`ports/brally/PORTABLE-CORE.md`):
 
 `src/` and `include/` are a fork of `src/tgrally` and `src/tgrally/include/tgr` at the
 commit in `src/FORKED-FROM`, with the port's changes on top (addresses, byte
-order, the arena). The decomp keeps moving (M2 respells functions to match
+order, native objects). The decomp keeps moving (M2 respells functions to match
 byte for byte), so `tools/sync.py` merges its progress in: each `src/tgrally`
 file changed since the fork commit is merged three ways (base: the fork
 commit, theirs: `src/tgrally` at HEAD, ours: the port's file). Conflicts are
@@ -43,9 +43,9 @@ that the file lacks). Code that moved merges cleanly in its new place
 without its conversions, so after any sync check that no line the port had
 converted survives verbatim. Data the decomp now defines in a TU (an
 initialised global, a function static) stays a declaration here:
-`tools/globals.py` defines it in the arena and lifts its value from the ROM,
+`tools/globals.py` defines it as a native object and lifts its value from the ROM,
 and `tools/staticlift.py` turns function statics into their address symbols.
-gbi commands written as raw `words.w0`/`w1` stores need `tgr_wr32`.
+gbi commands are built with the named macros (`gbi.h`), never raw words.
 
 Of the library code the decomp fenced, the pure parts the game calls come
 along (libultra's `gu` matrix and trigonometry routines, zlib's inflater).
@@ -83,31 +83,28 @@ Checked like the USA build, against n64box running that cartridge:
 
 The game is ILP32 big-endian; the port is LP64 little-endian.
 
-**One arena at the original addresses.** All of the game's memory is one
-8 MB block, `tgr_rdram`, laid out as the N64's RAM. Every `.data` and `.bss`
-symbol is an assembler alias into it at its original address
-(`build/tgrally/null-null/gen/arena.s`, from `tools/globals.py`), so every 32-bit
-address the game holds (in display lists, segment tables, loaded track and
-car data, its own structures) is exactly the value the cartridge would hold.
-`tgr_addr.h` translates: `TGR_PTR(T, a)` an address to a native pointer,
-`tgr_addr32(p)` back, `TGR_FN`/`tgr_fnaddr` for the code addresses the game
-stores. Pointer fields in game memory are `TgrAddr` (4 bytes).
+**Native objects, native pointers.** Every `.data` and `.bss` symbol is a
+native object with its C type's host layout, and every stretch of the
+cartridge's data between symbols is a native object of its own
+(`build/tgrally/null-null/gen/tgr_syms.c` and `objects.s`, from
+`tools/globals.py`; a name inside another object is an alias of it). There is
+no RAM image: pointer fields are pointers, code addresses held in data are
+function pointers, and `globals.py` stops the build if a name has no object.
+At start-up `platform/os/lift.c` fills the objects from the cartridge's data
+(`tgr_romdata`): numbers in host order by each object's layout (read from the
+source with libclang), and each address the data holds resolved to the object
+or function it names. The values are read at start-up rather than compiled in
+so that a build can ship without the cartridge.
 
-**Pointer variables and tables are native.** A standalone pointer variable,
-or a table of pointers in `.data`, is a native object outside the arena
-(`tgr_natives`); its ROM values become native pointers at start-up, and an
-address the game stores for one maps back to the original's address (a page
-map in `tgr_addr.h` sends those addresses to the native table).
-
-**Byte order.** Scalars the CPU uses are native: at start-up the ROM's
-`.data` is copied into the arena and every symbol's multi-byte units swapped,
-by the layouts `tools/globals.py` reads from the source with libclang (each
-byte once; objects reached only through a pointer table are lifted with the
-table's pointee type). What the RSP reads (`Mtx`, `Vp`, lights,
-textures, palettes) and what is loaded from the cartridge (track, models,
-animations, car models) stays big-endian, typed `be16_t`, `be32_t`, `bef_t`
-and read through `BE16`, `BE32`, `BEF`, `BEPTR`, `SET32` and friends
-(`tgr_core.h`). The compiler rejects mixing the two.
+**Loaded data is converted once.** What the game loads from the cartridge is
+built into native structures when it is read: the track (`tgr_track`,
+`src/startup/boot.c`), car models (`BrCarModels`), models and their
+animations (`BrModelLoad`), the front end's images and menus. The file's own
+bytes stay where they were read for what is drawn from them (texels and
+palettes, in the format the texture decoders take) and display lists are read
+into native commands (`gx_mesh_*`), their addresses resolved through the
+file's window while they are read. `be16_t`/`be32_t`/`bef_t` and
+`BE16`/`BE32`/`BEF`/`SET32` (`tgr_core.h`) are for those readers.
 
 **Conversions as the N64 did them.** A float converted to an unsigned type
 goes through `tgr_f2u`/`tgr_f2ull` (out of range gives all ones, as IDO's code
