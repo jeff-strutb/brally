@@ -4,39 +4,12 @@
 #include "tgr/car.h"
 
 /* -- declarations -- */
-typedef struct BrRaceEnt {      /* a race entity (0x78 bytes): the cars, then the rest */
-  BrVec3 pos;                   /* 0x00  (an AI slot: its car's position when saved) */
-  BrVec3 posPrev;               /* 0x0C */
-  BrVec3 vel;                   /* 0x18 */
-  float x24;                    /* 0x24  the car's 0xFE4 */
-  int seg;                      /* 0x28  its route segment and point */
-  int pt;                       /* 0x2C */
-  float raceTime;               /* 0x30 */
-  float x34;                    /* 0x34 */
-  float lapTime;                /* 0x38 */
-  float x3c;                    /* 0x3C */
-  int laps;                     /* 0x40 */
-  int x44;                      /* 0x44 */
-  int x48;                      /* 0x48 */
-  int x4c;                      /* 0x4C */
-  float progress;               /* 0x50  for an entity that is not a car */
-  int rank;                     /* 0x54  its race position, likewise */
-  char pad58[4];
-  unsigned char colour[3];      /* 0x5C  the body colour of the slot's car */
-  char pad5f;
-  TgrAddr car;                   /* BrCar * -- 0x60  0 for an entity that is not a car */
-  int x64;                      /* 0x64  the car slot it stands for */
-  unsigned int flags;           /* 0x68  bit 0: held at the start, bit 1: finished */
-  char pad6c[0x74 - 0x6C];
-  int group;                    /* 0x74  which half of the field (0 or 1) */
-} BrRaceEnt;
 typedef struct BrRankEntry {    /* one row of the ranking table */
   float key;
   int ent;
 } BrRankEntry;
 void BrQsort(void *base, unsigned int num, unsigned int width, int (*comp)(void *, void *));
 extern int D_8028B7F0;                  /* entity count */
-extern BrRaceEnt D_803239A0[];
 struct BrCarWheel {              /* a wheel's rigid body */
   char pad000[0x19C];
   int x19c;                     /* 0x19C */
@@ -45,7 +18,6 @@ struct BrCarWheel {              /* a wheel's rigid body */
   int x1b4;                     /* 0x1B4 */
 };
 #include "tgr/track.h"
-typedef BrPathSeg BrRoute;          /* a route: a path segment (cartridge data) */
 #define D_80025C70 TGR_PTR(BrPathSeg *, D_80025C00.path)
 extern int D_8026FF08;                  /* players */
 extern int D_8026FF18;                  /* game mode */
@@ -115,7 +87,7 @@ void BrRankUpdate(void)
     if (!(D_803239A0[i].flags & 2)) {
       tab[n].ent = i;
       if (D_803239A0[i].car != 0) {
-        tab[n++].key = TGR_PTR(BrCar *, D_803239A0[i].car)->xfa8;
+        tab[n++].key = D_803239A0[i].car->xfa8;
       } else {
         tab[n++].key = D_803239A0[i].progress;
       }
@@ -126,7 +98,7 @@ void BrRankUpdate(void)
   }
   for (i = 0; i < n; i++) {
     if (D_803239A0[tab[i].ent].car != 0) {
-      TGR_PTR(BrCar *, D_803239A0[tab[i].ent].car)->xfac = D_8028B7F0 - i - 1;
+      D_803239A0[tab[i].ent].car->xfac = D_8028B7F0 - i - 1;
     } else {
       D_803239A0[tab[i].ent].rank = D_8028B7F0 - i - 1;
     }
@@ -171,15 +143,15 @@ void BrCarSlotSwap(BrCar *me)
   int seen;
   int nFree;
   int open;
-  int r;
+  BrPathPt *pt;
 
   lap = D_80025C70->pt[0].dist;
   for (i = 0; i < D_8028B7F0; i++) {
-    car = TGR_PTR(BrCar *, D_803239A0[i].car);
+    car = D_803239A0[i].car;
     if (car != 0) {
       if (car != me && car->slot < D_8026FF08) {
         list[i].key = 1e10f;
-      } else if (D_8026FF18 == 0 && car->slot >= D_8026FF08 && (TGR_PTR(struct BrCarLink *, car->link)->flags & 2) &&
+      } else if (D_8026FF18 == 0 && car->slot >= D_8026FF08 && (car->link->flags & 2) &&
                  car->colour[3] == 2 && car->x2064 == 0.0f) {
         list[i].key = 1e9f;
       } else {
@@ -191,10 +163,10 @@ void BrCarSlotSwap(BrCar *me)
         }
         list[i].key = BrVec3Dist((BrVec3 *)me->mtx0[3], (BrVec3 *)car->mtx0[3]) + d * d;
       }
-    } else if (D_8026FF18 == 0 && D_803239A0[i].x64 >= D_8026FF08 && (D_803239A0[i].flags & 2)) {
+    } else if (D_8026FF18 == 0 && D_803239A0[i].slot >= D_8026FF08 && (D_803239A0[i].flags & 2)) {
       list[i].key = 1e9f;
     } else {
-      d = (me->xfa8 - D_803239A0[i].progress) + (float)(D_803239A0[i].x44 - me->xf7c) * lap;
+      d = (me->xfa8 - D_803239A0[i].progress) + (float)(D_803239A0[i].lapCount - me->xf7c) * lap;
       if (lap * 0.5f < d) {
         d -= lap;
       } else if (d < lap * -0.5f) {
@@ -218,23 +190,23 @@ void BrCarSlotSwap(BrCar *me)
     for (i = 0, nFree = 0, seen = 0; i < D_8028B7F0; i++) {
       ent = &D_803239A0[list[i].ent];
       if (ent->group == group) {
-        if (ent->x64 < D_8026FF08) {
+        if (ent->slot < D_8026FF08) {
         } else if (seen < 1) {
           seen++;
           if (ent->car != 0) {
             open = 0;
-            if ((ent->flags & 2) && TGR_PTR(BrCar *, ent->car)->colour[3] == 2 && TGR_PTR(BrCar *, ent->car)->x2064 == 0.0f) {
-              car = TGR_PTR(BrCar *, ent->car);
+            if ((ent->flags & 2) && ent->car->colour[3] == 2 && ent->car->x2064 == 0.0f) {
+              car = ent->car;
               goto save;
             }
           }
         } else {
-          car = TGR_PTR(BrCar *, ent->car);
+          car = ent->car;
           if (ent->car != 0) {
             open = 0;
-            if (TGR_PTR(BrCar *, ent->car)->xed4 == 0 && 80000.0 < list[i].key) {
+            if (ent->car->xed4 == 0 && 80000.0 < list[i].key) {
             save:
-              tgr_print("enemy %d loses slot %d (dist=%f)\n", ent->x64, TGR_PTR(BrCar *, ent->car)->slot, list[i].key);
+              tgr_print("enemy %d loses slot %d (dist=%f)\n", ent->slot, ent->car->slot, list[i].key);
               ent->pos.x = car->mtx0[3][0];
               ent->pos.y = car->mtx0[3][1];
               ent->pos.z = car->mtx0[3][2];
@@ -242,20 +214,20 @@ void BrCarSlotSwap(BrCar *me)
               ent->vel.y = car->velfd8.y;
               ent->vel.z = car->velfd8.z;
               ent->x24 = car->xfe4[0];
-              ent->seg = car->xf5c;
+              ent->route = car->xf5c;
               ent->pt = car->xf60;
               ent->raceTime = car->raceTime;
-              ent->x34 = car->xf98;
+              ent->bestLap = car->xf98;
               ent->lapTime = car->lapTime;
-              ent->x3c = car->xfa4;
+              ent->timeLeft = car->xfa4;
               ent->laps = car->laps;
-              ent->x44 = car->xf7c;
-              ent->x48 = car->xf70;
-              ent->x4c = car->xf74;
-              tgr_print("saving lap (%d/%d) and gate (%d/%d)\n", ent->laps, ent->x44, ent->x48, ent->x4c);
+              ent->lapCount = car->xf7c;
+              ent->gateMax = car->xf70;
+              ent->gate = car->xf74;
+              tgr_print("saving lap (%d/%d) and gate (%d/%d)\n", ent->laps, ent->lapCount, ent->gateMax, ent->gate);
               ent->progress = car->xfa8;
               ent->rank = car->xfac;
-              free[nFree++] = TGR_PTR(BrCar *, ent->car);
+              free[nFree++] = ent->car;
               ent->car = 0;
               car->link = 0;
               car->xed4 = 60;
@@ -271,25 +243,25 @@ void BrCarSlotSwap(BrCar *me)
     }
     for (; nFree != 0 && i < D_8028B7F0; i++) {
       ent = D_803239A0 + list[i].ent;
-      if (ent->group == group && ent->x64 >= D_8026FF08 && !(ent->flags & 2) && ent->car == 0) {
+      if (ent->group == group && ent->slot >= D_8026FF08 && !(ent->flags & 2) && ent->car == 0) {
         car = free[--nFree];
-        ent->car = tgr_addr32(car);
-        tgr_print("enemy %d acquires slot %d\n", ent->x64, car->slot);
+        ent->car = car;
+        tgr_print("enemy %d acquires slot %d\n", ent->slot, car->slot);
         car->xfe4[0] = ent->x24;
-        car->xf5c = ent->seg;
+        car->xf5c = ent->route;
         car->xf60 = ent->pt;
         car->raceTime = ent->raceTime;
-        car->xf98 = ent->x34;
+        car->xf98 = ent->bestLap;
         car->lapTime = ent->lapTime;
-        car->xfa4 = ent->x3c;
+        car->xfa4 = ent->timeLeft;
         car->laps = ent->laps;
-        car->xf7c = ent->x44;
-        car->xf70 = ent->x48;
-        car->xf74 = ent->x4c;
+        car->xf7c = ent->lapCount;
+        car->xf70 = ent->gateMax;
+        car->xf74 = ent->gate;
         tgr_print("restoring lap (%d/%d) and gate (%d/%d)\n", car->laps, car->xf7c, car->xf70, car->xf74);
         car->xfa8 = ent->progress;
         car->xfac = ent->rank;
-        car->link = tgr_addr32((BrCarLink *)ent);
+        car->link = ent;
         car->colour[3] = 0;
         car->x2064 = 1.0f;
         car->xf48 = 1;
@@ -304,13 +276,11 @@ void BrCarSlotSwap(BrCar *me)
         car->colour[0] = ent->colour[0];
         car->colour[1] = ent->colour[1];
         car->colour[2] = ent->colour[2];
-        BrEntPaintTexture(TGR_PTR(char *, car->model), ent->colour[0] >> 3, ent->colour[1] >> 3, ent->colour[2] >> 3);
-        r = car->xf5c + car->xf60 * 40;
-        BrVec3Sub(&tA, BRV(TGR_PTR(BrVec3 *, (r + 0x40))), BRV(TGR_PTR(BrVec3 *, (r + 0x4c))));
-        r = car->xf5c + car->xf60 * 40;
-        BrVec3Sub(&tB, BRV(TGR_PTR(BrVec3 *, (r + 0x68))), BRV(TGR_PTR(BrVec3 *, (r + 0x74))));
-        r = car->xf5c + car->xf60 * 40;
-        BrVec3Direction(car->mtx0[0], BRV(TGR_PTR(BrVec3 *, (r + 0x4c))), BRV(TGR_PTR(BrVec3 *, (r + 0x74))));
+        BrEntPaintTexture(car->model, ent->colour[0] >> 3, ent->colour[1] >> 3, ent->colour[2] >> 3);
+        pt = &car->xf5c->pt[car->xf60];
+        BrVec3Sub(&tA, BRV(&pt[0].left), BRV(&pt[0].pos));
+        BrVec3Sub(&tB, BRV(&pt[1].left), BRV(&pt[1].pos));
+        BrVec3Direction(car->mtx0[0], BRV(&pt[0].pos), BRV(&pt[1].pos));
         BrVec3Midpoint(car->mtx0[1], &tA, &tB);
         BrVec3Cross(car->mtx0[2], car->mtx0[0], car->mtx0[1]);
         BrVec3Normalise(car->mtx0[2]);
@@ -320,23 +290,23 @@ void BrCarSlotSwap(BrCar *me)
         car->xf68 = car->mtx0[0][1];
         car->xf6c = car->mtx0[0][2];
         BrCarPlaceAt(car, car->mtx0);
-        if (TGR_PTR(struct BrCarLink *, car->link)->flags & 1) {
+        if (car->link->flags & 1) {
           BrCarSetVel(car, 0.0f, 0.0f, 0.0f);
         } else {
           BrCarSetVel(car, car->mtx0[0][0] * 50.0f, car->mtx0[0][1] * 50.0f, 50.0f * car->mtx0[0][2]);
         }
-        TGR_PTR(struct BrCarWheel *, car->wheel[0])->x19c = 0;
-        TGR_PTR(struct BrCarWheel *, car->wheel[0])->x1b4 = 0;
-        TGR_PTR(struct BrCarWheel *, car->wheel[0])->x1a0 = 2;
-        TGR_PTR(struct BrCarWheel *, car->wheel[1])->x19c = 0;
-        TGR_PTR(struct BrCarWheel *, car->wheel[1])->x1b4 = 0;
-        TGR_PTR(struct BrCarWheel *, car->wheel[1])->x1a0 = 2;
-        TGR_PTR(struct BrCarWheel *, car->wheel[3])->x19c = 0;
-        TGR_PTR(struct BrCarWheel *, car->wheel[3])->x1b4 = 0;
-        TGR_PTR(struct BrCarWheel *, car->wheel[3])->x1a0 = 2;
-        TGR_PTR(struct BrCarWheel *, car->wheel[2])->x19c = 0;
-        TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1b4 = 0;
-        TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1a0 = 2;
+        car->wheel[0]->x19c = 0;
+        car->wheel[0]->x1b4 = 0;
+        car->wheel[0]->x1a0 = 2;
+        car->wheel[1]->x19c = 0;
+        car->wheel[1]->x1b4 = 0;
+        car->wheel[1]->x1a0 = 2;
+        car->wheel[3]->x19c = 0;
+        car->wheel[3]->x1b4 = 0;
+        car->wheel[3]->x1a0 = 2;
+        car->wheel[2]->x19c = 0;
+        car->wheel[2]->x1b4 = 0;
+        car->wheel[2]->x1a0 = 2;
         car->xe70[0] = 0;
         car->xe70[1] = 0;
         car->xe70[2] = 0;
@@ -344,7 +314,7 @@ void BrCarSlotSwap(BrCar *me)
         car->x340 = 40;
         car->xdf0 = 0.0f;
       }
-      ((TgrAddr *)me->pade80)[i] = tgr_addr32(&D_803239A0[list[i].ent]);
+      me->ents[i] = &D_803239A0[list[i].ent];
     }
   } while (++group != 2);
 }
@@ -385,7 +355,7 @@ void BrRaceGateStep(BrRaceEnt *drv)
   if ((int)D_80025C00.nGates == 0) {
     return;
   }
-  car = TGR_PTR(BrCar *, drv->car);
+  car = drv->car;
   if (car != 0) {
     drv->pos.x = car->mtx0[3][0];
     drv->pos.y = car->mtx0[3][1];
@@ -393,60 +363,60 @@ void BrRaceGateStep(BrRaceEnt *drv)
     drv->posPrev.x = car->posPrev.x;
     drv->posPrev.y = car->posPrev.y;
     drv->posPrev.z = car->posPrev.z;
-    drv->x48 = car->xf70;
-    drv->x4c = car->xf74;
+    drv->gateMax = car->xf70;
+    drv->gate = car->xf74;
     drv->laps = car->laps;
-    drv->x44 = car->xf7c;
+    drv->lapCount = car->xf7c;
     drv->raceTime = car->raceTime;
-    drv->x34 = car->xf98;
+    drv->bestLap = car->xf98;
     drv->progress = car->xfa8;
   }
-  if (drv->x4c < 0) {
-    iCur = ((int)D_80025C00.nGates - (-1 - drv->x4c) % (int)D_80025C00.nGates - 1) % (int)D_80025C00.nGates;
+  if (drv->gate < 0) {
+    iCur = ((int)D_80025C00.nGates - (-1 - drv->gate) % (int)D_80025C00.nGates - 1) % (int)D_80025C00.nGates;
   } else {
-    iCur = drv->x4c % (int)D_80025C00.nGates;
+    iCur = drv->gate % (int)D_80025C00.nGates;
   }
   iNext = (iCur + 1) % (int)D_80025C00.nGates;
   tLap = BrFloatToInt(drv->raceTime * 100.0f) / 100.0f;
   if (BrSegmentsOverlapXY(BR_GATE_POST(iCur, b), BR_GATE_POST(iCur, a), &drv->posPrev,
                           &drv->pos)) {
-    tgr_print("%d went backwards, from gate %d to gate %d\n", drv->x64, drv->x4c, drv->x4c - 1);
+    tgr_print("%d went backwards, from gate %d to gate %d\n", drv->slot, drv->gate, drv->gate - 1);
     if (iCur == 0) {
-      drv->x44--;
+      drv->lapCount--;
     }
-    tgr_print("Hmm %d == %d %% %d && %d < 0 ? %d\n", iCur, drv->x48, (int)D_80025C00.nGates, drv->x4c,
-                 (drv->x4c + (int)D_80025C00.nGates * 2) % (int)D_80025C00.nGates == drv->x48 % (int)D_80025C00.nGates &&
-                     drv->x4c < 0);
-    if (iCur == drv->x48 % (int)D_80025C00.nGates && drv->x4c < 0) {
-      drv->x4c += (int)D_80025C00.nGates;
-      drv->x44++;
+    tgr_print("Hmm %d == %d %% %d && %d < 0 ? %d\n", iCur, drv->gateMax, (int)D_80025C00.nGates, drv->gate,
+                 (drv->gate + (int)D_80025C00.nGates * 2) % (int)D_80025C00.nGates == drv->gateMax % (int)D_80025C00.nGates &&
+                     drv->gate < 0);
+    if (iCur == drv->gateMax % (int)D_80025C00.nGates && drv->gate < 0) {
+      drv->gate += (int)D_80025C00.nGates;
+      drv->lapCount++;
       if (D_80025C00.path != 0) {
         drv->progress += D_80025C70->pt[0].dist;
       }
-      tgr_print("lapping %d forward to -1\n", drv->x64);
+      tgr_print("lapping %d forward to -1\n", drv->slot);
     }
-    drv->x4c--;
+    drv->gate--;
     goto tail;
   }
   if (!BrSegmentsOverlapXY(BR_GATE_POST(iNext, b), BR_GATE_POST(iNext, a), &drv->posPrev,
                            &drv->pos)) {
     goto tail;
   }
-  tgr_print("%d went forward, from gate %d to gate %d\n", drv->x64, drv->x4c, drv->x4c + 1);
-  drv->x4c++;
-  if (drv->x48 < drv->x4c) {
-    drv->x48 = drv->x4c;
+  tgr_print("%d went forward, from gate %d to gate %d\n", drv->slot, drv->gate, drv->gate + 1);
+  drv->gate++;
+  if (drv->gateMax < drv->gate) {
+    drv->gateMax = drv->gate;
     tgr_print("moved ahead one gate, getting %f seconds\n", D_80025C00.gate[iNext].award);
     if (iNext == 0) {
       if (drv->laps < D_8028B304) {
         msg = 0;
-        if (drv->x34 == 0.0f || tLap < drv->x34) {
-          drv->x34 = tLap;
-          if (drv->x64 < D_8026FF08) {
-            TGR_PTR(BrCar *, drv->car)->xf9c = drv->laps;
-            if (TGR_PTR(BrSeason *, D_8031B760[0].season)->x8c[D_8028B940] == 0.0f ||
-                drv->x34 < TGR_PTR(BrSeason *, D_8031B760[0].season)->x8c[D_8028B940]) {
-              TGR_PTR(BrSeason *, D_8031B760[0].season)->x8c[D_8028B940] = drv->x34;
+        if (drv->bestLap == 0.0f || tLap < drv->bestLap) {
+          drv->bestLap = tLap;
+          if (drv->slot < D_8026FF08) {
+            drv->car->xf9c = drv->laps;
+            if (D_8031B760[0].season->x8c[D_8028B940] == 0.0f ||
+                drv->bestLap < D_8031B760[0].season->x8c[D_8028B940]) {
+              D_8031B760[0].season->x8c[D_8028B940] = drv->bestLap;
               msg = "%ryNEW LAP RECORD!";
             } else if (drv->laps != 0) {
               msg = "%ryBEST LAP!";
@@ -459,14 +429,14 @@ void BrRaceGateStep(BrRaceEnt *drv)
         }
         drv->raceTime -= tLap;
         drv->laps++;
-        drv->x44 = drv->laps;
+        drv->lapCount = drv->laps;
         if (D_8026FF18 == 3) {
           if (drv->laps == 1) {
-            tgr_print("lapping %d back to 0 (a)\n", drv->x64);
+            tgr_print("lapping %d back to 0 (a)\n", drv->slot);
             drv->laps--;
-            drv->x44--;
-            drv->x48 -= (int)D_80025C00.nGates;
-            drv->x4c -= (int)D_80025C00.nGates;
+            drv->lapCount--;
+            drv->gateMax -= (int)D_80025C00.nGates;
+            drv->gate -= (int)D_80025C00.nGates;
             if (D_80025C00.path != 0) {
               drv->progress -= D_80025C70->pt[0].dist;
             }
@@ -474,10 +444,10 @@ void BrRaceGateStep(BrRaceEnt *drv)
         } else if (car != 0) {
           tgr_print("******* LAP #%d ********\n", drv->laps);
           sprintf(car->xfc0, "%%ryLAP %d", drv->laps + 1);
-          car->msgA = tgr_addr32(car->xfc0);
+          car->msgA = car->xfc0;
           car->msgATime = 1.0f;
           if (msg != 0) {
-            car->msgB = tgr_addr32(msg);
+            car->msgB = msg;
             car->msgBTime = 1.0f;
           }
         }
@@ -495,14 +465,14 @@ void BrRaceGateStep(BrRaceEnt *drv)
           car->lapTime = car->lapTime - drv->raceTime;
           drv->raceTime = 0.0f;
           car->xfac = D_8028B300;
-          car->msgA = tgr_addr32(places[D_8028B300]);
+          car->msgA = places[D_8028B300];
           car->msgATime = 5.0f;
-          if (drv->x64 < D_8026FF08 && D_8028B304 == 3) {
-            if (TGR_PTR(BrSeason *, D_8031B760[0].season)->xe8[D_8028B940] == 0.0f ||
-                car->lapTime < TGR_PTR(BrSeason *, D_8031B760[0].season)->xe8[D_8028B940]) {
-              TGR_PTR(BrSeason *, D_8031B760[0].season)->xe8[D_8028B940] = car->lapTime;
+          if (drv->slot < D_8026FF08 && D_8028B304 == 3) {
+            if (D_8031B760[0].season->xe8[D_8028B940] == 0.0f ||
+                car->lapTime < D_8031B760[0].season->xe8[D_8028B940]) {
+              D_8031B760[0].season->xe8[D_8028B940] = car->lapTime;
               car->msgATime = 1.5f;
-              car->msgB = tgr_addr32("%ryNEW COURSE RECORD!");
+              car->msgB = "%ryNEW COURSE RECORD!";
               car->msgBTime = 3.5f;
             }
           }
@@ -511,7 +481,7 @@ void BrRaceGateStep(BrRaceEnt *drv)
         goto tail;
       }
     }
-    if (D_8026FF18 == 1 && drv->x64 < D_8026FF08 && 0.0f < TGR_PTR(BrCar *, drv->car)->xfa4) {
+    if (D_8026FF18 == 1 && drv->slot < D_8026FF08 && 0.0f < drv->car->xfa4) {
       if (D_80270788 == 0) {
         BrSfxSrcBeep();
       }
@@ -519,15 +489,15 @@ void BrRaceGateStep(BrRaceEnt *drv)
       if (d < 0) {
         d = -d;
       }
-      ratio = TGR_PTR(BrCar *, drv->car)->xfe4[1] / (TGR_PTR(BrCar *, drv->car)->lapTime * 2.24f);
+      ratio = drv->car->xfe4[1] / (drv->car->lapTime * 2.24f);
       if (ratio != 0.0f) {
         ratio = d / ratio;
       } else {
         ratio = 1000.0f;
       }
       for (i = 0; i < D_8026FF08; i++) {
-        c = TGR_PTR(BrCar *, D_803239A0[i].car);
-        c->msgA = tgr_addr32("%ryCheck Point!");
+        c = D_803239A0[i].car;
+        c->msgA = "%ryCheck Point!";
         c->msgATime = 0.4f;
         w = D_8028C800 - 1;
         if (w >= 3 || w < 0) {
@@ -538,24 +508,24 @@ void BrRaceGateStep(BrRaceEnt *drv)
           sprintf(c->xfc0, "%%ry");
           BrTimeFormat(c->xfc0 + 3, c->xfa4);
           sprintf(c->xfc0 + strlen(c->xfc0), " Left");
-          c->msgB = tgr_addr32(c->xfc0);
+          c->msgB = c->xfc0;
           c->msgBTime = 0.9f;
         } else if (c->lapTime != 0.0f) {
           sprintf(c->xfc0, "%%ry");
           BrTimeFormat(c->xfc0 + 3, ratio);
           if (c->xfac != 0) {
             if (120.0f < ratio) {
-              c->msgB = tgr_addr32("%ryYou're way behind!");
+              c->msgB = "%ryYou're way behind!";
             }
             sprintf(c->xfc0 + strlen(c->xfc0), " Behind");
-            c->msgB = tgr_addr32(c->xfc0);
+            c->msgB = c->xfc0;
           } else {
             sprintf(c->xfc0 + strlen(c->xfc0), " Ahead");
-            c->msgB = tgr_addr32(c->xfc0);
+            c->msgB = c->xfc0;
           }
           c->msgBTime = 0.9f;
         }
-        c->xf70 = drv->x48;
+        c->xf70 = drv->gateMax;
       }
     }
     goto tail;
@@ -563,15 +533,15 @@ void BrRaceGateStep(BrRaceEnt *drv)
   if (iNext != 0) {
     goto tail;
   }
-  if (drv->laps < ++drv->x44) {
+  if (drv->laps < ++drv->lapCount) {
     msg = 0;
-    if (drv->x34 == 0.0f || tLap < drv->x34) {
-      drv->x34 = tLap;
-      if (drv->x64 < D_8026FF08) {
-        TGR_PTR(BrCar *, drv->car)->xf9c = drv->laps;
-        if (TGR_PTR(BrSeason *, D_8031B760[0].season)->x8c[D_8028B940] == 0.0f ||
-            drv->x34 < TGR_PTR(BrSeason *, D_8031B760[0].season)->x8c[D_8028B940]) {
-          TGR_PTR(BrSeason *, D_8031B760[0].season)->x8c[D_8028B940] = tLap;
+    if (drv->bestLap == 0.0f || tLap < drv->bestLap) {
+      drv->bestLap = tLap;
+      if (drv->slot < D_8026FF08) {
+        drv->car->xf9c = drv->laps;
+        if (D_8031B760[0].season->x8c[D_8028B940] == 0.0f ||
+            drv->bestLap < D_8031B760[0].season->x8c[D_8028B940]) {
+          D_8031B760[0].season->x8c[D_8028B940] = tLap;
           msg = "%ryNEW LAP RECORD!";
         } else if (drv->laps != 0) {
           msg = "%ryBEST LAP!";
@@ -583,37 +553,37 @@ void BrRaceGateStep(BrRaceEnt *drv)
       car->lapTimes[drv->laps] = tLap;
     }
     drv->raceTime -= tLap;
-    drv->laps = drv->x44;
+    drv->laps = drv->lapCount;
     if (car != 0) {
       tgr_print("******* LAP #%d ********\n", drv->laps);
       sprintf(car->xfc0, "%%ryLAP %d", drv->laps + 1);
-      car->msgA = tgr_addr32(car->xfc0);
+      car->msgA = car->xfc0;
       car->msgATime = 1.0f;
       if (msg != 0) {
-        car->msgB = tgr_addr32(msg);
+        car->msgB = msg;
         car->msgBTime = 1.0f;
       }
     }
   }
-  tgr_print("granting technically-earned lap %d/%d to %d\n", drv->x44, drv->laps, drv->x64);
+  tgr_print("granting technically-earned lap %d/%d to %d\n", drv->lapCount, drv->laps, drv->slot);
   if (D_8026FF18 == 3 && drv->laps == 1) {
-    tgr_print("lapping %d back to 0 (b)\n", drv->x64);
+    tgr_print("lapping %d back to 0 (b)\n", drv->slot);
     drv->laps--;
-    drv->x44--;
-    drv->x48 -= (int)D_80025C00.nGates;
-    drv->x4c -= (int)D_80025C00.nGates;
+    drv->lapCount--;
+    drv->gateMax -= (int)D_80025C00.nGates;
+    drv->gate -= (int)D_80025C00.nGates;
     if (0 != D_80025C00.path) {
       drv->progress -= D_80025C70->pt[0].dist;
     }
   }
 tail:
   if (car != 0) {
-    car->xf70 = drv->x48;
-    car->xf74 = drv->x4c;
+    car->xf70 = drv->gateMax;
+    car->xf74 = drv->gate;
     car->laps = drv->laps;
-    car->xf7c = drv->x44;
+    car->xf7c = drv->lapCount;
     car->raceTime = drv->raceTime;
-    car->xf98 = drv->x34;
+    car->xf98 = drv->bestLap;
     car->xfa8 = drv->progress;
   }
 }

@@ -2,6 +2,7 @@
  */
 #include "tgr/common.h"
 #include "tgr/car.h"
+#include "tgr/pad.h"
 
 /* -- declarations -- */
 extern int D_8026FF18;
@@ -34,13 +35,8 @@ void BrVec3Normalise(BrVec3 *v);
 extern int D_8028B940;
 extern int D_8026FF08;
 extern int D_8026FF10;
-typedef struct BrCarEnt {       /* a car's entity record (0x78 bytes) */
-  char pad00[0x60];
-  TgrAddr car;                   /* BrCar * -- 0x60 */
-} BrCarEnt;
 void BrHudArrowDraw(BrCar *car, BrVec3 *at, short kind);
 void BrWrongWayCheck(BrCar *car);
-void BrRaceGateStep(BrCarEnt *e);
 void BrVec3Sub(BrVec3 *out, BrVec3 *a, BrVec3 *b);
 void BrVec3ScaleBy(BrVec3 *v, float s);
 float BrAtan2(float x, float y);
@@ -66,7 +62,6 @@ void BrCarSetPos(BrCar *car, float x, float y, float z);
 void BrCarSetVel(BrCar *car, float x, float y, float z);
 void BrCarSetAngVel(BrCar *car, float x, float y, float z);
 void BrCarRotate(BrCar *car, float x, float y, float z);
-void BrPadConsume(void *pad, int button);
 void BrCarBuildMatrices(BrCar *car);
 float sqrtf(float x);
 /* -- end declarations -- */
@@ -127,12 +122,12 @@ int BrCarTrackLocate(BrCar *car)
   }
   dist = car->xfa8 - D_80025C70->pt[0].dist * car->xf7c;
   if (check &&
-      !BrSeg2SideTest(BRF(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].left.x), BRF(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].right.x),
+      !BrSeg2SideTest(BRF(&(car->xf5c)->pt[car->xf60].left.x), BRF(&(car->xf5c)->pt[car->xf60].right.x),
                       &car->posPrev.x, car->mtx0[3]) &&
-      !BrSeg2SideTest(BRF(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60 + 1].left.x), BRF(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60 + 1].right.x),
+      !BrSeg2SideTest(BRF(&(car->xf5c)->pt[car->xf60 + 1].left.x), BRF(&(car->xf5c)->pt[car->xf60 + 1].right.x),
                       &car->posPrev.x, car->mtx0[3]) &&
-      BrVec3Dist((BrVec3 *)car->mtx0[3], BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].pos)) < 64.0f) {
-    seg = TGR_PTR(BrPathSeg *, car->xf5c);
+      BrVec3Dist((BrVec3 *)car->mtx0[3], BRV(&(car->xf5c)->pt[car->xf60].pos)) < 64.0f) {
+    seg = car->xf5c;
     j = car->xf60;
   } else {
     bestD = D_80025C00.x2c - D_80025C00.x28;
@@ -190,7 +185,7 @@ int BrCarTrackLocate(BrCar *car)
   if (!check || (-1000.0f < step && step < 1000.0f)) {
     car->xfa8 += step;
   }
-  car->xf5c = tgr_addr32(seg);
+  car->xf5c = seg;
   car->xf60 = j;
   car->xf64 = across.x;
   car->xf68 = across.y;
@@ -206,7 +201,7 @@ none:
 /* @implements 0x8021F0A8 tgr BrCarTickClocks */
 void BrCarTickClocks(BrCar *car)
 {
-  if ((TGR_PTR(struct BrCarLink *, car->link)->flags & 3) == 0) {
+  if ((car->link->flags & 3) == 0) {
     if (D_8026FF18 == 3) {
       car->raceTime += D_8028AAD8;
       return;
@@ -460,23 +455,23 @@ void BrCarGridCell(BrCar *car)
  * and grid cell, take the velocity from this frame's movement, the heading
  * from the camera's first row, and count 0xED4 down. */
 /* @implements 0x8022CF88 tgr BrCarEntTick */
-void BrCarEntTick(BrCarEnt *e)
+void BrCarEntTick(BrRaceEnt *e)
 {
   if (D_8026FF10 == 0 && e->car != 0) {
-    if (TGR_PTR(BrCar *, e->car)->x344 != 0) {
-      BrHudArrowDraw(TGR_PTR(BrCar *, e->car), &TGR_PTR(BrCar *, e->car)->x334, TGR_PTR(BrCar *, e->car)->x344);
-      TGR_PTR(BrCar *, e->car)->x344 = 0;
+    if (e->car->x344 != 0) {
+      BrHudArrowDraw(e->car, &e->car->x334, e->car->x344);
+      e->car->x344 = 0;
     }
-    BrCarTickClocks(TGR_PTR(BrCar *, e->car));
-    BrCarTickMessages(TGR_PTR(BrCar *, e->car));
-    BrWrongWayCheck(TGR_PTR(BrCar *, e->car));
+    BrCarTickClocks(e->car);
+    BrCarTickMessages(e->car);
+    BrWrongWayCheck(e->car);
     BrRaceGateStep(e);
-    BrCarGridCell(TGR_PTR(BrCar *, e->car));
-    BrVec3Sub(&TGR_PTR(BrCar *, e->car)->velfd8, (BrVec3 *)TGR_PTR(BrCar *, e->car)->mtx0[3], &TGR_PTR(BrCar *, e->car)->posPrev);
-    BrVec3ScaleBy(&TGR_PTR(BrCar *, e->car)->velfd8, 1.0f / D_8028AAD8);
-    TGR_PTR(BrCar *, e->car)->heading = BrAtan2(TGR_PTR(BrCarCam *, TGR_PTR(BrCar *, e->car)->cam)->mtx[0][0], TGR_PTR(BrCarCam *, TGR_PTR(BrCar *, e->car)->cam)->mtx[0][1]);
-    if (TGR_PTR(BrCar *, e->car)->xed4 != 0) {
-      TGR_PTR(BrCar *, e->car)->xed4--;
+    BrCarGridCell(e->car);
+    BrVec3Sub(&e->car->velfd8, (BrVec3 *)e->car->mtx0[3], &e->car->posPrev);
+    BrVec3ScaleBy(&e->car->velfd8, 1.0f / D_8028AAD8);
+    e->car->heading = BrAtan2(e->car->cam->mtx[0][0], e->car->cam->mtx[0][1]);
+    if (e->car->xed4 != 0) {
+      e->car->xed4--;
     }
   }
 }
@@ -510,7 +505,7 @@ void BrCarPhysTick(BrCar *car)
     BrCarRotate(car, car->x1dd4 * 3.1415927f * 0.4f * D_8028AAD8,
                 car->x1dd8 * 3.1415927f * 0.4f * D_8028AAD8,
                 car->x1de0 * 3.1415927f * 0.4f * D_8028AAD8);
-    if (*TGR_PTR(unsigned int *, car->pad) & 0x10) {
+    if (car->pad->pressed & 0x10) {
       z = (BrVec3 *)car->mtx0[2];
       y = (BrVec3 *)car->mtx0[1];
       z->x = 0.0f;
@@ -518,46 +513,46 @@ void BrCarPhysTick(BrCar *car)
       z->z = 1.0f;
       BrVec3Cross(y, z, (BrVec3 *)car->mtx0[0]);
       BrVec3Cross(z, (BrVec3 *)car->mtx0[0], y);
-      BrPadConsume(TGR_PTR(unsigned int *, car->pad), 0x10);
+      BrPadConsume(car->pad, 0x10);
     }
   } else {
     car->xfd4 = BrGroundRay((BrVec3 *)car->mtx0[3], (BrVec3 *)car->mtx0[2], (BrVec3 *)car->mtx0[3], car->x1fc0, &car->x2000,
                              car->x2004, &car->x2044, (float *)&car->x2048, &car->x204c);
-    TGR_PTR(struct BrCarWheel *, car->wheel[0])->x1c0 = TGR_PTR(struct BrCarWheel *, car->wheel[1])->x1c0 = 0.0f;
+    car->wheel[0]->x1c0 = car->wheel[1]->x1c0 = 0.0f;
     BrCarDriveInput(car);
-    TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1c0 = TGR_PTR(struct BrCarWheel *, car->wheel[3])->x1c0 = car->xdf0;
-    TGR_PTR(struct BrCarWheel *, car->wheel[0])->x1cc = 0.0f;
-    TGR_PTR(struct BrCarWheel *, car->wheel[1])->x1cc = 0.0f;
-    TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1cc = 0.0f;
-    TGR_PTR(struct BrCarWheel *, car->wheel[3])->x1cc = 0.0f;
-    TGR_PTR(struct BrCarWheel *, car->wheel[0])->x1d0 = 0.0f;
-    TGR_PTR(struct BrCarWheel *, car->wheel[1])->x1d0 = 0.0f;
-    TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1d0 = 0.0f;
-    TGR_PTR(struct BrCarWheel *, car->wheel[3])->x1d0 = 0.0f;
+    car->wheel[2]->x1c0 = car->wheel[3]->x1c0 = car->xdf0;
+    car->wheel[0]->x1cc = 0.0f;
+    car->wheel[1]->x1cc = 0.0f;
+    car->wheel[2]->x1cc = 0.0f;
+    car->wheel[3]->x1cc = 0.0f;
+    car->wheel[0]->x1d0 = 0.0f;
+    car->wheel[1]->x1d0 = 0.0f;
+    car->wheel[2]->x1d0 = 0.0f;
+    car->wheel[3]->x1d0 = 0.0f;
     if (car->xe38 > 0.0f) {
-      if ((*TGR_PTR(unsigned int *, car->pad) & 0x20000) && car->xe40 == 1) {
+      if ((car->pad->pressed & 0x20000) && car->xe40 == 1) {
         car->xe38 = -car->xe38;
       }
       if (car->xe28[1] != 0) {
-        TGR_PTR(struct BrCarWheel *, car->wheel[0])->x1cc = -car->xe38 * 2;
-        TGR_PTR(struct BrCarWheel *, car->wheel[1])->x1cc = -car->xe38 * 2;
-        TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1cc = -car->xe38 * 0;
-        TGR_PTR(struct BrCarWheel *, car->wheel[3])->x1cc = -car->xe38 * 0;
+        car->wheel[0]->x1cc = -car->xe38 * 2;
+        car->wheel[1]->x1cc = -car->xe38 * 2;
+        car->wheel[2]->x1cc = -car->xe38 * 0;
+        car->wheel[3]->x1cc = -car->xe38 * 0;
       } else {
-        TGR_PTR(struct BrCarWheel *, car->wheel[0])->x1cc = -car->xe38;
-        TGR_PTR(struct BrCarWheel *, car->wheel[1])->x1cc = -car->xe38;
-        TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1cc = -car->xe38;
-        TGR_PTR(struct BrCarWheel *, car->wheel[3])->x1cc = -car->xe38;
+        car->wheel[0]->x1cc = -car->xe38;
+        car->wheel[1]->x1cc = -car->xe38;
+        car->wheel[2]->x1cc = -car->xe38;
+        car->wheel[3]->x1cc = -car->xe38;
       }
     }
     if (car->xe3c < 0.0f) {
-      TGR_PTR(struct BrCarWheel *, car->wheel[0])->x1d0 = -car->xe3c;
-      TGR_PTR(struct BrCarWheel *, car->wheel[1])->x1d0 = -car->xe3c;
-      TGR_PTR(struct BrCarWheel *, car->wheel[0])->x1cc = 0.0f;
-      TGR_PTR(struct BrCarWheel *, car->wheel[1])->x1cc = 0.0f;
-      if ((TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1cc < 0.0f ? -TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1cc : TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1cc) < 0.0001f) {
-        TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1d0 = -car->xe3c;
-        TGR_PTR(struct BrCarWheel *, car->wheel[3])->x1d0 = -car->xe3c;
+      car->wheel[0]->x1d0 = -car->xe3c;
+      car->wheel[1]->x1d0 = -car->xe3c;
+      car->wheel[0]->x1cc = 0.0f;
+      car->wheel[1]->x1cc = 0.0f;
+      if ((car->wheel[2]->x1cc < 0.0f ? -car->wheel[2]->x1cc : car->wheel[2]->x1cc) < 0.0001f) {
+        car->wheel[2]->x1d0 = -car->xe3c;
+        car->wheel[3]->x1d0 = -car->xe3c;
       }
     }
     BrCarPhysStep(car);

@@ -321,11 +321,11 @@ void BrWrongWayCheck(BrCar *car)
       car->wrongWay++;
       if (car->wrongWay >= 32 && (car->wrongWay & 0x10) == 0x10) {
         if (car->msgA == 0) {
-          car->msgA = tgr_addr32(D_8028B308);
+          car->msgA = D_8028B308;
           car->msgB = 0;
           car->msgATime = 0.25f;
         }
-      } else if (car->msgA == tgr_addr32(D_8028B308)) {
+      } else if (car->msgA == D_8028B308) {
         car->msgB = 0;
         car->msgA = 0;
       }
@@ -459,8 +459,8 @@ void BrHudArrowDraw(BrCar *car, BrVec3 *dir, short amount)
     }
     for (k = 0; k < 3; k++) {
       for (j = 0; j < 10; j++) {
-        if (j != 9 && BE32(((BrCarModel *)TGR_PTR(char *, car->model))->dl[k][j]) != 0) {
-          for (c = gx_data_list(BEPTR(const GfxData *, ((BrCarModel *)TGR_PTR(char *, car->model))->dl[k][j]));
+        if (j != 9 && BE32(car->model->dl[k][j]) != 0) {
+          for (c = gx_data_list(BEPTR(const GfxData *, car->model->dl[k][j]));
                c->op != GX_END; c++) {
             if (c->op != GX_VTX) {
               continue;
@@ -680,10 +680,10 @@ void BrHudPositionDraw(void)
     BrTextAlignCentre();
     if (D_8028AAF0->msgA != 0) {
       BrTextSetFont(big);
-      BrTextPrint(TGR_PTR(unsigned char *, D_8028AAF0->msgA), x, big / 4 + y);
+      BrTextPrint(D_8028AAF0->msgA, x, big / 4 + y);
     } else if (D_8028AAF0->msgB != 0) {
       BrTextSetFont(small);
-      BrTextPrint(TGR_PTR(unsigned char *, D_8028AAF0->msgB), x, big * 3 / 16 + y);
+      BrTextPrint(D_8028AAF0->msgB, x, big * 3 / 16 + y);
     }
   }
 }

@@ -15,19 +15,13 @@
 #include "tgr/common.h"
 #include "tgr/car.h"
 #include "tgr/pad.h"
+#include "tgr/mixer.h"
+#include "tgr/airplane.h"
 #include "tgr/menu.h"
 #include "tgr/season.h"
 #include "tgr/vec.h"
 
 /* -- declarations -- */
-typedef struct BrCarEnt {       /* a race entity (0x78 bytes): the cars, then the rest */
-  char pad00[0x60];
-  TgrAddr car;                   /* BrCar * -- 0x60  0 for an entity that is not a car */
-  int x64;
-  unsigned int flags;           /* 0x68  bit 0: held at the start, bit 1: finished */
-  char pad6c[0x78 - 0x6C];
-} BrCarEnt;
-extern BrCarEnt D_803239A0[];
 
 typedef struct BrViewRect {     /* a player's view (0x14 bytes) */
   int x; int y; int w; int h;
@@ -61,19 +55,8 @@ typedef struct BrTip {          /* a demo caption (0x20 bytes) */
 } BrTip;
 extern BrTip D_8026FFB4[];
 
-typedef struct BrRaceSnd {      /* 0x18 bytes, six of them */
-  TgrAddr p;  /* void * */
-  int x4;
-  long long x8;
-  int x10;
-  int x14;
-} BrRaceSnd;
-extern BrRaceSnd D_802A4920[6];
 extern int D_802A49B0;
-extern char D_802A4A08[];
 
-typedef struct { char raw[0xdf88]; } BrCarModelBuf;
-extern BrCarModelBuf D_803C8000[];
 
 extern int D_802707C8;          /* the race has been set up */
 extern int D_8028A884;          /* setting up */
@@ -108,23 +91,6 @@ extern char D_802F7F00[];
 extern int D_8026FF58;
 extern int D_8026FF5C;
 extern float D_8026FF60;
-typedef struct BrAirplane {     /* the airplane some tracks fly over the course */
-  int obj;                      /* 0x00  its track object, 0 for none */
-  int trigger;                  /* 0x04  the trigger that sends it */
-  int lap;                      /* 0x08  on this lap */
-  int sent;                     /* 0x0C  it has been sent */
-  int point;                    /* 0x10  the path point it is past */
-  int count;                    /* 0x14  path points */
-  float scale;                  /* 0x18 */
-  int left;                     /* 0x1C  its path, left and right edges (BrVec3 *) */
-  int right;                    /* 0x20 */
-  float dist;                   /* 0x24  distance along the current path segment */
-  float segLen;                 /* 0x28  the segment's length */
-  BrVec3 prev;                  /* 0x2C  the previous, current and next segment directions */
-  BrVec3 dir;                   /* 0x38 */
-  BrVec3 next;                  /* 0x44 */
-} BrAirplane;
-extern BrAirplane D_8026FF64;
 #define PLANE (&D_8026FF64)
 typedef struct BrWaterfall {    /* a waterfall: its track object */
   int obj;
@@ -284,14 +250,12 @@ void BrMat4ProjectPoint(float out[3], float v[3], float m[4][4]);
 void BrRandSeed(int seed);
 void BrClearList(void);
 void BrCarPickKind(BrCar *car);
-void BrCarCamStep(void *car);
-void BrCtlAi(void *car);
 void BrCarGridStart(BrCar *car);
-void BrCarEntInit(BrCarEnt *e);
+void BrCarEntInit(BrRaceEnt *e);
 void BrRankUpdate(void);
 void BrCarSlotSwap(BrCar *car);
 void BrLastLapSave(BrCar *car);
-void BrVarLoadAll(char *buf);
+void BrVarLoadAll(int slot);
 void BrVarSaveSmall(void);
 void BrVarLoadSmall(void);
 void BrSfxSrcBeep(void);
@@ -301,12 +265,12 @@ void BrSndNearestReset(void);
 void BrSndNearestCommit(void);
 void BrSndNearestOfferTrack(int f8C, void *pPos, void *pListener);
 void BrSndNearestOfferDefault(int f8C, void *pPos, void *pListener);
-void BrStub8022BA98(int arg0);
+void BrStub8022BA98(BrCarCam *cam);
 void BrCarSfxLoad(void);
-void BrCarCamClearCut(void *);
+void BrCarCamClearCut(BrCar *);
 void BrSndCarStep(BrCar *car);
-void BrGhostPlaybackStep(BrCarEnt *e);
-void BrCarEntTick(BrCarEnt *e);
+void BrGhostPlaybackStep(BrRaceEnt *e);
+void BrCarEntTick(BrRaceEnt *e);
 void BrGridSpanFrustum(void);
 void BrPerfMark(int bar, int r, int g, int b, int a);
 void BrPerfMeterDraw(void);
@@ -333,16 +297,20 @@ void BrParticleFrame(void);
 void BrParticleFallDraw(void);
 void BrParticleDraw(void);
 void BrPadConsume(BrPadRec *pad, unsigned int bits);
-void BrPadStickToButtons(int);
 void BrTriCacheReset(void);
 int tgr_exit_shown(void);               /* port: Exit Game (platform/os/si.c, tgr_keys.h) */
 void tgr_exit_game(void);
 /* -- end declarations -- */
 
-#define PAD(i) TGR_PTR(BrPadRec *, D_8031B760[i].pad)
+#define PAD(i) D_8031B760[i].pad
+
+/* the ghost playing back (the demo's recording, or the saved time-attack
+ * ghost) and each player's recording of this lap */
+static unsigned char s_ghost[0xF000];
+static unsigned char s_rec[2][0xF000];
 #define OBJ(n) (&BR_TRACKOBJS()[n])
-#define LEFT TGR_PTR(BrVec3 *, PLANE->left)       /* the plane's path */
-#define RIGHT TGR_PTR(BrVec3 *, PLANE->right)
+#define LEFT PLANE->left        /* the plane's path */
+#define RIGHT PLANE->right
 
 /* WHAT IT DOES: One frame of the race (the game mode function while a race
  * runs).  The first call sets the race up: how many cars and entities, the
@@ -427,13 +395,13 @@ void BrRaceTick(void)
       D_8028B7F4 = 3;
     players:
       if (D_80270788 != 0) {
-        BrVarLoadAll(D_803C8000[3 - D_80315E40].raw);
+        BrVarLoadAll(D_80315E40);
         for (i = 0; i < 6; i++) {
-          D_802A4920[i].x14 = 0;
-          D_802A4920[i].x10 = 0;
+          D_802A4920[i].baseVol = 0;
+          D_802A4920[i].vol = 0;
         }
         for (i = 0; i < D_8026FF08; i++) {
-          PAD(i)->ghost = tgr_addr32(D_80315E48[i]);
+          PAD(i)->ghost = D_80315E48[i];
           PAD(i)->ghostLen = D_80315E58[i];
           PAD(i)->ghostPos = 0;
         }
@@ -457,7 +425,7 @@ void BrRaceTick(void)
       D_8027078C = 0;
       D_80270788 = 0;
       D_8031B760[0].xe58 = 1;
-      D_8031B760[0].cam = tgr_addr32(&D_8031B760[0].cams[1]);
+      D_8031B760[0].cam = &D_8031B760[0].cams[1];
       D_8028B7F8 = 0;
       break;
     case 4:
@@ -467,20 +435,20 @@ void BrRaceTick(void)
       D_8028B7F4 = 1;
       D_8027078C = 0;
       D_8031B760[0].xe58 = 0;
-      PAD(0)->ghost = TGR_VA(80197000);
+      PAD(0)->ghost = s_ghost;
       switch (D_8026FF1C) {
       case 0:
         PAD(0)->ghostLen = BrRomReadSize((int)D_000AD400);
-        BrRomUnpack(TGR_PTR(unsigned char *, PAD(0)->ghost), D_000AD400, 0);
+        BrRomUnpack(PAD(0)->ghost, D_000AD400, 0);
         break;
       case 1:
         PAD(0)->ghostLen = BrRomReadSize((int)D_000AD740);
-        BrRomUnpack(TGR_PTR(unsigned char *, PAD(0)->ghost), D_000AD740, 0);
+        BrRomUnpack(PAD(0)->ghost, D_000AD740, 0);
         break;
       case 2:
         BrRaceCueLayout();
         PAD(0)->ghostLen = BrRomReadSize((int)D_000ADB00);
-        BrRomUnpack(TGR_PTR(unsigned char *, PAD(0)->ghost), D_000ADB00, 0);
+        BrRomUnpack(PAD(0)->ghost, D_000ADB00, 0);
         break;
       }
       PAD(0)->ghostPos = 8;
@@ -490,13 +458,13 @@ void BrRaceTick(void)
       car0->colour[0] = 0xFF;
       car0->colour[1] = 0xFF;
       car0->colour[2] = 0xFF;
-      D_8028B940 = TGR_PTR(unsigned char *, PAD(0)->ghost)[0];
-      D_8031B760[0].kind = D_8031B760[0].x2058 = TGR_PTR(unsigned char *, PAD(0)->ghost)[1];
-      D_8031B760[0].xe68 = TGR_PTR(unsigned char *, PAD(0)->ghost)[2];
-      D_8031B760[0].xe6c = TGR_PTR(unsigned char *, PAD(0)->ghost)[3];
-      D_8031B760[0].xe60 = TGR_PTR(unsigned char *, PAD(0)->ghost)[4];
-      D_8031B760[0].xe64 = TGR_PTR(unsigned char *, PAD(0)->ghost)[5];
-      PAD(0)->x25 = TGR_PTR(unsigned char *, PAD(0)->ghost)[6];
+      D_8028B940 = PAD(0)->ghost[0];
+      D_8031B760[0].kind = D_8031B760[0].x2058 = PAD(0)->ghost[1];
+      D_8031B760[0].xe68 = PAD(0)->ghost[2];
+      D_8031B760[0].xe6c = PAD(0)->ghost[3];
+      D_8031B760[0].xe60 = PAD(0)->ghost[4];
+      D_8031B760[0].xe64 = PAD(0)->ghost[5];
+      PAD(0)->layout = PAD(0)->ghost[6];
       break;
     case 2:
       if (D_8028B940 == 3 || D_8028B940 == 8) {
@@ -507,30 +475,30 @@ void BrRaceTick(void)
       D_8028B7F4 = D_8028B7F0 = D_8026FF08 + 1;
       D_8027078C = 0;
       D_802707A8 = 0;
-      PAD(D_8026FF08)->ghost = TGR_VA(80197000);
+      PAD(D_8026FF08)->ghost = s_ghost;
       tgr_print("savedRecordingLength = %d\n", D_80270784);
-      memcpy(TGR_PTR(unsigned char *, PAD(D_8026FF08)->ghost), D_80307F00, D_80270784);
-      D_8031B760[D_8026FF08].kind = D_8031B760[D_8026FF08].x2058 = TGR_PTR(unsigned char *, PAD(D_8026FF08)->ghost)[1];
-      if (TGR_PTR(unsigned char *, PAD(D_8026FF08)->ghost)[0] != D_8028B940) {
-        tgr_print("WRONG TRACK (%d!=%d)\n", TGR_PTR(unsigned char *, PAD(D_8026FF08)->ghost)[0], D_8028B940);
+      memcpy(PAD(D_8026FF08)->ghost, D_80307F00, D_80270784);
+      D_8031B760[D_8026FF08].kind = D_8031B760[D_8026FF08].x2058 = PAD(D_8026FF08)->ghost[1];
+      if (PAD(D_8026FF08)->ghost[0] != D_8028B940) {
+        tgr_print("WRONG TRACK (%d!=%d)\n", PAD(D_8026FF08)->ghost[0], D_8028B940);
         PAD(D_8026FF08)->ghost = 0;
       } else {
-        tgr_print("TRACK=%d\n", TGR_PTR(unsigned char *, PAD(D_8026FF08)->ghost)[0]);
+        tgr_print("TRACK=%d\n", PAD(D_8026FF08)->ghost[0]);
         PAD(D_8026FF08)->ghostPos = 8;
         tgr_print("PLAYLIMIT=%d\n", D_80270784);
         PAD(D_8026FF08)->ghostLen = D_80270784;
       }
       for (i = 0; i < D_8026FF08; i++) {
-        PAD(i)->rec[i] = (TGR_VA(801A6000) + i * 0xF000);
-        TGR_PTR(unsigned char *, PAD(i)->rec[i])[0] = D_8028B940;
-        TGR_PTR(unsigned char *, PAD(i)->rec[i])[1] = D_8031B760[i].kind;
-        TGR_PTR(unsigned char *, PAD(i)->rec[i])[2] = TGR_PTR(BrSeason *, D_8031B760[i].season)->xd4;
-        TGR_PTR(unsigned char *, PAD(i)->rec[i])[3] = TGR_PTR(BrSeason *, D_8031B760[i].season)->xd8;
-        TGR_PTR(unsigned char *, PAD(i)->rec[i])[4] = TGR_PTR(BrSeason *, D_8031B760[i].season)->xdc;
-        TGR_PTR(unsigned char *, PAD(i)->rec[i])[5] = TGR_PTR(BrSeason *, D_8031B760[i].season)->xe0;
-        TGR_PTR(unsigned char *, PAD(i)->rec[i])[6] = TGR_PTR(BrSeason *, D_8031B760[i].season)->xe4;
+        PAD(i)->rec[i] = s_rec[i];
+        PAD(i)->rec[i][0] = D_8028B940;
+        PAD(i)->rec[i][1] = D_8031B760[i].kind;
+        PAD(i)->rec[i][2] = D_8031B760[i].season->xd4;
+        PAD(i)->rec[i][3] = D_8031B760[i].season->xd8;
+        PAD(i)->rec[i][4] = D_8031B760[i].season->xdc;
+        PAD(i)->rec[i][5] = D_8031B760[i].season->xe0;
+        PAD(i)->rec[i][6] = D_8031B760[i].season->xe4;
         PAD(i)->recLen[i] = 8;
-        PAD(i)->recKeep[i] = 0xDE5C;
+        PAD(i)->recMax[i] = 0xDE5C;
       }
       break;
     default:
@@ -566,12 +534,12 @@ void BrRaceTick(void)
         switch (D_80025C00.specials[i].kind) {
         case 4:
           PLANE->count = D_80025C00.specials[i].arg.n;
-          tgr_print("airplanePathLeft = %08x\n",
-                       PLANE->left = (int)D_80025C00.specials[i].obj);
+          tgr_print("airplanePathLeft = %p\n",
+                       PLANE->left = TGR_PTR(const BrVec3be *, D_80025C00.specials[i].obj));
           break;
         case 5:
-          PLANE->right = (int)D_80025C00.specials[i].obj;
-          tgr_print("airplanePathRight = %08x\n", PLANE->right);
+          PLANE->right = TGR_PTR(const BrVec3be *, D_80025C00.specials[i].obj);
+          tgr_print("airplanePathRight = %p\n", (const void *)PLANE->right);
           break;
         case 3:
           PLANE->obj = (int)D_80025C00.specials[i].obj;
@@ -616,7 +584,7 @@ void BrRaceTick(void)
     }
     D_8031B2C8[1].car = !D_8031B2C8[0].car;
     if (D_8026FF18 == 4) {
-      D_8031B760[0].cam = tgr_addr32(&D_8031B760[0].cams[1]);
+      D_8031B760[0].cam = &D_8031B760[0].cams[1];
 #if TGR_REGION_JPN || TGR_REGION_EUR
       if (D_8026FF1C == 0) {
         D_8028B7F8 = 0;
@@ -628,25 +596,25 @@ void BrRaceTick(void)
 #endif
     } else {
       for (i = 0; i < D_8026FF08; i++) {
-        D_8031B760[i].xe6c = TGR_PTR(BrSeason *, D_8031B760[i].season)->xd8;
-        D_8031B760[i].xe64 = TGR_PTR(BrSeason *, D_8031B760[i].season)->xe0;
-        D_8031B760[i].xe60 = TGR_PTR(BrSeason *, D_8031B760[i].season)->xdc;
-        D_8031B760[i].xe68 = TGR_PTR(BrSeason *, D_8031B760[i].season)->xd4;
-        PAD(i)->x25 = TGR_PTR(BrSeason *, D_8031B760[i].season)->xe4;
+        D_8031B760[i].xe6c = D_8031B760[i].season->xd8;
+        D_8031B760[i].xe64 = D_8031B760[i].season->xe0;
+        D_8031B760[i].xe60 = D_8031B760[i].season->xdc;
+        D_8031B760[i].xe68 = D_8031B760[i].season->xd4;
+        PAD(i)->layout = D_8031B760[i].season->xe4;
       }
       if (D_8026FF18 == 2 && PAD(1)->ghost != 0) {
-        D_8031B760[1].xe68 = TGR_PTR(unsigned char *, PAD(1)->ghost)[2];
-        D_8031B760[1].xe6c = TGR_PTR(unsigned char *, PAD(1)->ghost)[3];
-        D_8031B760[1].xe60 = TGR_PTR(unsigned char *, PAD(1)->ghost)[4];
-        D_8031B760[1].xe64 = TGR_PTR(unsigned char *, PAD(1)->ghost)[5];
-        PAD(1)->x25 = TGR_PTR(unsigned char *, PAD(1)->ghost)[6];
+        D_8031B760[1].xe68 = PAD(1)->ghost[2];
+        D_8031B760[1].xe6c = PAD(1)->ghost[3];
+        D_8031B760[1].xe60 = PAD(1)->ghost[4];
+        D_8031B760[1].xe64 = PAD(1)->ghost[5];
+        PAD(1)->layout = PAD(1)->ghost[6];
       } else {
         for (; i < D_8028B7F4; i++) {
           D_8031B760[i].xe6c = 1;
           D_8031B760[i].xe64 = 1;
           D_8031B760[i].xe60 = 2;
           D_8031B760[i].xe68 = 0;
-          PAD(i)->x25 = 0;
+          PAD(i)->layout = 0;
         }
       }
     }
@@ -656,19 +624,19 @@ void BrRaceTick(void)
         D_8031B760[i].x2064 = 1.0f;
         if (i < D_8026FF08) {
           p0 = &D_8031B760[i];
-          p0->xed8 = TGR_FA(BrCarCamStep);
+          p0->xed8 = BrCarCamStep;
           p1 = &D_8031B760[i];
           p1->colour[3] = 0;
         } else if (D_8026FF18 == 2) {
           p2 = &D_8031B760[i];
-          p2->xed8 = TGR_FA(BrCarCamStep);
+          p2->xed8 = BrCarCamStep;
           p3 = &D_8031B760[i];
           p3->colour[3] = 2;
           D_8031B760[i].x2064 = 0.375f;
         } else {
           BrCarPickKind(&D_8031B760[i]);
           p4 = &D_8031B760[i];
-          p4->xed8 = TGR_FA(BrCtlAi);
+          p4->xed8 = BrCtlAi;
           p5 = &D_8031B760[i];
           p5->colour[3] = 0;
         }
@@ -696,7 +664,7 @@ void BrRaceTick(void)
       }
     } else {
       for (i = D_8026FF08; i < D_8028B7F4; i++) {
-        BrEntPaintTexture(TGR_PTR(void *, (int)D_8031B760[i].model), D_8031B760[i].colour[0] >> 3,
+        BrEntPaintTexture(D_8031B760[i].model, D_8031B760[i].colour[0] >> 3,
                           D_8031B760[i].colour[1] >> 3, D_8031B760[i].colour[2] >> 3);
       }
     }
@@ -820,7 +788,7 @@ void BrRaceTick(void)
     D_8026FF5C = 1;
     for (i = 0; i < D_8028B7F0; i++) {
       D_803239A0[i].flags |= 1;
-      car = TGR_PTR(BrCar *, D_803239A0[i].car);
+      car = D_803239A0[i].car;
       if (car != 0 && car->slot < D_8026FF08) {
         if (D_8026FF18 == 1) {
           s = D_8028C800 - 1;
@@ -899,7 +867,7 @@ void BrRaceTick(void)
         if (D_8026FF18 == 2 && PAD(i)->rec[i] != 0) {
           tgr_print("# Format SB BitSize 24 Rows %d Columns 1\n", PAD(i)->recLen[i] >> 1);
           for (k50 = 0; k50 < PAD(i)->recLen[i]; k50 += 2) {
-            tgr_print("%.02x %.02x\n", TGR_PTR(unsigned char *, PAD(i)->rec[i])[k50], TGR_PTR(unsigned char *, PAD(i)->rec[i])[k50 + 1]);
+            tgr_print("%.02x %.02x\n", PAD(i)->rec[i][k50], PAD(i)->rec[i][k50 + 1]);
           }
           if (i == 0
               && (PAD(i)->recLen[i] < D_80270784 || D_80307F00[0] != D_8028B940
@@ -908,18 +876,18 @@ void BrRaceTick(void)
                          D_80270784, PAD(i)->recLen[i] < D_80270784, D_80307F00[0], D_8028B940,
                          D_80307F00[0] != D_8028B940, D_80270784, 8, D_80270784 < 9);
             D_80270784 = PAD(i)->recLen[i];
-            memcpy(D_80307F00, TGR_PTR(unsigned char *, PAD(i)->rec[i]), D_80270784);
-            D_8031B760[i].msgA = tgr_addr32("NEW RECORD!");
+            memcpy(D_80307F00, PAD(i)->rec[i], D_80270784);
+            D_8031B760[i].msgA = "NEW RECORD!";
             D_8031B760[i].msgATime = 1.0f;
             BrTimeFormat(D_8031B760[i].xfc0, D_8031B760[i].lapTime);
-            D_8031B760[i].msgB = tgr_addr32(D_8031B760[i].xfc0);
+            D_8031B760[i].msgB = D_8031B760[i].xfc0;
             D_8031B760[i].msgBTime = 1.0f;
             D_802707A8 = 1;
           }
           PAD(i)->rec[i] = 0;
         } else if (D_8026FF18 == 1) {
           for (k54 = 0; k54 < D_8026FF08; k54++) {
-            PAD(i)->recKeep[k54] = PAD(i)->recLen[k54];
+            PAD(i)->recMax[k54] = PAD(i)->recLen[k54];
           }
         }
       } else {
@@ -929,7 +897,7 @@ void BrRaceTick(void)
     if (running == 0) {
       if (D_8026FF18 == 1 && D_8026FF08 == 1 && D_8031B760[0].xfa4 == 0.0) {
         D_8027078C = 0;
-        D_8031B760[0].msgA = D_8031B760[1].msgA = tgr_addr32("%ryTIME UP!");
+        D_8031B760[0].msgA = D_8031B760[1].msgA = "%ryTIME UP!";
         D_8031B760[1].msgATime = 2.0f;
         D_8031B760[0].msgATime = D_8031B760[1].msgATime;
       } else {
@@ -957,7 +925,7 @@ draw:
   BrPerfMark(0, 0, 0, 200, 0xFF);
   BrClearList();
   for (i = 0; i < D_8028B7F4; i++) {
-    BrCarCamClearCut(TGR_PTR(void *, tgr_addr32(&D_8031B760[i])));
+    BrCarCamClearCut(&D_8031B760[i]);
   }
   for (i = 0; i < D_8028B7F0; i++) {
     BrGhostPlaybackStep(&D_803239A0[i]);
@@ -1099,7 +1067,7 @@ draw:
   BrSndNearestInvalidate();
   for (j = 0; j < D_8028AB0C; j++) {
     D_8028AAF0 = &D_8031B760[D_8031B2C8[j].car];
-    D_8028AAF4 = TGR_PTR(BrCarCam *, D_8028AAF0->cam);
+    D_8028AAF4 = D_8028AAF0->cam;
     if (PLANE->obj != 0 && PLANE->sent != 0) {
       br_vec3_from(&pl.x, OBJ(PLANE->obj)->m[3]);   /* copied by the offer */
       BrSndNearestOfferTrack(PLANE->obj, &pl, D_8028AAF4);
@@ -1108,7 +1076,7 @@ draw:
       br_vec3_from(&pl.x, OBJ((D_80315DF8 + i)->obj)->m[3]);
       BrSndNearestOfferDefault(PLANE->obj, &pl, D_8028AAF4);
     }
-    BrStub8022BA98(tgr_addr32(D_8028AAF4));
+    BrStub8022BA98(D_8028AAF4);
   }
   BrSndNearestCommit();
 #if TGR_REGION_JPN
@@ -1139,7 +1107,7 @@ draw:
   for (j = 0; j < D_8028AB0C; j++) {
     BrPerfMark(0, 0, 0, 0, 0xFF);
     D_8028AAF0 = &D_8031B760[D_8031B2C8[j].car];
-    D_8028AAF4 = TGR_PTR(BrCarCam *, D_8028AAF0->cam);
+    D_8028AAF4 = D_8028AAF0->cam;
     D_8028AAEC = j;
     BrGroundRay(0, 0, D_8028AAF4->mtx[3], D_8031B248, &D_8028AB00, D_8031B288, &D_8028AB04,
                   &D_8028AAF8, &D_8028AAFC);
@@ -1175,8 +1143,8 @@ draw:
       BrFrameTintSetup();
       BrPerfMark(0, 0x80, 0x80, 0x80, 0xFF);
       for (i = 0; i < D_8028B7F0; i++) {
-        if (D_803239A0[i].car != 0 && TGR_PTR(BrCar *, D_803239A0[i].car)->colour[3] != 2) {
-          BrCarDraw(TGR_PTR(BrCar *, D_803239A0[i].car), 0);
+        if (D_803239A0[i].car != 0 && D_803239A0[i].car->colour[3] != 2) {
+          BrCarDraw(D_803239A0[i].car, 0);
         }
       }
       BrPerfMark(0, 0x80, 0x80, 0, 0xFF);
@@ -1190,8 +1158,8 @@ draw:
       BrFrameTintSetup();
       BrPerfMark(0, 0x80, 0x80, 0x80, 0xFF);
       for (i = 0; i < D_8028B7F0; i++) {
-        if (D_803239A0[i].car != 0 && TGR_PTR(BrCar *, D_803239A0[i].car)->colour[3] != 2) {
-          BrCarDraw(TGR_PTR(BrCar *, D_803239A0[i].car), 0);
+        if (D_803239A0[i].car != 0 && D_803239A0[i].car->colour[3] != 2) {
+          BrCarDraw(D_803239A0[i].car, 0);
         }
       }
       BrPerfMark(0, 0x80, 0x80, 0, 0xFF);
@@ -1200,13 +1168,13 @@ draw:
     BrPerfMark(0, 0x80, 0x80, 0x80, 0xFF);
     for (i = 0; i < D_8028B7F0; i++) {
       if (D_803239A0[i].car != 0) {
-        BrCarDrawBody(TGR_PTR(BrCar *, D_803239A0[i].car));
+        BrCarDrawBody(D_803239A0[i].car);
       }
     }
     BrPerfMark(0, 0x80, 0x80, 0x80, 0xFF);
     for (i = 0; i < D_8028B7F0; i++) {
-      if (D_803239A0[i].car != 0 && TGR_PTR(BrCar *, D_803239A0[i].car)->colour[3] == 2) {
-        BrCarDraw(TGR_PTR(BrCar *, D_803239A0[i].car), 0);
+      if (D_803239A0[i].car != 0 && D_803239A0[i].car->colour[3] == 2) {
+        BrCarDraw(D_803239A0[i].car, 0);
       }
     }
     BrPerfMark(0, 0x80, 0x80, 0, 0xFF);
@@ -1230,7 +1198,7 @@ draw:
       mx = D_8031B2C8[j].x + ((D_8031B2C8[j].w - mw) >> 1);
       my = D_8031B2C8[j].y + D_8031B2C8[j].h / 16;
       saved = D_8028AAF4;
-      D_8028AAF4 = TGR_PTR(BrCarCam *, D_8028AAF0->cam = tgr_addr32(&D_8028AAF0->cam4));
+      D_8028AAF4 = D_8028AAF0->cam = &D_8028AAF0->cam4;
       BrViewportSet(mx, my, -mw, mh, 1);
       BrZBufferClearRect(mx, my, mw, mh);
       BrFrustumSet(D_8028AAF4, D_8028AAF4->fov, D_8028AAC8 * 0.2f, (float)mw, (float)mh);
@@ -1251,8 +1219,8 @@ draw:
         BrFrameTintSetup();
         BrPerfMark(0, 0x80, 0x80, 0x80, 0xFF);
         for (i = 0; i < D_8028B7F0; i++) {
-          if (D_803239A0[i].car != 0 && TGR_PTR(BrCar *, D_803239A0[i].car)->colour[3] != 2) {
-            BrCarDraw(TGR_PTR(BrCar *, D_803239A0[i].car), 0);
+          if (D_803239A0[i].car != 0 && D_803239A0[i].car->colour[3] != 2) {
+            BrCarDraw(D_803239A0[i].car, 0);
           }
         }
         BrPerfMark(0, 0x80, 0x80, 0, 0xFF);
@@ -1264,21 +1232,21 @@ draw:
         BrFrameTintSetup();
         BrPerfMark(0, 0x80, 0x80, 0x80, 0xFF);
         for (i = 0; i < D_8028B7F0; i++) {
-          if (D_803239A0[i].car != 0 && TGR_PTR(BrCar *, D_803239A0[i].car)->colour[3] != 2) {
-            BrCarDraw(TGR_PTR(BrCar *, D_803239A0[i].car), 0);
+          if (D_803239A0[i].car != 0 && D_803239A0[i].car->colour[3] != 2) {
+            BrCarDraw(D_803239A0[i].car, 0);
           }
         }
       }
       BrPerfMark(0, 0x80, 0x80, 0x80, 0xFF);
       for (i = 0; i < D_8028B7F0; i++) {
-        if (D_803239A0[i].car != 0 && TGR_PTR(BrCar *, D_803239A0[i].car)->colour[3] == 2) {
-          BrCarDraw(TGR_PTR(BrCar *, D_803239A0[i].car), 0);
+        if (D_803239A0[i].car != 0 && D_803239A0[i].car->colour[3] == 2) {
+          BrCarDraw(D_803239A0[i].car, 0);
         }
       }
       BrScreenFlashDraw();
       BrPerfMark(0, 0, 0x82, 0, 0xFF);
-      D_8028AAF0->cam = tgr_addr32(saved);
-      D_8028AAF4 = TGR_PTR(BrCarCam *, D_8028AAF0->cam);
+      D_8028AAF0->cam = saved;
+      D_8028AAF4 = D_8028AAF0->cam;
       BrViewportSet(D_8031B2C8[j].x, D_8031B2C8[j].y, D_8031B2C8[j].w, D_8031B2C8[j].h, 1);
       BrViewFrame(mx, my, mw, mh);
     }
@@ -1286,7 +1254,7 @@ draw:
       BrTextHighlightOff();
       BrTextAlignCentre();
       BrTextSetFont(40);
-      if (TGR_PTR(BrSeason *, D_8031B760[0].season)->round != 0) {
+      if (D_8031B760[0].season->round != 0) {
         BrTextPrint("%rySEASON WINNER!", 160, 210);
       } else {
         BrTextPrint("%ryCHAMPION!", 160, 210);
@@ -1316,7 +1284,7 @@ draw:
           if (&D_8028AAF0->cams[2] != D_8028AAF4) {
             BrStub8023870C();
           }
-        } else if (TGR_PTR(struct BrCarLink *, D_8028AAF0->link)->flags & 2) {
+        } else if (D_8028AAF0->link->flags & 2) {
           BrHudPositionDraw();
         }
       }
@@ -1347,7 +1315,7 @@ draw:
   /* input: skip the demo, pause, or the pause menu */
   if (D_8026FF10 != 0) {
     for (i = 0; i < D_8026FF08; i++) {
-      BrPadStickToButtons(tgr_addr32(PAD(i)));
+      BrPadStickToButtons(PAD(i));
       if (PAD(i)->pressed & 0x20) {
         BrPadConsume(PAD(i), 0x20);
         BrSfxFadeTo(1.0f, 0.2f);
@@ -1550,15 +1518,16 @@ draw:
   if (BrFadeIsOut() != 0 && BrFadeAtTarget() != 0) {
     for (i = 0; i < 4; i++) {
       for (kb4 = 0; kb4 < D_8026FF08; kb4++) {
-        PAD(i)->recKeep[kb4] = PAD(i)->recLen[kb4];
+        PAD(i)->recMax[kb4] = PAD(i)->recLen[kb4];
       }
     }
     D_802A49B0 = 0;
     for (kb8 = 0; kb8 < 6; kb8++) {
-      D_802A4920[kb8].x14 = 0;
-      D_802A4920[kb8].x10 = 0;
-      D_802A4920[kb8].x8 = 0;
-      D_802A4920[kb8].p = tgr_addr32(D_802A4A08);
+      D_802A4920[kb8].baseVol = 0;
+      D_802A4920[kb8].vol = 0;
+      D_802A4920[kb8].rate = 0;
+      D_802A4920[kb8].pos = (const signed char *)D_802A4A08;
+      D_802A4920[kb8].frac = 0;
     }
     D_8028AB10 = 0;
     if (D_802707CC != 0) {
@@ -1574,7 +1543,7 @@ draw:
             }
           }
           for (i = 0; i < D_8026FF08; i++) {
-            D_80315E48[i] = TGR_PTR(unsigned char *, PAD(i)->rec[D_80315E40]);
+            D_80315E48[i] = PAD(i)->rec[D_80315E40];
             D_80315E58[i] = PAD(i)->recLen[D_80315E40];
           }
           for (i = 0; i < D_8026FF08; i++) {
@@ -1590,7 +1559,7 @@ draw:
         BrScreenFlush2Layout1();
         D_8028A8AC = 0;
         if (D_8026FF18 == 5) {
-          if (TGR_PTR(BrSeason *, D_8031B760[0].season)->round != 0) {
+          if (D_8031B760[0].season->round != 0) {
           next_race:
             D_8026FF18 = 0;
             BrSeasonPickRace();

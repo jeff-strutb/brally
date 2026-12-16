@@ -3,44 +3,10 @@
  */
 #include "tgr/common.h"
 #include "tgr/car.h"
+#include "tgr/mixer.h"
 
 /* -- declarations -- */
 #include "tgr/track.h"
-typedef BrPathSeg BrRoute;          /* a route: a path segment (cartridge data) */
-typedef struct BrRaceEnt {      /* a race entity (0x78 bytes): the cars, then the rest */
-  BrVec3 pos;                   /* 0x00 */
-  BrVec3 posPrev;               /* 0x0C */
-  BrVec3 vel;                   /* 0x18 */
-  float x24;                    /* 0x24 */
-  TgrAddr route;               /* BrRoute * -- 0x28  its route and point on it */
-  int pt;                       /* 0x2C */
-  float raceTime;               /* 0x30 */
-  float x34;                    /* 0x34 */
-  float lapTime;                /* 0x38 */
-  float x3c;                    /* 0x3C */
-  int laps;                     /* 0x40 */
-  int x44;                      /* 0x44  laps completed on the route */
-  int x48;                      /* 0x48 */
-  int x4c;                      /* 0x4C */
-  float progress;               /* 0x50  distance run */
-  int rank;                     /* 0x54 */
-  char pad58[4];
-  unsigned char colour[3];      /* 0x5C */
-  char pad5f;
-  TgrAddr car;                   /* BrCar * -- 0x60  0 for an entity that is not a car */
-  int x64;                      /* 0x64  the car slot it stands for */
-  unsigned int flags;           /* 0x68  bit 0: held at the start, bit 1: finished */
-  char pad6c[0x74 - 0x6C];
-  int group;                    /* 0x74  which half of the field (0 or 1) */
-} BrRaceEnt;
-typedef struct BrRaceSnd {     /* a sound channel (0x18 bytes) */
-  TgrAddr p;  /* void * */
-  int x4;
-  long long x8;
-  int x10;
-  int x14;
-} BrRaceSnd;
-extern BrRaceSnd D_802A4920[6];         /* six sound channels */
 extern int D_8026FF08;                  /* players */
 extern int D_8026FF10;                  /* set: silence the channels and stop */
 extern int D_8026FF18;                  /* game mode */
@@ -49,15 +15,13 @@ extern float D_802A9D54;
 extern float D_802A9D58;
 #define D_80025C70 TGR_PTR(BrPathSeg *, D_80025C00.path)
 extern BrCar D_8031B760[];
-extern BrRoute *D_8028B824;             /* the path walk's route and point */
+extern BrPathSeg *D_8028B824;             /* the path walk's route and point */
 extern int D_8028B828;
 extern BrVec3 D_8031B750;               /* and position */
-void BrCtlAi(void *car);
 float BrVec3Length(BrVec3 *v);
-void BrPathWalk(BrRoute *route, int pt, float t, float step);
+void BrPathWalk(BrPathSeg *route, int pt, float t, float step);
 void BrVec3Sub(BrVec3 *pOut, BrVec3 *pA, BrVec3 *pB);
 void BrVec3ScaleBy(BrVec3 *v, float s);
-void BrRaceGateStep(BrRaceEnt *e);
 #define VEC3_COPY(d, s)                                                 \
 {                                                                       \
   float *_d = (float *)(d);                                             \
@@ -90,21 +54,21 @@ void BrGhostPlaybackStep(BrRaceEnt *e)
   unsigned int flags;
   void (*ctl)(BrCar *);
 
-  if (e->car != 0 && TGR_PTR(BrCar *, e->car)->xed8 == TGR_FA(BrCtlAi) && D_8026FF18 != 5) {
-    *TGR_PTR(unsigned int *, TGR_PTR(BrCar *, e->car)->pad) &= 0xF000000;
-    ((float *)TGR_PTR(unsigned int *, TGR_PTR(BrCar *, e->car)->pad))[8] = 0;
+  if (e->car != 0 && e->car->xed8 == BrCtlAi && D_8026FF18 != 5) {
+    e->car->pad->pressed &= 0xF000000;
+    e->car->pad->axis[2] = 0;
   }
   if (D_8026FF10 != 0) {
-    D_802A4920[0].x8 = 0;
-    D_802A4920[0].x14 = 0;
-    D_802A4920[1].x8 = 0;
-    D_802A4920[1].x14 = 0;
-    D_802A4920[2].x8 = 0;
-    D_802A4920[2].x14 = 0;
-    D_802A4920[3].x8 = 0;
-    D_802A4920[3].x14 = 0;
-    D_802A4920[4].x8 = 0;
-    D_802A4920[4].x14 = 0;
+    D_802A4920[0].rate = 0;
+    D_802A4920[0].baseVol = 0;
+    D_802A4920[1].rate = 0;
+    D_802A4920[1].baseVol = 0;
+    D_802A4920[2].rate = 0;
+    D_802A4920[2].baseVol = 0;
+    D_802A4920[3].rate = 0;
+    D_802A4920[3].baseVol = 0;
+    D_802A4920[4].rate = 0;
+    D_802A4920[4].baseVol = 0;
     return;
   }
   flags = e->flags;
@@ -113,73 +77,73 @@ void BrGhostPlaybackStep(BrRaceEnt *e)
       BrCar *car;
       void (*ctl)(BrCar *);
 
-      *TGR_PTR(unsigned int *, TGR_PTR(BrCar *, e->car)->pad) |= 0x40000;
-      TGR_PTR(BrCar *, e->car)->xe40 = 0;
-      VEC3_COPY(&TGR_PTR(BrCar *, e->car)->posPrev, TGR_PTR(BrCar *, e->car)->mtx0[3]);
-      car = TGR_PTR(BrCar *, e->car);
-      ctl = TGR_FN(void (*)(BrCar *), car->xed8);
+      e->car->pad->pressed |= 0x40000;
+      e->car->xe40 = 0;
+      VEC3_COPY(&e->car->posPrev, e->car->mtx0[3]);
+      car = e->car;
+      ctl = car->xed8;
       if (ctl != 0) {
         ctl(car);
       }
-      TGR_PTR(BrCar *, e->car)->xe40 = 0;
+      e->car->xe40 = 0;
     }
   } else if (flags & 2) {
     if (e->car != 0) {
-      if (D_8026FF18 != 0 || e->x64 < D_8026FF08) {
-        *TGR_PTR(unsigned int *, TGR_PTR(BrCar *, e->car)->pad) = 0xC0000;
-        ((signed char *)TGR_PTR(unsigned int *, TGR_PTR(BrCar *, e->car)->pad))[0x24] = -0x7F;
-        ((float *)TGR_PTR(unsigned int *, TGR_PTR(BrCar *, e->car)->pad))[8] = -1.0f;
+      if (D_8026FF18 != 0 || e->slot < D_8026FF08) {
+        e->car->pad->pressed = 0xC0000;
+        e->car->pad->steer = -0x7F;
+        e->car->pad->axis[2] = -1.0f;
       }
-      if (D_8026FF18 == 0 && e->x64 >= D_8026FF08) {
-        TGR_PTR(BrCar *, e->car)->colour[3] = 2;
-        TGR_PTR(BrCar *, e->car)->x2064 -= D_8028AAD8;
-        if (TGR_PTR(BrCar *, e->car)->x2064 < 0.0f) {
-          TGR_PTR(BrCar *, e->car)->x2064 = 0.0f;
+      if (D_8026FF18 == 0 && e->slot >= D_8026FF08) {
+        e->car->colour[3] = 2;
+        e->car->x2064 -= D_8028AAD8;
+        if (e->car->x2064 < 0.0f) {
+          e->car->x2064 = 0.0f;
         }
       }
-      VEC3_COPY(&TGR_PTR(BrCar *, e->car)->posPrev, TGR_PTR(BrCar *, e->car)->mtx0[3]);
-      car = TGR_PTR(BrCar *, e->car);
-      ctl = TGR_FN(void (*)(BrCar *), car->xed8);
+      VEC3_COPY(&e->car->posPrev, e->car->mtx0[3]);
+      car = e->car;
+      ctl = car->xed8;
       if (ctl != 0) {
         ctl(car);
       }
     }
   } else if (e->car != 0) {
-    if (TGR_PTR(BrCar *, e->car)->colour[3] == 2) {
-      TGR_PTR(BrCar *, e->car)->x2064 += D_8028AAD8 * D_802A9D54;
-      if (D_8026FF18 == 2 && e->x64 != 0) {
-        if (TGR_PTR(BrCar *, e->car)->x2064 > 0.375f) {
-          TGR_PTR(BrCar *, e->car)->x2064 = 0.375f;
+    if (e->car->colour[3] == 2) {
+      e->car->x2064 += D_8028AAD8 * D_802A9D54;
+      if (D_8026FF18 == 2 && e->slot != 0) {
+        if (e->car->x2064 > 0.375f) {
+          e->car->x2064 = 0.375f;
         }
-      } else if (TGR_PTR(BrCar *, e->car)->x2064 >= 1.0f) {
-        TGR_PTR(BrCar *, e->car)->x2064 = 1.0f;
-        TGR_PTR(BrCar *, e->car)->colour[3] = 0;
+      } else if (e->car->x2064 >= 1.0f) {
+        e->car->x2064 = 1.0f;
+        e->car->colour[3] = 0;
       }
     }
-    VEC3_COPY(&TGR_PTR(BrCar *, e->car)->posPrev, TGR_PTR(BrCar *, e->car)->mtx0[3]);
-    car = TGR_PTR(BrCar *, e->car);
-    ctl = TGR_FN(void (*)(BrCar *), car->xed8);
+    VEC3_COPY(&e->car->posPrev, e->car->mtx0[3]);
+    car = e->car;
+    ctl = car->xed8;
     if (ctl != 0) {
       ctl(car);
     }
-    TGR_PTR(BrCar *, e->car)->xfe4[1] += TGR_PTR(BrCar *, e->car)->xfe4[0] * D_8028AAD8;
+    e->car->xfe4[1] += e->car->xfe4[0] * D_8028AAD8;
   } else {
     float t;
 
     e->posPrev.x = e->pos.x;
     e->posPrev.y = e->pos.y;
     e->posPrev.z = e->pos.z;
-    t = D_80025C70->pt[0].dist * (e->x44 + 1) - e->progress;
-    t -= TGR_PTR(BrRoute *, e->route)->pt[e->pt + 1].dist;
-    t /= TGR_PTR(BrRoute *, e->route)->pt[e->pt].dist - TGR_PTR(BrRoute *, e->route)->pt[e->pt + 1].dist;
+    t = D_80025C70->pt[0].dist * (e->lapCount + 1) - e->progress;
+    t -= e->route->pt[e->pt + 1].dist;
+    t /= e->route->pt[e->pt].dist - e->route->pt[e->pt + 1].dist;
     if (D_8031B760[D_8026FF08 + e->group].link != 0) {
-      BrPathWalk(TGR_PTR(BrRoute *, e->route), e->pt, t, BrVec3Length(&D_8031B760[D_8026FF08 + e->group].velfd8) * D_8028AAD8);
+      BrPathWalk(e->route, e->pt, t, BrVec3Length(&D_8031B760[D_8026FF08 + e->group].velfd8) * D_8028AAD8);
       e->progress += BrVec3Length(&D_8031B760[D_8026FF08 + e->group].velfd8) * D_8028AAD8;
     } else {
-      BrPathWalk(TGR_PTR(BrRoute *, e->route), e->pt, t, 2.22f);
+      BrPathWalk(e->route, e->pt, t, 2.22f);
       e->progress = e->progress + D_802A9D58;
     }
-    e->route = tgr_addr32(D_8028B824);
+    e->route = D_8028B824;
     e->pt = D_8028B828;
     VEC3_COPY(&e->pos, &D_8031B750);
     BrVec3Sub(&e->vel, &e->pos, &e->posPrev);

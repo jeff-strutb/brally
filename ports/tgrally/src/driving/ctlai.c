@@ -3,6 +3,7 @@
 #include "tgr/common.h"
 #include "tgr/vec.h"
 #include "tgr/car.h"
+#include "tgr/pad.h"
 
 /* -- declarations -- */
 void BrCtlAiBody(BrCar *car);
@@ -38,31 +39,6 @@ void BrVec3Lerp(BrVec3 *pOut, BrVec3 *pA, BrVec3 *pB, float t);
 extern int D_8028B82C;                  /* gates crossed by BrPathGates */
 extern int D_8028B830;                  /* times it crossed gate 0 */
 int BrSegmentsOverlapXY(float *a, float *b, BrVec3 *c, BrVec3 *d);
-typedef struct BrCarEnt {       /* a race entity (0x78 bytes): the cars, then the rest */
-  BrVec3 pos;                   /* 0x00 */
-  BrVec3 prev;                  /* 0x0C */
-  char pad18[0x28 - 0x18];
-  TgrAddr seg;               /* BrPathSeg * -- 0x28  where it is on the path */
-  int pt;                       /* 0x2C */
-  float x30;
-  float x34;
-  float x38;
-  float speed;                  /* 0x3C  from the track's time table */
-  int laps;                     /* 0x40  times past gate 0 */
-  int laps2;                    /* 0x44 */
-  int gates;                    /* 0x48  gates passed */
-  int gates2;                   /* 0x4C */
-  float dist;                   /* 0x50  start distance along the path */
-  int x54;
-  char pad58[0x5C - 0x58];
-  unsigned char rgb[3];         /* 0x5C */
-  TgrAddr car;                   /* BrCar * -- 0x60  0 for an entity that is not a car */
-  int index;                    /* 0x64 */
-  unsigned int flags;           /* 0x68 */
-  char pad6c[0x74 - 0x6C];
-  int x74;                      /* 0x74  1 for the entities after the thirteen others */
-} BrCarEnt;
-extern BrCarEnt D_803239A0[];
 typedef struct BrTimeLimit {    /* 0x1C bytes */
   float secs;
   char pad04[0x18];
@@ -201,7 +177,7 @@ void BrCarGridStart(BrCar *car)
       k = 0;
     }
     car->xfa4 = D_80271D1C[D_8028B940]->limit[car->xe34][k].secs;
-    car->xf5c = D_80025C00.path;
+    car->xf5c = TGR_PTR(BrPathSeg *, D_80025C00.path);
     car->xf60 = 0;
     BrVec3Direction((BrVec3 *)&car->xf64, BRV(&TGR_PTR(BrPathSeg *, D_80025C00.path)->pt[0].pos), BRV(&TGR_PTR(BrPathSeg *, D_80025C00.path)->pt[1].pos));
   } else {
@@ -257,7 +233,7 @@ void BrCarGridStart(BrCar *car)
  * prev copy's y and z issue ahead of x) and the point read through its
  * address, which keeps the block open to k so the point's address takes v1. */
 /* @implements 0x802291F8 tgr BrCarEntInit */
-void BrCarEntInit(BrCarEnt *e)
+void BrCarEntInit(BrRaceEnt *e)
 {
   int n;
   short k;
@@ -267,29 +243,29 @@ void BrCarEntInit(BrCarEnt *e)
   case 1: n = 2; break;
   case 0: n = D_8026FF08; break;
   }
-  e->index = e - D_803239A0;
-  e->rgb[0] = D_8028B904[e->index][0];
-  e->rgb[1] = D_8028B904[e->index][1];
-  e->rgb[2] = D_8028B904[e->index][2];
+  e->slot = e - D_803239A0;
+  e->colour[0] = D_8028B904[e->slot][0];
+  e->colour[1] = D_8028B904[e->slot][1];
+  e->colour[2] = D_8028B904[e->slot][2];
   e->flags = 0;
-  if (e->index < D_8026FF08 + 13) {
-    e->x74 = 0;
+  if (e->slot < D_8026FF08 + 13) {
+    e->group = 0;
   } else {
-    e->x74 = 1;
+    e->group = 1;
   }
-  if (e->index < n) {
-    e->car = tgr_addr32(&D_8031B760[e->index]);
-    TGR_PTR(BrCar *, e->car)->link = tgr_addr32((struct BrCarLink *)e);
+  if (e->slot < n) {
+    e->car = &D_8031B760[e->slot];
+    e->car->link = e;
   } else {
     e->car = 0;
-    if (e->x74 == 1) {
-      e->dist = (e->index - D_8026FF08) * 600 - 7760;
+    if (e->group == 1) {
+      e->progress = (e->slot - D_8026FF08) * 600 - 7760;
     } else if (D_8028B940 == 2 || D_8028B940 == 7) {
-      e->dist = e->index * 520;
+      e->progress = e->slot * 520;
     } else {
-      e->dist = e->index * 550;
+      e->progress = e->slot * 550;
     }
-    BrPathGates(D_80025C70, e->dist);
+    BrPathGates(D_80025C70, e->progress);
 #if TGR_REGION_JPN
     VEC3_COPY(&e->pos, &D_8031B750);
 #else
@@ -297,30 +273,30 @@ void BrCarEntInit(BrCarEnt *e)
     e->pos.y = D_8031B750.y;
     e->pos.z = D_8031B750.z;
 #endif
-    e->seg = tgr_addr32(D_8028B824);
+    e->route = D_8028B824;
     e->pt = D_8028B828;
-    e->gates = e->gates2 = D_8028B82C;
-    e->laps = e->laps2 = D_8028B830;
+    e->gateMax = e->gate = D_8028B82C;
+    e->laps = e->lapCount = D_8028B830;
 #if TGR_REGION_JPN
-    VEC3_COPY(&e->prev, &e->pos);
-    e->x30 = 0.0f;
-    e->x38 = 0.0f;
-    e->x34 = 0.0f;
+    VEC3_COPY(&e->posPrev, &e->pos);
+    e->raceTime = 0.0f;
+    e->lapTime = 0.0f;
+    e->bestLap = 0.0f;
 #else
-    tgr_print("Initial lap.gate for %d(%d): %d.%d (dist=%f)\n", e->index, e->x74, e->laps, e->gates, e->dist);
-    e->prev.x = e->pos.x;
-    e->x30 = 0.0f;
-    e->x38 = 0.0f;
-    e->x34 = 0.0f;
-    e->prev.y = e->pos.y;
-    e->prev.z = e->pos.z;
+    tgr_print("Initial lap.gate for %d(%d): %d.%d (dist=%f)\n", e->slot, e->group, e->laps, e->gateMax, e->progress);
+    e->posPrev.x = e->pos.x;
+    e->raceTime = 0.0f;
+    e->lapTime = 0.0f;
+    e->bestLap = 0.0f;
+    e->posPrev.y = e->pos.y;
+    e->posPrev.z = e->pos.z;
 #endif
     k = D_8028C800 - 1;
     if (k > 2 || k < 0) {
       k = 0;
     }
-    e->speed = D_80271D1C[D_8028B940]->limit[D_8031B760[0].xe34][k].secs;
-    e->x54 = D_8028B7F0 - e->index - 1;
+    e->timeLeft = D_80271D1C[D_8028B940]->limit[D_8031B760[0].xe34][k].secs;
+    e->rank = D_8028B7F0 - e->slot - 1;
   }
 }
 
@@ -533,17 +509,17 @@ void BrCarLineFit(BrCar *car)
   float t2;
   float t3;
 
-  len = (TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].dist - (TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60 + 1].dist;
-  BrVec3Sub(&a, BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].left), BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].pos));
-  BrVec3Sub(&b, BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60 + 1].left), BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60 + 1].pos));
+  len = (car->xf5c)->pt[car->xf60].dist - (car->xf5c)->pt[car->xf60 + 1].dist;
+  BrVec3Sub(&a, BRV(&(car->xf5c)->pt[car->xf60].left), BRV(&(car->xf5c)->pt[car->xf60].pos));
+  BrVec3Sub(&b, BRV(&(car->xf5c)->pt[car->xf60 + 1].left), BRV(&(car->xf5c)->pt[car->xf60 + 1].pos));
   BrVec3Midpoint(&b, &a, &b);
   a.x = -b.y;
   a.y = b.x;
   a.z = 0.0f;
-  BrVec3Midpoint(&b, BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].pos), BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60 + 1].pos));
+  BrVec3Midpoint(&b, BRV(&(car->xf5c)->pt[car->xf60].pos), BRV(&(car->xf5c)->pt[car->xf60 + 1].pos));
   BrVec3Sub(&b, (BrVec3 *)car->mtx0[3], &b);
   if (BrVec3Dot(&a, &b) < 0.0f) {
-    seg1 = TGR_PTR(BrPathSeg *, car->xf5c);
+    seg1 = car->xf5c;
     i1 = car->xf60;
     seg2 = seg1;
     if (i1 + 1 == (short)seg1->count) {
@@ -558,9 +534,9 @@ void BrCarLineFit(BrCar *car)
       i2 = i1 + 1;
     }
   } else {
-    seg1 = TGR_PTR(BrPathSeg *, car->xf5c);
+    seg1 = car->xf5c;
     i1 = car->xf60 - 1;
-    seg2 = TGR_PTR(BrPathSeg *, car->xf5c);
+    seg2 = car->xf5c;
     i2 = car->xf60;
   }
   BrVec3Direction(&a, BRV(&seg1->pt[i1].pos), BRV(&seg1->pt[i1 + 1].pos));
@@ -660,17 +636,17 @@ void BrCtlAiBody(BrCar *car)
   float rel[3];
   short w;
 
-  if (!(TGR_PTR(struct BrCarLink *, car->link)->flags & 1)) {
-    if (*TGR_PTR(unsigned int *, car->pad) & 0x2000000) {
+  if (!(car->link->flags & 1)) {
+    if (car->pad->pressed & 0x2000000) {
       car->xf48 = 1;
       BrCarCamPlaceChase(car);
     }
     BrPerfMark(0, 0xFF, 0xFF, 0xFF, 0xFF);
-    seg = TGR_PTR(BrPathSeg *, car->xf5c);
+    seg = car->xf5c;
     i = car->xf60;
     t = BrVec3Length(&car->velfd8) * 3.0f + 20.0f;
     {
-      BrVec3 *p = BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].pos);   /* cartridge data */
+      BrVec3 *p = BRV(&(car->xf5c)->pt[car->xf60].pos);   /* cartridge data */
 
       target.x = p->x;
       target.y = p->y;
@@ -696,7 +672,7 @@ void BrCtlAiBody(BrCar *car)
     target.x = seg->pt[i].pos.x;
     target.y = seg->pt[i].pos.y;
     target.z = seg->pt[i].pos.z;
-    if (BrAiScanCorridor(car, 0, car->xf60, TGR_PTR(BrPathSeg *, car->xf5c)) != 0) {
+    if (BrAiScanCorridor(car, 0, car->xf60, car->xf5c) != 0) {
       BrVec3Midpoint(&D_8031B730, &D_8031B730, &D_8031B740);
       if (car->aim.x != 0.0f || car->aim.y != 0.0f || car->aim.z != 0.0f) {
         BrVec3Lerp(&car->aim, &car->aim, &D_8031B730, 0.5f + D_8028AAD8);
@@ -714,17 +690,17 @@ void BrCtlAiBody(BrCar *car)
     BrVec3Cross(&dead, &aimDir, &upCrossAim);
     lat = BrVec3Dot((BrVec3 *)car->mtx0[1], &aimDir);
     car->x1ddc = BrVec3Dot((BrVec3 *)car->mtx0[0], &aimDir);
-    *TGR_PTR(unsigned int *, car->pad) |= 0x10000;
+    car->pad->pressed |= 0x10000;
 
-    BrVec3Direction(&car->lineDir, BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].pos),
-                    BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60 + 1].pos));
-    BrVec3Sub(&car->lineSide, BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].left),
-              BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].right));
+    BrVec3Direction(&car->lineDir, BRV(&(car->xf5c)->pt[car->xf60].pos),
+                    BRV(&(car->xf5c)->pt[car->xf60 + 1].pos));
+    BrVec3Sub(&car->lineSide, BRV(&(car->xf5c)->pt[car->xf60].left),
+              BRV(&(car->xf5c)->pt[car->xf60].right));
     BrVec3Cross(&car->lineUp, &car->lineDir, &car->lineSide);
     BrVec3Normalise(&car->lineUp);
     BrVec3Cross(&car->lineSide, &car->lineUp, &car->lineDir);
     BrVec3Normalise(&car->lineSide);
-    BrVec3Sub(&car->lineRel, (BrVec3 *)car->mtx0[3], BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].pos));
+    BrVec3Sub(&car->lineRel, (BrVec3 *)car->mtx0[3], BRV(&(car->xf5c)->pt[car->xf60].pos));
     BrVec3MulAddTo(&car->lineRel, &car->velfd8, 0.4f);
     offset = BrVec3Dot(&car->lineSide, &car->lineRel);
     mag = 0.0f;
@@ -736,7 +712,7 @@ void BrCtlAiBody(BrCar *car)
     } else {
       absOffset = offset;
     }
-    BrVec3Sub(&edge, BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].left), BRV(&(TGR_PTR(BrPathSeg *, car->xf5c))->pt[car->xf60].pos));
+    BrVec3Sub(&edge, BRV(&(car->xf5c)->pt[car->xf60].left), BRV(&(car->xf5c)->pt[car->xf60].pos));
     halfWidth = BrVec3Dot(&car->lineSide, &edge);
     if (halfWidth > 5.0f) {
       limit = halfWidth - 3.0f;
@@ -809,7 +785,7 @@ void BrCtlAiBody(BrCar *car)
           mag = 0.4f;
         } else if (i != 0 || sFwd != 0) {
           if (i == 0 && sVel == 0) {
-            *TGR_PTR(unsigned int *, car->pad) &= ~0x10000;
+            car->pad->pressed &= ~0x10000;
           } else if (i == sFwd) {
             if (i == 1) {
               D_8028B808 = 1;
@@ -819,9 +795,9 @@ void BrCtlAiBody(BrCar *car)
               D_8028B80C = 1;
             }
             mag = 0.5;
-            *TGR_PTR(unsigned int *, car->pad) &= ~0x10000;
+            car->pad->pressed &= ~0x10000;
           } else if (i == 0 || i + sVel != 0) {
-            *TGR_PTR(unsigned int *, car->pad) &= ~0x10000;
+            car->pad->pressed &= ~0x10000;
           }
         }
       }
@@ -841,13 +817,13 @@ void BrCtlAiBody(BrCar *car)
       }
       if (q > (level + 1) * 6.0f) {
         scale = 2.0f;
-        *TGR_PTR(unsigned int *, car->pad) &= ~0x10000;
-        *TGR_PTR(unsigned int *, car->pad) |= 0x40000;
+        car->pad->pressed &= ~0x10000;
+        car->pad->pressed |= 0x40000;
         break;
       }
       if (q > (level + 1) * 4.5f) {
         scale = 2.0f;
-        *TGR_PTR(unsigned int *, car->pad) &= ~0x10000;
+        car->pad->pressed &= ~0x10000;
         break;
       }
       if (q > (level + 1) * 3.0f) {
@@ -858,11 +834,11 @@ void BrCtlAiBody(BrCar *car)
     if (BrVec3Length(&car->velfd8) > 10.0f) {
       lat = lat * scale;
       if (lat > 1.0f) {
-        *TGR_PTR(unsigned int *, car->pad) &= ~0x10000;
+        car->pad->pressed &= ~0x10000;
         lat = 1.0f;
       } else if (lat < -1.0f) {
         lat = -1.0f;
-        *TGR_PTR(unsigned int *, car->pad) &= ~0x10000;
+        car->pad->pressed &= ~0x10000;
       }
     }
     if (mag < 0.01f) {
@@ -908,10 +884,10 @@ void BrCtlAiBody(BrCar *car)
         goto reverse;
       }
       if (velFwd < -1.0f) {
-        *TGR_PTR(unsigned int *, car->pad) |= 0x40000;
+        car->pad->pressed |= 0x40000;
       } else {
       forward:
-        ((float *)TGR_PTR(unsigned int *, car->pad))[8] = -lat;
+        car->pad->axis[2] = -lat;
         if (++car->xe70[3] > 30 && speed < 1.0f) {
           car->xe70[1] = 60;
           car->xe70[2] = 0;
@@ -924,21 +900,21 @@ void BrCtlAiBody(BrCar *car)
         goto forward;
       }
       if (velFwd > 1.0f) {
-        *TGR_PTR(unsigned int *, car->pad) |= 0x40000;
+        car->pad->pressed |= 0x40000;
       } else {
       reverse:
-        *TGR_PTR(unsigned int *, car->pad) |= 0x10000;
+        car->pad->pressed |= 0x10000;
         if (lat < 0.0f) {
-          ((float *)TGR_PTR(unsigned int *, car->pad))[8] = -1.0f;
+          car->pad->axis[2] = -1.0f;
         } else {
-          ((float *)TGR_PTR(unsigned int *, car->pad))[8] = 1.0f;
+          car->pad->axis[2] = 1.0f;
         }
-        *TGR_PTR(unsigned int *, car->pad) |= 0x20000;
+        car->pad->pressed |= 0x20000;
         if (car->xe70[2] > 150) {
           if (car->xe70[2] > 270) {
             car->xe70[2] = 30;
           } else {
-            ((float *)TGR_PTR(unsigned int *, car->pad))[8] *= -1.0;
+            car->pad->axis[2] *= -1.0;
           }
         }
         if (++car->xe70[2] > 30 && speed < 1.0f) {
@@ -953,7 +929,7 @@ void BrCtlAiBody(BrCar *car)
     best = 90.0f;
     add = 0.0f;
     for (level = 0; level < D_8028B7F0; level++) {
-      other = TGR_PTR(BrCar *, D_803239A0[level].car);
+      other = D_803239A0[level].car;
       if (other != 0 && other != car) {
         lap = TGR_PTR(BrPathSeg *, D_80025C00.path)->pt[0].dist;
         d = other->xfa8 - car->xfa8;
@@ -1009,9 +985,9 @@ void BrCtlAiBody(BrCar *car)
       }
       if (D_8026FF18 == 0) {
 #if TGR_REGION_EUR
-        BrVec3ScaleBy(&car->st.vel, D_8028B9F0[D_8031C5BC->b4][D_8031C5BC->b5][TGR_PTR(struct BrCarLink *, car->link)->x74] * 0.9988f);
+        BrVec3ScaleBy(&car->st.vel, D_8028B9F0[D_8031C5BC->b4][D_8031C5BC->b5][car->link->group] * 0.9988f);
 #else
-        BrVec3ScaleBy(&car->st.vel, D_8028B9F0[D_8031C5BC->b4][D_8031C5BC->b5][TGR_PTR(struct BrCarLink *, car->link)->x74]);
+        BrVec3ScaleBy(&car->st.vel, D_8028B9F0[D_8031C5BC->b4][D_8031C5BC->b5][car->link->group]);
 #endif
       } else if (D_8026FF18 == 1) {
         w = D_8028C800 - 1;

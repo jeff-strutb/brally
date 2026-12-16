@@ -27,12 +27,6 @@ extern float D_803634D0[3];             /* the wind: every particle drifts with 
 extern int D_8028AA80;                  /* race-kind flags (BrRaceSetKind) */
 extern int D_8028AA84;
 extern int D_8028AA8C;
-typedef struct BrWeatherObj {           /* 0x78 bytes */
-    char pad00[0x60];
-    int x60;                            /* 0x60  its emitter, 0 for none */
-    char pad64[0x78 - 0x64];
-} BrWeatherObj;
-extern BrWeatherObj D_803239A0[];
 extern int D_8028B7F0;                  /* entries in D_803239A0 */
 void BrCarSmokeEmit(BrCar *car);
 void BrSkidStep(BrCar *);
@@ -326,7 +320,7 @@ void BrSkidDraw(void)
       gSPTexture(_g, 0xffff, 0xffff, 0, 0, 1);
     }
     for (i = 0; i < D_8028B7F0; i++) {
-      if ((car = TGR_PTR(char *, D_803239A0[i].x60)) == 0) {
+      if ((car = (char *)D_803239A0[i].car) == 0) {
         continue;
       }
       gSPMatrix(D_8028A858++, (Mtx *)(car + 0x1D88), 6);
@@ -394,7 +388,7 @@ void BrSkidAge(void)
     return;
   }
   for (i = 0; i < D_8028B7F0; i++) {
-    if ((car = TGR_PTR(BrCar *, D_803239A0[i].x60)) == 0) {
+    if ((car = D_803239A0[i].car) == 0) {
       continue;
     }
     dx = (short)(int)((car->pos1d78.x - car->mtx0[3][0]) * 127.0f);   /* the N64 truncates to a word and keeps its low half (it wraps) */
@@ -750,7 +744,7 @@ void BrParticleFrame(void)
 {
   extern int D_8028C840;
   int i;
-  BrWeatherObj *o;
+  BrRaceEnt *o;
 
   if (D_8028C840 == 0) {
     BrParticleReset();
@@ -759,23 +753,23 @@ void BrParticleFrame(void)
   if (D_8028AA84 != 0) {
     BrParticleStep();
     for (i = 0, o = D_803239A0; i < D_8028B7F0; i++, o++) {
-      if (o->x60 != 0) {
-        BrCarSmokeEmit(TGR_PTR(BrCar *, o->x60));
-        BrSkidStep(TGR_PTR(BrCar *, o->x60));
+      if (o->car != 0) {
+        BrCarSmokeEmit(o->car);
+        BrSkidStep(o->car);
       }
     }
   } else if (D_8028AA80 == 0 && D_8028AA8C == 0) {
     BrParticleFallStep();
     for (i = 0, o = D_803239A0; i < D_8028B7F0; i++, o++) {
-      if (o->x60 != 0) {
-        BrWheelSprayEmit(TGR_PTR(BrCar *, o->x60));
-        BrSkidStep(TGR_PTR(BrCar *, o->x60));
+      if (o->car != 0) {
+        BrWheelSprayEmit(o->car);
+        BrSkidStep(o->car);
       }
     }
   } else {
     for (i = 0, o = D_803239A0; i < D_8028B7F0; i++, o++) {
-      if (o->x60 != 0) {
-        BrSkidStep(TGR_PTR(BrCar *, o->x60));
+      if (o->car != 0) {
+        BrSkidStep(o->car);
       }
     }
   }

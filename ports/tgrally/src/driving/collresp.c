@@ -1059,12 +1059,6 @@ int BrObbOverlap(float *m, float *t, float *a, float *b)
 }
 
 /* -- declarations: BrCarCarCollide -- */
-typedef struct BrWeatherObj {           /* 0x78 bytes */
-  char pad00[0x60];
-  TgrAddr car;                           /* BrCar * -- 0x60 */
-  char pad64[0x78 - 0x64];
-} BrWeatherObj;
-extern BrWeatherObj D_803239A0[];
 extern int D_8028B7F0;                  /* entries in D_803239A0 */
 void BrMat3FromMat4T(float out[3][3], float m[4][4]);
 void BrMat3FromMat4(float out[3][3], float m[4][4]);
@@ -1108,12 +1102,12 @@ void BrCarCarCollide(void)
   float imp[3];
 
   for (i = 0; i < D_8028B7F0; i++) {
-    if (D_803239A0[i].car != 0 && TGR_PTR(BrCar *, D_803239A0[i].car)->colour[3] != 2) {
-      TGR_PTR(BrCar *, D_803239A0[i].car)->hitAge++;
-      pa = &TGR_PTR(BrCar *, D_803239A0[i].car)->st;
+    if (D_803239A0[i].car != 0 && D_803239A0[i].car->colour[3] != 2) {
+      D_803239A0[i].car->hitAge++;
+      pa = &D_803239A0[i].car->st;
       for (j = i + 1; j < D_8028B7F0; j++) {
-        if (D_803239A0[j].car != 0 && TGR_PTR(BrCar *, D_803239A0[j].car)->colour[3] != 2) {
-          pb = &TGR_PTR(BrCar *, D_803239A0[j].car)->st;
+        if (D_803239A0[j].car != 0 && D_803239A0[j].car->colour[3] != 2) {
+          pb = &D_803239A0[j].car->st;
           d.x = pa->pos.x - pb->pos.x;
           d.y = pa->pos.y - pb->pos.y;
           d.z = pa->pos.z - pb->pos.z;
@@ -1121,8 +1115,8 @@ void BrCarCarCollide(void)
             float ext[3] = { 2.5f, 1.0f, 1.0f };
             float x;
 
-            BrMat3FromMat4T(mB, TGR_PTR(BrCar *, D_803239A0[j].car)->stMtx);
-            BrMat3FromMat4(mA, TGR_PTR(BrCar *, D_803239A0[i].car)->stMtx);
+            BrMat3FromMat4T(mB, D_803239A0[j].car->stMtx);
+            BrMat3FromMat4(mA, D_803239A0[i].car->stMtx);
             BrMat3Mul(mR, mB, mA);
             dd[0] = pa->pos.x - pb->pos.x;
             dd[1] = pa->pos.y - pb->pos.y;
@@ -1148,48 +1142,48 @@ void BrCarCarCollide(void)
             if (x > 27.0f) {
               x = 27.0f;
             }
-            if (TGR_PTR(BrCar *, D_803239A0[i].car)->hitAge > 40) {
-              TGR_PTR(BrCar *, D_803239A0[j].car)->sndHitA = TGR_PTR(BrCar *, D_803239A0[i].car)->sndHitA = tgr_f2u(127.0f * x / 27.0f + 128.0f);
+            if (D_803239A0[i].car->hitAge > 40) {
+              D_803239A0[j].car->sndHitA = D_803239A0[i].car->sndHitA = tgr_f2u(127.0f * x / 27.0f + 128.0f);
             }
-            TGR_PTR(BrCar *, D_803239A0[i].car)->hitAge = 0;
+            D_803239A0[i].car->hitAge = 0;
             sd[0] = d.x * -1.0f;
             sd[1] = d.y * -1.0f;
             sd[2] = d.z * -1.0f;
             t[0] = sd[0] * 2.5f;
             t[1] = sd[1] * 2.5f;
             t[2] = sd[2] * 2.5f;
-            BrMat4RotateVec(dd, TGR_PTR(BrCar *, D_803239A0[i].car)->stMtx, t);
+            BrMat4RotateVec(dd, D_803239A0[i].car->stMtx, t);
             pa->vel.x = pa->vel.x - imp[0];
             pa->vel.y = pa->vel.y - imp[1];
             pa->vel.z = pa->vel.z - imp[2];
-            memcpy(&TGR_PTR(BrCar *, D_803239A0[i].car)->stB, &TGR_PTR(BrCar *, D_803239A0[i].car)->st, sizeof(BrRbState));
-            BrCrImpulseSolve((BrTipBody *)((char *)TGR_PTR(BrCar *, D_803239A0[i].car) + 0x148), dd, &d.x, 0, 0.45f);
-            memcpy(&TGR_PTR(BrCar *, D_803239A0[i].car)->st, &TGR_PTR(BrCar *, D_803239A0[i].car)->stB, sizeof(BrRbState));
-            TGR_PTR(BrCar *, D_803239A0[i].car)->stB.vel.x = TGR_PTR(BrCar *, D_803239A0[i].car)->stB.vel.x + imp[0];
-            TGR_PTR(BrCar *, D_803239A0[i].car)->stB.vel.y = TGR_PTR(BrCar *, D_803239A0[i].car)->stB.vel.y + imp[1];
-            TGR_PTR(BrCar *, D_803239A0[i].car)->stB.vel.z = TGR_PTR(BrCar *, D_803239A0[i].car)->stB.vel.z + imp[2];
-            TGR_PTR(BrCar *, D_803239A0[i].car)->stA.vel.x = TGR_PTR(BrCar *, D_803239A0[i].car)->stB.vel.x;
-            TGR_PTR(BrCar *, D_803239A0[i].car)->stA.vel.y = TGR_PTR(BrCar *, D_803239A0[i].car)->stB.vel.y;
-            TGR_PTR(BrCar *, D_803239A0[i].car)->stA.vel.z = TGR_PTR(BrCar *, D_803239A0[i].car)->stB.vel.z;
+            memcpy(&D_803239A0[i].car->stB, &D_803239A0[i].car->st, sizeof(BrRbState));
+            BrCrImpulseSolve((BrTipBody *)((char *)D_803239A0[i].car + 0x148), dd, &d.x, 0, 0.45f);
+            memcpy(&D_803239A0[i].car->st, &D_803239A0[i].car->stB, sizeof(BrRbState));
+            D_803239A0[i].car->stB.vel.x = D_803239A0[i].car->stB.vel.x + imp[0];
+            D_803239A0[i].car->stB.vel.y = D_803239A0[i].car->stB.vel.y + imp[1];
+            D_803239A0[i].car->stB.vel.z = D_803239A0[i].car->stB.vel.z + imp[2];
+            D_803239A0[i].car->stA.vel.x = D_803239A0[i].car->stB.vel.x;
+            D_803239A0[i].car->stA.vel.y = D_803239A0[i].car->stB.vel.y;
+            D_803239A0[i].car->stA.vel.z = D_803239A0[i].car->stB.vel.z;
             pa->vel.x = imp[0] + pa->vel.x;
             pa->vel.y = imp[1] + pa->vel.y;
             pa->vel.z = imp[2] + pa->vel.z;
             t[0] = d.x * 2.5f;
             t[1] = d.y * 2.5f;
             t[2] = d.z * 2.5f;
-            BrMat4RotateVec(dd, TGR_PTR(BrCar *, D_803239A0[j].car)->stMtx, t);
+            BrMat4RotateVec(dd, D_803239A0[j].car->stMtx, t);
             pb->vel.x = pb->vel.x - imp[0];
             pb->vel.y = pb->vel.y - imp[1];
             pb->vel.z = pb->vel.z - imp[2];
-            memcpy(&TGR_PTR(BrCar *, D_803239A0[j].car)->stB, &TGR_PTR(BrCar *, D_803239A0[j].car)->st, sizeof(BrRbState));
-            BrCrImpulseSolve((BrTipBody *)((char *)TGR_PTR(BrCar *, D_803239A0[j].car) + 0x148), dd, sd, 0, 0.45f);
-            memcpy(&TGR_PTR(BrCar *, D_803239A0[j].car)->st, &TGR_PTR(BrCar *, D_803239A0[j].car)->stB, sizeof(BrRbState));
-            TGR_PTR(BrCar *, D_803239A0[j].car)->stB.vel.x = TGR_PTR(BrCar *, D_803239A0[j].car)->stB.vel.x + imp[0];
-            TGR_PTR(BrCar *, D_803239A0[j].car)->stB.vel.y = TGR_PTR(BrCar *, D_803239A0[j].car)->stB.vel.y + imp[1];
-            TGR_PTR(BrCar *, D_803239A0[j].car)->stB.vel.z = TGR_PTR(BrCar *, D_803239A0[j].car)->stB.vel.z + imp[2];
-            TGR_PTR(BrCar *, D_803239A0[j].car)->stA.vel.x = TGR_PTR(BrCar *, D_803239A0[j].car)->stB.vel.x;
-            TGR_PTR(BrCar *, D_803239A0[j].car)->stA.vel.y = TGR_PTR(BrCar *, D_803239A0[j].car)->stB.vel.y;
-            TGR_PTR(BrCar *, D_803239A0[j].car)->stA.vel.z = TGR_PTR(BrCar *, D_803239A0[j].car)->stB.vel.z;
+            memcpy(&D_803239A0[j].car->stB, &D_803239A0[j].car->st, sizeof(BrRbState));
+            BrCrImpulseSolve((BrTipBody *)((char *)D_803239A0[j].car + 0x148), dd, sd, 0, 0.45f);
+            memcpy(&D_803239A0[j].car->st, &D_803239A0[j].car->stB, sizeof(BrRbState));
+            D_803239A0[j].car->stB.vel.x = D_803239A0[j].car->stB.vel.x + imp[0];
+            D_803239A0[j].car->stB.vel.y = D_803239A0[j].car->stB.vel.y + imp[1];
+            D_803239A0[j].car->stB.vel.z = D_803239A0[j].car->stB.vel.z + imp[2];
+            D_803239A0[j].car->stA.vel.x = D_803239A0[j].car->stB.vel.x;
+            D_803239A0[j].car->stA.vel.y = D_803239A0[j].car->stB.vel.y;
+            D_803239A0[j].car->stA.vel.z = D_803239A0[j].car->stB.vel.z;
             pb->vel.x = imp[0] + pb->vel.x;
             pb->vel.y = imp[1] + pb->vel.y;
             pb->vel.z = imp[2] + pb->vel.z;

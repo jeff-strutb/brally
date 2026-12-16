@@ -29,7 +29,7 @@ extern char D_803D5F88[];
 void BrEntRefreshColour(BrCar *car)
 {
 #if !TGR_REGION_JPN
-  BrEntPaintTexture(TGR_PTR(BrCarModel *, car->model), car->colour[0] >> 3, car->colour[1] >> 3,
+  BrEntPaintTexture(car->model, car->colour[0] >> 3, car->colour[1] >> 3,
                     car->colour[2] >> 3);
 #endif
   BrCarPhysInit(car);
@@ -44,7 +44,7 @@ void BrEntLoadRecord(BrCar *car, int slot, int kind)
   BrCarModelInstall(slot, kind, 0);
   BrEntSetRecord(car, slot);
 #if TGR_REGION_JPN
-  BrCarColourFromModel(car, TGR_PTR(BrCarModel *, car->model));
+  BrCarColourFromModel(car, car->model);
 #endif
 }
 
@@ -60,7 +60,7 @@ void BrEntLoadRecordPainted(BrCar *car, int slot, int kind)
   BrCarModelInstall(slot, kind, 0);
   BrEntSetRecord(car, slot);
 #if TGR_REGION_JPN
-  BrEntPaintTexture(TGR_PTR(BrCarModel *, car->model), car->colour[0] >> 3, car->colour[1] >> 3,
+  BrEntPaintTexture(car->model, car->colour[0] >> 3, car->colour[1] >> 3,
                     car->colour[2] >> 3);
 #endif
 }
@@ -92,7 +92,7 @@ int BrEntIsFree(void *p)
 /* @implements 0x802203F0 tgr BrEntSetRecord */
 void BrEntSetRecord(BrCar *car, int slot)
 {
-  car->model = tgr_addr32(&D_803C8000[slot]);
+  car->model = &D_803C8000[slot];
   BrEntRefreshColour(car);
 }
 

@@ -9,8 +9,6 @@ extern int D_8028AE04;
 void BrCarPickKind(BrCar *car);
 extern int D_8026FF08;
 extern int D_8026FF18;
-void BrPadInit(unsigned int *param_1);
-extern unsigned int D_8036A8E0[4][0x57];
 void guMtxIdent(void *m);
 void BrMat4ResetW(float m[4][4]);
 void BrCarSetVel(BrCar *car, float x, float y, float z);
@@ -47,7 +45,7 @@ void BrEntAllReset(void)
 
   for (i = 0; i < 4; i++) {
     BrCarReset(&D_8031B760[i]);
-    BrPadInit(D_8036A8E0[i]);
+    BrPadInit(&D_8036A8E0[i]);
   }
 }
 
@@ -71,7 +69,7 @@ void BrCarResetFrames(BrCar *car)
   car->cams[3].fov = 0.5235988f;
   BrMat4ResetW(car->cam4.mtx);
   car->cam4.fov = 0.5235988f;
-  car->cam = tgr_addr32(&car->cams[0]);
+  car->cam = &car->cams[0];
   car->model = 0;
   BrMat4ResetW(car->wheelMtx[0]);
   BrMat4ResetW(car->wheelMtx[1]);
@@ -103,7 +101,7 @@ void BrCarResetFrames(BrCar *car)
 /* @implements 0x802207A4 tgr BrCarBindPad */
 void BrCarBindPad(BrCar *car)
 {
-  car->pad = tgr_addr32(D_8036A8E0[car - D_8031B760]);
+  car->pad = &D_8036A8E0[car - D_8031B760];
   guMtxIdent(car->mtx);
 }
 
@@ -121,7 +119,7 @@ void BrCarPickKind(BrCar *car)
   int r;
   short mask;
 
-  r = TGR_PTR(BrSeason *, D_8031B760[0].season)->round;
+  r = D_8031B760[0].season->round;
   if (r > 3) {
     r = 3;
   }
@@ -143,11 +141,11 @@ void BrCarPickKind(BrCar *car)
     if (car->slot > D_8026FF08) {
       car->kind = i;
     } else {
-      car->kind = D_8028B944[TGR_PTR(BrSeason *, D_8031B760[0].season)->round].kinds[car->slot - D_8026FF08];
+      car->kind = D_8028B944[D_8031B760[0].season->round].kinds[car->slot - D_8026FF08];
     }
   } else {
     if (D_8026FF18 == 0) {
-      car->kind = D_8028B944[TGR_PTR(BrSeason *, D_8031B760[0].season)->round].kinds[0];
+      car->kind = D_8028B944[D_8031B760[0].season->round].kinds[0];
     }
   }
 }
@@ -163,22 +161,22 @@ void BrCarReset(BrCar *car)
   BrCarBindPad(car);
   car->slot = car - D_8031B760;
   if (car->slot < 2) {
-    car->season = tgr_addr32(&D_80324300[car->slot]);
-    TGR_PTR(BrSeason *, car->season)->state = 0;
-    TGR_PTR(BrSeason *, car->season)->round = 0;
-    TGR_PTR(BrSeason *, car->season)->points[0] = 0;
-    TGR_PTR(BrSeason *, car->season)->race = 0;
-    TGR_PTR(BrSeason *, car->season)->unlocked = 0x102;
-    TGR_PTR(BrSeason *, car->season)->xce = 4;
-    TGR_PTR(BrSeason *, car->season)->xd0 = 1;
-    TGR_PTR(BrSeason *, car->season)->xd8 = 1;
-    TGR_PTR(BrSeason *, car->season)->xd4 = 0;
-    TGR_PTR(BrSeason *, car->season)->xe0 = 1;
-    TGR_PTR(BrSeason *, car->season)->xdc = 2;
-    TGR_PTR(BrSeason *, car->season)->xe4 = 0;
+    car->season = &D_80324300[car->slot];
+    car->season->state = 0;
+    car->season->round = 0;
+    car->season->points[0] = 0;
+    car->season->race = 0;
+    car->season->unlocked = 0x102;
+    car->season->xce = 4;
+    car->season->xd0 = 1;
+    car->season->xd8 = 1;
+    car->season->xd4 = 0;
+    car->season->xe0 = 1;
+    car->season->xdc = 2;
+    car->season->xe4 = 0;
     for (i = 0; i < D_8028AE04; i++) {
-      TGR_PTR(BrSeason *, car->season)->x8c[i] = 0.0f;
-      TGR_PTR(BrSeason *, car->season)->xe8[i] = 0.0f;
+      car->season->x8c[i] = 0.0f;
+      car->season->xe8[i] = 0.0f;
     }
   } else {
     car->season = 0;
@@ -202,29 +200,29 @@ void BrCarRespawn(BrCar *car)
 #else
     if (D_8026FF18 == 2) {
 #endif
-      BrCarSetPos(car, TGR_PTR(BrPathSeg *, car->xf5c)->pt[car->xf60].pos.x,
-                  TGR_PTR(BrPathSeg *, car->xf5c)->pt[car->xf60].pos.y,
-                  TGR_PTR(BrPathSeg *, car->xf5c)->pt[car->xf60].pos.z + 2.0);
+      BrCarSetPos(car, car->xf5c->pt[car->xf60].pos.x,
+                  car->xf5c->pt[car->xf60].pos.y,
+                  car->xf5c->pt[car->xf60].pos.z + 2.0);
     } else {
-      BrCarSetPos(car, TGR_PTR(BrPathSeg *, car->xf5c)->pt[car->xf60].pos.x + car->slot * 0.01f,
-                  TGR_PTR(BrPathSeg *, car->xf5c)->pt[car->xf60].pos.y,
-                  TGR_PTR(BrPathSeg *, car->xf5c)->pt[car->xf60].pos.z + 2.0);
+      BrCarSetPos(car, car->xf5c->pt[car->xf60].pos.x + car->slot * 0.01f,
+                  car->xf5c->pt[car->xf60].pos.y,
+                  car->xf5c->pt[car->xf60].pos.z + 2.0);
     }
     BrCarSetHeading(car, BrAtan2(car->xf64, car->xf68));
     BrCarSetVel(car, 0.0f, 0.0f, 0.0f);
     BrCarSetAngVel(car, 0.0f, 0.0f, 0.0f);
-    TGR_PTR(struct BrCarWheel *, car->wheel[0])->x19c = 0;
-    TGR_PTR(struct BrCarWheel *, car->wheel[0])->x1b4 = 0;
-    TGR_PTR(struct BrCarWheel *, car->wheel[0])->x1a0 = 2;
-    TGR_PTR(struct BrCarWheel *, car->wheel[1])->x19c = 0;
-    TGR_PTR(struct BrCarWheel *, car->wheel[1])->x1b4 = 0;
-    TGR_PTR(struct BrCarWheel *, car->wheel[1])->x1a0 = 2;
-    TGR_PTR(struct BrCarWheel *, car->wheel[3])->x19c = 0;
-    TGR_PTR(struct BrCarWheel *, car->wheel[3])->x1b4 = 0;
-    TGR_PTR(struct BrCarWheel *, car->wheel[3])->x1a0 = 2;
-    TGR_PTR(struct BrCarWheel *, car->wheel[2])->x19c = 0;
-    TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1b4 = 0;
-    TGR_PTR(struct BrCarWheel *, car->wheel[2])->x1a0 = 2;
+    car->wheel[0]->x19c = 0;
+    car->wheel[0]->x1b4 = 0;
+    car->wheel[0]->x1a0 = 2;
+    car->wheel[1]->x19c = 0;
+    car->wheel[1]->x1b4 = 0;
+    car->wheel[1]->x1a0 = 2;
+    car->wheel[3]->x19c = 0;
+    car->wheel[3]->x1b4 = 0;
+    car->wheel[3]->x1a0 = 2;
+    car->wheel[2]->x19c = 0;
+    car->wheel[2]->x1b4 = 0;
+    car->wheel[2]->x1a0 = 2;
     car->xe70[0] = 0;
     car->xe70[1] = 0;
     car->xe70[2] = 0;
@@ -241,12 +239,6 @@ void BrCarRespawn(BrCar *car)
 }
 
 /* -- declarations: BrCarPlayerCtl -- */
-typedef struct BrCarInput {     /* the pad record as a car reads it */
-  unsigned int flags;           /* 0x00  buttons; bits 24-27 pick a camera */
-  char pad04[0x1C - 0x04];
-  float throttle;               /* 0x1C */
-  float steer;                  /* 0x20 */
-} BrCarInput;
 typedef struct BrViewRec { int x; int y; int w; int h; int car; } BrViewRec;
 extern BrViewRec D_8031B2C8[2];         /* the views and the car each follows */
 extern int D_8028AB0C;                  /* views on screen */
@@ -256,7 +248,6 @@ extern int D_8028B7FC;
 extern int D_80270788;
 #define D_80025C84 TGR_PTR(BrVec3 *, D_80025C00.cams)   /* the camera checkpoints */
 #define D_80025C88 ((int)D_80025C00.nCams)              /* and their count */
-void BrPadConsume(BrCarInput *pad, int bit);
 void BrCarCamPlaceChase(BrCar *car);
 void BrVec3MulAddTo(BrVec3 *pV, float *pD, float t);
 void BrCarLineFit(BrCar *car);
@@ -322,20 +313,20 @@ void BrCamTracksidePick(BrCar *car)
     }
   }
   if (best < 22500.0f) {
-    if (TGR_PTR(BrCarCam *, car->cam) != &car->cams[3] || car->cams[3].mtx[3][0] != b[0] || car->cams[3].mtx[3][1] != b[1] ||
+    if (car->cam != &car->cams[3] || car->cams[3].mtx[3][0] != b[0] || car->cams[3].mtx[3][1] != b[1] ||
         car->cams[3].mtx[3][2] != b[2]) {
       car->xf48 = 1;
     }
     car->cams[3].mtx[3][0] = b[0];
     car->cams[3].mtx[3][1] = b[1];
     car->cams[3].mtx[3][2] = b[2];
-    car->cam = tgr_addr32(&car->cams[3]);
-  } else if (TGR_PTR(BrCarCam *, car->cam) == &car->cams[3]) {
+    car->cam = &car->cams[3];
+  } else if (car->cam == &car->cams[3]) {
     car->xf48 = 1;
     if (D_8028B9EC != 0 || D_8028B7FC != 0) {
-      car->cam = tgr_addr32(&car->cams[0]);
+      car->cam = &car->cams[0];
     } else {
-      car->cam = tgr_addr32(&car->cams[1]);
+      car->cam = &car->cams[1];
     }
     D_8028B9EC = D_8028B9EC == 0;
     D_8028B7F8 = 60;
@@ -343,7 +334,7 @@ void BrCamTracksidePick(BrCar *car)
 }
 #endif
 
-#define PAD TGR_PTR(BrCarInput *, car->pad)
+#define PAD car->pad
 #define VIEWED (car->slot == D_8031B2C8[0].car || (D_8028AB0C >= 2 && car->slot == D_8031B2C8[1].car))
 
 /* WHAT IT DOES: One frame of a car's control from its pad: the steering and
@@ -396,18 +387,18 @@ void BrCarPlayerCtl(BrCar *car)
 #endif
 
   if (D_8028A8AC != 0) {
-    PAD->steer = -PAD->steer;
+    PAD->axis[2] = -PAD->axis[2];
   }
-  if (PAD->steer > 0.1f) {
-    car->x1dd4 = (PAD->steer - 0.1f) / 0.9f;
+  if (PAD->axis[2] > 0.1f) {
+    car->x1dd4 = (PAD->axis[2] - 0.1f) / 0.9f;
     car->x1dd4 = car->x1dd4 * -car->x1dd4;
-  } else if (PAD->steer < -0.1f) {
-    car->x1dd4 = (PAD->steer + 0.1f) / 0.9f;
+  } else if (PAD->axis[2] < -0.1f) {
+    car->x1dd4 = (PAD->axis[2] + 0.1f) / 0.9f;
     car->x1dd4 = car->x1dd4 * car->x1dd4;
   } else {
     car->x1dd4 = 0.0f;
   }
-  if ((TGR_PTR(struct BrCarLink *, car->link)->flags & 2) && VIEWED) {
+  if ((car->link->flags & 2) && VIEWED) {
     if (D_8028B7F8 == 0) {
       goto scan;
     }
@@ -437,20 +428,20 @@ scan:
         }
       }
       if (best < 22500.0f) {
-        if (TGR_PTR(BrCarCam *, car->cam) != &car->cams[3] || car->cams[3].mtx[3][0] != b[0] || car->cams[3].mtx[3][1] != b[1] ||
+        if (car->cam != &car->cams[3] || car->cams[3].mtx[3][0] != b[0] || car->cams[3].mtx[3][1] != b[1] ||
             car->cams[3].mtx[3][2] != b[2]) {
           car->xf48 = 1;
         }
         car->cams[3].mtx[3][0] = b[0];
         car->cams[3].mtx[3][1] = b[1];
         car->cams[3].mtx[3][2] = b[2];
-        car->cam = tgr_addr32(&car->cams[3]);
-      } else if (TGR_PTR(BrCarCam *, car->cam) == &car->cams[3]) {
+        car->cam = &car->cams[3];
+      } else if (car->cam == &car->cams[3]) {
         car->xf48 = 1;
         if (D_8028B9EC != 0 || D_8028B7FC != 0) {
-          car->cam = tgr_addr32(&car->cams[0]);
+          car->cam = &car->cams[0];
         } else {
-          car->cam = tgr_addr32(&car->cams[1]);
+          car->cam = &car->cams[1];
         }
         D_8028B9EC = D_8028B9EC == 0;
         D_8028B7F8 = 60;
@@ -459,37 +450,37 @@ scan:
     } else {
       D_8028B7F8--;
     }
-    if (PAD->flags & 0xF000000) {
+    if (PAD->pressed & 0xF000000) {
       D_8028B7F8 = 450;
     }
   } else if (VIEWED) {
     D_8028B7F8 = 0;
   }
-  if (PAD->flags & 0x1000000) {
-    car->cam = tgr_addr32(&car->cams[0]);
+  if (PAD->pressed & 0x1000000) {
+    car->cam = &car->cams[0];
     car->xf48 = 1;
     BrPadConsume(PAD, 0x1000000);
   }
-  if (PAD->flags & 0x2000000) {
+  if (PAD->pressed & 0x2000000) {
     BrCarCamPlaceChase(car);
     car->xf48 = 1;
     BrPadConsume(PAD, 0x2000000);
   }
-  if (PAD->flags & 0x4000000) {
-    car->cam = tgr_addr32(&car->cams[1]);
+  if (PAD->pressed & 0x4000000) {
+    car->cam = &car->cams[1];
     car->xf48 = 1;
     BrPadConsume(PAD, 0x4000000);
   }
-  if (D_8028AB0C == 1 && (PAD->flags & 0x8000000)) {
-    car->cam = tgr_addr32(&car->cams[2]);
+  if (D_8028AB0C == 1 && (PAD->pressed & 0x8000000)) {
+    car->cam = &car->cams[2];
     car->xf48 = 1;
     BrPadConsume(PAD, 0x8000000);
   }
-  if (PAD->throttle > 0.25f) {
-    car->x1ddc = (PAD->throttle - 0.25f) / 0.75f;
+  if (PAD->axis[1] > 0.25f) {
+    car->x1ddc = (PAD->axis[1] - 0.25f) / 0.75f;
     car->x1ddc = car->x1ddc * car->x1ddc;
-  } else if (PAD->throttle < -0.25f) {
-    car->x1ddc = (PAD->throttle + 0.25f) / 0.75f;
+  } else if (PAD->axis[1] < -0.25f) {
+    car->x1ddc = (PAD->axis[1] + 0.25f) / 0.75f;
     car->x1ddc = car->x1ddc * -car->x1ddc;
   } else {
     car->x1ddc = 0.0f;
@@ -497,7 +488,7 @@ scan:
   if (car->xf4c != 0) {
     car->x1de0 = 0.0f;
   }
-  if (PAD->flags & 0x8000) {
+  if (PAD->pressed & 0x8000) {
     if (car->xf4c == 0) {
       car->x1ddc = 1.f;
     }
@@ -505,20 +496,20 @@ scan:
     car->x1dd8 = car->x1ddc;
     car->x1ddc = 0.0f;
   }
-  if (PAD->flags & 8) {
+  if (PAD->pressed & 8) {
     car->x1ddc = 1.f;
   }
-  if (PAD->flags & 2) {
+  if (PAD->pressed & 2) {
     car->x1ddc = -1.0f;
   }
-  if (PAD->flags & 1) {
+  if (PAD->pressed & 1) {
     if (car->xf4c != 0) {
       car->x1de0 = 1.f;
     } else {
       car->x1dd4 = -1.0f;
     }
   }
-  if (PAD->flags & 4) {
+  if (PAD->pressed & 4) {
     if (car->xf4c != 0) {
       car->x1de0 = -1.0f;
     } else {
@@ -533,18 +524,18 @@ scan:
     la.z = car->lineDir.z;
     BrVec3MulAddTo((BrVec3 *)car->mtx0[3], car->mtx0[0], -15.0f);
     BrCarLineFit(car);
-    PAD->flags &= 0xF0C0FFFF;
+    PAD->pressed &= 0xF0C0FFFF;
     if (car->xfa8 < 114.5f) {
       BrVec3Scale((BrVec3 *)v, &car->lineDir, 27.0f);
     } else {
       BrVec3Scale((BrVec3 *)v, &car->lineDir, (168.5f - car->xfa8) * 0.5f);
       if (167.5f < car->xfa8) {
-        PAD->flags |= 0x40000;
+        PAD->pressed |= 0x40000;
         if (168.4f < car->xfa8) {
           v[0] = v[1] = v[2] = 0.f;
         }
       } else {
-        PAD->flags |= 0x80000;
+        PAD->pressed |= 0x80000;
       }
     }
     car->xdf0 = BrVec3Dot(&la, car->mtx0[1]) * 3.0f;

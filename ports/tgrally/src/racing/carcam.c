@@ -79,7 +79,7 @@ void BrCarCamClearCut(BrCar *car)
 /* WHAT IT DOES: Does nothing with its argument. The race still calls it
  * once per car when a race starts; its body was compiled out. */
 /* @implements 0x8022BA98 tgr BrStub8022BA98 */
-void BrStub8022BA98(int arg0)
+void BrStub8022BA98(BrCarCam *cam)
 {
 }
 
@@ -90,7 +90,7 @@ void BrStub8022BA98(int arg0)
 /* @implements 0x80221108 tgr BrCarCamPlaceChase */
 void BrCarCamPlaceChase(BrCar *car)
 {
-  car->cam = tgr_addr32(&car->cams[3]);
+  car->cam = &car->cams[3];
   BrVec3MulAdd((BrVec3 *)car->cams[3].mtx[3], (BrVec3 *)car->mtx0[3], (BrVec3 *)car->mtx0[0], 6.0f);
   BrVec3MulAddTo((BrVec3 *)car->cams[3].mtx[3], (BrVec3 *)car->mtx0[1], 2.0f);
   BrVec3AddTo((BrVec3 *)car->cams[3].mtx[3], (BrVec3 *)car->mtx0[2]);
@@ -111,11 +111,11 @@ void BrCarCamInit(BrCar *car)
   float z;
 
   if (D_8026FF18 == 5) {
-    car->cam = tgr_addr32(&car->cams[1]);
-    car->cam2 = tgr_addr32(&car->cams[1]);
+    car->cam = &car->cams[1];
+    car->cam2 = &car->cams[1];
   } else {
-    car->cam = tgr_addr32(&car->cams[0]);
-    car->cam2 = tgr_addr32(&car->cams[0]);
+    car->cam = &car->cams[0];
+    car->cam2 = &car->cams[0];
   }
   BrVec3MulAdd((BrVec3 *)car->cams[1].mtx[3], (BrVec3 *)car->mtx0[3], (BrVec3 *)car->mtx0[2], 4.0f);
   if (D_80270788 != 0) {
@@ -257,8 +257,8 @@ void BrCamChaseStep(BrCar *car)
     if (D_8028B710 != 0) {
       if (D_80270788 != 0) {
         D_8028B7FC = 30;
-        if (cam == TGR_PTR(BrCarCam *, car->cam)) {
-          car->cam = tgr_addr32(&car->cams[0]);
+        if (cam == car->cam) {
+          car->cam = &car->cams[0];
           car->xf48 = 2;
           D_8028B7F8 = 60;
         }
@@ -296,9 +296,9 @@ void BrCamChaseStep(BrCar *car)
   if (car->xf4c != 0) {
     memcpy(&car->cams[0], car, sizeof(BrCarCam));
   } else {
-    car->cams[0].mtx[3][0] = BEF(((BrCamView *)TGR_PTR(char *, car->model))->xb8) * ((BrVec3 *)car->mtx0[2])->x + (((BrVec3 *)car->mtx0[3])->x + ((BrVec3 *)car->mtx0[0])->x * BEF(((BrCamView *)TGR_PTR(char *, car->model))->xb0));
-    car->cams[0].mtx[3][1] = BEF(((BrCamView *)TGR_PTR(char *, car->model))->xb8) * ((BrVec3 *)car->mtx0[2])->y + (((BrVec3 *)car->mtx0[3])->y + ((BrVec3 *)car->mtx0[0])->y * BEF(((BrCamView *)TGR_PTR(char *, car->model))->xb0));
-    car->cams[0].mtx[3][2] = BEF(((BrCamView *)TGR_PTR(char *, car->model))->xb8) * ((BrVec3 *)car->mtx0[2])->z + (((BrVec3 *)car->mtx0[3])->z + ((BrVec3 *)car->mtx0[0])->z * BEF(((BrCamView *)TGR_PTR(char *, car->model))->xb0));
+    car->cams[0].mtx[3][0] = BEF(((BrCamView *)car->model)->xb8) * ((BrVec3 *)car->mtx0[2])->x + (((BrVec3 *)car->mtx0[3])->x + ((BrVec3 *)car->mtx0[0])->x * BEF(((BrCamView *)car->model)->xb0));
+    car->cams[0].mtx[3][1] = BEF(((BrCamView *)car->model)->xb8) * ((BrVec3 *)car->mtx0[2])->y + (((BrVec3 *)car->mtx0[3])->y + ((BrVec3 *)car->mtx0[0])->y * BEF(((BrCamView *)car->model)->xb0));
+    car->cams[0].mtx[3][2] = BEF(((BrCamView *)car->model)->xb8) * ((BrVec3 *)car->mtx0[2])->z + (((BrVec3 *)car->mtx0[3])->z + ((BrVec3 *)car->mtx0[0])->z * BEF(((BrCamView *)car->model)->xb0));
     BrVec3MulAddTo((BrVec3 *)&car->cams[0], (BrVec3 *)car, -20.0f);
     BrVec3Negate((BrVec3 *)&car->cams[0], (BrVec3 *)&car->cams[0]);
     BrVec3Normalise((BrVec3 *)&car->cams[0]);
@@ -337,9 +337,9 @@ void BrCamChaseStep(BrCar *car)
   car->cams[1].fov = D_8028AAC0;
   car->cams[0].fov = D_8028AAC0;
   car->cam4.fov = D_8028AAC0;
-  car->cam4.mtx[3][0] = BEF(((BrCamView *)TGR_PTR(char *, car->model))->xb8) * ((BrVec3 *)car->mtx0[2])->x + (((BrVec3 *)car->mtx0[3])->x + ((BrVec3 *)car->mtx0[0])->x * BEF(((BrCamView *)TGR_PTR(char *, car->model))->xb4) * 2.0f);
-  car->cam4.mtx[3][1] = BEF(((BrCamView *)TGR_PTR(char *, car->model))->xb8) * ((BrVec3 *)car->mtx0[2])->y + (((BrVec3 *)car->mtx0[3])->y + ((BrVec3 *)car->mtx0[0])->y * BEF(((BrCamView *)TGR_PTR(char *, car->model))->xb4) * 2.0f);
-  car->cam4.mtx[3][2] = BEF(((BrCamView *)TGR_PTR(char *, car->model))->xb8) * ((BrVec3 *)car->mtx0[2])->z + (((BrVec3 *)car->mtx0[3])->z + ((BrVec3 *)car->mtx0[0])->z * BEF(((BrCamView *)TGR_PTR(char *, car->model))->xb4) * 2.0f);
+  car->cam4.mtx[3][0] = BEF(((BrCamView *)car->model)->xb8) * ((BrVec3 *)car->mtx0[2])->x + (((BrVec3 *)car->mtx0[3])->x + ((BrVec3 *)car->mtx0[0])->x * BEF(((BrCamView *)car->model)->xb4) * 2.0f);
+  car->cam4.mtx[3][1] = BEF(((BrCamView *)car->model)->xb8) * ((BrVec3 *)car->mtx0[2])->y + (((BrVec3 *)car->mtx0[3])->y + ((BrVec3 *)car->mtx0[0])->y * BEF(((BrCamView *)car->model)->xb4) * 2.0f);
+  car->cam4.mtx[3][2] = BEF(((BrCamView *)car->model)->xb8) * ((BrVec3 *)car->mtx0[2])->z + (((BrVec3 *)car->mtx0[3])->z + ((BrVec3 *)car->mtx0[0])->z * BEF(((BrCamView *)car->model)->xb4) * 2.0f);
   car->cam4.mtx[0][0] = -car->mtx0[0][0];
   car->cam4.mtx[0][1] = -car->mtx0[0][1];
   car->cam4.mtx[0][2] = -car->mtx0[0][2];

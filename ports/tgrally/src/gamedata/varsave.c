@@ -4,6 +4,9 @@
 #include "tgr/common.h"
 #include "tgr/car.h"
 #include "tgr/pad.h"
+#include "tgr/entity.h"
+#include "tgr/mixer.h"
+#include "tgr/airplane.h"
 
 /* -- declarations -- */
 typedef struct BrVarEnt {       /* one registered variable */
@@ -20,9 +23,6 @@ extern int D_80270788;                  /* a replay is running */
 extern int D_8026FF18;                  /* the game mode */
 extern int D_8026FF08;                  /* players */
 extern int D_8028B304;                  /* laps in the race */
-typedef struct { char raw[0xdf88]; } BrCarModelBuf;
-extern BrCarModelBuf D_803C8000[];      /* the four cars' model buffers */
-extern unsigned char D_803239A0[0x960]; /* the race's entities (20 of 0x78 bytes) */
 extern unsigned char D_8028B300[4];
 extern unsigned char D_8028B790[4];
 extern unsigned char D_8028ADF8[8];
@@ -31,12 +31,17 @@ extern unsigned char D_8028AAD0[4];
 extern unsigned char D_8028AAD4[4];
 extern unsigned char D_8028AAD8[4];
 extern unsigned char D_8028AADC[4];
-extern unsigned char D_802A4920[0x90];
-extern unsigned char D_80378F50[0x48];
-extern unsigned char D_8026FF64[0x50];
 extern unsigned char D_8028B7EC[4];
 extern unsigned char D_8028B7A0[0x4c];
 extern unsigned char D_802A4A30[4];
+
+/* What a player's last lap leaves for the instant replay: each racer's
+ * recording of the lap, and the game variables as the lap began. */
+typedef struct BrLapSave {
+  unsigned char rec[2][0x3840];
+  unsigned char vars[0x10000];
+} BrLapSave;
+static BrLapSave s_lap[2];              /* by the player whose lap it is */
 
 /* The game variables a race keeps for replaying a lap (BrVarSaveAll: the
  * cars, entities, the pads' buttons and settings, the clocks and the
@@ -50,9 +55,9 @@ static BrVarEnt s_allVars[] = {
   { &D_8036A8E0[0].held, sizeof D_8036A8E0[0].held },
   { &D_8036A8E0[1].held, sizeof D_8036A8E0[1].held },
   { &D_8036A8E0[2].held, sizeof D_8036A8E0[2].held },
-  { &D_8036A8E0[0].x25, sizeof D_8036A8E0[0].x25 },
-  { &D_8036A8E0[1].x25, sizeof D_8036A8E0[1].x25 },
-  { &D_8036A8E0[2].x25, sizeof D_8036A8E0[2].x25 },
+  { &D_8036A8E0[0].layout, sizeof D_8036A8E0[0].layout },
+  { &D_8036A8E0[1].layout, sizeof D_8036A8E0[1].layout },
+  { &D_8036A8E0[2].layout, sizeof D_8036A8E0[2].layout },
   { D_8028ADF8, sizeof D_8028ADF8 },
   { D_8028AE00, sizeof D_8028AE00 },
   { D_8028AAD0, sizeof D_8028AAD0 },
@@ -61,7 +66,7 @@ static BrVarEnt s_allVars[] = {
   { D_8028AADC, sizeof D_8028AADC },
   { D_802A4920, sizeof D_802A4920 },
   { D_80378F50, sizeof D_80378F50 },
-  { D_8026FF64, sizeof D_8026FF64 },
+  { &D_8026FF64, sizeof D_8026FF64 },
   { D_8028B7EC, sizeof D_8028B7EC },
   { D_8028B7A0, sizeof D_8028B7A0 },
   { D_802A4A30, sizeof D_802A4A30 },
@@ -148,27 +153,27 @@ void BrVarListLoad(BrVarEnt *e, char *src)
 #endif
 }
 
-/* WHAT IT DOES: Copy every registered game variable into the save buffer,
- * checking it fits the space reserved for it. */
+/* WHAT IT DOES: Copy every registered game variable into a player's last-lap
+ * save, checking it fits the space reserved for it. */
 /* @implements 0x8022AED8 tgr BrVarSaveAll */
-void BrVarSaveAll(char *buf)
+void BrVarSaveAll(int slot)
 {
 #if TGR_REGION_EUR || TGR_REGION_JPN
-  BrVarListSave(s_allVars, buf + 0x7080, 0xdf88, 0);
+  BrVarListSave(s_allVars, (char *)s_lap[slot].vars, sizeof s_lap[slot].vars, 0);
 #else
-  BrVarListSave(s_allVars, buf + 0x7080, 0xdf88);
+  BrVarListSave(s_allVars, (char *)s_lap[slot].vars, sizeof s_lap[slot].vars);
 #endif
 }
 
-/* WHAT IT DOES: Copy every registered game variable back out of the save
- * buffer. */
+/* WHAT IT DOES: Copy every registered game variable back out of a player's
+ * last-lap save. */
 /* @implements 0x8022AF08 tgr BrVarLoadAll */
-void BrVarLoadAll(char *buf)
+void BrVarLoadAll(int slot)
 {
 #if TGR_REGION_EUR || TGR_REGION_JPN
-  BrVarListLoad(s_allVars, buf + 0x7080, 0);
+  BrVarListLoad(s_allVars, (char *)s_lap[slot].vars, 0);
 #else
-  BrVarListLoad(s_allVars, buf + 0x7080);
+  BrVarListLoad(s_allVars, (char *)s_lap[slot].vars);
 #endif
 }
 
@@ -248,17 +253,17 @@ void BrDemoVarsLoad(void)
 
   DEMO_FRAMES++;
   if (D_8026FF18 == 4 && D_8026FF1C == 0) {
-    p = TGR_PTR(BrPadRec *, D_8031B760[0].pad);
-    if (p->ghostPos < p->ghostLen && TGR_PTR(unsigned char *, p->ghost)[p->ghostPos] == 0xff
-        && TGR_PTR(unsigned char *, p->ghost)[p->ghostPos + 1] == 0xff) {
+    p = D_8031B760[0].pad;
+    if (p->ghostPos < p->ghostLen && p->ghost[p->ghostPos] == 0xff
+        && p->ghost[p->ghostPos + 1] == 0xff) {
       p->ghostPos += 2;
-      p = TGR_PTR(BrPadRec *, D_8031B760[0].pad);
-      n = DemoVarsLoad(DEMO_VARS_A, p->ghostPos + TGR_PTR(char *, p->ghost), 0);
-      p = TGR_PTR(BrPadRec *, D_8031B760[0].pad);
-      n += DemoVarsLoad(DEMO_VARS_B, p->ghostPos + TGR_PTR(char *, p->ghost) + n, 0);
-      p = TGR_PTR(BrPadRec *, D_8031B760[0].pad);
-      n += DemoVarsLoad(DEMO_VARS_C, p->ghostPos + TGR_PTR(char *, p->ghost) + n, 0);
-      p = TGR_PTR(BrPadRec *, D_8031B760[0].pad);
+      p = D_8031B760[0].pad;
+      n = DemoVarsLoad(DEMO_VARS_A, p->ghostPos + (char *)p->ghost, 0);
+      p = D_8031B760[0].pad;
+      n += DemoVarsLoad(DEMO_VARS_B, p->ghostPos + (char *)p->ghost + n, 0);
+      p = D_8031B760[0].pad;
+      n += DemoVarsLoad(DEMO_VARS_C, p->ghostPos + (char *)p->ghost + n, 0);
+      p = D_8031B760[0].pad;
       p->ghostPos += (n + 1) & ~1;
       D_8031B760[0].xf48 = 1;
       BrCamTracksidePick(&D_8031B760[0]);
@@ -270,10 +275,9 @@ void BrDemoVarsLoad(void)
 
 /* WHAT IT DOES: When a player starts the last lap (or the race is one lap)
  * in a mode that keeps laps, and nothing is being recorded for them yet:
- * borrow a spare car model buffer (the fourth for player 0, the third for
- * player 1), give every car's pad record a 0x3840-byte recording slot for
- * that player inside it, and save the game variables into the same buffer
- * so the lap can be replayed from its start. */
+ * give every car's pad record a 0x3840-byte recording slot for that player
+ * in the player's last-lap save, and save the game variables into the same
+ * save so the lap can be replayed from its start. */
 /* @implements 0x8022AF90 tgr BrLastLapSave */
 void BrLastLapSave(BrCar *car)
 {
@@ -281,13 +285,13 @@ void BrLastLapSave(BrCar *car)
 
   if (D_80270788 == 0 && D_8026FF18 != 2 && D_8026FF18 != 4 && car->slot < D_8026FF08
       && (D_8028B304 == car->laps + 1 || D_8028B304 < 2)
-      && ((BrPadRec *)TGR_PTR(unsigned int *, car->pad))->rec[car->slot] == 0) {
+      && car->pad->rec[car->slot] == 0) {
     tgr_print("SAVING LAST LAP INFO\n");
     for (i = 0; i < D_8026FF08; i++) {
-      ((BrPadRec *)TGR_PTR(unsigned int *, D_8031B760[i].pad))->recLen[car->slot] = 0;
-      ((BrPadRec *)TGR_PTR(unsigned int *, D_8031B760[i].pad))->recKeep[car->slot] = 0x3840;
-      ((BrPadRec *)TGR_PTR(unsigned int *, D_8031B760[i].pad))->rec[car->slot] = tgr_addr32((unsigned char *)D_803C8000[3 - car->slot].raw + i * 0x3840);
+      D_8031B760[i].pad->recLen[car->slot] = 0;
+      D_8031B760[i].pad->recMax[car->slot] = sizeof s_lap[0].rec[0];
+      D_8031B760[i].pad->rec[car->slot] = s_lap[car->slot].rec[i];
     }
-    BrVarSaveAll(D_803C8000[3 - car->slot].raw);
+    BrVarSaveAll(car->slot);
   }
 }
