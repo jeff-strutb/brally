@@ -49,9 +49,9 @@ typedef struct BrTrackTimes {
 extern BrTrackTimes *D_80271D1C[];  /* per track (the same records as D_80270854) */
 
 typedef struct BrTip {          /* a demo caption (0x20 bytes) */
-  TgrAddr title;  /* char * */
+  const char *title;
   float secs;
-  TgrAddr lines[6];  /* char * */
+  const char *lines[6];
 } BrTip;
 extern BrTip D_8026FFB4[];
 
@@ -1466,26 +1466,26 @@ draw:
   if (D_8026FF18 == 4 && D_8026FF1C == 2) {
     BrRaceCueRewind();
     BrRaceCueDraw();
-  } else if (D_8026FF18 == 4 && D_8026FF1C == 1 && D_8026FFB4[D_80315E6C].title != 0) {
+  } else if (D_8026FF18 == 4 && D_8026FF1C == 1 && D_8026FFB4[D_80315E6C].title != NULL) {
     if (D_80315E68 > 0.5f) {
       BrTextHighlightOff();
       BrTextAlignCentre();
       BrTextSetColours(0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF);
       for (i = 0; i < 5; i++) {
-        if (D_8026FFB4[D_80315E6C].lines[i] == 0) {
+        if (D_8026FFB4[D_80315E6C].lines[i] == NULL) {
           break;
         }
       }
       y0 = 132 - i * 40 / 4;
-      if (TGR_PTR(char *, D_8026FFB4[D_80315E6C].title)[0] == 0) {
+      if (D_8026FFB4[D_80315E6C].title[0] == 0) {
         y0 -= 5;
       }
       while (--i >= 0) {
         BrTextSetFont(20);
-        BrTextPrint(TGR_PTR(char *, D_8026FFB4[D_80315E6C].lines[i]), 160, i * 40 / 2 + y0);
+        BrTextPrint((char *)D_8026FFB4[D_80315E6C].lines[i], 160, i * 40 / 2 + y0);
       }
       BrTextSetFont(15);
-      BrTextPrint(TGR_PTR(char *, D_8026FFB4[D_80315E6C].title), 160, y0 - 20);
+      BrTextPrint((char *)D_8026FFB4[D_80315E6C].title, 160, y0 - 20);
     }
     D_80315E68 += D_8028AAD8;
     if (D_8026FFB4[D_80315E6C].secs < D_80315E68) {

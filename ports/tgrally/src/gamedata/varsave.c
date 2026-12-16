@@ -13,8 +13,8 @@ typedef struct BrVarEnt {       /* one registered variable */
   void *ptr;                      /* NULL ends the list */
   int size;
 } BrVarEnt;
-typedef struct BrVarRomEnt {    /* one of the cartridge's own lists: an original address */
-  TgrAddr ptr;                    /* 0 ends the list */
+typedef struct BrVarRomEnt {    /* one of the cartridge's own lists (initialised data) */
+  void *ptr;                      /* NULL ends the list */
   int size;
 } BrVarRomEnt;
 void BrFatal(char *msg);
@@ -223,16 +223,16 @@ extern int D_8026FF1C;                  /* which demo */
 void BrCamTracksidePick(BrCar *car);
 void BrCamTracksideAim(BrCar *car, BrCarCam *cam);
 
-/* port: a resync list is the cartridge's own table of original addresses; the
- * recording holds the variables as the cartridge does (big-endian): each one
- * is copied there and turned native */
+/* port: a resync list is the cartridge's own table (its pointers are native
+ * once the data is lifted); the recording holds the variables as the
+ * cartridge does (big-endian): each one is copied there and turned native */
 static int DemoVarsLoad(BrVarRomEnt *e, char *src, int off)
 {
   int i, n = 0;
 
-  for (i = 0; e[i].ptr != 0; i++) {
-    memcpy(TGR_PTR(char *, e[i].ptr + off), src + n, e[i].size);
-    tgr_be_to_native(TGR_PTR(void *, e[i].ptr + off), e[i].size);
+  for (i = 0; e[i].ptr != NULL; i++) {
+    memcpy((char *)e[i].ptr + off, src + n, e[i].size);
+    tgr_be_to_native((char *)e[i].ptr + off, e[i].size);
     n += e[i].size;
   }
   return n;

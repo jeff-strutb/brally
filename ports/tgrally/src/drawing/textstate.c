@@ -35,19 +35,19 @@ extern unsigned char D_8028FE00[];      /* the large font's glyph page */
 extern unsigned char D_8029DA00[];      /* the small font's */
 #if TGR_REGION_JPN
 extern int jpn_D_8028DF50;              /* the next free glyph slot */
-extern unsigned int jpn_D_8028DF54;              /* the glyph cache, less one slot */
-extern unsigned int jpn_D_8028DF58;              /* the glyph cache's end */
+extern unsigned char *jpn_D_8028DF54;           /* the glyph cache, less one slot */
+extern unsigned char *jpn_D_8028DF58;           /* the glyph cache's end */
 extern int jpn_D_8028DF5C;              /* the number of glyph slots */
 extern int jpn_D_8028DF60;              /* the glyph offsets are loaded */
 extern unsigned char jpn_D_80351F50[];  /* each slot's character */
 extern unsigned char jpn_D_80352058[];  /* each character's slot */
 extern int jpn_D_80352258[];            /* each glyph's offset in ROM */
 extern unsigned char jpn_D_803525A0[];  /* a packed glyph */
-extern unsigned char jpn_D_803837A0[];  /* free memory after .bss */
+extern unsigned char jpn_D_803837A0[0x2D860];   /* free memory after .bss, to 0x803B1000 */
 #define jpn_D_000DCF40 0x000DCF40          /* the Japanese glyphs in ROM */
 void BrRomRead(void *dst, int rom, int len);
 int BrRlePlanesUnpack(void *dst, int max, void *data, int n);
-int BrJpGlyphSlot(int c);
+unsigned char *BrJpGlyphSlot(int c);
 #endif
 /* -- end declarations -- */
 
@@ -65,9 +65,9 @@ void BrJpGlyphReset(void)
     jpn_D_80352058[i] = 0;
   }
   size = 0x5A0;
-  jpn_D_8028DF54 = (tgr_addr32(jpn_D_803837A0) + 7) & ~7;
-  jpn_D_8028DF58 = 0x803B1000;
-  jpn_D_8028DF5C = (jpn_D_8028DF58 - jpn_D_8028DF54) / size;
+  jpn_D_8028DF54 = (unsigned char *)(((uintptr_t)jpn_D_803837A0 + 7) & ~(uintptr_t)7);
+  jpn_D_8028DF58 = jpn_D_803837A0 + sizeof jpn_D_803837A0;
+  jpn_D_8028DF5C = (int)((jpn_D_8028DF58 - jpn_D_8028DF54) / size);
   jpn_D_8028DF58 = jpn_D_8028DF5C * size + jpn_D_8028DF54;
   jpn_D_8028DF50 = 1;
   jpn_D_8028DF54 -= size;
@@ -76,7 +76,7 @@ void BrJpGlyphReset(void)
 /* WHAT IT DOES: The address of a Japanese character's glyph in the cache,
  * giving it the next free slot the first time it is asked for. */
 /* @implements jpn:0x8022F258 tgr BrJpGlyphSlot */
-int BrJpGlyphSlot(int c)
+unsigned char *BrJpGlyphSlot(int c)
 {
   unsigned char *p;
   int slot;
@@ -104,7 +104,7 @@ void BrJpGlyphLoad(void)
   int slot;
   int b;
   int a;
-  int dst;
+  unsigned char *dst;
 
   if (jpn_D_8028DF60 == 0) {
     jpn_D_8028DF60 = 1;
@@ -123,7 +123,7 @@ void BrJpGlyphLoad(void)
       }
       a = (int)tgr_rd32(&jpn_D_80352258[c]);
       if (a < 0) {
-        BrRomRead(TGR_PTR(void *, dst), (int)(jpn_D_000DCF40 - a), a + b);
+        BrRomRead(dst, (int)(jpn_D_000DCF40 - a), a + b);
       } else {
         BrRomRead(jpn_D_803525A0, (a | 0) + (int)jpn_D_000DCF40, b - a);
         {
@@ -132,7 +132,7 @@ void BrJpGlyphLoad(void)
           unsigned int len = tgr_rd32(jpn_D_803525A0);
           memcpy(jpn_D_803525A0, &len, 4);
         }
-        BrRlePlanesUnpack(TGR_PTR(void *, dst), 0x5A0, jpn_D_803525A0, 1);
+        BrRlePlanesUnpack(dst, 0x5A0, jpn_D_803525A0, 1);
       }
       c += 0x20;
     }
@@ -372,7 +372,7 @@ void BrTextEmitString(unsigned char *s)
           w = cell * 36 / 40;
           adv = w - pad;
           /* the glyph's own 36-texel-wide image */
-          gxBindTexture(D_8028A858++, 0, (unsigned int)(BrJpGlyphSlot(g)), G_IM_FMT_IA, G_IM_SIZ_8b, 36, 0, NULL, 0,
+          gxBindTexture(D_8028A858++, 0, BrJpGlyphSlot(g), G_IM_FMT_IA, G_IM_SIZ_8b, 36, 0, NULL, 0,
                         GX_TX_CLAMP, GX_TX_CLAMP, 6, 6, 0, 0, 2, 2, w, cell);
         } else {
           g = D_802A1740[c - 0x21];

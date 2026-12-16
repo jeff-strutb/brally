@@ -8,10 +8,9 @@ typedef struct BrRaceCue {      /* one scrolling text line, 0x10 bytes; the tabl
   int start;                    /* 0x00  its y on screen */
   int len;                      /* 0x04  its font size */
   int x8;                       /* 0x08  the gap after it */
-  TgrAddr next;                   /* char * -- 0x0C  its text */
+  const char *next;             /* 0x0C on the N64  its text */
 } BrRaceCue;
 extern BrRaceCue D_80270194[95];       /* 94 lines and the end */
-extern TgrAddr D_802701A0;          /* (char *) the first line's text: 0 when the table is empty */
 typedef struct BrViewRect { int x; int y; int w; int h; int x10; } BrViewRect;
 extern BrViewRect D_8031B2C8[];
 void BrTextSetColours(int a, int b, int c, int d, int e, int f);
@@ -34,7 +33,7 @@ void BrRaceCueLayout(void)
   int n;
 
   t = 240;
-  if (D_802701A0 != 0) {
+  if (D_80270194[0].next != NULL) {
     p = D_80270194;
     do {
       n = p->len;
@@ -43,7 +42,7 @@ void BrRaceCueLayout(void)
       p->start = t;
       t = t + n - d + p->x8;
       p++;
-    } while (p->next != 0);
+    } while (p->next != NULL);
   }
 }
 
@@ -54,14 +53,14 @@ void BrRaceCueRewind(void)
 {
   BrRaceCue *p;
 
-  if (D_802701A0 == 0) {
+  if (D_80270194[0].next == NULL) {
     return;
   }
   p = D_80270194;
   do {
     p->start--;
     p++;
-  } while (p->next != 0);
+  } while (p->next != NULL);
 }
 
 /* WHAT IT DOES: Draw the scrolling text lines that are on screen (y from
@@ -75,14 +74,14 @@ void BrRaceCueDraw(void)
   BrTextHighlightOff();
   BrTextAlignCentre();
   BrScissorSet(D_8031B2C8[0].x, D_8031B2C8[0].y, D_8031B2C8[0].w, D_8031B2C8[0].h);
-  if (D_802701A0 != 0) {
+  if (D_80270194[0].next != NULL) {
     p = D_80270194;
     do {
       if (p->start >= -0x4f && p->start < 0x118) {
         BrTextSetFont(p->len);
-        BrTextPrint(TGR_PTR(char *, p->next), 0xa0, p->start);
+        BrTextPrint((char *)p->next, 0xa0, p->start);
       }
       p++;
-    } while (p->next != 0);
+    } while (p->next != NULL);
   }
 }

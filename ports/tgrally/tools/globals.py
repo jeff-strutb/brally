@@ -96,7 +96,9 @@ PLATFORM = {'osTvType', 'osClockRate', 'osRomBase', 'osResetType', 'osMemSize', 
 #   D_801B5000  the two low-resolution frame buffers D_801B5000 and D_801DA800,
 #               with the 6 buffers' room the high-resolution layout takes before them
 #   D_803C8000  the four cars' model buffers, D_803D5F88 the second's
-FIXED_NAMES = ('D_80000400', 'D_80025C00', 'D_801B5000', 'D_801DA800', 'D_803C8000', 'D_803D5F88')
+#   jpn_D_803837A0  (Japan) the free memory after .bss, to 0x803B1000: the glyph cache
+FIXED_NAMES = ('D_80000400', 'D_80025C00', 'D_801B5000', 'D_801DA800', 'D_803C8000', 'D_803D5F88',
+               'jpn_D_803837A0')
 
 K = ci.TypeKind
 
@@ -549,6 +551,9 @@ def main():
     if c is not None:                   # the four cars' model buffers
         stride = c1 - c if c1 and c1 > c else 0xDF88
         fixed['D_803C8000'] = (4 * stride, 4 * stride)
+    j = at('jpn_D_803837A0')
+    if j is not None:                   # Japan's glyph cache: the free memory after .bss
+        fixed['jpn_D_803837A0'] = (0x803B1000 - j, 0x803B1000 - j)
     fb = None                           # (address of the area, one buffer's size)
     f0, f1 = at('D_801B5000'), at('D_801DA800')
     if f0 is not None:
