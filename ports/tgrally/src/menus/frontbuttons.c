@@ -42,6 +42,7 @@ extern int D_8026FF08;                  /* human players */
 extern BrCar D_8031B760[];
 extern float D_8031AB10[4][4];
 void *BrIfaceMemAlloc(int size);
+unsigned char *BrFrontFile(unsigned int rom, int *size);
 void BrFadeTo(float level, float seconds);
 void BrSfxFadeTo(float level, float seconds);
 void BrMusicFadeTo(float level, float seconds);
@@ -155,16 +156,8 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
     BrRomFileUnpack(&BrRomImgBtnA.file, BrIfaceMemAlloc);
     BrRomFileUnpack(&BrRomImgBtnB.file, BrIfaceMemAlloc);
     BrRomFileUnpack(&BrRomImgBackground.file, BrIfaceMemAlloc);
-    D_80316234 = BrRomReadSize(D_001BF480);
-    D_80316230 = BrIfaceMemAlloc(D_80316234 + D_80316234);
-    BrRomUnpack(D_80316230, D_001BF480, 0);
-    D_8031623C = BrRomReadSize(D_001BFEC0);
-    D_80316238 = BrIfaceMemAlloc(D_8031623C + D_8031623C);
-    BrRomUnpack(D_80316238, D_001BFEC0, 0);
-    for (i = 0; i != 0x100; i++) {
-      D_80316230[D_80316234 + i] = 0;
-      D_80316238[D_8031623C + i] = 0;
-    }
+    D_80316230 = BrFrontFile(D_001BF480, &D_80316234);      /* (0x100 zeros follow each: a voice reads past its end) */
+    D_80316238 = BrFrontFile(D_001BFEC0, &D_8031623C);
     if (D_80271FB0 != 0) {
       BrRomFileUnpack(&D_80271FB0->file, BrIfaceMemAlloc);
     }

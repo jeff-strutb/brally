@@ -150,10 +150,8 @@ void BrHudDialDraw(void)
   if (key != D_8028C790[D_8028AAEC]) {
     BrHudDial[D_8028AAEC].w = D_8028AE0C[D_8028AAF0->kind].dialW;
     BrHudDial[D_8028AAEC].h = D_8028AE0C[D_8028AAF0->kind].dialH;
-    BrRomRead(BrHudDial[D_8028AAEC].file.data, D_8028AE0C[D_8028AAF0->kind].dialRom + 0x400,
-              BrHudDial[D_8028AAEC].w * BrHudDial[D_8028AAEC].h);
-    BrRomRead(D_80361530[D_8028AAEC], D_8028AE0C[D_8028AAF0->kind].dialRom + D_8028AA80 * 0x200,
-              0x200);
+    BrHudDial[D_8028AAEC].file.data = (unsigned char *)BrHudDialTexels(D_8028AE0C[D_8028AAF0->kind].dialRom);
+    memcpy(D_80361530[D_8028AAEC], BrHudPalette(D_8028AE0C[D_8028AAF0->kind].dialRom, D_8028AA80), 0x200);
     BrHudLamp[D_8028AAEC].w = D_8028AE0C[D_8028AAF0->kind].lampW;
     BrHudLamp[D_8028AAEC].h = D_8028AE0C[D_8028AAF0->kind].lampH;
     D_8028C790[D_8028AAEC] = key;
@@ -161,10 +159,7 @@ void BrHudDialDraw(void)
   }
   if (frame != D_8028C798[D_8028AAEC]) {
   read:
-    BrRomRead(BrHudLamp[D_8028AAEC].file.data,
-              BrHudLamp[D_8028AAEC].h * BrHudLamp[D_8028AAEC].w * frame +
-                  (D_8028AE0C[D_8028AAF0->kind].dialRom + BrHudDial[D_8028AAEC].w * BrHudDial[D_8028AAEC].h) + 0x400,
-              BrHudLamp[D_8028AAEC].h * BrHudLamp[D_8028AAEC].w);
+    BrHudLamp[D_8028AAEC].file.data = (unsigned char *)BrHudLampFrame(D_8028AE0C[D_8028AAF0->kind].dialRom, frame);
     D_8028C798[D_8028AAEC] = frame;
   }
   gDPPipeSync(D_8028A858++);
@@ -261,8 +256,8 @@ void BrHudDialDraw(void)
       int first;
 
       first = (0x100 - D_8028AE0C[D_8028AAF0->kind].needleX) & ~3;
-      BrRomRead(&D_80361930[first], D_8028AE0C[D_8028AAF0->kind].dialRom + D_8028AA80 * 0x200 + first * 2,
-                (0x100 - first) * 2);
+      memcpy(&D_80361930[first], BrHudPalette(D_8028AE0C[D_8028AAF0->kind].dialRom, D_8028AA80) + first * 2,
+             (0x100 - first) * 2);
       ly = D_8028AE0C[D_8028AAF0->kind].needleX;
       first = 0x100 - ly;
       ly = rev / 8000.0 * (float)(ly + 1) - 0.5f;

@@ -6,6 +6,7 @@
 #include "tgr/load.h"
 #include "tgr/model.h"
 #include "tgr/track.h"
+#include "../../platform/os/pack.h"
 
 /* -- declarations -- */
 void BrSchedInit(void);
@@ -22,14 +23,15 @@ int BrOptionsEepromLoad(void);
 #endif
 int BrCpakCheck(int, unsigned char);
 void BrVolumesApply(void);
-void BrMusicInit(unsigned char *, unsigned char *);
+void BrMusicInit(const void *);
 void BrMainLoop(void);
 extern int D_80270784;
 extern char D_80307F00[];
 #define BR_ROM_MODULES TGR_AT(000EBC00)         /* the front end's music module */
-extern char D_802AC400[];
 void BrMusicStop(void);
-void BrMusicStart(unsigned char *, unsigned char *);
+void BrMusicStart(const void *);
+void BrModPack(unsigned int rom);
+unsigned char *BrFrontFile(unsigned int rom, int *size);
 extern unsigned int D_8026FF24[];       /* each track's music: its ROM offset */
 extern int D_8028B940;                  /* the track */
 extern int D_8026FF58;                  /* animate the scene: 0 no, -1 frozen, else run */
@@ -54,18 +56,50 @@ extern GfxData D_80271DB0[];            /* the menu ring and backdrop, */
 extern GfxData D_80271F28[];
 extern char D_8028A900[];               /* and the clip-ratio lists (0x28 bytes each, */
 extern GfxData D_8028A9C8[];            /* the last the car setup's) */
-/* where a music module is unpacked before the player takes it */
-static unsigned char s_modStage[BR_TRACK_BLOB];
 /* -- end declarations -- */
 
-/* The display lists the game's initialised data holds, read into native
- * commands and vertices: the menus' setups, ring and backdrop, and the clip
- * ratios.  The backdrop's and ring's vertices are arrays the game fills itself
- * (D_80351A20, D_80315FF0); the lists name them as they are. */
-static void BrGfxDataLoad(void)
+/* The display lists the game's initialised data holds, as the builder read them into native
+ * commands and vertices (tgr_conv_startup): the menus' setups, ring and backdrop, and the
+ * clip ratios, and the lists they call.  The backdrop's and ring's vertices are arrays the
+ * game fills itself (D_80351A20, D_80315FF0); the lists name them as they are.  The pack holds
+ * each list's address and its commands. */
+typedef struct StartupList {
+  const GfxData *src;
+  Gfx *cmd;
+  int n;
+} StartupList;
+typedef struct StartupRoot {
+  int n;
+  int pad[3];
+  StartupList list[1];
+} StartupRoot;
+#define STARTUP_LISTS 64
+
+/* the lists a list calls or jumps to, added to the table when they are not in it yet */
+static int StartupListAdd(const GfxData **seen, int n, const GfxData *d)
 {
   int i;
 
+  for (i = 0; i < n; i++) {
+    if (seen[i] == d) {
+      return n;
+    }
+  }
+  seen[n] = d;
+  return n + 1;
+}
+
+/* BUILDER: read the lists (gx_mesh_*) and keep them in the pack. */
+static void BrStartupListsPack(void)
+{
+  const GfxData *seen[STARTUP_LISTS];
+  StartupRoot *root;
+  int n;
+  int i;
+  int k;
+
+  n = 0;
+  tgr_pack_begin(TGR_PK(TGR_PK_STARTUP, 0));
   gx_mesh_begin(0, 0);
   gx_mesh_live(D_8028C368);
   gx_mesh_list(D_8028C4F0);
@@ -77,19 +111,77 @@ static void BrGfxDataLoad(void)
   }
   gx_mesh_list(D_8028A9C8);
   gx_mesh_end();
+  n = StartupListAdd(seen, n, D_8028C368);
+  n = StartupListAdd(seen, n, D_8028C4F0);
+  n = StartupListAdd(seen, n, D_8028C5D8);
+  n = StartupListAdd(seen, n, D_80271DB0);
+  n = StartupListAdd(seen, n, D_80271F28);
+  for (i = 0; i < 5; i++) {
+    n = StartupListAdd(seen, n, (const GfxData *)(D_8028A900 + i * 0x28));
+  }
+  n = StartupListAdd(seen, n, D_8028A9C8);
+  for (i = 0; i < n; i++) {
+    const Gfx *c = gx_data_list(seen[i]);
+    int len = gx_data_list_len(seen[i]);
+
+    for (k = 0; k < len; k++) {
+      if ((c[k].op == GX_CALL_DATA || c[k].op == GX_JUMP_DATA) && c[k].p != 0 && n < STARTUP_LISTS) {
+        n = StartupListAdd(seen, n, (const GfxData *)c[k].p);
+      }
+    }
+  }
+  root = (StartupRoot *)tgr_pack_alloc(sizeof *root + (n - 1) * sizeof(StartupList));
+  root->n = n;
+  for (i = 0; i < n; i++) {
+    root->list[i].src = seen[i];
+    root->list[i].cmd = gx_data_list(seen[i]);
+    root->list[i].n = gx_data_list_len(seen[i]);
+  }
+  tgr_pack_end(root);
+}
+
+/* The builder (tgr --convert, after the initialised data is lifted): everything the game
+ * would convert once at start-up -- the display lists in its initialised data, and the
+ * music modules (the menus' tune and every track's). */
+void tgr_conv_startup(void)
+{
+  int i;
+  int k;
+
+  BrStartupListsPack();
+  BrModPack(BR_ROM_MODULES);
+  for (i = 0; i < 12; i++) {
+    for (k = 0; k < i && D_8026FF24[k] != D_8026FF24[i]; k++) {
+    }
+    if (k == i && D_8026FF24[i] != BR_ROM_MODULES) {
+      BrModPack(D_8026FF24[i]);
+    }
+  }
+}
+
+/* The converted lists put where the game finds the lists it loaded. */
+static void BrStartupInstall(void)
+{
+  const StartupRoot *root;
+  int i;
+
+  root = (const StartupRoot *)tgr_pack_root(TGR_PK(TGR_PK_STARTUP, 0));
+  for (i = 0; i < root->n; i++) {
+    gx_data_list_set(root->list[i].src, root->list[i].cmd, root->list[i].n);
+  }
 }
 
 /* WHAT IT DOES: The main game thread: bring up the scheduler, reset the
  * cars, set the first game mode (the title), unpack the front end's data,
- * wait until the controller-pak checks pass, apply the volumes, load and
- * start the music data, report the big record sizes on the debug output
+ * wait until the controller-pak checks pass, apply the volumes, start the
+ * music (its modules converted by the builder), report the big record sizes on the debug output
  * and run the main loop for good.  Europe skips the controller-pak checks
  * when the options load from the cartridge's EEPROM, and reports one more
  * record size. */
 /* @implements 0x802001B4 tgr BrMainThread */
 void BrMainThread(void *arg)
 {
-  BrGfxDataLoad();
+  BrStartupInstall();
   BrSchedInit();
   BrStub8021C740();
   BrStub8021C6B0();
@@ -97,8 +189,12 @@ void BrMainThread(void *arg)
   BrBootCheck();
   BrFadeSet(0.0f);
   BrModeSet(BrIntroScreen);
-  D_80270784 = BrRomReadSize(BR_ROM_DEMOS);
-  BrRomUnpack((unsigned char *)D_80307F00, BR_ROM_DEMOS, 0);
+  {
+    int demoSize;
+
+    /* the first demo's header: the saved time-attack ghost starts as it (the length marks it as none) */
+    memcpy(D_80307F00, BrFrontFile(BR_ROM_DEMOS, &demoSize), 8);
+  }
   D_80270784 = 8;
   BrIfaceMemReset();
   BrPaintShopMemInit();
@@ -122,8 +218,7 @@ void BrMainThread(void *arg)
   }
 #endif
   BrVolumesApply();
-  BrRomUnpack(s_modStage, BR_ROM_MODULES, 0);
-  BrMusicInit(s_modStage, (unsigned char *)D_802AC400);
+  BrMusicInit(tgr_pack_root(TGR_PK(TGR_PK_STARTUP, BR_ROM_MODULES)));
 #if !TGR_REGION_JPN
 #if TGR_REGION_EUR
   tgr_print("sizeof(OBJECT)=%d\n", 0x208);
@@ -141,8 +236,7 @@ void BrMainThread(void *arg)
 void BrMusicLoadTrack(void)
 {
   BrMusicStop();
-  BrRomUnpack(s_modStage, D_8026FF24[D_8028B940], 0);
-  BrMusicStart(s_modStage, (unsigned char *)D_802AC400);
+  BrMusicStart(tgr_pack_root(TGR_PK(TGR_PK_STARTUP, D_8026FF24[D_8028B940])));
 }
 
 /* WHAT IT DOES: Step the scene's animations, if it has any; when they are

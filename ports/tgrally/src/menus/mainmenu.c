@@ -9,12 +9,13 @@
 #include "tgr/car.h"
 #endif
 #include "tgr/track.h"
+#include "../../platform/os/pack.h"
 
 /* -- declarations -- */
 void BrModeSet(void (*fn)(void));
 void BrFrontMenuEnter(MenuItem **items, int *count);
 int BrMenu(void *, int, void *, void *, void *, int, int, int, int, int, int);
-void BrMusicStart(unsigned char *, unsigned char *);
+void BrMusicStart(const void *);
 #include "tgr/load.h"
 void BrMusicStop(void);
 void BrSeasonPickRace(void);
@@ -42,7 +43,6 @@ extern int D_80272380;
 extern unsigned char D_802724F4;
 extern int D_80316380;
 #define D_000EBC00 TGR_AT(000EBC00)        /* a ROM offset */
-extern char D_802AC400[];
 extern int D_8028AAB0;                  /* the screen's width */
 void BrTextSetFont(int size);
 void BrTextHighlightOff(void);
@@ -104,8 +104,7 @@ void BrMainMenu(void)
     BrFrontMenuEnter(BrMenuMain, &D_80316380);
     if (D_802A49C0 < 8) {
       BrMusicStop();
-      BrRomUnpack(tgr_trackblob, D_000EBC00, 0);         /* (staged where the track file goes) */
-      BrMusicStart(tgr_trackblob, (unsigned char *)D_802AC400);
+      BrMusicStart(tgr_pack_root(TGR_PK(TGR_PK_STARTUP, D_000EBC00)));
     }
     D_80271FB0 = &BrRomImgMainPanel;
     D_80271FB4 = 25;

@@ -64,6 +64,7 @@ void BrVec3Cross(BrVec3 *out, BrVec3 *a, BrVec3 *b);
 void BrIfaceMemReset(void);
 void *BrIfaceMemAlloc(int size);
 void BrAllocPaintShopGfxMem(BrImage *img);
+unsigned char *BrFrontFile(unsigned int rom, int *size);
 void BrPaintPaletteLoad(void);
 void BrPaintPaletteDraw(void);
 void BrFadeTo(float level, float seconds);
@@ -112,7 +113,6 @@ void BrPaintExitPrompt(void);
 #if TGR_REGION_JPN
 extern unsigned char jpn_D_8028F020[0x20];   /* the decal swatches' palette (Japan) */
 #define jpn_D_001DC050 0x1DC050              /* its ROM range */
-#define jpn_D_001DC070 0x1DC070
 #endif
 /* -- end declarations -- */
 
@@ -331,7 +331,11 @@ void BrPaintShopScreen(void)
       BrAllocPaintShopGfxMem(BrImgsTool[i]);
     }
 #if TGR_REGION_JPN
-    BrRomRead(jpn_D_8028F020, jpn_D_001DC050, jpn_D_001DC070 - jpn_D_001DC050);
+    {
+      int swatchSize;
+
+      memcpy(jpn_D_8028F020, BrFrontFile(jpn_D_001DC050, &swatchSize), sizeof jpn_D_8028F020);
+    }
 #endif
     BrAllocPaintShopGfxMem(&BrImg_D110);
     BrAllocPaintShopGfxMem(&BrImg_D140);

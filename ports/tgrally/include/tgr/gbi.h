@@ -116,6 +116,8 @@ void gx_mesh_live(const GfxData *d);
 void gx_mesh_vertices(const void *v, int n);
 void gx_mesh_end(void);
 Gfx *gx_data_list(const GfxData *d);     /* a loaded list's commands */
+int gx_data_list_len(const GfxData *d);  /* how many, 0 if it was not loaded */
+void gx_data_list_set(const GfxData *d, Gfx *cmd, int n);   /* a list read by the builder, kept in the pack */
 void gx_cmd_read(Gfx *g, unsigned int w0, unsigned int w1);   /* a command the cartridge's data holds, as the native one */
 Vtx *gx_vtx_native(const void *v);       /* the native vertex a loaded model's file vertex became */
 /* The addresses a loaded model's file holds (in its lists: vertices, images,

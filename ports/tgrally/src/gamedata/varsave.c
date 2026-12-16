@@ -224,18 +224,56 @@ void BrCamTracksidePick(BrCar *car);
 void BrCamTracksideAim(BrCar *car, BrCarCam *cam);
 
 /* port: a resync list is the cartridge's own table (its pointers are native
- * once the data is lifted); the recording holds the variables as the
- * cartridge does (big-endian): each one is copied there and turned native */
+ * once the data is lifted); the recording holds the variables as the builder
+ * left them (BrDemoVarsConvert: native): each one is copied there */
 static int DemoVarsLoad(BrVarRomEnt *e, char *src, int off)
 {
   int i, n = 0;
 
   for (i = 0; e[i].ptr != NULL; i++) {
     memcpy((char *)e[i].ptr + off, src + n, e[i].size);
-    tgr_be_to_native((char *)e[i].ptr + off, e[i].size);
     n += e[i].size;
   }
   return n;
+}
+
+/* BUILDER (tgr --convert): turn one resync list's variables in a recording from the
+ * cartridge's byte order to native, each as its own variable's layout says (the recording's
+ * bytes go to the variable, are turned there, and come back out; the variable is put back).
+ * Answers the bytes the list takes. */
+static int DemoVarsConvert(BrVarRomEnt *e, char *src)
+{
+  static char save[0x10000];
+  int i, n = 0;
+
+  for (i = 0; e[i].ptr != NULL; i++) {
+    memcpy(save, e[i].ptr, e[i].size);
+    memcpy(e[i].ptr, src + n, e[i].size);
+    tgr_be_to_native(e[i].ptr, e[i].size);
+    memcpy(src + n, e[i].ptr, e[i].size);
+    memcpy(e[i].ptr, save, e[i].size);
+    n += e[i].size;
+  }
+  return n;
+}
+
+/* BUILDER: a demo's recording (len bytes, its first eight the header): wherever it holds
+ * the 0xFF 0xFF marker the three variable lists follow, and they are turned native. */
+void BrDemoVarsConvert(unsigned char *ghost, int len)
+{
+  int pos, n;
+
+  for (pos = 8; pos + 2 <= len;) {
+    if (ghost[pos] == 0xff && ghost[pos + 1] == 0xff) {
+      pos += 2;
+      n = DemoVarsConvert(DEMO_VARS_A, (char *)ghost + pos);
+      n += DemoVarsConvert(DEMO_VARS_B, (char *)ghost + pos + n);
+      n += DemoVarsConvert(DEMO_VARS_C, (char *)ghost + pos + n);
+      pos += (n + 1) & ~1;
+    } else {
+      pos += 2;
+    }
+  }
 }
 
 /* WHAT IT DOES: The intro demo (mode 4, demo 0; Europe and Japan) resyncs itself from
