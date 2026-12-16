@@ -27,6 +27,12 @@ int  tgr_main(int argc, char **argv);
 void tgr_race_engine(host_race_fn fn);
 void tgr_menus_engine(void (*fn)(void));
 void tgr_other_engine(void (*fn)(int menus));
+/* each library's converted data, when the program carries it (link.sh: RM_PACK_EMBED) */
+void tgr_pack_embed(const void *p, size_t n);
+void tgrp_pack_embed(const void *p, size_t n);
+#ifdef RM_PACK_EMBED
+extern const unsigned char rm_pack_usa[], rm_pack_usa_end[], rm_pack_jpn[], rm_pack_jpn_end[];
+#endif
 /* the Top Gear Rally object from Japan's cartridge (link.sh: rm_tgrp.h names) */
 int  tgrp_main(int argc, char **argv);
 void tgrp_race_engine(host_race_fn fn);
@@ -211,8 +217,35 @@ static void other_from_jpn(int menus)
     turn_to(MUX_TGRP, MUX_TGR);
 }
 
+/* remastered --convert DIR: each Top Gear Rally library converts its cartridge's data
+ * (romdata.bin, TGR_ROMDATA; romdata-jpn.bin, TGRP_ROMDATA) into DIR/tgrdata.bin and
+ * DIR/tgrdata-jpn.bin, the builder's step (ports/tgrally/platform/os/pack.c); each
+ * runs itself a second time as --convert-pass2 TMP, TGR_CONVERT_LIB saying which.
+ * No window, no host. */
+static int convert(int argc, char **argv)
+{
+    char *a[4];
+    int r;
+    (void)argc;
+    if (!strcmp(argv[1], "--convert-pass2")) {
+        const char *lib = getenv("TGR_CONVERT_LIB");
+        a[0] = argv[0]; a[1] = argv[1]; a[2] = argv[2]; a[3] = NULL;
+        return lib && !strcmp(lib, "tgrp") ? tgrp_main(3, a) : tgr_main(3, a);
+    }
+    a[0] = argv[0]; a[1] = argv[1]; a[2] = argv[2]; a[3] = NULL;
+    if ((r = tgr_main(3, a)) != 0)
+        return r;
+    return tgrp_main(3, a);
+}
+
 int main(int argc, char **argv)
 {
+    if (argc >= 3 && (!strcmp(argv[1], "--convert") || !strcmp(argv[1], "--convert-pass2")))
+        return convert(argc, argv);
+#ifdef RM_PACK_EMBED
+    tgr_pack_embed(rm_pack_usa, (size_t)(rm_pack_usa_end - rm_pack_usa));
+    tgrp_pack_embed(rm_pack_jpn, (size_t)(rm_pack_jpn_end - rm_pack_jpn));
+#endif
     s_om = host_mutex_new();
     s_oc = host_cond_new();
     tgr_other_engine(other_from_usa);

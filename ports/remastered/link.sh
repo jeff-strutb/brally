@@ -24,7 +24,12 @@
 #                "Top Gear Rally Remastered.exe"; one aimed at Linux
 #                (ports/brally/tools/linuxcc.sh) the Linux executable
 #        OUT     build directory (default build/remastered/HOST-RENDER)
-#        TGR_ROM Top Gear Rally's ROM, built in (ports/tgrally/link.sh)
+#        TGR_ROM Top Gear Rally's ROM, taken for the conversion (ports/tgrally/link.sh)
+#        ROMDATA embed (default) | file.  embed: link, run the program with --convert
+#                (both cartridges' data converted once into tgrdata.bin and tgrdata-jpn.bin
+#                in OUT: this machine must be able to run it) and link again with them
+#                inside.  file: no data in the program (what the release builder ships;
+#                it runs remastered --convert DIR for the player's own ROMs)
 #        DLL     Boss Rally's BRGlide.dll, its data built in (ports/brally/link64.sh)
 set -e
 cd "$(dirname "$0")/../.."
@@ -111,10 +116,10 @@ lump() {   # lump NAME LIB ENGINE SYMBOLS...
 # (and the Remaster Options': options.c, mux.c)
 lump tgrally $T/$LIB/tgrally/libtgrally.a tgr tgr_main tgr_race_engine tgr_menus_engine tgr_flag tgr_flag_set \
     tgr_view_driving tgr_touch_tap tgr_touch_swipe tgr_touch_press tgr_pointer tgr_pointer_wanted tgr_audio_lowpass tgr_race_speed \
-    tgr_music_mute tgr_other_engine tgr_boot_to_menu tgr_font_get rm_car_name_br
+    tgr_music_mute tgr_other_engine tgr_boot_to_menu tgr_font_get rm_car_name_br tgr_pack_embed
 lump tgrally-jpn $T/$LIB/tgrally-jpn/libtgrally.a tgrp tgrp_main tgrp_race_engine tgrp_menus_engine tgrp_flag tgrp_flag_set \
     tgrp_view_driving tgrp_touch_tap tgrp_touch_swipe tgrp_touch_press tgrp_pointer tgrp_pointer_wanted tgrp_audio_lowpass \
-    tgrp_race_speed tgrp_music_mute tgrp_other_engine tgrp_boot_to_menu
+    tgrp_race_speed tgrp_music_mute tgrp_other_engine tgrp_boot_to_menu tgrp_pack_embed
 lump brally $T/$LIB/brally/libbrally.a br br_main br_race_serve br_race_run br_menus_run br_race_driving br_race_key \
     br_race_tap br_race_click br_flag_set br_view_set br_music_gain br_effects_quiet br_music_volume br_effects_gain br_race_quit \
     br_race_restart rm_sign_texel_aspect
@@ -218,6 +223,45 @@ if [ "$HOST" = ios ]; then
   exit 0
 fi
 $LDXX ${LDFLAGS_RM} -o "$OUT/remastered$EXE" $OUT/tgrally.o $OUT/tgrally-jpn.o $OUT/brally.o $OBJS $LIBS $VKLIBS $OSLIBS
+if [ "${ROMDATA:-embed}" = embed ]; then
+  # Top Gear Rally's data is converted once, here, by running the program, then linked in
+  HOSTOS=$(uname -s); case "$HOSTOS" in MINGW*|MSYS*|CYGWIN*) HOSTOS=Windows;; esac
+  case $OS in macos) TOS=Darwin;; windows) TOS=Windows;; *) TOS=Linux;; esac
+  if [ "$TOS" != "$HOSTOS" ] || { [ "$TOS" != Darwin ] && [ "$(${CC%% *} -dumpmachine | cut -d- -f1)" != "$(uname -m)" ]; }; then
+    echo "link: ROMDATA=embed converts the game's data by running the program, which cannot run here: build with" >&2
+    echo "      ROMDATA=file and make the data on the target: remastered --convert DIR" >&2
+    exit 2
+  fi
+  rm -f $OUT/tgrdata.bin $OUT/tgrdata-jpn.bin
+  TGR_ROMDATA=$(pwd)/$T/$LIB/tgrally/assets/romdata.bin TGRP_ROMDATA=$(pwd)/$T/$LIB/tgrally-jpn/assets/romdata.bin \
+    "$OUT/remastered$EXE" --convert $OUT
+  cat > $OUT/plat/rmpack.S <<EOF
+/* Top Gear Rally's converted data, both cartridges', built in (link.sh) */
+#ifdef __APPLE__
+#define SYM(x) _##x
+    .section __DATA,__const
+#else
+#define SYM(x) x
+    .section .rodata
+#endif
+    .globl SYM(rm_pack_usa)
+    .globl SYM(rm_pack_usa_end)
+    .globl SYM(rm_pack_jpn)
+    .globl SYM(rm_pack_jpn_end)
+    .p2align 4
+SYM(rm_pack_usa):
+    .incbin "$(pwd)/$OUT/tgrdata.bin"
+SYM(rm_pack_usa_end):
+    .p2align 4
+SYM(rm_pack_jpn):
+    .incbin "$(pwd)/$OUT/tgrdata-jpn.bin"
+SYM(rm_pack_jpn_end):
+EOF
+  $CC -c $OUT/plat/rmpack.S -o $OUT/plat/rmpack.o
+  $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall -I$H -I$R $XFLAGS -DRM_PACK_EMBED -c $R/main.c -o $OUT/plat/main_embed.c.o
+  OBJS=$(echo "$OBJS" | sed "s#$OUT/plat/main.c.o#$OUT/plat/main_embed.c.o#")
+  $LDXX ${LDFLAGS_RM} -o "$OUT/remastered$EXE" $OUT/tgrally.o $OUT/tgrally-jpn.o $OUT/brally.o $OUT/plat/rmpack.o $OBJS $LIBS $VKLIBS $OSLIBS
+fi
 if [ $OS = windows ] && x86_64-w64-mingw32-nm "$OUT/remastered$EXE" | grep -q ' U \.refptr\.'; then
   echo "link: FAIL: .refptr stubs dropped for another library's (DIRECT above)" >&2
   exit 1
