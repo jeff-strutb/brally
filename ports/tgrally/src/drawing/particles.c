@@ -288,14 +288,6 @@ BrCar *car;
 /* -- declarations: BrSkidDraw -- */
 extern Mtx *D_8028A878;
 extern char D_802A2978[];       /* the skid-mark texture */
-#define gSP2Triangles(pkt, v00, v01, v02, f0, v10, v11, v12, f1)        \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    gx_words(_g, (_SHIFTL((v00) * 2, 16, 8) | _SHIFTL((v01) * 2, 8, 8) | \
-                    _SHIFTL((v02) * 2, 0, 8) | _SHIFTL(0xb1, 24, 8)), (_SHIFTL((v10) * 2, 16, 8) | _SHIFTL((v11) * 2, 8, 8) | \
-                    _SHIFTL((v12) * 2, 0, 8)));                          \
-}
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Draw the skid marks, unless the race kind steps the
@@ -316,61 +308,61 @@ void BrSkidDraw(void)
 
   if (D_8028AA84 == 0 || D_8028B940 == 2 || D_8028B940 == 7) {
     gDPPipeSync(D_8028A858++);
-    gRaw(D_8028A858++, 0xba001402, 0x100000);
-    gRaw(D_8028A858++, 0xfcff99ff, 0xfffe7e38);
-    gRaw(D_8028A858++, 0xb900031d, 0xc184a50);
-    gRaw(D_8028A858++, 0xb7000000, 4);
+    gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0x100000);
+    gDPSetCombine(D_8028A858++, 0xff99ff, 0xfffe7e38);
+    gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, 0xc184a50);
+    gSPSetGeometryMode(D_8028A858++, 4);
     gSPClearGeometryMode(D_8028A858++, 0x23000);
     {
       Gfx *_g = D_8028A858++;
 
-      gx_words(_g, 0x1030040, tgr_addr32(D_8028A878));
+      gSPMatrix(_g, D_8028A878, 3);
     }
     {
       Gfx *_g = D_8028A858++;
 
-      gx_words(_g, 0xfd900000, tgr_addr32(D_802A2978));
+      gDPSetTextureImage(_g, 4, 2, 1, D_802A2978);
     }
     {
       Gfx *_g = D_8028A858++;
 
-      gx_words(_g, 0xf5900000, 0x7018050);
+      gDPSetTile(_g, 4, 2, 0, 0, 7, 0, 0, 6, 0, 0, 5, 0);
     }
     gDPLoadSync(D_8028A858++);
     {
       Gfx *_g = D_8028A858++;
 
-      gx_words(_g, 0xf3000000, 0x71ff400);
+      gDPLoadBlock(_g, 7, 0, 0, 0x1ff, 0x400);
     }
     gDPPipeSync(D_8028A858++);
     {
       Gfx *_g = D_8028A858++;
 
-      gx_words(_g, 0xf5800400, 0x18050);
+      gDPSetTile(_g, 4, 0, 2, 0, 0, 0, 0, 6, 0, 0, 5, 0);
     }
     {
       Gfx *_g = D_8028A858++;
 
-      gx_words(_g, 0xf2000000, 0x7c0fc);
+      gDPSetTileSize(_g, 0, 0, 0, 0x7c, 0xfc);
     }
     {
       Gfx *_g = D_8028A858++;
 
-      gx_words(_g, 0xf2002002, 0x7e0fe);
+      gDPSetTileSize(_g, 0, 2, 2, 0x7e, 0xfe);
     }
     {
       Gfx *_g = D_8028A858++;
 
-      gx_words(_g, 0xbb000001, 0xffffffff);
+      gSPTexture(_g, 0xffff, 0xffff, 0, 0, 1);
     }
     for (i = 0; i < D_8028B7F0; i++) {
       if ((car = TGR_PTR(char *, D_803239A0[i].x60)) == 0) {
         continue;
       }
-      gRaw(D_8028A858++, 0x1060040, car + 0x1D88);
+      gSPMatrix(D_8028A858++, car + 0x1D88, 6);
       for (g = 0; g < 4; g++) {
         pt = (BrSkidPt *)(car + 0x19E8 + g * 0xD8);
-        gRaw(D_8028A858++, 0x40081ff, car + 0x1110 + g * 0x240);
+        gSPVertex(D_8028A858++, car + 0x1110 + g * 0x240, 0x20, 0);
         for (v = 0; v < 28; v += 4) {
           if (pt[0].half[0] != 0 || pt[0].half[1] != 0 || pt[0].half[2] != 0
               || pt[1].half[0] != 0 || pt[1].half[1] != 0 || pt[1].half[2] != 0) {
@@ -381,7 +373,7 @@ void BrSkidDraw(void)
       }
       gSPPopMatrix(D_8028A858++, 0);
     }
-    gRaw(D_8028A858++, 0xb7000000, 0x2000);
+    gSPSetGeometryMode(D_8028A858++, 0x2000);
   }
 }
 
@@ -910,9 +902,9 @@ void BrParticleListDraw(int n, int r, int g, int b)
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      gx_words(_g, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL(MAX((s16)(cx + hw), 0), 12, 12) | _SHIFTL(MAX((s16)(cy + hh), 0), 0, 12)), (_SHIFTL(0, 24, 3) | _SHIFTL(MAX((s16)(cx - hw), 0), 12, 12) | _SHIFTL(MAX((s16)(cy - hh), 0), 0, 12)));
-      gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_1) << 24, (_SHIFTL((0 - (((s16)(cx - hw) < 0) ? (((s16)(0x1f800 / hw) < 0) ? (MAX((((s16)(cx - hw) * (s16)(0x1f800 / hw)) >> 7), 0)) : (MIN((((s16)(cx - hw) * (s16)(0x1f800 / hw)) >> 7), 0))) : 0)), 16, 16) | _SHIFTL((0x7e0 - (((cy - hh) < 0) ? (((s16)(-0x1f800 / hh) < 0) ? (MAX((((s16)(cy - hh) * (s16)(-0x1f800 / hh)) >> 7), 0)) : (MIN((((s16)(cy - hh) * (s16)(-0x1f800 / hh)) >> 7), 0))) : 0)), 0, 16)));
-      gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_2) << 24, (_SHIFTL((0x1f800 / hw), 16, 16) | _SHIFTL((-0x1f800 / hh), 0, 16)));
+      gDPTextureRectangle(_g, MAX((s16)(cx - hw), 0), MAX((s16)(cy - hh), 0), MAX((s16)(cx + hw), 0), MAX((s16)(cy + hh), 0), 0);
+      gDPTextureRectangleST(D_8028A858++, (0 - (((s16)(cx - hw) < 0) ? (((s16)(0x1f800 / hw) < 0) ? (MAX((((s16)(cx - hw) * (s16)(0x1f800 / hw)) >> 7), 0)) : (MIN((((s16)(cx - hw) * (s16)(0x1f800 / hw)) >> 7), 0))) : 0)), (0x7e0 - (((cy - hh) < 0) ? (((s16)(-0x1f800 / hh) < 0) ? (MAX((((s16)(cy - hh) * (s16)(-0x1f800 / hh)) >> 7), 0)) : (MIN((((s16)(cy - hh) * (s16)(-0x1f800 / hh)) >> 7), 0))) : 0)));
+      gDPTextureRectangleStep(D_8028A858++, (0x1f800 / hw), (-0x1f800 / hh));
     }
   }
 }
@@ -940,47 +932,47 @@ void BrParticleFallDraw(void)
   BrCar *cam;
 
   gDPPipeSync(D_8028A858++);
-  gRaw(D_8028A858++, 0xba001402, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0);
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xbb000001, 0xffffffff);
+    gSPTexture(_g, 0xffff, 0xffff, 0, 0, 1);
   }
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xba000c02, D_8028A898);
+    gSPSetOtherMode(_g, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   }
   gDPSetCombine(D_8028A858++, 0xff97ff, 0xff2dfeff);
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xfd900000, TGR_W1(&D_802A3790));
+    gDPSetTextureImage(_g, 4, 2, 1, &D_802A3790);
   }
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xf5900000, 0x07018060);
+    gDPSetTile(_g, 4, 2, 0, 0, 7, 0, 0, 6, 0, 0, 6, 0);
   }
   gDPLoadSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xf3000000, 0x077ff100);
+    gDPLoadBlock(_g, 7, 0, 0, 0x7ff, 0x100);
   }
   gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xf5881000, 0x00018060);
+    gDPSetTile(_g, 4, 1, 8, 0, 0, 0, 0, 6, 0, 0, 6, 0);
   }
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xf2000000, 0x000fc0fc);
+    gDPSetTileSize(_g, 0, 0, 0, 0xfc, 0xfc);
   }
-  gRaw(D_8028A858++, 0xba000e02, 0);
-  gRaw(D_8028A858++, 0xba001301, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
   cam = D_8028AAF4;
   BrMat4Inverse(D_8031AB10, cam->mtx0);
   D_8031AB50[0][0] = 0.0f;
@@ -1002,16 +994,16 @@ void BrParticleFallDraw(void)
   BrMat4Mul(D_8031AB10, D_8031AB10, D_8031AB50);
   memcpy(D_8031AB50, D_8031AB10, 0x40);
   BrMat4Mul(D_80368A80, D_8031AB10, D_8031AA90);
-  gRaw(D_8028A858++, 0xb9000201, 4);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 2, 1, 4);
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xba000602, 0xc0);
+    gSPSetOtherMode(_g, G_SETOTHERMODE_H, 6, 2, 0xc0);
   }
   if (D_8028AA80 == 0) {
-    gRaw(D_8028A858++, 0xba000402, 0xc0);
-    gRaw(D_8028A858++, 0xb900031d, 0xf0a0233);
-    gRaw(D_8028A858++, 0xf9000000, 0);
+    gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 4, 2, 0xc0);
+    gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, 0xf0a0233);
+    gDPSetBlendColorRGBA(D_8028A858++, 0);
     switch (D_8028B940) {
     case 4:
     case 9:
@@ -1030,19 +1022,19 @@ void BrParticleFallDraw(void)
     }
   }
   gDPPipeSync(D_8028A858++);
-  gRaw(D_8028A858++, 0xba001301, 0x80000);
-  gRaw(D_8028A858++, 0xb9000201, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0x80000);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 2, 1, 0);
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xba000602, D_8028A8A0);
+    gSPSetOtherMode(_g, G_SETOTHERMODE_H, 6, 2, D_8028A8A0);
   }
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xba000402, D_8028A89C);
+    gSPSetOtherMode(_g, G_SETOTHERMODE_H, 4, 2, D_8028A89C);
   }
-  gRaw(D_8028A858++, 0xb9000002, 1);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 0, 2, 1);
 }
 
 /* WHAT IT DOES: Draw the particles: one-cycle mode with the 64x64 I8
@@ -1061,36 +1053,36 @@ void BrParticleDraw(void)
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xbb000001, 0xffffffff);
+    gSPTexture(_g, 0xffff, 0xffff, 0, 0, 1);
   }
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   gDPSetCombine(D_8028A858++, 0xff97ff, 0xff2dfeff);
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xfd900000, TGR_W1(&D_802A3790));
+    gDPSetTextureImage(_g, 4, 2, 1, &D_802A3790);
   }
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xf5900000, 0x07018060);
+    gDPSetTile(_g, 4, 2, 0, 0, 7, 0, 0, 6, 0, 0, 6, 0);
   }
   gDPLoadSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xf3000000, 0x077ff100);
+    gDPLoadBlock(_g, 7, 0, 0, 0x7ff, 0x100);
   }
   gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xf5881000, 0x00018060);
+    gDPSetTile(_g, 4, 1, 8, 0, 0, 0, 0, 6, 0, 0, 6, 0);
   }
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xf2000000, 0x000fc0fc);
+    gDPSetTileSize(_g, 0, 0, 0, 0xfc, 0xfc);
   }
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);

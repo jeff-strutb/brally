@@ -230,8 +230,6 @@ static void side_draw(const Side *sd)
   gDPSetRenderMode(D_8028A858++, 0x00504240, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, im->fmt == 2 ? 0x8000 : 0);
   for (row = 0; row < im->h; row += n, k++) {
-    Gfx *g;
-
     n = im->h - row < sd->lines ? im->h - row : sd->lines;
     gDPSetTextureImage(D_8028A858++, im->fmt, G_IM_SIZ_16b, 1, TGR_PTR(unsigned char *, im->data) + line * row);
     gDPSetTile(D_8028A858++, im->fmt, G_IM_SIZ_16b, 0, 0, 7, 0, 2, bitsT, 0, 2, bitsS, 0);
@@ -246,10 +244,8 @@ static void side_draw(const Side *sd)
     /* the row above, for the filter: the next strip's first, or (the last strip)
        none: clamped to its own top row, what lies past the picture unread */
     gDPSetTileSize(D_8028A858++, 0, 0, 0, (im->w - 1) << 2, (row + n < im->h ? n : n - 1) << 2);
-    g = (Gfx *)(D_8028A858++);                           /* G_VTX: the strip's four corners at 0 */
-    gx_words(g, 0x04000000u | 4u << 10 | (4u * 16u - 1u), sd->vtx + 4u * 16u * (unsigned)k);
-    g = (Gfx *)(D_8028A858++);                           /* G_TRI2: 0 1 2, 0 2 3 */
-    gx_words(g, 0xB1000000u | 0u << 16 | 2u << 8 | 4u, 0u << 16 | 4u << 8 | 6u);
+    gSPVertex(D_8028A858++, sd->vtx + 4u * 16u * (unsigned)k, 4, 0);   /* the strip's four corners */
+    gSP2Triangles(D_8028A858++, 0, 1, 2, 0, 0, 2, 3, 0);
   }
   gDPPipeSync(D_8028A858++);
   gSPPopMatrix(D_8028A858++, 0);

@@ -259,52 +259,52 @@ void BrWeatherDraw(void)
     BrStub8023A1C0();
   }
   gDPPipeSync(D_8028A858++);
-  gRaw(D_8028A858++, 0xba001402, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0);
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xbb000001, 0xffffffff);
+    gSPTexture(_g, 0xffff, 0xffff, 0, 0, 1);
   }
-  gRaw(D_8028A858++, 0xba000c02, D_8028A898);
-  gRaw(D_8028A858++, 0xfcffffff, 0xfffdf2f9);
-  gRaw(D_8028A858++, 0xb900031d, 0x504240);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
+  gDPSetCombine(D_8028A858++, 0xffffff, 0xfffdf2f9);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, 0x504240);
   {
     Gfx *_g = D_8028A858++;
 
     if (D_8028AA8C != 0) {
-      gx_words(_g, 0xfd900000, TGR_W1(D_80364A80[D_8028AAEC]));
+      gDPSetTextureImage(_g, 4, 2, 1, D_80364A80[D_8028AAEC]);
     } else {
-      gx_words(_g, 0xfd900000, TGR_W1(&D_802A3790));
+      gDPSetTextureImage(_g, 4, 2, 1, &D_802A3790);
     }
   }
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xf5900000, 0x07018060);
+    gDPSetTile(_g, 4, 2, 0, 0, 7, 0, 0, 6, 0, 0, 6, 0);
   }
   gDPLoadSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xf3000000, 0x077ff100);
+    gDPLoadBlock(_g, 7, 0, 0, 0x7ff, 0x100);
   }
   gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xf5881000, 0x00018060);
+    gDPSetTile(_g, 4, 1, 8, 0, 0, 0, 0, 6, 0, 0, 6, 0);
   }
   {
     Gfx *_g = D_8028A858++;
 
-    gx_words(_g, 0xf2000000, 0x000fc0fc);
+    gDPSetTileSize(_g, 0, 0, 0, 0xfc, 0xfc);
   }
-  gRaw(D_8028A858++, 0xba000e02, 0);
-  gRaw(D_8028A858++, 0xba001301, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
   if (D_8028AA84 != 0) {
-    gRaw(D_8028A858++, 0xfa00ffff, 0xe0e0ffff);
+    gDPSetPrimColorRGBA(D_8028A858++, 0xff, 0xff, 0xe0e0ffff);
   } else {
-    gRaw(D_8028A858++, 0xfa00ffff, 0x788088ff);
+    gDPSetPrimColorRGBA(D_8028A858++, 0xff, 0xff, 0x788088ff);
   }
   car = D_8028AAF4;
   BrMat4Inverse(D_8031AB10, car->mtx0);
@@ -422,15 +422,14 @@ void BrWeatherDraw(void)
       continue;
     }
     py = ty * 480.0f;
-    g1 = D_8028A858++;                                                                      \
-    gx_words(g1, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL(px + hw + 0x280, 12, 12) |          \
-                    _SHIFTL(py + hh + 0x1e0, 0, 12)), (_SHIFTL(0, 24, 3) | _SHIFTL(px + 0x280, 12, 12) | _SHIFTL(py + 0x1e0, 0, 12))); \
-    g2 = D_8028A858++;                                                                      \
-    gx_words(g2, _SHIFTL(G_RDPHALF_1, 24, 8), (unsigned int)(_SHIFTL(0, 16, 16) | _SHIFTL(0x7e0, 0, 16)));              \
-    g3 = D_8028A858++;                                                                      \
-    gx_words(g3, _SHIFTL(G_RDPHALF_2, 24, 8), (unsigned int)(_SHIFTL(0x3f000 / hw, 16, 16) | _SHIFTL(-0x3f000 / hh, 0, 16)));
+    g1 = D_8028A858++;
+    gDPTextureRectangle(g1, px + 0x280, py + 0x1e0, px + hw + 0x280, py + hh + 0x1e0, 0);
+    g2 = D_8028A858++;
+    gDPTextureRectangleST(g2, 0, 0x7e0);
+    g3 = D_8028A858++;
+    gDPTextureRectangleStep(g3, 0x3f000 / hw, -0x3f000 / hh);
 
   }
   gDPPipeSync(D_8028A858++);
-  gRaw(D_8028A858++, 0xba001301, 0x80000);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0x80000);
 }

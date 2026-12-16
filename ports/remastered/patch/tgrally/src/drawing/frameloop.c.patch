@@ -16,7 +16,7 @@
  extern char D_80270840;
  extern int D_802724F0;
  extern char D_803163E0[];
-@@ -929,6 +931,102 @@
+@@ -924,6 +926,102 @@
   * Europe switches to its own 240-line PAL modes after a resolution change,
   * and only while nothing holds the picture blank (a flush, the blank
   * counter, the reset button), and shows the picture through BrVideoUnblank. */
@@ -119,7 +119,7 @@
  /* @implements 0x8021AA08 tgr BrFrameEnd */
  void BrFrameEnd(void)
  {
-@@ -943,6 +1041,18 @@
+@@ -938,6 +1036,18 @@
    int i;
    void *fb;
  
@@ -135,10 +135,10 @@
 +  }
 +  rm_fps();                       /* Remastered: Show FPS */
 +  rm_pads();                      /* Remastered: the players' controllers, a moment after a change */
-   gRaw(D_8028A858++, 0xe9000000, 0);
-   gRaw(D_8028A858++, 0xb8000000, 0);
+   gDPFullSync(D_8028A858++);
+   gSPEndDisplayList(D_8028A858++);
    t = &D_8031A9A8[D_8028A85C];
-@@ -1042,7 +1152,16 @@
+@@ -1037,7 +1147,16 @@
      fb = TGR_PTR(void *, D_8031AA28[D_8028A85C ^ 1]);
      tgr_mq_recv(D_8031A390, 0, 1);
      tgr_video_show(fb);
@@ -156,7 +156,7 @@
      if (tgr_video_shown() != fb) {
        tgr_mq_recv(D_8031A390, 0, 1);
      }
-@@ -1098,6 +1217,7 @@
+@@ -1093,6 +1212,7 @@
    if (D_8028AB0C == 2) {
      halfH *= 0.5f;
    }
@@ -164,7 +164,7 @@
    D_8031B1F0.eye[0] = m[3][0];
    D_8031B1F0.eye[1] = m[3][1];
    D_8031B1F0.eye[2] = m[3][2];
-@@ -1130,15 +1250,18 @@
+@@ -1125,15 +1245,18 @@
  /* @implements 0x8021B2F8 tgr BrCameraSet */
  void BrCameraSet(float m[4][4], float fov, float far, float w, float h)
  {
@@ -185,7 +185,7 @@
  }
  
  /* WHAT IT DOES: Set the front end's 3D camera: looking straight into a
-@@ -1169,11 +1292,16 @@
+@@ -1164,11 +1287,16 @@
      D_8028A86C = 1.0;
      D_8028A870 = 500.0f;
    }

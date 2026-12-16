@@ -625,10 +625,10 @@ void BrTexRectFlipDraw(int tw, int th, int x, int y, int w, int h)
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL((x + w) << 2, 12, 12) | _SHIFTL((y + h) << 2, 0, 12)), (_SHIFTL(0, 24, 3) | _SHIFTL(x << 2, 12, 12) | _SHIFTL(y << 2, 0, 12)));
+    gDPTextureRectangle(_g, x << 2, y << 2, (x + w) << 2, (y + h) << 2, 0);
   }
-  gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_1) << 24, (_SHIFTL(0, 16, 16) | _SHIFTL(th << 5, 0, 16)));
-  gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_2) << 24, (_SHIFTL((tw << 10) / w, 16, 16) | _SHIFTL(-(th << 10) / h, 0, 16)));
+  gDPTextureRectangleST(D_8028A858++, 0, th << 5);
+  gDPTextureRectangleStep(D_8028A858++, (tw << 10) / w, -(th << 10) / h);
   gDPPipeSync(D_8028A858++);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0x80000);
 }

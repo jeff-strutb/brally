@@ -149,11 +149,8 @@ float BrVec3LenXY(BrVec3 *v);
 void BrMat4Mul(float *out, float *a, float *b);
 void BrScissorSet(int x, int y, int w, int h);
 void BrFatal(char *s);
-void BrCopy16(void *dst, unsigned int src);
 /* -- end declarations -- */
 
-
-#define G(a, b) gRaw(D_8028A858++, a, b)
 
 /* WHAT IT DOES: Draw one track object.  Normally just its display list.  With
  * car shadows falling on it (cars is the object's cell's shadow mask, and not
@@ -170,7 +167,7 @@ void BrCopy16(void *dst, unsigned int src);
 /* @implements 0x80234050 tgr BrTrackShadowDraw */
 void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
 {
-  const GfxData *cmd;
+  const Gfx *cmd;
   Gfx *save;
   int c;
   unsigned int c2;
@@ -197,78 +194,78 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
     {
       Gfx *g_ = D_8028A858++;
 
-      gx_words(g_, 0xBB001001, TGR_W1(0xFFFFFFFF));
+      gSPTexture(g_, 0xffff, 0xffff, 2, 0, 1);
     }
-    G(0xE8000000, 0);
+    gDPTileSync(D_8028A858++);
     {
       Gfx *g_ = D_8028A858++;
 
-      gx_words(g_, 0xFA001700, TGR_W1(0xFF0000FF));
-    }
-    {
-      Gfx *g_ = D_8028A858++;
-
-      gx_words(g_, 0x06000000, TGR_W1(start));
-    }
-    G(0xE7000000, 0);
-    G(0xBA001402, 0);
-    {
-      Gfx *g_ = D_8028A858++;
-
-      gx_words(g_, 0xFD900000, TGR_W1(&D_802A3790));
+      gDPSetPrimColorRGBA(g_, 0x17, 0, 0xff0000ff);
     }
     {
       Gfx *g_ = D_8028A858++;
 
-      gx_words(g_, 0xF5900000, TGR_W1(0x07018060));
+      gSPDisplayList(g_, start);
     }
-    G(0xE6000000, 0);
+    gDPPipeSync(D_8028A858++);
+    gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0);
     {
       Gfx *g_ = D_8028A858++;
 
-      gx_words(g_, 0xF3000000, TGR_W1(0x077FF100));
-    }
-    {
-      Gfx *g_ = D_8028A858++;
-
-      gx_words(g_, 0xF5881000, TGR_W1(0x0009BE6F));
+      gDPSetTextureImage(g_, 4, 2, 1, &D_802A3790);
     }
     {
       Gfx *g_ = D_8028A858++;
 
-      gx_words(g_, 0xF2000000, TGR_W1(0x000FC0FC));
+      gDPSetTile(g_, 4, 2, 0, 0, 7, 0, 0, 6, 0, 0, 6, 0);
+    }
+    gDPLoadSync(D_8028A858++);
+    {
+      Gfx *g_ = D_8028A858++;
+
+      gDPLoadBlock(g_, 7, 0, 0, 0x7ff, 0x100);
     }
     {
       Gfx *g_ = D_8028A858++;
 
-      gx_words(g_, 0xBB000001, TGR_W1(0xFFFFFFFF));
+      gDPSetTile(g_, 4, 1, 8, 0, 0, 0, 2, 6, 0xf, 2, 6, 0xf);
     }
-    G(0xBA001001, 0);
     {
       Gfx *g_ = D_8028A858++;
 
-      gx_words(g_, 0xFA001700, TGR_W1(0xFF0000FF));
+      gDPSetTileSize(g_, 0, 0, 0, 0xfc, 0xfc);
+    }
+    {
+      Gfx *g_ = D_8028A858++;
+
+      gSPTexture(g_, 0xffff, 0xffff, 0, 0, 1);
+    }
+    gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 16, 1, 0);
+    {
+      Gfx *g_ = D_8028A858++;
+
+      gDPSetPrimColorRGBA(g_, 0x17, 0, 0xff0000ff);
     }
     if (pass != 0 && D_8028AA80 == 0 && D_8028AA8C == 0) {
       {
         Gfx *g_ = D_8028A858++;
 
-        gx_words(g_, 0xB900031D, TGR_W1(0x00504B50));
+        gSPSetOtherMode(g_, G_SETOTHERMODE_L, 3, 29, 0x504b50);
       }
     } else {
       {
         Gfx *g_ = D_8028A858++;
 
-        gx_words(g_, 0xB900031D, TGR_W1(0x00504F50));
+        gSPSetOtherMode(g_, G_SETOTHERMODE_L, 3, 29, 0x504f50);
       }
     }
-    G(0xB9000002, 1);
-    G(0xF9000000, 8);
-    G(0xFC567EAC, 0xFFFFF3F9);
-    G(0xB6000000, 0x00070004);
-    G(0xBA000602, 0xC0);
+    gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 0, 2, 1);
+    gDPSetBlendColorRGBA(D_8028A858++, 8);
+    gDPSetCombine(D_8028A858++, 0x567eac, 0xfffff3f9);
+    gSPClearGeometryMode(D_8028A858++, 0x70004);
+    gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 6, 2, 0xc0);
     gSPCallList(D_8028A858++, dl);
-    G(0xE7000000, 0);
+    gDPPipeSync(D_8028A858++);
     if (D_8028AA60 == 0) {
       BrScissorSet(D_8031B2C8[D_8028AAEC].x, D_8031B2C8[D_8028AAEC].y, D_8031B2C8[D_8028AAEC].w,
                    D_8031B2C8[D_8028AAEC].h);
@@ -276,27 +273,27 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
     {
       Gfx *g_ = D_8028A858++;
 
-      gx_words(g_, 0xBA000602, TGR_W1(D_8028A8A0));
+      gSPSetOtherMode(g_, G_SETOTHERMODE_H, 6, 2, D_8028A8A0);
     }
-    G(0xF9000000, 0);
+    gDPSetBlendColorRGBA(D_8028A858++, 0);
     if (D_8028AA78 != 0) {
-      G(0xB7000000, 0x00030004);
+      gSPSetGeometryMode(D_8028A858++, 0x30004);
     } else {
-      G(0xB7000000, 0x00020004);
+      gSPSetGeometryMode(D_8028A858++, 0x20004);
     }
     {
       Gfx *g_ = D_8028A858++;
 
-      gx_words(g_, 0xBA001001, TGR_W1(D_8028AA44 != 0 ? 0x10000 : 0));
+      gSPSetOtherMode(g_, G_SETOTHERMODE_H, 16, 1, D_8028AA44 != 0 ? 0x10000 : 0);
     }
     {
       Gfx *g_ = D_8028A858++;
 
-      gx_words(g_, 0xFA001700, TGR_W1(0xFF0000FF));
+      gDPSetPrimColorRGBA(g_, 0x17, 0, 0xff0000ff);
     }
-    G(0xBA001402, 0x00100000);
-    G(0xB900031D, D_8028C74C | D_8028C750);
-    G(0xFC26A004, 0x1FFC93F8);
+    gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0x100000);
+    gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, D_8028C74C | D_8028C750);
+    gDPSetCombine(D_8028A858++, 0x26a004, 0x1ffc93f8);
     D_8028AA10 += BE16(obj->vtxs) * 3;
     D_8028AA08 += BE16(obj->tris) * 3;
     D_8028AA38 += BE16(obj->x52) * 3;
@@ -311,7 +308,7 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
       float b;
       float d;
       float e;
-      unsigned int src;
+      const Vtx *src;
       unsigned char *cl;
       float len2;
       float vx;
@@ -334,9 +331,9 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
       {
         Gfx *g_ = p++;
 
-        gx_words(g_, 0xFB000000, TGR_W1((_SHIFTL(D_8028AB20, 24, 8) | _SHIFTL(D_8028AB24, 16, 8) | _SHIFTL(D_8028AB28, 8, 8) | _SHIFTL(BrFloatToInt(D_8031B760[i].fog * 255.0f), 0, 8))));
+        gDPSetEnvColorRGBA(g_, (_SHIFTL(D_8028AB20, 24, 8) | _SHIFTL(D_8028AB24, 16, 8) | _SHIFTL(D_8028AB28, 8, 8) | _SHIFTL(BrFloatToInt(D_8031B760[i].fog * 255.0f), 0, 8)));
       }
-      cmd = start;
+      cmd = gx_data_list(start);                     /* the model's commands */
       dl = p;
       D_8035D1C0.x = D_8031B760[i].mtx0[0][0];
       D_8035D1C0.y = D_8031B760[i].mtx0[0][1];
@@ -408,74 +405,48 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
         if ((dl - D_8028C760) * 2 >= 0x3C9) {     /* (in the original's words, two a command) */
           break;
         }
-        switch (BE32(cmd->words.w0) >> 24) {
-        case 0xB1:
+        switch (cmd->op) {
+        case GX_TRI2:                                 /* a triangle wholly off one edge goes */
           if (D_8028AA60 != 0) {
-            gx_words(dl++, BE32(cmd->words.w0), BE32(cmd->words.w1));
-            cmd++;
+            *dl++ = *cmd++;
             break;
           }
-          c2 = BE32(cmd->words.w0) >> 1;
-          f = cl[c2 & 0x1F];
-          c2 >>= 8;
-          f &= cl[c2 & 0x1F];
-          c2 >>= 8;
-          f &= cl[c2 & 0x1F];
+          f = cl[cmd->x & 0x1F] & cl[cmd->y & 0x1F] & cl[cmd->z & 0x1F];
+          c2 = cmd->a;
           if (f) {
-            c2 = BE32(cmd->words.w1);
-            c2 >>= 1;
-            f = cl[c2 & 0x1F];
-            c2 >>= 8;
-            f &= cl[c2 & 0x1F];
-            c2 >>= 8;
-            f &= cl[c2 & 0x1F];
+            f = cl[(c2 >> 16) & 0x1F] & cl[(c2 >> 8) & 0x1F] & cl[c2 & 0x1F];
             if (f) {
-              cmd += 2;
+              cmd++;
               break;
             }
-            gx_words(dl++, 0xBF000000, BE32(cmd->words.w1) & 0xFFFFFF);
+            gSP1Triangle(dl++, (c2 >> 16) & 0xFF, (c2 >> 8) & 0xFF, c2 & 0xFF, 0);
             cmd++;
             break;
           }
-          c2 = BE32(cmd->words.w1);
-          c2 >>= 1;
-          f = cl[c2 & 0x1F];
-          c2 >>= 8;
-          f &= cl[c2 & 0x1F];
-          c2 >>= 8;
-          f &= cl[c2 & 0x1F];
+          f = cl[(c2 >> 16) & 0x1F] & cl[(c2 >> 8) & 0x1F] & cl[c2 & 0x1F];
           if (f) {
-            gx_words(dl++, 0xBF000000, BE32(cmd->words.w0) & 0xFFFFFF);
+            gSP1Triangle(dl++, cmd->x, cmd->y, cmd->z, 0);
             cmd++;
             break;
           }
-          gx_words(dl++, BE32(cmd->words.w0), BE32(cmd->words.w1));
-          cmd++;
+          *dl++ = *cmd++;
           break;
-        case 0xB8:
+        case GX_END:
           goto done;
-        case 0xBF:
+        case GX_TRI1:
           if (D_8028AA60 != 0) {
-            gx_words(dl++, BE32(cmd->words.w0), BE32(cmd->words.w1));
+            *dl++ = *cmd++;
+            break;
+          }
+          f = cl[cmd->x & 0x1F] & cl[cmd->y & 0x1F] & cl[cmd->z & 0x1F];
+          if (f) {
             cmd++;
             break;
           }
-          c2 = BE32(cmd->words.w1);
-          c2 >>= 1;
-          f = cl[c2 & 0x1F];
-          c2 >>= 8;
-          f &= cl[c2 & 0x1F];
-          c2 >>= 8;
-          f &= cl[c2 & 0x1F];
-          if (f) {
-            cmd += 2;
-            break;
-          }
-          gx_words(dl++, BE32(cmd->words.w0), BE32(cmd->words.w1));
-          cmd++;
+          *dl++ = *cmd++;
           break;
-        case 0x04:
-          c = BE32(cmd->words.w0) >> 10;
+        case GX_VTX:
+          c = cmd->x;
           m00 = D_8031AB10[0][0];
           m10 = D_8031AB10[1][0];
           m20 = D_8031AB10[2][0];
@@ -500,13 +471,12 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
               BrFatal("BAD VTX DL");
             }
           } while (0);
-          src = BE32(cmd->words.w1);
-          gx_words(dl++, BE32(cmd->words.w0), tgr_addr32(vtx));
+          src = (const Vtx *)cmd->p;
+          gSPVertex(dl++, vtx, cmd->x, cmd->y);       /* the copies, at the same slots */
           cmd++;
           mark = dl;
           while (n--) {
-            BrCopy16(vtx, src);
-            src += 0x10;
+            *vtx = *src++;
             vx = (short)BE16(vtx->v.ob[0]);
             vy = (short)BE16(vtx->v.ob[1]);
             vz = (short)BE16(vtx->v.ob[2]);
@@ -548,10 +518,10 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
     {
       Gfx *g_ = D_8028A858++;
 
-      gx_words(g_, 0xBB001001, TGR_W1(0xFFFFFFFF));
+      gSPTexture(g_, 0xffff, 0xffff, 2, 0, 1);
     }
-    G(0xE8000000, 0);
-    G(0x06000000, start);
+    gDPTileSync(D_8028A858++);
+    gSPDisplayList(D_8028A858++, start);
     D_8028AA10 += BE16(obj->vtxs);
     D_8028AA08 += BE16(obj->tris);
     D_8028AA38 += BE16(obj->x52);
@@ -854,95 +824,95 @@ void BrTrackDraw(int pass)
     D_8028C74C = 0x0C080000;
     D_8028C750 = 0x112038;
   }
-  G(0x01030040, tgr_addr32(D_8028A878) - 0x80000000u);
+  gSPMatrix(D_8028A858++, D_8028A878, 3);
   {
     Gfx *g_ = D_8028A858++;
 
-    gx_words(g_, 0x01060040, TGR_VA(0028A8C0));
+    gSPMatrix(g_, TGR_VA(0028A8C0), 6);
   }
-  G(0xBC00000E, D_8028A874);
-  G(0x03840010, D_8028C774);
-  G(0x03820010, D_8028C774 + 0x10);
-  G(0xBC000002, 0x80000040);
-  G(0x03860010, tgr_addr32(&D_8028C640[D_8028C6A0].l));
-  G(0x03880010, tgr_addr32(&D_8028C640[D_8028C6A0]));
-  G(0xBC00000A, D_8028AB58);
-  G(0xBC00040A, D_8028AB58);
-  G(0xBC00200A, D_8028AB5C);
-  G(0xBC00240A, D_8028AB5C);
-  G(0xE7000000, 0);
-  G(0xBA001301, 0x80000);
-  G(0xBA000903, 0xC00);
-  G(0xBA000801, 0);
-  G(0xB9000002, 1);
-  G(0xBA000602, D_8028A8A0);
-  G(0xBA000402, D_8028A89C);
-  G(0xBA001402, 0);
-  G(0xF9000000, 0);
-  G(0xBA001402, 0x100000);
-  G(0xB900031D, D_8028C74C | D_8028C750);
-  G(0xFC26A004, 0x1FFC93F8);
-  G(0xBA001102, 0);
-  G(0xBA001001, D_8028AA44 != 0 ? 0x10000 : 0);
-  G(0xBA000E02, 0);
-  G(0xBA000C02, D_8028A898);
-  G(0xBC000006, 0);
+  gDPNoOp(D_8028A858++);
+  gSPLookAtX(D_8028A858++, D_8028C774);
+  gSPLookAtY(D_8028A858++, D_8028C774 + 0x10);
+  gSPNumLights(D_8028A858++, 1);
+  gSPLight(D_8028A858++, &D_8028C640[D_8028C6A0].l, 1);
+  gSPLight(D_8028A858++, &D_8028C640[D_8028C6A0], 2);
+  gSPLightColorCopy(D_8028A858++, 1, 0, D_8028AB58);
+  gSPLightColorCopy(D_8028A858++, 1, 4, D_8028AB58);
+  gSPLightColorCopy(D_8028A858++, 2, 0, D_8028AB5C);
+  gSPLightColorCopy(D_8028A858++, 2, 4, D_8028AB5C);
+  gDPPipeSync(D_8028A858++);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0x80000);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 9, 3, 0xc00);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 8, 1, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 0, 2, 1);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 6, 2, D_8028A8A0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 4, 2, D_8028A89C);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0);
+  gDPSetBlendColorRGBA(D_8028A858++, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0x100000);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, D_8028C74C | D_8028C750);
+  gDPSetCombine(D_8028A858++, 0x26a004, 0x1ffc93f8);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 17, 2, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 16, 1, D_8028AA44 != 0 ? 0x10000 : 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
+  gDPNoOp(D_8028A858++);
   {
     Gfx *g_ = D_8028A858++;
 
-    gx_words(g_, 0xB6000000, 0x853200);
+    gSPClearGeometryMode(g_, 0x853200);
   }
-  G(0xB7000000, (D_8028AA78 != 0 ? 0x10000 : 0) | ((D_8028AA48 != 0 ? 0x200 : 0) | ((D_8028A8AC ^ D_8028A8A8 ? 0x1000 : 0x2000) | 0xA0005)));
+  gSPSetGeometryMode(D_8028A858++, (D_8028AA78 != 0 ? 0x10000 : 0) | ((D_8028AA48 != 0 ? 0x200 : 0) | ((D_8028A8AC ^ D_8028A8A8 ? 0x1000 : 0x2000) | 0xA0005)));
   BrViewportApply();
-  G(0x01030040, tgr_addr32(D_8028A878) - 0x80000000u);
-  G(0xBC00000E, D_8028A874);
-  G(0x01060040, TGR_VA(0028A8C0));
-  G(0xBC000002, 0x80000040);
-  G(0x03860010, tgr_addr32(&D_8028C640[D_8028C6A0].l));
-  G(0x03880010, tgr_addr32(&D_8028C640[D_8028C6A0]));
-  G(0xBC00000A, D_8028AB58);
-  G(0xBC00040A, D_8028AB58);
-  G(0xBC00200A, D_8028AB5C);
-  G(0xBC00240A, D_8028AB5C);
+  gSPMatrix(D_8028A858++, D_8028A878, 3);
+  gDPNoOp(D_8028A858++);
+  gSPMatrix(D_8028A858++, TGR_VA(0028A8C0), 6);
+  gSPNumLights(D_8028A858++, 1);
+  gSPLight(D_8028A858++, &D_8028C640[D_8028C6A0].l, 1);
+  gSPLight(D_8028A858++, &D_8028C640[D_8028C6A0], 2);
+  gSPLightColorCopy(D_8028A858++, 1, 0, D_8028AB58);
+  gSPLightColorCopy(D_8028A858++, 1, 4, D_8028AB58);
+  gSPLightColorCopy(D_8028A858++, 2, 0, D_8028AB5C);
+  gSPLightColorCopy(D_8028A858++, 2, 4, D_8028AB5C);
   BrFogSetup();
   BrFogSetup();
-  G(0xF9000000, 0);
+  gDPSetBlendColorRGBA(D_8028A858++, 0);
   {
     Gfx *g_ = D_8028A858++;
 
-    gx_words(g_, 0xB6000000, 0x53200);
+    gSPClearGeometryMode(g_, 0x53200);
   }
-  G(0xB7000000, (D_8028AA78 != 0 ? 0x10000 : 0) | ((D_8028AA48 != 0 ? 0x200 : 0) | ((D_8028A8AC ^ D_8028A8A8 ? 0x1000 : 0x2000) | 0xA0005)));
-  G(0xE7000000, 0);
-  G(0xBA001402, 0x100000);
-  G(0xB900031D, D_8028C74C | D_8028C750);
-  G(0xFC26A004, 0x1FFC93F8);
+  gSPSetGeometryMode(D_8028A858++, (D_8028AA78 != 0 ? 0x10000 : 0) | ((D_8028AA48 != 0 ? 0x200 : 0) | ((D_8028A8AC ^ D_8028A8A8 ? 0x1000 : 0x2000) | 0xA0005)));
+  gDPPipeSync(D_8028A858++);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0x100000);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, D_8028C74C | D_8028C750);
+  gDPSetCombine(D_8028A858++, 0x26a004, 0x1ffc93f8);
   {
     Gfx *g_ = D_8028A858++;
 
-    gx_words(g_, 0xFA001700, 0xFF0000FF);
+    gDPSetPrimColorRGBA(g_, 0x17, 0, 0xff0000ff);
   }
-  G(0xBA001102, 0);
-  G(0xBA001001, D_8028AA44 != 0 ? 0x10000 : 0);
-  G(0xBA000E02, 0);
-  G(0xBA000C02, D_8028A898);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 17, 2, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 16, 1, D_8028AA44 != 0 ? 0x10000 : 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   if (D_8028AB0C == 1) {
-    G(0xBC000404, 1);
-    G(0xBC000C04, 1);
-    G(0xBC001404, 0xFFFF);
-    G(0xBC001C04, 0xFFFF);
+    gDPNoOp(D_8028A858++);
+    gDPNoOp(D_8028A858++);
+    gDPNoOp(D_8028A858++);
+    gDPNoOp(D_8028A858++);
   } else {
-    G(0xBC000404, 6);
-    G(0xBC000C04, 6);
-    G(0xBC001404, 0xFFFA);
-    G(0xBC001C04, 0xFFFA);
+    gDPNoOp(D_8028A858++);
+    gDPNoOp(D_8028A858++);
+    gDPNoOp(D_8028A858++);
+    gDPNoOp(D_8028A858++);
   }
-  G(0xBB001001, 0xFFFFFFFF);
-  G(0xB6000000, 0xC0000);
-  G(0xE8000000, 0);
-  G(0xF5100000, 0x7000000);
-  G(0xF50001F0, 0x6000000);
-  G(0xF5000100, 0x5000000);
+  gSPTexture(D_8028A858++, 0xffff, 0xffff, 2, 0, 1);
+  gSPClearGeometryMode(D_8028A858++, 0xc0000);
+  gDPTileSync(D_8028A858++);
+  gDPSetTile(D_8028A858++, 0, 2, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0);
+  gDPSetTile(D_8028A858++, 0, 0, 0, 0x1f0, 6, 0, 0, 0, 0, 0, 0, 0);
+  gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 5, 0, 0, 0, 0, 0, 0, 0);
   if (pass != 0) {
     last = D_8028C748;
     i = split = D_8028C744;
@@ -954,18 +924,18 @@ void BrTrackDraw(int pass)
   for (; i < D_8028C740; i++) {
     if (i == D_8028C778 || i == D_8028C780) {
       if (D_8028AB0C == 1) {
-        G(0xBC000404, 1);
-        G(0xBC000C04, 1);
-        G(0xBC001404, 0xFFFF);
-        G(0xBC001C04, 0xFFFF);
+        gDPNoOp(D_8028A858++);
+        gDPNoOp(D_8028A858++);
+        gDPNoOp(D_8028A858++);
+        gDPNoOp(D_8028A858++);
       } else {
-        G(0xBC000404, 6);
-        G(0xBC000C04, 6);
-        G(0xBC001404, 0xFFFA);
-        G(0xBC001C04, 0xFFFA);
+        gDPNoOp(D_8028A858++);
+        gDPNoOp(D_8028A858++);
+        gDPNoOp(D_8028A858++);
+        gDPNoOp(D_8028A858++);
       }
       if (i == D_8028C780) {
-        G(0xB7000000, 0x800000);
+        gSPSetGeometryMode(D_8028A858++, 0x800000);
       }
     }
     if (i < split) {
@@ -1002,7 +972,7 @@ void BrTrackDraw(int pass)
       hi = 0.0f;
       lo = 0.f;
       if (!billboard) {
-        G(0x01020040, TGR_VA(0028A8C0));
+        gSPMatrix(D_8028A858++, TGR_VA(0028A8C0), 2);
         billboard = 1;
       }
       s = BEF(o->m[0][0]) * D_8035D51C + 0.375f;
@@ -1095,61 +1065,61 @@ void BrTrackDraw(int pass)
         D_8031AB10[3][3] *= s;
       }
       guMtxF2L(D_8031AB10, mtx);
-      G(0x039E0010, tgr_addr32(mtx));
-      G(0x03980010, tgr_addr32(mtx) + 0x10);
-      G(0x039A0010, tgr_addr32(mtx) + 0x20);
-      G(0x039C0010, tgr_addr32(mtx) + 0x30);
+      gSPForceMatrixQuarter(D_8028A858++, 0x9e, mtx);
+      gSPForceMatrixQuarter(D_8028A858++, 0x98, (const char *)mtx + 0x10);
+      gSPForceMatrixQuarter(D_8028A858++, 0x9a, (const char *)mtx + 0x20);
+      gSPForceMatrixQuarter(D_8028A858++, 0x9c, (const char *)mtx + 0x30);
     } else {
       billboard = 0;
       mtx = BrMtxAlloc();
       br_mat4_from(om, (const bef_t (*)[4])o->m);   /* the cartridge's matrix, natively */
       guMtxF2L(&om[0][0], mtx);
       g = D_8028A858++;
-      gx_words(g, 0x01020040, tgr_addr32(mtx) - 0x80000000);
+      gSPMatrix(g, mtx, 2);
     }
     /* the state the object's flags ask for */
     fl = BE16(o->flags);
     if (fl & 0x4A4) {
       if (fl & 0x400) {
         if (D_8028AA80 != 0 && (fl & 0x100)) {
-          G(0xBC00000A, (D_8028AB58 >> 1) & 0x7F7F7F00);
-          G(0xBC00040A, (D_8028AB58 >> 1) & 0x7F7F7F00);
-          G(0xBC00200A, D_8031B360[BE16(o->flags) & 3]);
-          G(0xBC00240A, D_8031B360[BE16(o->flags) & 3]);
+          gSPLightColorCopy(D_8028A858++, 1, 0, (D_8028AB58 >> 1) & 0x7F7F7F00);
+          gSPLightColorCopy(D_8028A858++, 1, 4, (D_8028AB58 >> 1) & 0x7F7F7F00);
+          gSPLightColorCopy(D_8028A858++, 2, 0, D_8031B360[BE16(o->flags) & 3]);
+          gSPLightColorCopy(D_8028A858++, 2, 4, D_8031B360[BE16(o->flags) & 3]);
           fl = BE16(o->flags);
         } else {
           {
             Gfx *g_ = D_8028A858++;
 
-            gx_words(g_, 0xBC00000A, 0);
+            gSPLightColorCopy(g_, 1, 0, 0);
           }
           {
             Gfx *g_ = D_8028A858++;
 
-            gx_words(g_, 0xBC00040A, 0);
+            gSPLightColorCopy(g_, 1, 4, 0);
           }
-          G(0xBC00200A, D_8031B360[BE16(o->flags) & 3]);
-          G(0xBC00240A, D_8031B360[BE16(o->flags) & 3]);
+          gSPLightColorCopy(D_8028A858++, 2, 0, D_8031B360[BE16(o->flags) & 3]);
+          gSPLightColorCopy(D_8028A858++, 2, 4, D_8031B360[BE16(o->flags) & 3]);
           fl = BE16(o->flags);
         }
       }
       if (fl & 4) {
-        G(0xB6000000, 0x3000);
+        gSPClearGeometryMode(D_8028A858++, 0x3000);
         fl = BE16(o->flags);
       }
       if ((fl & 0x20) && D_8028AA78 != 0 && D_8028AA80 == 0 && D_8028AA84 == 0
           && D_8028AA8C == 0) {
-        G(0xB6000000, 0x10000);
+        gSPClearGeometryMode(D_8028A858++, 0x10000);
         fl = BE16(o->flags);
       }
       if ((fl & 0x80) && D_8028AA48 != 0) {
-        G(0xB6000000, 0x200);
+        gSPClearGeometryMode(D_8028A858++, 0x200);
       }
     }
     if (D_8028C788 < i && i < D_8028C78C) {
-      G(0xBB001001, 0xFFFFFFFF);
-      G(0xE8000000, 0);
-      G(0x06000000, BE32(o->dl));
+      gSPTexture(D_8028A858++, 0xffff, 0xffff, 2, 0, 1);
+      gDPTileSync(D_8028A858++);
+      gSPDisplayList(D_8028A858++, BE32(o->dl));
       D_8028AA10 += BES16(o->vtxs);
       D_8028AA08 += BES16(o->tris);
       D_8028AA38 += BES16(o->x52);
@@ -1159,22 +1129,22 @@ void BrTrackDraw(int pass)
     fl = BE16(o->flags);
     if (fl & 0x4A4) {
       if ((fl & 0x80) && D_8028AA48 != 0) {
-        G(0xB7000000, 0x200);
+        gSPSetGeometryMode(D_8028A858++, 0x200);
         fl = BE16(o->flags);
       }
       if (fl & 0x400) {
-        G(0xBC00000A, D_8028AB58);
-        G(0xBC00040A, D_8028AB58);
-        G(0xBC00200A, D_8028AB5C);
-        G(0xBC00240A, D_8028AB5C);
+        gSPLightColorCopy(D_8028A858++, 1, 0, D_8028AB58);
+        gSPLightColorCopy(D_8028A858++, 1, 4, D_8028AB58);
+        gSPLightColorCopy(D_8028A858++, 2, 0, D_8028AB5C);
+        gSPLightColorCopy(D_8028A858++, 2, 4, D_8028AB5C);
         fl = BE16(o->flags);
       }
       if (fl & 4) {
-        G(0xB7000000, D_8028A8AC ^ D_8028A8A8 ? 0x1000 : 0x2000);
+        gSPSetGeometryMode(D_8028A858++, D_8028A8AC ^ D_8028A8A8 ? 0x1000 : 0x2000);
       }
       if (D_8028AA78 != 0 && D_8028AA80 == 0 && D_8028AA84 == 0 && D_8028AA8C == 0
           && (BES16(o->flags) & 0x20)) {
-        G(0xB7000000, 0x10000);
+        gSPSetGeometryMode(D_8028A858++, 0x10000);
       }
     }
   }
@@ -1184,9 +1154,9 @@ void BrTrackDraw(int pass)
     }
     D_8028C78C = last - D_8028C78C + split;
   }
-  G(0x01020040, TGR_VA(0028A8C0));
-  G(0xB6000000, 0x10000);
-  G(0xE7000000, 0);
+  gSPMatrix(D_8028A858++, TGR_VA(0028A8C0), 2);
+  gSPClearGeometryMode(D_8028A858++, 0x10000);
+  gDPPipeSync(D_8028A858++);
   BrPerfMark(0, 0, 0xB4, 0, 0xFF);
   D_8028C748 = last;
 }

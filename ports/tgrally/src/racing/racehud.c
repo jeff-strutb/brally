@@ -183,13 +183,13 @@ void BrHudDialDraw(void)
               D_8028C7D0[D_8028AAEC].h * D_8028C7D0[D_8028AAEC].w);
     D_8028C798[D_8028AAEC] = frame;
   }
-  gRaw(D_8028A858++, 0xE7000000, 0);
-  gRaw(D_8028A858++, 0xFD100000, D_80361530[D_8028AAEC]);
-  gRaw(D_8028A858++, 0xE8000000, 0);
-  gRaw(D_8028A858++, 0xF5000100, 0x07000000);
-  gRaw(D_8028A858++, 0xE6000000, 0);
-  gRaw(D_8028A858++, 0xF0000000, 0x073FC000);
-  gRaw(D_8028A858++, 0xE7000000, 0);
+  gDPPipeSync(D_8028A858++);
+  gDPSetTextureImage(D_8028A858++, 0, 2, 1, D_80361530[D_8028AAEC]);
+  gDPTileSync(D_8028A858++);
+  gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 7, 0, 0, 0, 0, 0, 0, 0);
+  gDPLoadSync(D_8028A858++);
+  gDPLoadTLUTCmd(D_8028A858++, 7, 0xff);
+  gDPPipeSync(D_8028A858++);
   if (D_8028AB0C == 1) {
     img = &D_8028C7A8[D_8028AAEC];
     BrRomImageDraw(img, x, y, img->w, img->h, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0);
@@ -268,15 +268,15 @@ void BrHudDialDraw(void)
       q[3].g = 0xFF;
       q[3].b = 0;
       q[3].a = 0xFF;
-      gRaw(D_8028A858++, 0xE7000000, 0);
-      gRaw(D_8028A858++, 0xBA001402, 0);
-      gRaw(D_8028A858++, 0xFCFFFFFF, 0xFFFE793C);
-      gRaw(D_8028A858++, 0xB900031D, 0x00552048);
-      gRaw(D_8028A858++, 0xB6000000, 0x00033000);
-      gRaw(D_8028A858++, 0xB7000000, 4);
-      gRaw(D_8028A858++, 0x0400103F, q);
-      gRaw(D_8028A858++, 0xB1000204, 0x0406);
-      gRaw(D_8028A858++, 0xE7000000, 0);
+      gDPPipeSync(D_8028A858++);
+      gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0);
+      gDPSetCombine(D_8028A858++, 0xffffff, 0xfffe793c);
+      gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, 0x552048);
+      gSPClearGeometryMode(D_8028A858++, 0x33000);
+      gSPSetGeometryMode(D_8028A858++, 4);
+      gSPVertex(D_8028A858++, q, 4, 0);
+      gSP2Triangles(D_8028A858++, 0, 1, 2, 0, 0, 2, 3, 0);
+      gDPPipeSync(D_8028A858++);
     } else if (D_8028AE0C[D_8028AAF0->kind].dialMode == 1 || D_8028AE0C[D_8028AAF0->kind].dialMode == 2) {
       int first;
 
@@ -824,7 +824,7 @@ void BrTex4bFlipDraw(void *img, int tw, int th, int x, int y, int w, int h)
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, _SHIFTL(G_SETTILESIZE, 24, 8) | _SHIFTL(0, 12, 12) | _SHIFTL(0, 0, 12), _SHIFTL(0, 24, 3) | _SHIFTL((tw - 1) << 2, 12, 12) | _SHIFTL((th - 1) << 2, 0, 12));
+    gDPSetTileSize(_g, 0, 0, 0, (tw - 1) << 2, (th - 1) << 2);
   }
   gDPSetTextureLUT(D_8028A858++, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
@@ -839,10 +839,10 @@ void BrTex4bFlipDraw(void *img, int tw, int th, int x, int y, int w, int h)
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL((x + w) << 2, 12, 12) | _SHIFTL((y + h) << 2, 0, 12)), (_SHIFTL(0, 24, 3) | _SHIFTL(x << 2, 12, 12) | _SHIFTL(y << 2, 0, 12)));
+    gDPTextureRectangle(_g, x << 2, y << 2, (x + w) << 2, (y + h) << 2, 0);
   }
-  gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_1) << 24, (_SHIFTL(0, 16, 16) | _SHIFTL((th - 1) << 5, 0, 16)));
-  gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_2) << 24, (_SHIFTL(((tw << 10) - (1 << 10)) / w, 16, 16) | _SHIFTL(((1 << 10) - (th << 10)) / h, 0, 16)));
+  gDPTextureRectangleST(D_8028A858++, 0, (th - 1) << 5);
+  gDPTextureRectangleStep(D_8028A858++, ((tw << 10) - (1 << 10)) / w, ((1 << 10) - (th << 10)) / h);
   gDPPipeSync(D_8028A858++);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0x80000);
 }
@@ -887,7 +887,7 @@ void BrTex4bFlipDrawRGB(void *img, int tw, int th, int x, int y, int w, int h, i
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, _SHIFTL(G_SETTILESIZE, 24, 8) | _SHIFTL(0, 12, 12) | _SHIFTL(0, 0, 12), _SHIFTL(0, 24, 3) | _SHIFTL((tw - 1) << 2, 12, 12) | _SHIFTL((th - 1) << 2, 0, 12));
+    gDPSetTileSize(_g, 0, 0, 0, (tw - 1) << 2, (th - 1) << 2);
   }
   gDPSetTextureLUT(D_8028A858++, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
@@ -901,10 +901,10 @@ void BrTex4bFlipDrawRGB(void *img, int tw, int th, int x, int y, int w, int h, i
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL((x + w) << 2, 12, 12) | _SHIFTL((y + h) << 2, 0, 12)), (_SHIFTL(0, 24, 3) | _SHIFTL(x << 2, 12, 12) | _SHIFTL(y << 2, 0, 12)));
+    gDPTextureRectangle(_g, x << 2, y << 2, (x + w) << 2, (y + h) << 2, 0);
   }
-  gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_1) << 24, (_SHIFTL(mirror ? (tw - 1) << 5 : 0, 16, 16) | _SHIFTL((th - 1) << 5, 0, 16)));
-  gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_2) << 24, (_SHIFTL(mirror ? ((1 << 10) - (tw << 10)) / w : ((tw << 10) - (1 << 10)) / w, 16, 16) | _SHIFTL(((1 << 10) - (th << 10)) / h, 0, 16)));
+  gDPTextureRectangleST(D_8028A858++, mirror ? (tw - 1) << 5 : 0, (th - 1) << 5);
+  gDPTextureRectangleStep(D_8028A858++, mirror ? ((1 << 10) - (tw << 10)) / w : ((tw << 10) - (1 << 10)) / w, ((1 << 10) - (th << 10)) / h);
   gDPPipeSync(D_8028A858++);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0x80000);
 }

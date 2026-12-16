@@ -82,9 +82,9 @@ void BrModelDraw(BrModel *model, float m[4][4])
   gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
   gSPClearGeometryMode(D_8028A858++, 0xC0000);
   gDPTileSync(D_8028A858++);
-  gRaw(D_8028A858++, 0xF5100000, 0x07000000);
-  gRaw(D_8028A858++, 0xF50001F0, 0x06000000);
-  gRaw(D_8028A858++, 0xF5000100, 0x05000000);
+  gDPSetTile(D_8028A858++, 0, 2, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0);
+  gDPSetTile(D_8028A858++, 0, 0, 0, 0x1f0, 6, 0, 0, 0, 0, 0, 0, 0);
+  gDPSetTile(D_8028A858++, 0, 0, 0, 0x100, 5, 0, 0, 0, 0, 0, 0, 0);
   {
   int pass;
 

@@ -373,46 +373,46 @@ void BrFrameBegin(int hires)
   }
   D_8028A8A0 = 0x40;
   D_8028A89C = 0;
-  gRaw(D_8028A858++, 0xbc000006, 0);
-  gRaw(D_8028A858++, 0xe7000000, 0);
+  gDPNoOp(D_8028A858++);
+  gDPPipeSync(D_8028A858++);
   BrScissorSet(0, 0, D_8028AAB0, D_8028AAB4);
-  gRaw(D_8028A858++, 0xfcffffff, 0xfffdf638);
-  gRaw(D_8028A858++, 0xba001001, 0);
-  gRaw(D_8028A858++, 0xba000e02, 0);
-  gRaw(D_8028A858++, 0xba001102, 0);
-  gRaw(D_8028A858++, 0xba001301, 0x80000);
-  gRaw(D_8028A858++, 0xba000c02, D_8028A898);
-  gRaw(D_8028A858++, 0xba000903, 0xc00);
-  gRaw(D_8028A858++, 0xba000801, 0);
-  gRaw(D_8028A858++, 0xb9000002, 1);
-  gRaw(D_8028A858++, 0xb900031d, 0xf0a4000);
-  gRaw(D_8028A858++, 0xba000602, D_8028A8A0);
-  gRaw(D_8028A858++, 0xba000602, D_8028A89C);
-  gRaw(D_8028A858++, 0xba001402, 0);
-  gRaw(D_8028A858++, 0xf9000000, 0);
-  gRaw(D_8028A858++, 0x1020040, D_0028A8C0);
+  gDPSetCombine(D_8028A858++, 0xffffff, 0xfffdf638);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 16, 1, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 17, 2, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0x80000);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 9, 3, 0xc00);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 8, 1, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 0, 2, 1);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, 0xf0a4000);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 6, 2, D_8028A8A0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 6, 2, D_8028A89C);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0);
+  gDPSetBlendColorRGBA(D_8028A858++, 0);
+  gSPMatrix(D_8028A858++, D_0028A8C0, 2);
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, 0xb6000000, TGR_W1((0x1f3204)));
+    gSPClearGeometryMode(_g, 0x1f3204);
   }
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, 0xb7000000, TGR_W1((0x2000)));
+    gSPSetGeometryMode(_g, 0x2000);
   }
   if (D_8028AA50 != 0) {
-    gRaw(D_8028A858++, 0xb7000000, 0x800000);
+    gSPSetGeometryMode(D_8028A858++, 0x800000);
   } else {
-    gRaw(D_8028A858++, 0xb6000000, 0x800000);
+    gSPClearGeometryMode(D_8028A858++, 0x800000);
   }
-  gRaw(D_8028A858++, 0x6000000, D_8028A900 + D_8028A8A4 * 0x28);
-  gRaw(D_8028A858++, 0xbb000000, 0);
+  gSPDisplayList(D_8028A858++, D_8028A900 + D_8028A8A4 * 0x28);
+  gSPTexture(D_8028A858++, 0, 0, 0, 0, 0);
   gDPSetColorImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, D_8028AAB0 << D_8028A850, D_8031AA28[D_8028A85C] + 0x80000000);
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, 0xfe000000, TGR_W1((D_00000400)));
+    gDPSetDepthImage(_g, (D_00000400));
   }
   tgr_video_features(0x40);
   tgr_video_features(0x10);
@@ -570,15 +570,15 @@ void BrViewOutline(int x, int y, int w, int h)
   gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, 0xb900031d, 0x55004240);         /* render mode */
+    gSPSetOtherMode(_g, G_SETOTHERMODE_L, 3, 29, 0x55004240);         /* render mode */
   }
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, 0xba001402, 0);         /* cycle type: one cycle */
+    gSPSetOtherMode(_g, G_SETOTHERMODE_H, 20, 2, 0);         /* cycle type: one cycle */
   }
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, 0xf8000000, 0xff);         /* fog colour */
+    gDPSetFogColorRGBA(_g, 0xff);         /* fog colour */
   }
   gDPFillRectangle(D_8028A858++, x, y, x + w, y + 1);
   gDPFillRectangle(D_8028A858++, x, y + h - 1, x + w, y + h);
@@ -597,40 +597,39 @@ void BrViewFrame(int x, int y, int w, int h)
   gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, 0xb900031d, 0x0f0a4000);         /* render mode */
+    gSPSetOtherMode(_g, G_SETOTHERMODE_L, 3, 29, 0xf0a4000);         /* render mode */
   }
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, 0xba001402, 0x300000);         /* cycle type: fill */
+    gSPSetOtherMode(_g, G_SETOTHERMODE_H, 20, 2, 0x300000);         /* cycle type: fill */
   }
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, 0xf7000000, 0x10001);         /* fill colour */
+    gDPSetFillColor(_g, 0x10001);         /* fill colour */
   }
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, 0xf8000000, 0xff);         /* fog colour */
+    gDPSetFogColorRGBA(_g, 0xff);         /* fog colour */
   }
   gDPFillRectangle(D_8028A858++, x - 1, y - 2, x + w, y - 1);
   gDPFillRectangle(D_8028A858++, x - 1, y + h, x + w, y + h + 1);
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x - 1, 14, 10) |
-                    _SHIFTL(y + h, 2, 10)), (_SHIFTL(x - 2, 14, 10) | _SHIFTL(y - 1, 2, 10)));
+    gDPFillRectangle(_g, x - 2, y - 1, x - 1, y + h);
   }
   gDPFillRectangle(D_8028A858++, x + w, y - 1, x + w + 1, y + h);
   gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, 0xb900031d, 0x55004240);         /* render mode */
+    gSPSetOtherMode(_g, G_SETOTHERMODE_L, 3, 29, 0x55004240);         /* render mode */
   }
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, 0xba001402, 0);         /* cycle type: one cycle */
+    gSPSetOtherMode(_g, G_SETOTHERMODE_H, 20, 2, 0);         /* cycle type: one cycle */
   }
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, 0xf8000000, 0xff);         /* fog colour */
+    gDPSetFogColorRGBA(_g, 0xff);         /* fog colour */
   }
   gDPFillRectangle(D_8028A858++, x, y, x + w, y + 1);
   gDPFillRectangle(D_8028A858++, x, y + h - 1, x + w, y + h);
@@ -638,23 +637,19 @@ void BrViewFrame(int x, int y, int w, int h)
   gDPFillRectangle(D_8028A858++, x + w - 1, y, x + w, y + h);
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x + w + 3, 14, 10) |
-                    _SHIFTL(y - 2, 2, 10)), (_SHIFTL(x - 3, 14, 10) | _SHIFTL(y - 3, 2, 10)));
+    gDPFillRectangle(_g, x - 3, y - 3, x + w + 3, y - 2);
   }
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x + w + 3, 14, 10) |
-                    _SHIFTL(y + h + 3, 2, 10)), (_SHIFTL(x - 3, 14, 10) | _SHIFTL(y + h + 2, 2, 10)));
+    gDPFillRectangle(_g, x - 3, y + h + 2, x + w + 3, y + h + 3);
   }
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x - 2, 14, 10) |
-                    _SHIFTL(y + h + 3, 2, 10)), (_SHIFTL(x - 3, 14, 10) | _SHIFTL(y - 3, 2, 10)));
+    gDPFillRectangle(_g, x - 3, y - 3, x - 2, y + h + 3);
   }
   {
     Gfx *_g = D_8028A858++;
-    gx_words(_g, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x + w + 3, 14, 10) |
-                    _SHIFTL(y + h + 3, 2, 10)), (_SHIFTL(x + w + 2, 14, 10) | _SHIFTL(y - 3, 2, 10)));
+    gDPFillRectangle(_g, x + w + 2, y - 3, x + w + 3, y + h + 3);
   }
 }
 
@@ -921,7 +916,7 @@ void BrPadPollAll(void)
  * D_8028AB70.  uopt keeps that recomputed count in v1 from the first
  * count onwards, and m (a copy) holds v0 there, so &D_8028AB7C takes a0.
  * The empty do/while before the first count ends uopt's first block, so
- * the gRaw locals' registers (v1, a0) are free again for the counts.
+ * the command locals' registers (v1, a0) are free again for the counts.
  * Task stores follow the ROM's ring order (output_buff and its size before
  * ucode_size); the tgr_clock difference shares the call's line and the
  * debug copy's multiplier shares its count's line, for as1's ordering.
@@ -943,8 +938,8 @@ void BrFrameEnd(void)
   int i;
   void *fb;
 
-  gRaw(D_8028A858++, 0xe9000000, 0);
-  gRaw(D_8028A858++, 0xb8000000, 0);
+  gDPFullSync(D_8028A858++);
+  gSPEndDisplayList(D_8028A858++);
   t = &D_8031A9A8[D_8028A85C];
   t->type = 1;
   t->ucode = tgr_addr32(gspF3DEX_fifoTextStart);

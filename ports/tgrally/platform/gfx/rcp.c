@@ -1199,6 +1199,8 @@ static void dl_grow(void)
     free(old);
 }
 
+static void read_cmd(Gfx *g, uint32_t w0, uint32_t w1);
+
 const Gfx *gx_data_list(const GfxData *d)
 {
     DataList *e;
@@ -1229,7 +1231,7 @@ const Gfx *gx_data_list(const GfxData *d)
         const uint8_t *p = (const uint8_t *)&d[i];
         e->words[i * 2] = be32(p);
         e->words[i * 2 + 1] = be32(p + 4);
-        gx_words(&e->cmd[i], e->words[i * 2], e->words[i * 2 + 1]);
+        read_cmd(&e->cmd[i], e->words[i * 2], e->words[i * 2 + 1]);
     }
     return e->cmd;
 }
@@ -1241,8 +1243,8 @@ static const void *word_ptr(uint32_t a)
     return a ? tgr_ptr32(a < TGR_RDRAM_SIZE ? a | 0x80000000u : a) : NULL;
 }
 
-/* a command given as its two F3DEX words: what it says */
-void gx_words(Gfx *g, uint32_t w0, uint32_t w1)
+/* one of a data list's F3DEX commands, as the native command it says */
+static void read_cmd(Gfx *g, uint32_t w0, uint32_t w1)
 {
     int op = (int)(w0 >> 24);
     memset(g, 0, sizeof *g);

@@ -222,7 +222,7 @@ void BrFadeBarsDraw(void)
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      gx_words(_g, 0xfa00ffff, 0);
+      gDPSetPrimColorRGBA(_g, 0xff, 0xff, 0);
     }
     if (D_8028B740 != 0) {
       l = D_8031B410[D_8028A85C ^ 1];

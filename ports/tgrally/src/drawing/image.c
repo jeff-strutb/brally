@@ -38,31 +38,29 @@ void BrImageDrawPart(BrImage *img, int s, int t, int sw, int th, int x, int y, i
 
   lrs = s + sw;
   lrt = t + th;
-  gRaw(D_8028A858++, 0xe7000000, 0);
-  gRaw(D_8028A858++, 0xba001402, 0);
-  gRaw(D_8028A858++, 0xba001001, 0);
-  gRaw(D_8028A858++, 0xba000c02, D_8028A898);
-  gRaw(D_8028A858++, 0xfcffffff, 0xfffdf2f9);
-  gRaw(D_8028A858++, 0xb900031d, 0x504240);
-  gRaw(D_8028A858++, 0xfd880000 | _SHIFTL(((unsigned int)img->w >> 1) - 1, 0, 12), TGR_PTR(unsigned char *, img->data));
+  gDPPipeSync(D_8028A858++);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 16, 1, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
+  gDPSetCombine(D_8028A858++, 0xffffff, 0xfffdf2f9);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, 0x504240);
+  gDPSetTextureImage(D_8028A858++, 4, 1, img->w >> 1, TGR_PTR(unsigned char *, img->data));
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, 0xf5880000 | _SHIFTL((((lrs - s + 1) >> 1) + 7) >> 3, 9, 9), 0x7080200);
+    gDPSetTile(_g, 4, 1, (((lrs - s + 1) >> 1) + 7) >> 3, 0, 7, 0, 2, 0, 0, 2, 0, 0);
   }
-  gRaw(D_8028A858++, 0xe6000000, 0);
-  gRaw(D_8028A858++, 0xf4000000 | _SHIFTL(s << 1, 12, 12) | _SHIFTL(t << 2, 0, 12),
-       0x7000000 | _SHIFTL(lrs << 1, 12, 12) | _SHIFTL(lrt << 2, 0, 12));
-  gRaw(D_8028A858++, 0xe7000000, 0);
+  gDPLoadSync(D_8028A858++);
+  gDPLoadTile(D_8028A858++, 7, s << 1, t << 2, lrs << 1, lrt << 2);
+  gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, 0xf5800000 | _SHIFTL((((lrs - s + 1) >> 1) + 7) >> 3, 9, 9), 0x80200);
+    gDPSetTile(_g, 4, 0, (((lrs - s + 1) >> 1) + 7) >> 3, 0, 0, 0, 2, 0, 0, 2, 0, 0);
   }
-  gRaw(D_8028A858++, 0xf2000000 | _SHIFTL(s << 2, 12, 12) | _SHIFTL(t << 2, 0, 12),
-       _SHIFTL(lrs << 2, 12, 12) | _SHIFTL(lrt << 2, 0, 12));
-  gRaw(D_8028A858++, 0xba000e02, 0);
-  gRaw(D_8028A858++, 0xba001301, 0);
+  gDPSetTileSize(D_8028A858++, 0, s << 2, t << 2, lrs << 2, lrt << 2);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
   if (D_8028A850 == 0) {
     x >>= 1;
     y >>= 1;
@@ -73,16 +71,16 @@ void BrImageDrawPart(BrImage *img, int s, int t, int sw, int th, int x, int y, i
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, 0xe4000000 | _SHIFTL((x + w) << 2, 12, 12) | _SHIFTL((y + h) << 2, 0, 12), _SHIFTL(x << 2, 12, 12) | _SHIFTL(y << 2, 0, 12));
+    gDPTextureRectangle(_g, x << 2, y << 2, (x + w) << 2, (y + h) << 2, 0);
   }
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, _SHIFTL(G_RDPHALF_1, 24, 8), _SHIFTL((s - 1) << 5, 16, 16) | _SHIFTL((lrt - 1) << 5, 0, 16));
+    gDPTextureRectangleST(_g, (s - 1) << 5, (lrt - 1) << 5);
   }
-  gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_2) << 24, _SHIFTL(((sw << 10) - 0x400) / w, 16, 16) | _SHIFTL((1024 - th * 1024) / h, 0, 16));
-  gRaw(D_8028A858++, 0xe7000000, 0);
-  gRaw(D_8028A858++, 0xba001301, 0x80000);
+  gDPTextureRectangleStep(D_8028A858++, ((sw << 10) - 0x400) / w, (1024 - th * 1024) / h);
+  gDPPipeSync(D_8028A858++);
+  gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0x80000);
 }
 
 /* WHAT IT DOES: Draw an image at its own position and size, strip by
@@ -258,7 +256,7 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      gx_words(_g, _SHIFTL(G_SETTILESIZE, 24, 8), _SHIFTL((w - 1) << 2, 12, 12) | _SHIFTL((h - 1) << 2, 0, 12));
+      gDPSetTileSize(_g, 0, 0, 0, (w - 1) << 2, (h - 1) << 2);
     }
     break;
   case 8:
@@ -278,7 +276,7 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      gx_words(_g, _SHIFTL(G_SETTILESIZE, 24, 8), _SHIFTL((w - 1) << 2, 12, 12) | _SHIFTL((h - 1) << 2, 0, 12));
+      gDPSetTileSize(_g, 0, 0, 0, (w - 1) << 2, (h - 1) << 2);
     }
     break;
   case 16:
@@ -298,7 +296,7 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      gx_words(_g, _SHIFTL(G_SETTILESIZE, 24, 8), _SHIFTL((w - 1) << 2, 12, 12) | _SHIFTL((h - 1) << 2, 0, 12));
+      gDPSetTileSize(_g, 0, 0, 0, (w - 1) << 2, (h - 1) << 2);
     }
     break;
   }

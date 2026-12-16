@@ -9,11 +9,7 @@
  * Display lists that are the game's data (the cartridge's models and the
  * lists in its initialised data) stay as the cartridge has them, F3DEX
  * words, and are named GfxData: the drawer reads one into native commands
- * once and keeps that (gx_data_list), the way a model file is read.
- *
- * gx_words() builds a command from the two words of an F3DEX command, for
- * the game's code that still writes words; each such place becomes a named
- * macro in turn, and gx_words then goes. */
+ * once and keeps that (gx_data_list), the way a model file is read. */
 #ifndef TGR_GBI_H
 #define TGR_GBI_H
 #include <stdint.h>
@@ -86,6 +82,8 @@ typedef union {
     long long force_structure_alignment;
 } GfxData;
 
+const Gfx *gx_data_list(const GfxData *d);   /* its commands, read once (platform/gfx/rcp.c) */
+
 /* the data the commands point at, as the cartridge lays it out (big-endian) */
 typedef struct { be32_t m[16]; } Mtx;
 
@@ -116,18 +114,17 @@ typedef union {
 #define GX_PTR(x) (__builtin_classify_type(x) == 5 ? (const void *)(uintptr_t)(x) \
                                                     : (const void *)tgr_ptr32((uint32_t)(uintptr_t)(x)))
 
-void gx_words(Gfx *g, uint32_t w0, uint32_t w1);   /* (platform/gfx/rcp.c) */
 
 #define GX_CMD(pkt, o, xx, yy, zz, aa, bb, pp)                          \
 {                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-    _g->op = (o);                                                       \
-    _g->x = (uint8_t)(xx);                                              \
-    _g->y = (uint8_t)(yy);                                              \
-    _g->z = (uint8_t)(zz);                                              \
-    _g->a = (uint32_t)(aa);                                             \
-    _g->b = (uint32_t)(bb);                                             \
-    _g->p = (pp);                                                       \
+    Gfx *gx_cmd_ = (Gfx *)(pkt);                                        \
+    gx_cmd_->op = (o);                                                  \
+    gx_cmd_->x = (uint8_t)(xx);                                         \
+    gx_cmd_->y = (uint8_t)(yy);                                         \
+    gx_cmd_->z = (uint8_t)(zz);                                         \
+    gx_cmd_->a = (uint32_t)(aa);                                        \
+    gx_cmd_->b = (uint32_t)(bb);                                        \
+    gx_cmd_->p = (pp);                                                  \
 }
 
 /* ---- libultra's constants the game uses ------------------------------------- */
@@ -374,8 +371,35 @@ void gx_words(Gfx *g, uint32_t w0, uint32_t w1);   /* (platform/gfx/rcp.c) */
     GX_CMD(pkt, GX_HALF2, 0, 0, 0, _SHIFTL((dsdx), 16, 16) | _SHIFTL((dtdy), 0, 16), 0, NULL); \
 }
 
-/* one command given as its two F3DEX words (the game's code not yet written
- * with the named macros) */
-#define gRaw(pkt, a, b)     gx_words((Gfx *)(pkt), (uint32_t)(a), TGR_W1(b))
+/* the other commands the game builds */
+#define gDPNoOp(pkt)                GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL)
+#define gSPVertex(pkt, v, n, v0)    GX_CMD(pkt, GX_VTX, n, v0, 0, 0, 0, GX_PTR(v))
+#define gSPBranchList(pkt, dl)      GX_CMD(pkt, GX_JUMP_DATA, 0, 0, 0, 0, 0, GX_PTR(dl))
+#define gSP1Triangle(pkt, v0, v1, v2, flag) \
+    GX_CMD(pkt, GX_TRI1, v0, v1, v2, 0, 0, NULL)
+#define gSP2Triangles(pkt, v00, v01, v02, f0, v10, v11, v12, f1)        \
+    GX_CMD(pkt, GX_TRI2, v00, v01, v02, _SHIFTL(v10, 16, 8) | _SHIFTL(v11, 8, 8) | _SHIFTL(v12, 0, 8), 0, NULL)
+/* the colours as one RGBA word */
+#define gDPSetPrimColorRGBA(pkt, m, l, rgba) GX_CMD(pkt, GX_PRIMCOLOR, m, l, 0, rgba, 0, NULL)
+#define gDPSetEnvColorRGBA(pkt, rgba)   GX_CMD(pkt, GX_ENVCOLOR, 0, 0, 0, rgba, 0, NULL)
+#define gDPSetFogColorRGBA(pkt, rgba)   GX_CMD(pkt, GX_FOGCOLOR, 0, 0, 0, rgba, 0, NULL)
+#define gDPSetBlendColorRGBA(pkt, rgba) GX_CMD(pkt, GX_BLENDCOLOR, 0, 0, 0, rgba, 0, NULL)
+#define gDPSetPrimDepthRaw(pkt, zdz)    GX_CMD(pkt, GX_PRIMDEPTH, 0, 0, 0, zdz, 0, NULL)
+#define gSPFogFactorRaw(pkt, mo)        GX_CMD(pkt, GX_FOGFACTOR, 0, 0, 0, mo, 0, NULL)
+/* one of a light colour's two copies (0 or 4: only the first lights) */
+#define gSPLightColorCopy(pkt, n, copy, col) GX_CMD(pkt, GX_LIGHTCOL, n, copy, 0, col, 0, NULL)
+/* the scissor in 10.2 */
+#define gDPSetScissorFrac(pkt, mode, ulx, uly, lrx, lry)                \
+    GX_CMD(pkt, GX_SCISSOR, mode, 0, 0, _SHIFTL(ulx, 0, 12) | _SHIFTL(uly, 16, 12), \
+           _SHIFTL(lrx, 0, 12) | _SHIFTL(lry, 16, 12), NULL)
+/* a textured rectangle in its three parts: corners (10.2), its first texel
+   (10.5), its steps (5.10) */
+#define gDPTextureRectangle(pkt, xl, yl, xh, yh, tile)                 \
+    GX_CMD(pkt, GX_TEXRECT, (tile) & 7, 0, 0, _SHIFTL(xl, 0, 12) | _SHIFTL(yl, 16, 12), \
+           _SHIFTL(xh, 0, 12) | _SHIFTL(yh, 16, 12), NULL)
+#define gDPTextureRectangleST(pkt, s, t) \
+    GX_CMD(pkt, GX_HALF1, 0, 0, 0, _SHIFTL(s, 16, 16) | _SHIFTL(t, 0, 16), 0, NULL)
+#define gDPTextureRectangleStep(pkt, dsdx, dtdy) \
+    GX_CMD(pkt, GX_HALF2, 0, 0, 0, _SHIFTL(dsdx, 16, 16) | _SHIFTL(dtdy, 0, 16), 0, NULL)
 
 #endif

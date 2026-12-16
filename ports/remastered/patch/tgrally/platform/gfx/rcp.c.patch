@@ -667,7 +667,7 @@
  }
  
  /* ---- the game's data lists, read once into commands ------------------------------------ *
-@@ -1418,11 +1973,15 @@
+@@ -1420,11 +1975,15 @@
              M4 m;
              int p = c->x;
              m4_load(&m, (const uint8_t *)c->p);
@@ -685,7 +685,7 @@
              } else {
                  if ((p & 4) && s_mvn < 9) {
                      s_mv[s_mvn + 1] = s_mv[s_mvn];
-@@ -1548,6 +2107,16 @@
+@@ -1550,6 +2109,16 @@
              s_scissor[1] = (int)((c->a >> 16) & 0xFFF) / 4;
              s_scissor[2] = (int)(c->b & 0xFFF) / 4;
              s_scissor[3] = (int)((c->b >> 16) & 0xFFF) / 4;
@@ -702,7 +702,7 @@
              break;
          case GX_LOADTLUT: load_tlut(c->x, c->a & 0xFFF); break;
          case GX_TILESIZE: {
-@@ -1640,6 +2209,13 @@
+@@ -1642,6 +2211,13 @@
              return;
      }
      s_mvn = 0;                                        /* each frame starts the matrix stack empty */
@@ -716,7 +716,7 @@
      run((const Gfx *)dl);
      if (getenv("TGR_RAMDUMP")) {                      /* FILE@FRAME: game memory, once */
          static int done;
-@@ -1660,5 +2236,132 @@
+@@ -1662,5 +2238,132 @@
      if (s_frame_open) {
          frame_end();
          s_frame_open = 0;

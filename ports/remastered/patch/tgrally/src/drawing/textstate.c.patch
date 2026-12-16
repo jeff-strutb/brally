@@ -1,6 +1,6 @@
 --- a/src/drawing/textstate.c
 +++ b/src/drawing/textstate.c
-@@ -836,6 +836,7 @@
+@@ -827,6 +827,7 @@
   * alignment: left as given, right-aligned so it ends at x, or centred on x. */
  /* @implements 0x8022F5DC tgr BrTextPrint */
  void tgr_trace(const char *kind, const char *fmt, ...);
@@ -8,7 +8,7 @@
  void BrTextPrint(char *s, int x, int y)
  {
    tgr_trace("text", "%s", s);           /* port: for tools/lockstep comparisons */
-@@ -851,6 +852,9 @@
+@@ -842,6 +843,9 @@
      break;
    }
    D_803519D0[1] = y;

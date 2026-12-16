@@ -239,7 +239,7 @@ void BrTextEmitString(unsigned char *s)
   gDPSetTextureLUT(D_8028A858++, 0);
   gDPSetTexturePersp(D_8028A858++, G_TP_NONE);
   {
-    Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, (((unsigned int)(((unsigned int)( 0xba) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 16) & ((0x01 << ( 8)) - 1)) << ( 8))) | ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 8)) - 1)) << ( 0))) ), (unsigned int)( 0));
+    Gfx *_g = (Gfx *)(D_8028A858++); gSPSetOtherMode(_g, G_SETOTHERMODE_H, 16, 1, 0);
   }
   gSPTexture(D_8028A858++, 0xffff, 0xffff, 0, 0, 1);
   gDPTileSync(D_8028A858++);
@@ -248,19 +248,17 @@ void BrTextEmitString(unsigned char *s)
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gx_words(_g, _SHIFTL(G_SETTILE, 24, 8) | _SHIFTL(G_IM_FMT_RGBA, 21, 3) | _SHIFTL(G_IM_SIZ_16b, 19, 2) |
-                   _SHIFTL(0, 9, 9) | _SHIFTL(0x1B0, 0, 9), _SHIFTL(7, 24, 3) | _SHIFTL(0, 20, 4) | _SHIFTL(0, 18, 2) | _SHIFTL(0, 14, 4) |
-                   _SHIFTL(0, 10, 4) | _SHIFTL(0, 8, 2) | _SHIFTL(0, 4, 4) | _SHIFTL(0, 0, 4));
+    gDPSetTile(_g, 0, G_IM_SIZ_16b, 0, 0x1b0, 7, 0, 0, 0, 0, 0, 0, 0);
   }
   gDPSetTextureImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, D_8028BDC8 ? rampB : rampA);
   {
-    Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, (((unsigned int)(((unsigned int)(0xf3) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 12)) - 1)) << ( 0))) ), (((unsigned int)(((unsigned int)( 7) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)(((( 319) < ( 2047) ? ( 319) : ( 2047)))) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 12)) - 1)) << ( 0))) ));
+    Gfx *_g = (Gfx *)(D_8028A858++); gDPLoadBlock(_g, 7, 0, 0, 319, 0);
   }
   {
-    Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, ((unsigned int)(((unsigned int)(0xf5) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 3) & ((0x01 << ( 3)) - 1)) << ( 21))) | ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 2)) - 1)) << ( 19))) | ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 9)) - 1)) << ( 9))) | ((unsigned int)(((unsigned int)( 0x1B0) & ((0x01 << ( 9)) - 1)) << ( 0))), ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 20))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 2)) - 1)) << ( 18))) | ((unsigned int)(((unsigned int)( 6) & ((0x01 << ( 4)) - 1)) << ( 14))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 10))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 2)) - 1)) << ( 8))) | ((unsigned int)(((unsigned int)( 3) & ((0x01 << ( 4)) - 1)) << ( 4))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 0))));
+    Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTile(_g, 3, 1, 1, 0x1b0, 1, 0, 2, 6, 0, 0, 3, 0);
   }
   {
-    Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, ((unsigned int)(((unsigned int)( 0xf2) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 12)) - 1)) << ( 0))), ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 0x1E) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( 0x9E) & ((0x01 << ( 12)) - 1)) << ( 0))));
+    Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTileSize(_g, 1, 2, 2, 0x1e, 0x9e);
   }
   if (D_8028BDCC != 0) {
     gDPSetEnvColor(D_8028A858++, D_8028BDD0, D_8028BDD4, D_8028BDD8, 0xff);
@@ -396,28 +394,25 @@ void BrTextEmitString(unsigned char *s)
           {
             Gfx *_g = (Gfx *)(D_8028A858++);
 
-            gx_words(_g, _SHIFTL(G_SETTIMG, 24, 8) | _SHIFTL(G_IM_FMT_IA, 21, 3) |
-                           _SHIFTL(G_IM_SIZ_8b, 19, 2) | _SHIFTL((36)-1, 0, 12), (unsigned int)(BrJpGlyphSlot(g)));
+            gDPSetTextureImage(_g, 3, G_IM_SIZ_8b, 36, (unsigned int)(BrJpGlyphSlot(g)));
           }
           line = ((w + 1) + 7) >> 3;
           if (lastLine != line) {
             {
               Gfx *_g = (Gfx *)(D_8028A858++);
 
-              gx_words(_g, _SHIFTL(G_SETTILE, 24, 8) | _SHIFTL(G_IM_FMT_IA, 21, 3) | _SHIFTL(G_IM_SIZ_8b, 19, 2) |
-                             _SHIFTL(line, 9, 9) | _SHIFTL(0, 0, 9), _SHIFTL(7, 24, 3) | _SHIFTL(0, 20, 4) | _SHIFTL(2, 18, 2) | _SHIFTL(6, 14, 4) |
-                             _SHIFTL(0, 10, 4) | _SHIFTL(2, 8, 2) | _SHIFTL(6, 4, 4) | _SHIFTL(0, 0, 4));
+              gDPSetTile(_g, 3, G_IM_SIZ_8b, line, 0, 7, 0, 2, 6, 0, 2, 6, 0);
             }
             lastLine = line;
           }
           gDPLoadSync(D_8028A858++);
           {
-            Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, ((unsigned int)(((unsigned int)( 0xf4) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 12)) - 1)) << ( 0))), ((unsigned int)(((unsigned int)( 7) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( w << 2) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( cell << 2) & ((0x01 << ( 12)) - 1)) << ( 0))));
+            Gfx *_g = (Gfx *)(D_8028A858++); gDPLoadTile(_g, 7, 0, 0, w << 2, cell << 2);
           }
           {
             Gfx *_g = (Gfx *)(D_8028A858++);
 
-            gx_words(_g, ((unsigned int)(((unsigned int)(0xf5) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 3) & ((0x01 << ( 3)) - 1)) << ( 21))) | ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 2)) - 1)) << ( 19))) | ((unsigned int)(((unsigned int)( ((w + 1) + 7) >> 3) & ((0x01 << ( 9)) - 1)) << ( 9))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 9)) - 1)) << ( 0))), ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 20))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 2)) - 1)) << ( 18))) | ((unsigned int)(((unsigned int)( 6) & ((0x01 << ( 4)) - 1)) << ( 14))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 10))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 2)) - 1)) << ( 8))) | ((unsigned int)(((unsigned int)( 6) & ((0x01 << ( 4)) - 1)) << ( 4))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 0))));
+            gDPSetTile(_g, 3, 1, ((w + 1) + 7) >> 3, 0, 0, 0, 2, 6, 0, 2, 6, 0);
           }
         } else {
           g = D_802A1740[c - 0x21];
@@ -432,25 +427,23 @@ void BrTextEmitString(unsigned char *s)
             {
               Gfx *_g = (Gfx *)(D_8028A858++);
 
-              gx_words(_g, _SHIFTL(G_SETTILE, 24, 8) | _SHIFTL(G_IM_FMT_IA, 21, 3) | _SHIFTL(G_IM_SIZ_8b, 19, 2) |
-                             _SHIFTL(line, 9, 9) | _SHIFTL(0, 0, 9), _SHIFTL(7, 24, 3) | _SHIFTL(0, 20, 4) | _SHIFTL(2, 18, 2) | _SHIFTL(6, 14, 4) |
-                             _SHIFTL(0, 10, 4) | _SHIFTL(2, 8, 2) | _SHIFTL(6, 4, 4) | _SHIFTL(0, 0, 4));
+              gDPSetTile(_g, 3, G_IM_SIZ_8b, line, 0, 7, 0, 2, 6, 0, 2, 6, 0);
             }
             lastLine = line;
           }
           gDPLoadSync(D_8028A858++);
           {
-            Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, ((unsigned int)(((unsigned int)( 0xf4) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( uls << 2) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( row << 2) & ((0x01 << ( 12)) - 1)) << ( 0))), ((unsigned int)(((unsigned int)( 7) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( lrs << 2) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( (row + cell) << 2) & ((0x01 << ( 12)) - 1)) << ( 0))));
+            Gfx *_g = (Gfx *)(D_8028A858++); gDPLoadTile(_g, 7, uls << 2, row << 2, lrs << 2, (row + cell) << 2);
           }
           {
             Gfx *_g = (Gfx *)(D_8028A858++);
 
-            gx_words(_g, ((unsigned int)(((unsigned int)(0xf5) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 3) & ((0x01 << ( 3)) - 1)) << ( 21))) | ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 2)) - 1)) << ( 19))) | ((unsigned int)(((unsigned int)( ((w + 1) + 7) >> 3) & ((0x01 << ( 9)) - 1)) << ( 9))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 9)) - 1)) << ( 0))), ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 20))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 2)) - 1)) << ( 18))) | ((unsigned int)(((unsigned int)( 6) & ((0x01 << ( 4)) - 1)) << ( 14))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 10))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 2)) - 1)) << ( 8))) | ((unsigned int)(((unsigned int)( 6) & ((0x01 << ( 4)) - 1)) << ( 4))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 0))));
+            gDPSetTile(_g, 3, 1, ((w + 1) + 7) >> 3, 0, 0, 0, 2, 6, 0, 2, 6, 0);
           }
         }
         if (w != lastW || cell != lastCell) {
           {
-            Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, ((unsigned int)(((unsigned int)( 0xf2) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 12)) - 1)) << ( 0))), ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( ((w - 1) << 2) + 2) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( ((cell - 1) << 2) + 2) & ((0x01 << ( 12)) - 1)) << ( 0))));
+            Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTileSize(_g, 0, 2, 2, ((w - 1) << 2) + 2, ((cell - 1) << 2) + 2);
           }
           lastW = w;
           lastCell = cell;
@@ -458,15 +451,15 @@ void BrTextEmitString(unsigned char *s)
         lrs = w * size / cell;
         if (x < 0 || x + lrs > 320 || y < 0 || y + size > 240) {
           {
-            Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL(MAX((s16)((x + lrs) << 2), 0), 12, 12) | _SHIFTL(MAX((s16)((y + size) << 2), 0), 0, 12)), (_SHIFTL((0), 24, 3) | _SHIFTL(MAX((s16)(x << 2), 0), 12, 12) | _SHIFTL(MAX((s16)(y << 2), 0), 0, 12)));
-            gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_1) << 24, (_SHIFTL(((16) - (((s16)(x << 2) < 0) ? (((s16)((w << 10) / (lrs)) < 0) ? (MAX((((s16)(x << 2) * (s16)((w << 10) / (lrs))) >> 7), 0)) : (MIN((((s16)(x << 2) * (s16)((w << 10) / (lrs))) >> 7), 0))) : 0)), 16, 16) | _SHIFTL(((((cell - 1) << 5) + 16) - (((y << 2) < 0) ? (((s16)(-dtdy) < 0) ? (MAX((((s16)(y << 2) * (s16)(-dtdy)) >> 7), 0)) : (MIN((((s16)(y << 2) * (s16)(-dtdy)) >> 7), 0))) : 0)), 0, 16)));
-            gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_2) << 24, (_SHIFTL(((w << 10) / (lrs)), 16, 16) | _SHIFTL((-dtdy), 0, 16)));
+            Gfx *_g = (Gfx *)(D_8028A858++); gDPTextureRectangle(_g, MAX((s16)(x << 2), 0), MAX((s16)(y << 2), 0), MAX((s16)((x + lrs) << 2), 0), MAX((s16)((y + size) << 2), 0), 0);
+            gDPTextureRectangleST(D_8028A858++, ((16) - (((s16)(x << 2) < 0) ? (((s16)((w << 10) / (lrs)) < 0) ? (MAX((((s16)(x << 2) * (s16)((w << 10) / (lrs))) >> 7), 0)) : (MIN((((s16)(x << 2) * (s16)((w << 10) / (lrs))) >> 7), 0))) : 0)), ((((cell - 1) << 5) + 16) - (((y << 2) < 0) ? (((s16)(-dtdy) < 0) ? (MAX((((s16)(y << 2) * (s16)(-dtdy)) >> 7), 0)) : (MIN((((s16)(y << 2) * (s16)(-dtdy)) >> 7), 0))) : 0)));
+            gDPTextureRectangleStep(D_8028A858++, ((w << 10) / (lrs)), (-dtdy));
           }
         } else {
           {
-            Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL((x + lrs) << 2, 12, 12) | _SHIFTL((y + size) << 2, 0, 12)), (_SHIFTL(0, 24, 3) | _SHIFTL(x << 2, 12, 12) | _SHIFTL(y << 2, 0, 12)));
-            gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_1) << 24, (_SHIFTL(16, 16, 16) | _SHIFTL(((cell - 1) << 5) + 16, 0, 16)));
-            gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_2) << 24, (_SHIFTL((w << 10) / (lrs), 16, 16) | _SHIFTL(-dtdy, 0, 16)));
+            Gfx *_g = (Gfx *)(D_8028A858++); gDPTextureRectangle(_g, x << 2, y << 2, (x + lrs) << 2, (y + size) << 2, 0);
+            gDPTextureRectangleST(D_8028A858++, 0x10, ((cell - 1) << 5) + 16);
+            gDPTextureRectangleStep(D_8028A858++, (w << 10) / (lrs), -dtdy);
           }
         }
         x += adv * size / cell;
@@ -540,7 +533,7 @@ void BrTextEmitString(unsigned char *s)
   gDPSetTextureLUT(D_8028A858++, 0);
   gDPSetTexturePersp(D_8028A858++, G_TP_NONE);
   {
-    Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, (((unsigned int)(((unsigned int)( 0xba) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 16) & ((0x01 << ( 8)) - 1)) << ( 8))) | ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 8)) - 1)) << ( 0))) ), (unsigned int)( 0));
+    Gfx *_g = (Gfx *)(D_8028A858++); gSPSetOtherMode(_g, G_SETOTHERMODE_H, 16, 1, 0);
   }
   gSPTexture(D_8028A858++, 0xffff, 0xffff, 0, 0, 1);
   gDPTileSync(D_8028A858++);
@@ -549,13 +542,13 @@ void BrTextEmitString(unsigned char *s)
   gDPSetTile(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0x1B0, 7, 0, 0, 0, 0, 0, 0, 0);
   gDPSetTextureImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, D_8028BDC8 ? rampB : rampA);
   {
-    Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, (((unsigned int)(((unsigned int)(0xf3) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 12)) - 1)) << ( 0))) ), (((unsigned int)(((unsigned int)( 7) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)(((( 319) < ( 2047) ? ( 319) : ( 2047)))) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 12)) - 1)) << ( 0))) ));
+    Gfx *_g = (Gfx *)(D_8028A858++); gDPLoadBlock(_g, 7, 0, 0, 319, 0);
   }
   {
-    Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, ((unsigned int)(((unsigned int)(0xf5) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 3) & ((0x01 << ( 3)) - 1)) << ( 21))) | ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 2)) - 1)) << ( 19))) | ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 9)) - 1)) << ( 9))) | ((unsigned int)(((unsigned int)( 0x1B0) & ((0x01 << ( 9)) - 1)) << ( 0))), ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 20))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 2)) - 1)) << ( 18))) | ((unsigned int)(((unsigned int)( 6) & ((0x01 << ( 4)) - 1)) << ( 14))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 10))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 2)) - 1)) << ( 8))) | ((unsigned int)(((unsigned int)( 3) & ((0x01 << ( 4)) - 1)) << ( 4))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 0))));
+    Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTile(_g, 3, 1, 1, 0x1b0, 1, 0, 2, 6, 0, 0, 3, 0);
   }
   {
-    Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, ((unsigned int)(((unsigned int)( 0xf2) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 12)) - 1)) << ( 0))), ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 0x1E) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( 0x9E) & ((0x01 << ( 12)) - 1)) << ( 0))));
+    Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTileSize(_g, 1, 2, 2, 0x1e, 0x9e);
   }
   if (D_8028BDCC != 0) {
     gDPSetEnvColor(D_8028A858++, D_8028BDD0, D_8028BDD4, D_8028BDD8, 0xff);
@@ -671,35 +664,33 @@ void BrTextEmitString(unsigned char *s)
         {
           Gfx *_g = (Gfx *)(D_8028A858++);
 
-          gx_words(_g, _SHIFTL(G_SETTILE, 24, 8) | _SHIFTL(G_IM_FMT_IA, 21, 3) | _SHIFTL(G_IM_SIZ_8b, 19, 2) |
-                         _SHIFTL(((lrs - uls + 1) + 7) >> 3, 9, 9) | _SHIFTL(0, 0, 9), _SHIFTL(7, 24, 3) | _SHIFTL(0, 20, 4) | _SHIFTL(2, 18, 2) | _SHIFTL(6, 14, 4) |
-                         _SHIFTL(0, 10, 4) | _SHIFTL(2, 8, 2) | _SHIFTL(6, 4, 4) | _SHIFTL(0, 0, 4));
+          gDPSetTile(_g, 3, G_IM_SIZ_8b, ((lrs - uls + 1) + 7) >> 3, 0, 7, 0, 2, 6, 0, 2, 6, 0);
         }
         gDPLoadSync(D_8028A858++);
         {
-          Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, ((unsigned int)(((unsigned int)( 0xf4) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( uls << 2) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( row << 2) & ((0x01 << ( 12)) - 1)) << ( 0))), ((unsigned int)(((unsigned int)( 7) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( lrs << 2) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( (row + cell) << 2) & ((0x01 << ( 12)) - 1)) << ( 0))));
+          Gfx *_g = (Gfx *)(D_8028A858++); gDPLoadTile(_g, 7, uls << 2, row << 2, lrs << 2, (row + cell) << 2);
         }
         gDPTileSync(D_8028A858++);
         {
           Gfx *_g = (Gfx *)(D_8028A858++);
 
-          gx_words(_g, ((unsigned int)(((unsigned int)(0xf5) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 3) & ((0x01 << ( 3)) - 1)) << ( 21))) | ((unsigned int)(((unsigned int)( 1) & ((0x01 << ( 2)) - 1)) << ( 19))) | ((unsigned int)(((unsigned int)( ((w + 1) + 7) >> 3) & ((0x01 << ( 9)) - 1)) << ( 9))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 9)) - 1)) << ( 0))), ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 20))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 2)) - 1)) << ( 18))) | ((unsigned int)(((unsigned int)( 6) & ((0x01 << ( 4)) - 1)) << ( 14))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 10))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 2)) - 1)) << ( 8))) | ((unsigned int)(((unsigned int)( 6) & ((0x01 << ( 4)) - 1)) << ( 4))) | ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 4)) - 1)) << ( 0))));
+          gDPSetTile(_g, 3, 1, ((w + 1) + 7) >> 3, 0, 0, 0, 2, 6, 0, 2, 6, 0);
         }
         {
-          Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, ((unsigned int)(((unsigned int)( 0xf2) & ((0x01 << ( 8)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( 2) & ((0x01 << ( 12)) - 1)) << ( 0))), ((unsigned int)(((unsigned int)( 0) & ((0x01 << ( 3)) - 1)) << ( 24))) | ((unsigned int)(((unsigned int)( ((w - 1) << 2) + 2) & ((0x01 << ( 12)) - 1)) << ( 12))) | ((unsigned int)(((unsigned int)( ((cell - 1) << 2) + 2) & ((0x01 << ( 12)) - 1)) << ( 0))));
+          Gfx *_g = (Gfx *)(D_8028A858++); gDPSetTileSize(_g, 0, 2, 2, ((w - 1) << 2) + 2, ((cell - 1) << 2) + 2);
         }
         if (x < 0 || x + n > 320 || y < 0 || y + size > 240) {
           {
-            Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL(MAX((s16)((x + n) << 2), 0), 12, 12) | _SHIFTL(MAX((s16)((y + size) << 2), 0), 0, 12)), (_SHIFTL((0), 24, 3) | _SHIFTL(MAX((s16)(x << 2), 0), 12, 12) | _SHIFTL(MAX((s16)(y << 2), 0), 0, 12)));
+            Gfx *_g = (Gfx *)(D_8028A858++); gDPTextureRectangle(_g, MAX((s16)(x << 2), 0), MAX((s16)(y << 2), 0), MAX((s16)((x + n) << 2), 0), MAX((s16)((y + size) << 2), 0), 0);
             u1 = (cell - 1) << 5;
-            gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_1) << 24, (_SHIFTL(((16) - (((s16)(x << 2) < 0) ? (((s16)((w << 10) / (n)) < 0) ? (MAX((((s16)(x << 2) * (s16)((w << 10) / (n))) >> 7), 0)) : (MIN((((s16)(x << 2) * (s16)((w << 10) / (n))) >> 7), 0))) : 0)), 16, 16) | _SHIFTL(((u1 + 16) - (((y << 2) < 0) ? (((s16)(-(((cell << 10) - (1 << 10)) / size)) < 0) ? (MAX((((s16)(y << 2) * (s16)(-(((cell << 10) - (1 << 10)) / size))) >> 7), 0)) : (MIN((((s16)(y << 2) * (s16)(-(((cell << 10) - (1 << 10)) / size))) >> 7), 0))) : 0)), 0, 16)));
-            gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_2) << 24, (_SHIFTL(((w << 10) / (n)), 16, 16) | _SHIFTL((-(((cell << 10) - (1 << 10)) / size)), 0, 16)));
+            gDPTextureRectangleST(D_8028A858++, ((16) - (((s16)(x << 2) < 0) ? (((s16)((w << 10) / (n)) < 0) ? (MAX((((s16)(x << 2) * (s16)((w << 10) / (n))) >> 7), 0)) : (MIN((((s16)(x << 2) * (s16)((w << 10) / (n))) >> 7), 0))) : 0)), ((u1 + 16) - (((y << 2) < 0) ? (((s16)(-(((cell << 10) - (1 << 10)) / size)) < 0) ? (MAX((((s16)(y << 2) * (s16)(-(((cell << 10) - (1 << 10)) / size))) >> 7), 0)) : (MIN((((s16)(y << 2) * (s16)(-(((cell << 10) - (1 << 10)) / size))) >> 7), 0))) : 0)));
+            gDPTextureRectangleStep(D_8028A858++, ((w << 10) / (n)), (-(((cell << 10) - (1 << 10)) / size)));
           }
         } else {
           {
-            Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL((x + n) << 2, 12, 12) | _SHIFTL((y + size) << 2, 0, 12)), (_SHIFTL(0, 24, 3) | _SHIFTL(x << 2, 12, 12) | _SHIFTL(y << 2, 0, 12)));
-            gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_1) << 24, (_SHIFTL(16, 16, 16) | _SHIFTL(((cell - 1) << 5) + 16, 0, 16)));
-            gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_2) << 24, (_SHIFTL((w << 10) / (n), 16, 16) | _SHIFTL(-(((cell << 10) - (1 << 10)) / size), 0, 16)));
+            Gfx *_g = (Gfx *)(D_8028A858++); gDPTextureRectangle(_g, x << 2, y << 2, (x + n) << 2, (y + size) << 2, 0);
+            gDPTextureRectangleST(D_8028A858++, 0x10, ((cell - 1) << 5) + 16);
+            gDPTextureRectangleStep(D_8028A858++, (w << 10) / (n), -(((cell << 10) - (1 << 10)) / size));
           }
         }
         x += (w - pad) * size / cell;
