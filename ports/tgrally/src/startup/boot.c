@@ -15,7 +15,9 @@
  */
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "tgr/common.h"
+#include "../../platform/os/pack.h"
 
 /* -- declarations -- */
 #include "tgr/gbi.h"
@@ -627,27 +629,55 @@ BrModel *BrModelLoad(void *buf, int rom)
  * handed to the drawer to be read into native commands, and the track keeps
  * their commands.  Only the models' own data (the lists, the vertices) and
  * the textures' bytes are used from the blob afterwards. */
+/* The track.  The builder (tgr --convert: tgr_conv_tracks) reads each of the
+ * cartridge's track files once.  The file is unpacked as it is on the
+ * cartridge: big-endian, its addresses built for the address it was loaded to
+ * (TRK_BASE).  Everything the game reads of it is then built into the native
+ * structures of track.h: numbers in host order, addresses as pointers (into
+ * the file's bytes, which the pack keeps for the texture bytes and strings,
+ * into the tables built here for the rest), counts from the header.  The
+ * display lists are handed to the drawer to be read into native commands, and
+ * the track keeps their commands.  All of it is allocated from the pack, and
+ * BrTrackLoad only installs it.  The mirrored tracks are their tracks' own
+ * files: the pack has each file once. */
 #define TRK_BASE 0x80025C00u            /* where the file was built to be loaded */
-#define TRK_SIZE BR_TRACK_BLOB
 #define TRK_HDR 0x230
 BrTrackHdr tgr_track;
-unsigned char tgr_trackblob[BR_TRACK_BLOB];
+unsigned char tgr_trackblob[BR_TRACK_BLOB];     /* where the music modules are staged before a track loads */
 
-/* what the track's structures are built in: a pool emptied by the next load */
-static unsigned char s_trkPool[BR_TRACK_BLOB + 0x40000] __attribute__((aligned(16)));
-static unsigned int s_trkUsed;
+/* what a track is in the pack: the structures the game installs, and the two
+ * blocks that follow the track's files (D_803736B0, D_80373ED0, each with its
+ * 0x20-byte header) */
+typedef struct BrTrackPack {
+  BrTrackHdr hdr;
+  int rom;                              /* the file's ROM offset (D_8028A87C) */
+  int romExtra;                         /* where its frames and palettes begin (D_8028A880) */
+  unsigned char blkHdr[2][0x20];
+  unsigned char *blk[2];
+  unsigned int blkLen[2];
+} BrTrackPack;
 
-/* memory for the structures of the track being loaded: zeroed */
+/* the file being converted, and the cartridge's data after it that its
+ * textures' frames and palettes are taken from */
+static unsigned char *s_blob;
+static unsigned int s_blobSize;
+static unsigned char *s_extra;
+static unsigned int s_extraSize;
+
+/* a track that cannot be converted stops the builder */
+static void trk_bad(const char *msg)
+{
+  BrFatal((char *)msg);
+  write(2, "tgr: convert: ", 14);
+  write(2, msg, strlen(msg));
+  write(2, "\n", 1);
+  abort();
+}
+
+/* memory for the structures of the track being converted: the pack's, zeroed */
 static void *trk_alloc(unsigned int n)
 {
-  void *p = s_trkPool + s_trkUsed;
-
-  n = (n + 15) & ~15u;
-  if (n > sizeof s_trkPool - s_trkUsed) {
-    BrFatal("Track data out of range");
-  }
-  s_trkUsed += n;
-  return p;
+  return tgr_pack_alloc(n);
 }
 
 /* the file's bytes at an address of its own (NULL for none, or for n bytes that do not lie in it) */
@@ -656,10 +686,22 @@ static const unsigned char *trk_at(unsigned int a, unsigned int n)
   if (a == 0) {
     return 0;
   }
-  if (a < TRK_BASE || a - TRK_BASE > TRK_SIZE || n > TRK_SIZE - (a - TRK_BASE)) {
-    BrFatal("Track data out of range");
+  if (a < TRK_BASE || a - TRK_BASE > s_blobSize || n > s_blobSize - (a - TRK_BASE)) {
+    trk_bad("Track data out of range");
   }
-  return tgr_trackblob + (a - TRK_BASE);
+  return s_blob + (a - TRK_BASE);
+}
+
+/* n bytes of the data after the file, at an offset from its end (NULL for -1) */
+static const unsigned char *trk_extra(unsigned int off, unsigned int n)
+{
+  if (off == 0xFFFFFFFFu) {
+    return 0;
+  }
+  if (off > s_extraSize || n > s_extraSize - off) {
+    trk_bad("Track texture data out of range");
+  }
+  return s_extra + off;
 }
 
 static unsigned int trk_u32(unsigned int a)
@@ -760,7 +802,7 @@ static BrPathSeg *trk_seg(unsigned int a)
 }
 
 /* a texture slot's animation */
-static BrTexAnim *trk_anim(unsigned int a)
+static BrTexAnim *trk_anim(unsigned int a, unsigned int texSize, unsigned int palSize)
 {
   const unsigned char *p;
   BrTexAnim *an;
@@ -780,24 +822,21 @@ static BrTexAnim *trk_anim(unsigned int a)
   an->x4 = tgr_rd32(p + 4);
   an->t0 = tgr_rd32(p + 8);
   for (i = 0; i < n; i++) {
-    an->key[i].tex = (int)tgr_rd32(p + 0xC + 12 * i);
-    an->key[i].pal = (int)tgr_rd32(p + 0xC + 12 * i + 4);
+    an->key[i].tex = texSize != 0 ? trk_extra(tgr_rd32(p + 0xC + 12 * i), texSize) : 0;
+    an->key[i].pal = palSize != 0 ? trk_extra(tgr_rd32(p + 0xC + 12 * i + 4), palSize) : 0;
     an->key[i].time = tgr_rd32(p + 0xC + 12 * i + 8);
   }
   return an;
 }
 
-/* the structures of the track just unpacked; the display lists the file
- * names are returned through lists (the sky's, then each object's) */
-static void trk_build(unsigned int *lists)
+/* the structures of the track just unpacked, into t; the display lists the
+ * file names are returned through lists (the sky's, then each object's) */
+static void trk_build(BrTrackHdr *t, unsigned int *lists)
 {
-  const unsigned char *h = tgr_trackblob;
-  BrTrackHdr *t = &tgr_track;
+  const unsigned char *h = s_blob;
   const unsigned char *p;
   unsigned int a, n, i, k, planeN = 0;
 
-  s_trkUsed = 0;
-  memset(s_trkPool, 0, sizeof s_trkPool);
   s_trkSegs = 0;
   memset(t, 0, sizeof *t);
   if (tgr_rd32(h + 4) != TRK_HDR) {
@@ -889,10 +928,17 @@ static void trk_build(unsigned int *lists)
     s->bits = tgr_rd32(q + 0x20);
     s->dst = (unsigned char *)trk_at(tgr_rd32(q), 0);
     s->palDst = (unsigned char *)trk_at(tgr_rd32(q + 4), 0);
-    if (BR_TEXSLOT_ANIMATED(s)) {
-      s->anim = trk_anim(tgr_rd32(q + 8));
-    } else {
-      s->pal = tgr_rd32(q + 8);
+    if (s->dst != 0) {                                  /* (a slot with no texture is never updated) */
+      unsigned int texSize = BR_TEXSLOT_SIZE(s);
+      unsigned int palSize = s->palDst == 0 ? 0 : BR_TEXSLOT_FMT(s) == 1 ? 0x20 : 0x200;
+
+      if (BR_TEXSLOT_ANIMATED(s)) {
+        s->anim = trk_anim(tgr_rd32(q + 8), texSize, palSize);
+      } else if (palSize != 0) {
+        s->palSrc = trk_extra((tgr_rd32(q + 8) & 0xFFF) << 5, palSize);   /* the palette bank's place after the file */
+      }
+    } else if (BR_TEXSLOT_ANIMATED(s)) {
+      s->anim = trk_anim(tgr_rd32(q + 8), 0, 0);
     }
     s->w = tgr_rd16(q + 0x0C);
     s->h = tgr_rd16(q + 0x0E);
@@ -931,13 +977,13 @@ static void trk_build(unsigned int *lists)
 
     for (i = 0; i < t->nObjs; i++) {                    /* each name's length, then the names together */
       const unsigned char *s = trk_at(tgr_rd32(tab + 4 * i), 1);
-      len += s == 0 ? 1 : (unsigned int)strnlen((const char *)s, tgr_trackblob + TRK_SIZE - s) + 1;
+      len += s == 0 ? 1 : (unsigned int)strnlen((const char *)s, s_blob + s_blobSize - s) + 1;
     }
     t->names = (char **)trk_alloc(t->nObjs * sizeof(char *));
     pool = (char *)trk_alloc(len);
     for (i = 0; i < t->nObjs; i++) {
       const unsigned char *s = trk_at(tgr_rd32(tab + 4 * i), 1);
-      unsigned int l = s == 0 ? 0 : (unsigned int)strnlen((const char *)s, tgr_trackblob + TRK_SIZE - s);
+      unsigned int l = s == 0 ? 0 : (unsigned int)strnlen((const char *)s, s_blob + s_blobSize - s);
 
       memcpy(pool, s, l);
       t->names[i] = pool;
@@ -983,72 +1029,147 @@ static void trk_build(unsigned int *lists)
   }
 }
 
-/* WHAT IT DOES: Load a track: read its packed size (fatal if over 0x171400),
- * unpack it, build its structures, load the two 0x20-byte headed blocks
- * after it, note its ROM offset and texture base, reset the texture state,
- * then give every object its scale (1 / the length of its rotated x axis),
- * flagging the ones whose matrix is unscaled; fatal on too many objects or
- * the wrong header size.  Runs the scene setup pass. */
-/* @implements 0x8021DE5C tgr BrTrackLoad */
-void BrTrackLoad(int track)
+/* the track whose file a track number's is (the mirrored tracks share their
+ * tracks'): the number the pack names it by */
+static int trk_canon(int track)
 {
-  char buf[80];
-  float v[3];
-  int n;
-  int size;
-  float len;
+  int m;
+
+  for (m = 0; m < track; m++) {
+    if (BrTracks[m].x14 == BrTracks[track].x14 && BrTracks[m].present == BrTracks[track].present &&
+        BrTracks[m].x1c == BrTracks[track].x1c && BrTracks[m].x24 == BrTracks[track].x24) {
+      return m;
+    }
+  }
+  return track;
+}
+
+/* Convert track n's files into the pack: its structures, the file's bytes
+ * the textures are drawn from, the frames and palettes its textures change
+ * to, the two blocks after it, and its models as native commands. */
+static void trk_convert(int track)
+{
+  BrTrack *bt = &BrTracks[track];
+  BrTrackPack *pk;
   BrTrackObj *objs;
+  float v[3];
+  float len;
+  int n;
+  int i;
+  int size;
+  int base;
   static unsigned int lists[1 + 0x800];
 
-  size = BrRomReadSize(BrTracks[track].x14);
-  if (size > BR_TRACK_BLOB) {
-    sprintf(buf, "Track %d too big (%d vs. %d)", track, size, BR_TRACK_BLOB);
-    BrFatal(buf);
-  } else {
-    tgr_print("Loading track %d (%d / %d)\n", track, size, BR_TRACK_BLOB);
+  size = BrRomReadSize(bt->x14);
+  if (size <= 0 || size > BR_TRACK_BLOB) {
+    trk_bad("Track too big");
   }
-  memset(tgr_trackblob, 0, sizeof tgr_trackblob);
-  BrRomUnpack(tgr_trackblob, BrTracks[track].x14, 0);
-  trk_build(lists);
-  BrRomRead(D_80373EB0, BrTracks[track].x1c, 0x20);
-  BrRomUnpack((unsigned char *)D_803736B0, BrTracks[track].x1c + 0x20, 0);
-  BrRomRead(D_803746D0, BrTracks[track].x24, 0x20);
-  BrRomUnpack((unsigned char *)D_80373ED0, BrTracks[track].x24 + 0x20, 0);
-  D_8028A87C = BrTracks[track].x14;
-  D_8028A880 = BrTracks[track].x14 + BrRomReadWord(BrTracks[track].x14);
-  D_8028AA7C = -1;
-  D_8028AA88 = -1;
+  tgr_pack_begin(TGR_PK(TGR_PK_TRACK, track));
+  pk = (BrTrackPack *)tgr_pack_alloc(sizeof *pk);
+  s_blobSize = ((unsigned int)size + 15) & ~15u;
+  s_blobSize += 0x100;                           /* (what a read just past the file finds) */
+  s_blob = (unsigned char *)tgr_pack_alloc(s_blobSize);
+  if (BrRomUnpack(s_blob, bt->x14, 0) != (unsigned int)size) {
+    trk_bad("Track unpacked to the wrong size");
+  }
+  base = bt->x14 + BrRomReadWord(bt->x14);
+  s_extraSize = bt->present > base ? (unsigned int)(bt->present - base) : 0;
+  if (s_extraSize < 0x20200) {
+    s_extraSize = 0x20200;                       /* (as far as a palette bank can name) */
+  }
+  s_extraSize += 0x800;
+  s_extra = (unsigned char *)tgr_pack_alloc(s_extraSize);
+  BrRomRead(s_extra, base, s_extraSize);
+  pk->rom = bt->x14;
+  pk->romExtra = base;
+  trk_build(&pk->hdr, lists);
+  for (i = 0; i < 2; i++) {
+    int rom = i ? bt->x24 : bt->x1c;
+
+    if (rom != 0) {
+      BrRomRead(pk->blkHdr[i], rom, 0x20);
+      pk->blkLen[i] = (unsigned int)BrRomReadSize(rom + 0x20);
+      pk->blk[i] = (unsigned char *)tgr_pack_alloc(pk->blkLen[i]);
+      BrRomUnpack(pk->blk[i], rom + 0x20, 0);
+    }
+  }
   n = 0;
-  objs = tgr_track.objs;
-  for (track = 0; track < (int)tgr_track.nObjs; track++) {
+  objs = pk->hdr.objs;
+  for (i = 0; i < (int)pk->hdr.nObjs; i++) {
     v[0] = 1.0f;
     v[1] = 0.0f;
     v[2] = 0.0f;
-    BrMat4RotateDir(v, v, objs[track].m);
+    BrMat4RotateDir(v, v, objs[i].m);
     len = BrVec3Length(v);
     if (len != 0) {
       len = 1.0f / len;
-      if (1.0f == objs[track].m[0][0] * len && 1.0f == objs[track].m[1][1] * len && 1.0f == objs[track].m[2][2] * len) {
+      if (1.0f == objs[i].m[0][0] * len && 1.0f == objs[i].m[1][1] * len && 1.0f == objs[i].m[2][2] * len) {
         n++;
-        objs[track].flags = objs[track].flags | 0x2000;
+        objs[i].flags = objs[i].flags | 0x2000;
       }
-      objs[track].scale = len;
+      objs[i].scale = len;
     }
   }
-  tgr_print("Scalars: %d/%d\n", n, (int)tgr_track.nObjs);
+  tgr_print("Scalars: %d/%d\n", n, (int)pk->hdr.nObjs);
   /* the track's models, read natively: the file's lists name the memory the file was built for */
-  gx_mesh_begin(tgr_trackblob, tgr_trackblob + BR_TRACK_BLOB);   /* what the last track's models became is gone */
-  gx_mesh_base(TRK_BASE, tgr_trackblob, BR_TRACK_BLOB);
+  gx_mesh_begin(s_blob, s_blob + s_blobSize);
+  gx_mesh_base(TRK_BASE, s_blob, s_blobSize);
   gx_mesh_list((const GfxData *)trk_at(lists[0], 8));
-  for (track = 0; track < (int)tgr_track.nObjs; track++) {
-    gx_mesh_list((const GfxData *)trk_at(lists[1 + track], 8));
+  for (i = 0; i < (int)pk->hdr.nObjs; i++) {
+    gx_mesh_list((const GfxData *)trk_at(lists[1 + i], 8));
   }
   gx_mesh_end();
   gx_mesh_base(TRK_BASE, 0, 0);                  /* the file's addresses mean nothing after it is read */
-  tgr_track.sky = gx_data_list((const GfxData *)trk_at(lists[0], 8));
-  for (track = 0; track < (int)tgr_track.nObjs; track++) {
-    objs[track].dl = gx_data_list((const GfxData *)trk_at(lists[1 + track], 8));
+  pk->hdr.sky = gx_data_list((const GfxData *)trk_at(lists[0], 8));
+  for (i = 0; i < (int)pk->hdr.nObjs; i++) {
+    objs[i].dl = gx_data_list((const GfxData *)trk_at(lists[1 + i], 8));
   }
+  tgr_pack_end(pk);
+}
+
+/* WHAT IT DOES (the builder): convert every track file the cartridge has,
+ * each once: a mirrored track is its track's file. */
+void tgr_conv_tracks(void)
+{
+  int n;
+
+  for (n = 0; n < (int)(sizeof BrTracks / sizeof BrTracks[0]); n++) {
+    if (BrTracks[n].x14 != 0 && BrTracks[n].present != 0 && trk_canon(n) == n) {
+      trk_convert(n);
+    }
+  }
+}
+
+/* WHAT IT DOES: Load a track: install what the builder made of its files
+ * (tgr_conv_tracks): the game's track structure, the two blocks after the
+ * file, its ROM offsets and texture state.  What the race changes of it
+ * (texture frames, object flags) is put back as converted first.  Runs the
+ * scene setup pass. */
+/* @implements 0x8021DE5C tgr BrTrackLoad */
+void BrTrackLoad(int track)
+{
+  uint32_t id = TGR_PK(TGR_PK_TRACK, trk_canon(track));
+  BrTrackPack *pk;
+  int i;
+
+  tgr_print("Loading track %d\n", track);
+  tgr_pack_reset(id);
+  pk = (BrTrackPack *)tgr_pack_root(id);
+  if (pk == 0) {
+    BrFatal("Track missing from the pack");
+    return;
+  }
+  tgr_track = pk->hdr;
+  for (i = 0; i < 2; i++) {
+    if (pk->blk[i] != 0) {
+      memcpy(i ? D_803746D0 : D_80373EB0, pk->blkHdr[i], 0x20);
+      memcpy(i ? D_80373ED0 : D_803736B0, pk->blk[i], pk->blkLen[i]);
+    }
+  }
+  D_8028A87C = pk->rom;
+  D_8028A880 = pk->romExtra;
+  D_8028AA7C = -1;
+  D_8028AA88 = -1;
   BrScenePassRun();
 }
 

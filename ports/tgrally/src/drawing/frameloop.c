@@ -713,20 +713,20 @@ extern int D_8028AA88;
 extern int D_8028B940;
 extern unsigned int D_8028AAD4;
 extern int D_8026FF10;
-extern int D_8028A880;
 
 /* WHAT IT DOES: Bring the track's textures up to date: each animated one
  * loads the frame for the current time (with kind 3 at night, the first
  * frame of a 16-colour-bank texture; a day/night pair switches frame when
- * kind 3 is toggled), DMAing its texture and palette from the ROM; a plain
- * texture reloads its palette when kind 3 changed.  Remembers kind 3. */
+ * kind 3 is toggled), copying its texture and palette from the frames the
+ * pack holds; a plain texture reloads its palette when kind 3 changed.
+ * Remembers kind 3. */
 /* @implements 0x8021A5B8 tgr BrTexAnimUpdate */
 void BrTexAnimUpdate(void)
 {
   int i;
   BrTexAnim *anim;
-  int tex;
-  int pal;
+  const unsigned char *tex;
+  const unsigned char *pal;
   unsigned int period;
   int k;
   int night;
@@ -747,7 +747,7 @@ void BrTexAnimUpdate(void)
         if (D_8028AA84 != D_8028AA88) {
           k = D_8028AA84 == 0;
           if (D_8028AA84 == 0) {
-            tex = -1;
+            tex = 0;
             goto palette;
           }
           goto frame;
@@ -771,15 +771,15 @@ frame:
       tex = anim->key[k].tex;
 palette:
       pal = anim->key[k].pal;
-      if (BR_TEXSLOT_SIZE(slot) != 0 && tex != -1) {
-        tgr_rom_read(tex + D_8028A880, slot->dst, BR_TEXSLOT_SIZE(slot));
+      if (BR_TEXSLOT_SIZE(slot) != 0 && tex != 0) {
+        memcpy(slot->dst, tex, BR_TEXSLOT_SIZE(slot));
       }
 load:
-      if (slot->palDst != 0 && pal != -1) {
-        tgr_rom_read(pal + D_8028A880, slot->palDst, BR_TEXSLOT_FMT(slot) == 1 ? 0x20 : 0x200);
+      if (slot->palDst != 0 && pal != 0) {
+        memcpy(slot->palDst, pal, BR_TEXSLOT_FMT(slot) == 1 ? 0x20 : 0x200);
       }
     } else if (D_8028AA88 != D_8028AA84) {
-      pal = (slot->pal & 0xFFF) << 5;
+      pal = slot->palSrc;
       goto load;
     }
   }

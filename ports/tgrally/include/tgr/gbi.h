@@ -73,6 +73,7 @@ enum {
     GX_PALETTE,         /* x: the first entry; y: entries - 1; p: RGBA16 entries (big-endian): palette
                            banks for the textures that name none of their own (a 4-bit image's palette
                            number picks a bank of 16 entries, an 8-bit image's index an entry) */
+    GX_JUMP,            /* p: a native list, not returned from (a GX_JUMP_DATA the builder resolved) */
     GX_NOPS
 };
 
