@@ -7,12 +7,14 @@
 
 /* -- declarations -- */
 typedef struct BrVarEnt {       /* one registered variable */
-  TgrAddr ptr;                    /* char * -- 0 ends the list */
+  void *ptr;                      /* NULL ends the list */
   int size;
 } BrVarEnt;
+typedef struct BrVarRomEnt {    /* one of the cartridge's own lists: an original address */
+  TgrAddr ptr;                    /* 0 ends the list */
+  int size;
+} BrVarRomEnt;
 void BrFatal(char *msg);
-extern BrVarEnt D_8028BB0C[];
-extern BrVarEnt D_8028BBC4[];
 extern char D_8034E570[];
 extern int D_80270788;                  /* a replay is running */
 extern int D_8026FF18;                  /* the game mode */
@@ -20,6 +22,61 @@ extern int D_8026FF08;                  /* players */
 extern int D_8028B304;                  /* laps in the race */
 typedef struct { char raw[0xdf88]; } BrCarModelBuf;
 extern BrCarModelBuf D_803C8000[];      /* the four cars' model buffers */
+extern unsigned char D_803239A0[0x960]; /* the race's entities (20 of 0x78 bytes) */
+extern unsigned char D_8028B300[4];
+extern unsigned char D_8028B790[4];
+extern unsigned char D_8028ADF8[8];
+extern unsigned char D_8028AE00[4];
+extern unsigned char D_8028AAD0[4];
+extern unsigned char D_8028AAD4[4];
+extern unsigned char D_8028AAD8[4];
+extern unsigned char D_8028AADC[4];
+extern unsigned char D_802A4920[0x90];
+extern unsigned char D_80378F50[0x48];
+extern unsigned char D_8026FF64[0x50];
+extern unsigned char D_8028B7EC[4];
+extern unsigned char D_8028B7A0[0x4c];
+extern unsigned char D_802A4A30[4];
+
+/* The game variables a race keeps for replaying a lap (BrVarSaveAll: the
+ * cars, entities, the pads' buttons and settings, the clocks and the
+ * sound's state), and the few the frame keeps in the small list.  Each
+ * entry is the variable and its size in bytes. */
+static BrVarEnt s_allVars[] = {
+  { D_8031B760, 3 * sizeof(BrCar) },
+  { D_803239A0, sizeof D_803239A0 },
+  { D_8028B300, sizeof D_8028B300 },
+  { D_8028B790, sizeof D_8028B790 },
+  { &D_8036A8E0[0].held, sizeof D_8036A8E0[0].held },
+  { &D_8036A8E0[1].held, sizeof D_8036A8E0[1].held },
+  { &D_8036A8E0[2].held, sizeof D_8036A8E0[2].held },
+  { &D_8036A8E0[0].x25, sizeof D_8036A8E0[0].x25 },
+  { &D_8036A8E0[1].x25, sizeof D_8036A8E0[1].x25 },
+  { &D_8036A8E0[2].x25, sizeof D_8036A8E0[2].x25 },
+  { D_8028ADF8, sizeof D_8028ADF8 },
+  { D_8028AE00, sizeof D_8028AE00 },
+  { D_8028AAD0, sizeof D_8028AAD0 },
+  { D_8028AAD4, sizeof D_8028AAD4 },
+  { D_8028AAD8, sizeof D_8028AAD8 },
+  { D_8028AADC, sizeof D_8028AADC },
+  { D_802A4920, sizeof D_802A4920 },
+  { D_80378F50, sizeof D_80378F50 },
+  { D_8026FF64, sizeof D_8026FF64 },
+  { D_8028B7EC, sizeof D_8028B7EC },
+  { D_8028B7A0, sizeof D_8028B7A0 },
+  { D_802A4A30, sizeof D_802A4A30 },
+  { 0, 0 }
+};
+static BrVarEnt s_smallVars[] = {
+  { D_8028B790, sizeof D_8028B790 },
+  { D_8028ADF8, sizeof D_8028ADF8 },
+  { D_8028AE00, sizeof D_8028AE00 },
+  { D_8028AAD0, sizeof D_8028AAD0 },
+  { D_8028AAD4, sizeof D_8028AAD4 },
+  { D_8028AAD8, sizeof D_8028AAD8 },
+  { D_8028AADC, sizeof D_8028AADC },
+  { 0, 0 }
+};
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Copy every variable in a list into a buffer, one after the
@@ -40,9 +97,9 @@ void BrVarListSave(BrVarEnt *e, char *dst, int avail)
   start = dst;
   for (i = 0; e[i].ptr != 0; i++) {
 #if TGR_REGION_EUR || TGR_REGION_JPN
-    memcpy(dst, TGR_PTR(char *, e[i].ptr + off), e[i].size);
+    memcpy(dst, (char *)e[i].ptr + off, e[i].size);
 #else
-    memcpy(dst, TGR_PTR(char *, e[i].ptr), e[i].size);
+    memcpy(dst, e[i].ptr, e[i].size);
 #endif
     dst += e[i].size;
   }
@@ -80,9 +137,9 @@ void BrVarListLoad(BrVarEnt *e, char *src)
 
   for (i = 0; e[i].ptr != 0; i++) {
 #if TGR_REGION_EUR || TGR_REGION_JPN
-    memcpy(TGR_PTR(char *, e[i].ptr + off), src, e[i].size);
+    memcpy((char *)e[i].ptr + off, src, e[i].size);
 #else
-    memcpy(TGR_PTR(char *, e[i].ptr), src, e[i].size);
+    memcpy(e[i].ptr, src, e[i].size);
 #endif
     src += e[i].size;
   }
@@ -97,9 +154,9 @@ void BrVarListLoad(BrVarEnt *e, char *src)
 void BrVarSaveAll(char *buf)
 {
 #if TGR_REGION_EUR || TGR_REGION_JPN
-  BrVarListSave(D_8028BB0C, buf + 0x7080, 0xdf88, 0);
+  BrVarListSave(s_allVars, buf + 0x7080, 0xdf88, 0);
 #else
-  BrVarListSave(D_8028BB0C, buf + 0x7080, 0xdf88);
+  BrVarListSave(s_allVars, buf + 0x7080, 0xdf88);
 #endif
 }
 
@@ -109,9 +166,9 @@ void BrVarSaveAll(char *buf)
 void BrVarLoadAll(char *buf)
 {
 #if TGR_REGION_EUR || TGR_REGION_JPN
-  BrVarListLoad(D_8028BB0C, buf + 0x7080, 0);
+  BrVarListLoad(s_allVars, buf + 0x7080, 0);
 #else
-  BrVarListLoad(D_8028BB0C, buf + 0x7080);
+  BrVarListLoad(s_allVars, buf + 0x7080);
 #endif
 }
 
@@ -120,9 +177,9 @@ void BrVarLoadAll(char *buf)
 void BrVarSaveSmall(void)
 {
 #if TGR_REGION_EUR || TGR_REGION_JPN
-  BrVarListSave(D_8028BBC4, D_8034E570, 0x40, 0);
+  BrVarListSave(s_smallVars, D_8034E570, 0x40, 0);
 #else
-  BrVarListSave(D_8028BBC4, D_8034E570, 0x40);
+  BrVarListSave(s_smallVars, D_8034E570, 0x40);
 #endif
 }
 
@@ -131,27 +188,27 @@ void BrVarSaveSmall(void)
 void BrVarLoadSmall(void)
 {
 #if TGR_REGION_EUR || TGR_REGION_JPN
-  BrVarListLoad(D_8028BBC4, D_8034E570, 0);
+  BrVarListLoad(s_smallVars, D_8034E570, 0);
 #else
-  BrVarListLoad(D_8028BBC4, D_8034E570);
+  BrVarListLoad(s_smallVars, D_8034E570);
 #endif
 }
 
 #if TGR_REGION_EUR || TGR_REGION_JPN
 #if TGR_REGION_EUR
 extern int eur_D_8028DEC0;              /* demo frames played */
-extern BrVarEnt eur_D_8028DEC4[];       /* the demo's resync lists */
-extern BrVarEnt eur_D_8028E22C[];
-extern BrVarEnt eur_D_8028E2CC[];
+extern BrVarRomEnt eur_D_8028DEC4[];    /* the demo's resync lists */
+extern BrVarRomEnt eur_D_8028E22C[];
+extern BrVarRomEnt eur_D_8028E2CC[];
 #define DEMO_FRAMES eur_D_8028DEC0
 #define DEMO_VARS_A eur_D_8028E2CC
 #define DEMO_VARS_B eur_D_8028E22C
 #define DEMO_VARS_C eur_D_8028DEC4
 #else
 extern int jpn_D_8028D8F0;              /* demo frames played */
-extern BrVarEnt jpn_D_8028D8F4[];       /* the demo's resync lists */
-extern BrVarEnt jpn_D_8028DC5C[];
-extern BrVarEnt jpn_D_8028DCFC[];
+extern BrVarRomEnt jpn_D_8028D8F4[];    /* the demo's resync lists */
+extern BrVarRomEnt jpn_D_8028DC5C[];
+extern BrVarRomEnt jpn_D_8028DCFC[];
 #define DEMO_FRAMES jpn_D_8028D8F0
 #define DEMO_VARS_A jpn_D_8028DCFC
 #define DEMO_VARS_B jpn_D_8028DC5C
@@ -161,14 +218,17 @@ extern int D_8026FF1C;                  /* which demo */
 void BrCamTracksidePick(BrCar *car);
 void BrCamTracksideAim(BrCar *car, BrCarCam *cam);
 
-/* port: a resync list read out of the recording, which holds the variables
- * as the cartridge does (big-endian): each one turned native once copied */
-static int DemoVarsLoad(BrVarEnt *e, char *src, int off)
+/* port: a resync list is the cartridge's own table of original addresses; the
+ * recording holds the variables as the cartridge does (big-endian): each one
+ * is copied there and turned native */
+static int DemoVarsLoad(BrVarRomEnt *e, char *src, int off)
 {
-  int i, n = BrVarListLoad(e, src, off);
+  int i, n = 0;
 
   for (i = 0; e[i].ptr != 0; i++) {
+    memcpy(TGR_PTR(char *, e[i].ptr + off), src + n, e[i].size);
     tgr_be_to_native(e[i].ptr + off, e[i].size);
+    n += e[i].size;
   }
   return n;
 }
