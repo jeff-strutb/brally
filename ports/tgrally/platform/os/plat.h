@@ -21,11 +21,11 @@ typedef struct TgrConfig {
 } TgrConfig;
 extern TgrConfig g_tgr;
 
-/* the cartridge's data, from ROM 0x70AB0 to its end (the initialised data and
- * the assets the game streams in), taken from the builder's ROM: assembled
- * into the executable at build time (tools/assets.py, ROMDATA=embed), or
- * written beside the game by the release builder and read at start-up
- * (ROMDATA=file, os/romdata.c). No ROM at run time either way */
+/* the cartridge's raw data, from ROM 0x70AB0 to its end (the initialised data and
+ * the assets the game streams in), taken from the builder's ROM
+ * (tools/assets.py: romdata.bin, or the release builder's temporary file): read
+ * by the conversion alone (os/romdata.c, tgr --convert, os/pack.c). The game in
+ * play has the pack the conversion made (os/pack.h) and no raw data */
 #define TGR_ROMDATA_BASE TGR_DATA_ROM               /* the region's .data on (gen/tgr_region.h) */
 #define TGR_ROMDATA_SIZE (0x800000u - TGR_DATA_ROM)  /* an 8 MB cartridge, less its code */
 extern const uint8_t *tgr_romdata, *tgr_romdata_end;

@@ -22,10 +22,21 @@ int pkos_commit(void *base, size_t from, size_t to)
     return VirtualAlloc((char *)base + from, to - from, MEM_COMMIT, PAGE_READWRITE) != NULL;
 }
 
+/* paths are UTF-8 here, the system's wide strings below */
+static wchar_t *wide(const char *s)
+{
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+    wchar_t *w = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)(n > 0 ? n : 1));
+    if (w)
+        MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n > 0 ? n : 1);
+    return w;
+}
+
 int pkos_exe_path(char *path, size_t n)
 {
-    DWORD k = GetModuleFileNameA(NULL, path, (DWORD)n);
-    return k > 0 && k < n;
+    wchar_t w[2048];
+    DWORD k = GetModuleFileNameW(NULL, w, 2048);
+    return k > 0 && k < 2048 && WideCharToMultiByte(CP_UTF8, 0, w, -1, path, (int)n, NULL, NULL) > 0;
 }
 
 void pkos_setenv(const char *name, const char *value)
@@ -37,19 +48,33 @@ void pkos_setenv(const char *name, const char *value)
 
 intptr_t pkos_spawn(const char *exe, const char *const *argv)
 {
-    char cmd[4096];
-    size_t k = 0;
-    STARTUPINFOA si;
+    wchar_t *wexe = wide(exe), *cmd, *w;
+    size_t len = 1;
+    STARTUPINFOW si;
     PROCESS_INFORMATION pi;
-    int i;
+    int i, ok;
+    for (i = 0; argv[i]; i++)
+        len += strlen(argv[i]) * 2 + 3;
+    cmd = (wchar_t *)calloc(len, sizeof(wchar_t));
+    if (!wexe || !cmd) {
+        free(wexe);
+        free(cmd);
+        return 0;
+    }
     for (i = 0; argv[i]; i++) {
-        k += (size_t)snprintf(cmd + k, sizeof cmd - k, "%s\"%s\"", i ? " " : "", argv[i]);
-        if (k >= sizeof cmd)
-            return 0;
+        if ((w = wide(argv[i]))) {
+            wcscat(cmd, i ? L" \"" : L"\"");
+            wcscat(cmd, w);
+            wcscat(cmd, L"\"");
+            free(w);
+        }
     }
     memset(&si, 0, sizeof si);
     si.cb = sizeof si;
-    if (!CreateProcessA(exe, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi))
+    ok = CreateProcessW(wexe, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi);
+    free(wexe);
+    free(cmd);
+    if (!ok)
         return 0;
     CloseHandle(pi.hThread);
     return (intptr_t)pi.hProcess;
