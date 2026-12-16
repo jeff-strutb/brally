@@ -104,7 +104,8 @@ static inline uint32_t tgr_be32(uint32_t v) { return __builtin_bswap32(v); }
 
 /* field accessors, typed so a float field cannot be read as an integer or
  * the reverse: BE32(f) unsigned, BES32 signed, BEF float, BE16/BES16,
- * BEPTR(T, f) the original address in f as a native pointer; SET* write */
+ * SET* write.  For the bytes a loaded file keeps as the cartridge has
+ * them (texels, palettes, the lists read into native commands). */
 static inline uint32_t be32_rd(const be32_t *p) { return tgr_rd32(p); }
 static inline uint16_t be16_rd(const be16_t *p) { return tgr_rd16(p); }
 static inline float    bef_rd(const bef_t *p)   { return tgr_rdf(p); }
