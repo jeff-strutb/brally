@@ -4,17 +4,16 @@
 #include "tgr/car.h"
 #include "tgr/sfx.h"
 #include "tgr/mixer.h"
+#include "sfxconv.h"
+#include "../../platform/os/pack.h"
 
 /* -- declarations -- */
 void BrSfxSrcTrigger(int param_1);
 void BrSfxVoiceStart(short v, const signed char *start, unsigned int len, unsigned int loop);
 extern int D_8028B7EC;
-int BrRomReadSize(int rom);
-unsigned int BrRomUnpack(void *dst, int rom, unsigned int *out);
 void BrFatal(char *msg);
 void BrSfxVoicePlay(short v, const signed char *start, unsigned int end, unsigned int loop);
 extern int D_8028B7F4;                  /* player count */
-extern signed char D_80324550[];        /* the car sound buffer, 0x29FE0 bytes */
 typedef BrVec3 BrSndVec;
 extern int D_8028B940;                  /* the chosen track */
 void BrSndNearestOffer(int f8C, int f84, int f9C, float hz, void *pPos, void *pListener);
@@ -316,60 +315,32 @@ void BrSndNearestOfferDefault(int f8C, void *pPos, void *pListener)
   }
 }
 
-/* The car sound buffer's size: Japan's is smaller. */
-#if TGR_REGION_JPN
-#define BR_CAR_SFX_SPACE 0x29428
-#else
-#define BR_CAR_SFX_SPACE 0x29fe0
-#endif
-
-/* WHAT IT DOES: Load the 16 car sound samples into the car sound buffer
- * (0x29FE0 bytes at 0x80324550, 0x29428 in Japan): each sample's size is read from ROM, a -1
- * loop start or loop length becomes the size, the sample is unpacked and its
- * first loop-length bytes are copied again after its end (so a looping voice
- * can read past it); a sample that would not fit is pointed at the buffer
- * start and reported.  Prints the space used, is fatal on overflow, and
- * starts sample 0 on voice 0 -- and on voices 2 and 4 with two and three
- * players.  Source facts: the voice starts read sample 0 through a pointer
- * set after the loading loop (s = D_8028BC04); uopt propagates the constant
- * into each read, so every argument is its own lui/lw as in the ROM, with no
- * table address kept across the calls. */
+/* WHAT IT DOES: Set up the 16 car sound samples from the pack (tgr_conv_sounds, sfxconv.c:
+ * the builder unpacked each, and copied its first loop-length bytes again after its end so a
+ * looping voice can read past it): each table entry's data, size, loop start and loop length
+ * are the pack's.  Then starts sample 0 on voice 0 -- and on voices 2 and 4 with two and
+ * three players.  Source facts: the voice starts read sample 0 through a pointer set after
+ * the loading loop (s = D_8028BC04); uopt propagates the constant into each read, so every
+ * argument is its own lui/lw as in the ROM, with no table address kept across the calls. */
 /* @implements 0x8022BAA0 tgr BrCarSfxLoad */
 void BrCarSfxLoad(void)
 {
-  signed char *base;
-  signed char *pos;
   int i;
-  unsigned int j;
+  BrSfxPk *pk;
   BrSfxSrc *s;
 
-  base = D_80324550;
-  pos = base;
   for (i = 0; i < 16; i++) {
-    D_8028BC04[i].size = BrRomReadSize(D_8028BC04[i].rom);
-    if (D_8028BC04[i].loop == -1) {
-      D_8028BC04[i].loop = D_8028BC04[i].size;
+    pk = (BrSfxPk *)tgr_pack_root(TGR_PK(TGR_PK_FRONT, D_8028BC04[i].rom));
+    if (pk == 0) {
+      BrFatal("Car sound effect missing");
+      continue;
     }
-    if (D_8028BC04[i].loopLen == -1) {
-      D_8028BC04[i].loopLen = D_8028BC04[i].size;
-    }
-    if (pos - base + D_8028BC04[i].size + D_8028BC04[i].loopLen > BR_CAR_SFX_SPACE) {
-      D_8028BC04[i].data = base;
-      tgr_print("ERROR: Sound buffer allocation overflow on car sound %d\n", i);
-    } else {
-      D_8028BC04[i].data = pos;
-      BrRomUnpack((unsigned char *)pos, D_8028BC04[i].rom, 0);
-      for (j = 0; j < D_8028BC04[i].loopLen; j++) {
-        D_8028BC04[i].data[j + D_8028BC04[i].size] = D_8028BC04[i].data[j];
-      }
-    }
-    pos += D_8028BC04[i].size + D_8028BC04[i].loopLen;
+    D_8028BC04[i].size = pk->size;
+    D_8028BC04[i].loop = pk->loop;
+    D_8028BC04[i].loopLen = pk->loopLen;
+    D_8028BC04[i].data = (signed char *)(pk + 1);
   }
   s = D_8028BC04;
-  tgr_print("Car sound effect space used: %d/%d\n", pos - base, BR_CAR_SFX_SPACE);
-  if (pos - base > BR_CAR_SFX_SPACE) {
-    BrFatal("Car sound effect overflow");
-  }
   BrSfxVoicePlay(0, s->data, s->size, s->loop);
   if (D_8028B7F4 > 1) {
     BrSfxVoicePlay(2, s->data, s->size, s->loop);
