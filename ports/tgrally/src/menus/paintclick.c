@@ -12,7 +12,6 @@
 typedef unsigned long long u64;
 extern u64 tgr_clock_rate;
 float sqrtf(float x);
-typedef struct BrPaintRect { int x, y, w, h; } BrPaintRect;
 typedef struct BrPaintState {   /* 0x8028D110 */
   char pad00[0x1c];
   int x;                        /* 0x1C  cursor */
@@ -23,16 +22,6 @@ typedef struct BrPaintBrush {   /* 0x8028D290 */
   int w;                        /* 0x24 */
   int h;                        /* 0x28 */
 } BrPaintBrush;
-typedef struct BrGlyph {        /* a keyboard key (0x1C) */
-  int x0;
-  int x4;
-  char pad08[0x1c - 8];
-} BrGlyph;
-typedef struct BrClickSwatch {  /* a palette entry (0x14) */
-  int x, y, w, h;
-  unsigned char c[3];           /* 0x10 */
-} BrClickSwatch;
-extern BrGlyph D_8028D540[50];          /* the keyboard */
 extern BrPaintRect D_8028D480;          /* the two scroll arrows */
 extern BrPaintRect D_8028D470;          /* the paint area's frame */
 extern BrPaintRect D_8028D4A0[5];       /* the brush sizes */
@@ -41,7 +30,6 @@ extern BrPaintRect D_8028D4F0[5];       /* their buttons */
 extern BrPaintRect D_8028DB94;          /* the paint area on screen */
 extern BrPaintRect D_80369CD8[13];      /* the tool buttons */
 extern BrPaintRect D_80369DB0[10];      /* the decal slot buttons */
-extern BrClickSwatch D_80369B98[16];    /* the palette */
 extern unsigned char D_80369DA8[3];     /* the colour before the mixer opened */
 typedef struct BrImage BrImage;
 extern BrImage *D_8028DB08;             /* the slot's preview image */
@@ -70,7 +58,7 @@ extern unsigned char D_8028DBE0;        /* a popup is open */
 extern unsigned char D_8028DBE4;
 extern unsigned char D_8028DBE8;
 int BrPaintCursorInRect(BrPaintRect *r);
-int BrPaintCursorInRect2(BrClickSwatch *r);
+int BrPaintCursorInRect2(BrPaintSwatch *r);
 void BrPaintDecalCommit(void);
 void BrPaintDecalApply(void);
 void BrPaintKeyboard(void);

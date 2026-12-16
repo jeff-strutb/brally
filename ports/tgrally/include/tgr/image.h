@@ -72,6 +72,7 @@ extern BrImage BrImg_D3B0;
 extern BrImage BrImg_D3E0;
 extern BrImage BrImg_D410;
 extern BrImage BrImg_D440;
+extern BrImage BrImg_DD20;   /* the START button */
 extern BrImage *BrImgsDecal[10];   /* each decal slot's preview picture */
 extern BrImage *BrImgsTool[13];   /* the paint shop's tool pictures, the brush sizes first */
 extern BrImage *BrImgsStyleRect[4];   /* the four rectangle style pictures */

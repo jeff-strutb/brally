@@ -12,21 +12,6 @@
 
 /* -- declarations -- */
 #include "tgr/image.h"
-typedef struct BrPaintRect { int x, y, w, h; } BrPaintRect;
-typedef struct BrGlyph {        /* a keyboard key (0x1C) */
-  int x0;
-  int x4;
-  unsigned char c;
-  char pad9[3];
-  int off;
-  int w;
-  int kernL;
-  int kernR;
-} BrGlyph;
-typedef struct BrPaintSwatch {  /* a palette entry (0x14) */
-  unsigned int x, y, w, h;
-  unsigned char r, g, b;
-} BrPaintSwatch;
 extern BrCar D_8031B760[];
 extern int D_80271FA8;                  /* the player's controller */
 extern int D_8028B7F4;
@@ -47,11 +32,9 @@ extern BrPaintRect D_8028D480;          /* the palette's two halves */
 extern BrPaintRect D_8028D470;          /* the paint area's frame */
 extern BrPaintRect D_8028D490;
 extern BrPaintRect D_8028D4F0[5];       /* the brush size buttons */
-extern BrGlyph D_8028D540[50];          /* the keyboard */
 extern BrPaintRect D_8028DB94;          /* the paint area on screen */
 extern BrPaintRect D_80369CD8[13];      /* the tool buttons */
 extern BrPaintRect D_80369DB0[10];      /* the decal slot buttons */
-extern BrPaintSwatch D_80369B98[16];    /* the palette */
 extern unsigned char D_8028DAC0;        /* the chosen brush size */
 extern unsigned char D_8028DB58;        /* the chosen palette colour */
 extern unsigned char D_8028DB60;        /* the tool */

@@ -39,15 +39,7 @@ void BrVec3Lerp(BrVec3 *pOut, BrVec3 *pA, BrVec3 *pB, float t);
 extern int D_8028B82C;                  /* gates crossed by BrPathGates */
 extern int D_8028B830;                  /* times it crossed gate 0 */
 int BrSegmentsOverlapXY(float *a, float *b, BrVec3 *c, BrVec3 *d);
-typedef struct BrTimeLimit {    /* 0x1C bytes */
-  float secs;
-  char pad04[0x18];
-} BrTimeLimit;
-typedef struct BrTrackTimes {
-  char pad00[0x44];
-  BrTimeLimit limit[4][3];      /* 0x44  [class][difficulty] */
-} BrTrackTimes;
-extern BrTrackTimes *D_80271D1C[];
+#include "tgr/menu.h"
 extern unsigned char D_8028B904[][3];
 extern int D_8026FF08;
 extern int D_8026FF18;                  /* the game mode */
@@ -176,7 +168,7 @@ void BrCarGridStart(BrCar *car)
     if (k > 2 || k < 0) {
       k = 0;
     }
-    car->xfa4 = D_80271D1C[D_8028B940]->limit[car->xe34][k].secs;
+    car->xfa4 = BrTracks[D_8028B940].award[car->xe34][k][6];
     car->xf5c = tgr_track.path;
     car->xf60 = 0;
     BrVec3Direction((BrVec3 *)&car->xf64, &tgr_track.path->pt[0].pos, &tgr_track.path->pt[1].pos);
@@ -295,7 +287,7 @@ void BrCarEntInit(BrRaceEnt *e)
     if (k > 2 || k < 0) {
       k = 0;
     }
-    e->timeLeft = D_80271D1C[D_8028B940]->limit[D_8031B760[0].xe34][k].secs;
+    e->timeLeft = BrTracks[D_8028B940].award[D_8031B760[0].xe34][k][6];
     e->rank = D_8028B7F0 - e->slot - 1;
   }
 }

@@ -11,7 +11,6 @@ extern Gfx *D_8028A858;                 /* the display list */
 extern int D_802724F0;                  /* the last Controller Pak status */
 extern int D_8028AAB0;                  /* the screen width */
 extern int D_8028AAB4;                  /* and height */
-extern BrImage D_8028DD20;              /* the START button */
 extern unsigned char D_8028DD94;        /* the manager is running */
 extern unsigned short D_8028DD98;       /* one bit per empty note */
 extern unsigned char D_8036A060;        /* the note list has been read */
@@ -178,7 +177,7 @@ void BrPakManager(void)
     BrAllocPaintShopGfxMem(&BrImg_CB70);
     BrAllocPaintShopGfxMem(&BrImg_D0B0);
     BrAllocPaintShopGfxMem(&BrImg_D0E0);
-    BrAllocPaintShopGfxMem(&D_8028DD20);
+    BrAllocPaintShopGfxMem(&BrImg_DD20);
     D_802724F0 = 0;
     D_8036A270 = 1;
     BrFadeTo(1.0f, 0.2f);
@@ -570,7 +569,7 @@ void BrPakManager(void)
   BrTextAlignRight();
   BrTextPrint(num, 0xfa, 0xd3);
   BrImageDrawAt(&BrImg_D0B0, 0xd6, 0x1c8 - BrImg_D0B0.h);
-  BrImageDrawAt(&D_8028DD20, 0x158, 0x1c8 - BrImg_D0B0.h);
+  BrImageDrawAt(&BrImg_DD20, 0x158, 0x1c8 - BrImg_D0B0.h);
   BrTextAlignLeft();
   BrTextPrint("%wwSELECT", 0x7b, 0xe1);
   BrTextPrint("%wwEXIT", 0xbc, 0xe1);

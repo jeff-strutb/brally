@@ -9,12 +9,6 @@
 extern int D_8028AA94;
 extern int D_8026FF20;
 extern int D_8028AA68;
-typedef struct BrCheat {        /* one button-sequence cheat (8 bytes) */
-  TgrAddr fn;  /* void (*)(void) */
-  TgrAddr seq;          /* unsigned short * -- newest button first, 0xFFFF ends; 0 ends the table */
-} BrCheat;
-extern BrCheat D_8028DF48[12];         /* eleven and the end */
-extern TgrAddr D_8028DF4C;              /* D_8028DF48[0].seq (unsigned short *) */
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Flip the debug flag at 0x8028AA94 on or off. */
@@ -115,19 +109,52 @@ void BrCheatToggleAA68(void)
   D_8028AA68 = !D_8028AA68;
 }
 
+/* the cheats: the buttons to press, newest first (a release between each press), and what each does */
+static const unsigned short seqUnlock8000[] = { 0x8000, 0x0, 0x1, 0x0, 0x10, 0x0, 0x400, 0x0, 0x400, 0x0, 0x4, 0x0, 0x8, 0x0, 0x1, 0x0, 0xffff };
+static const unsigned short seqUnlock0800[] = { 0x1, 0x0, 0x10, 0x0, 0x400, 0x0, 0x10, 0x0, 0x1, 0x0, 0x20, 0x0, 0x8, 0x0, 0x400, 0x0, 0xffff };
+static const unsigned short seqUnlock1000[] = { 0x1, 0x0, 0x10, 0x0, 0x400, 0x0, 0x4, 0x0, 0x4, 0x0, 0x10, 0x0, 0x20, 0x0, 0x20, 0x0, 0xffff };
+static const unsigned short seqUnlock0200[] = { 0x4, 0x0, 0x4, 0x0, 0x10, 0x0, 0x20, 0x0, 0x8000, 0x0, 0x8, 0x0, 0x8, 0x0, 0xffff };
+static const unsigned short seqUnlockCars[] = { 0x8000, 0x0, 0x1, 0x0, 0x10, 0x0, 0x400, 0x0, 0x4, 0x0, 0x4, 0x0, 0x10, 0x0, 0xffff };
+static const unsigned short seqUnlockCE3E0[] = { 0x8000, 0x0, 0x2, 0x0, 0x1, 0x0, 0x400, 0x0, 0x4, 0x0, 0x8, 0x0, 0x1, 0x0, 0xffff };
+static const unsigned short seqUnlock0400[] = { 0x400, 0x0, 0x8, 0x0, 0x1, 0x0, 0x8000, 0x0, 0x1, 0x0, 0x10, 0x0, 0x2, 0x0, 0xffff };
+static const unsigned short seqToggleAA68[] = { 0x1, 0x0, 0x8000, 0x0, 0x4, 0x0, 0x8, 0x0, 0x1, 0x0, 0x4, 0x0, 0x20, 0x0, 0xffff };
+static const unsigned short seqUnlockCE1F[] = { 0x8000, 0x0, 0x2, 0x0, 0x1, 0x0, 0x4, 0x0, 0x4, 0x0, 0x10, 0x0, 0xffff };
+static const unsigned short seqToggleAA94[] = { 0x1, 0x0, 0x8, 0x0, 0x8, 0x0, 0x20, 0x0, 0x8000, 0x0, 0x400, 0x0, 0xffff };
+#if TGR_REGION_EUR || TGR_REGION_JPN
+static const unsigned short seqFinish[] = { 0x1, 0x0, 0x400, 0x0, 0x10, 0x0, 0x1, 0x0, 0x8, 0x0, 0x8, 0x0, 0xffff };
+#endif
+static const unsigned short seqToggleFF20[] = { 0x8000, 0x0, 0x2, 0x0, 0x1, 0x0, 0x400, 0x0, 0xffff };
+
+typedef struct BrCheat {
+  void (*fn)(void);
+  const unsigned short *seq;
+} BrCheat;
+static const BrCheat BrCheats[] = {
+  { BrCheatUnlock8000, seqUnlock8000 },
+  { BrCheatUnlock0800, seqUnlock0800 },
+  { BrCheatUnlock1000, seqUnlock1000 },
+  { BrCheatUnlock0200, seqUnlock0200 },
+  { BrCheatUnlockCars, seqUnlockCars },
+  { BrCheatUnlockCE3E0, seqUnlockCE3E0 },
+  { BrCheatUnlock0400, seqUnlock0400 },
+  { BrCheatToggleAA68, seqToggleAA68 },
+  { BrCheatUnlockCE1F, seqUnlockCE1F },
+  { BrCheatToggleAA94, seqToggleAA94 },
+#if TGR_REGION_EUR || TGR_REGION_JPN
+  { BrCheatFinish, seqFinish },
+#endif
+  { BrCheatToggleFF20, seqToggleFF20 },
+  { NULL, NULL },
+};
+
 /* WHAT IT DOES: Record a change of the held buttons in the controller's
  * 128-entry history ring, and run every cheat whose button sequence
  * matches the newest entries.
- * The sequence is indexed (seq[k]) rather than walked with a second
- * pointer, so seq stays live across the match loop and interferes with the
- * history and the code read from it, which puts it in a2 as the ROM has it;
- * IDO still strength-reduces the index to a pointer. */
+ */
 /* @implements 0x80255048 tgr BrCheatInput */
 void BrCheatInput(BrPadRec *pad)
 {
-  BrCheat *c;
-  be16_t *seq;                  /* the sequences are .data the lift does not reach:
-                                   big-endian, as the cartridge has them */
+  const BrCheat *c;
   unsigned short *h;
   unsigned int i;
   int k;
@@ -135,23 +162,19 @@ void BrCheatInput(BrPadRec *pad)
   if ((unsigned short)pad->pressed != pad->hist[pad->histPos]) {
     pad->histPos = (pad->histPos - 1) & 0x7f;
     pad->hist[pad->histPos] = (unsigned short)pad->pressed;
-    seq = TGR_PTR(be16_t *, D_8028DF4C);
-    c = D_8028DF48;
-    while (seq != 0) {
+    for (c = BrCheats; c->seq != NULL; c++) {
       i = pad->histPos;
       h = pad->hist;
       k = 0;
-      while (BE16(seq[k]) != 0xffff) {
-        if (BE16(seq[k]) != h[i]) {
+      while (c->seq[k] != 0xffff) {
+        if (c->seq[k] != h[i]) {
           goto next;
         }
         k++;
         i = (i + 1) & 0x7f;
       }
-      TGR_FN(void (*)(void), c->fn)();
-    next:
-      c++;
-      seq = TGR_PTR(be16_t *, c->seq);
+      c->fn();
+    next:;
     }
   }
 }

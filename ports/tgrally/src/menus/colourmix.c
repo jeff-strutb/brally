@@ -9,11 +9,6 @@
 
 /* -- declarations -- */
 #include "tgr/image.h"
-typedef struct BrMixSwatch {    /* a palette entry, as the mixer reads it (0x14) */
-  int x, y, w, h;
-  unsigned char c[3];           /* 0x10  red, green, blue */
-} BrMixSwatch;
-extern BrMixSwatch D_80369B98[16];      /* the palette: 0 the body colour, 1 the shadow (half scale) */
 extern unsigned char D_80369DA8[3];     /* the colour before the mixer opened */
 extern unsigned short *D_8028DB90;      /* the decal palette, RGBA5551 */
 extern unsigned char D_8028DB58;        /* the chosen palette colour */

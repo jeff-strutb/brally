@@ -266,6 +266,7 @@ BrImage BrImg_D3B0 = { NULL, BR_BY_REGION(0x1cb010, 0x1ca150, 0x1dfe10), BR_BY_R
 BrImage BrImg_D3E0 = { NULL, BR_BY_REGION(0x1cb0f0, 0x1ca230, 0x1dfef0), BR_BY_REGION(0x1cb230, 0x1ca370, 0x1e0030), 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 BrImage BrImg_D410 = { NULL, BR_BY_REGION(0x1cb230, 0x1ca370, 0x1e0030), BR_BY_REGION(0x1cb300, 0x1ca440, 0x1e0100), 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 BrImage BrImg_D440 = { NULL, BR_BY_REGION(0x1cb300, 0x1ca440, 0x1e0100), BR_BY_REGION(0x1cb410, 0x1ca550, 0x1e0210), 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+BrImage BrImg_DD20 = { NULL, BR_BY_REGION(0x1c7ba0, 0x1c6ce0, 0x1dc9a0), BR_BY_REGION(0x1c7dc0, 0x1c6f00, 0x1dcbc0), 0x10, 24, 0x18, 0x18, 0, 0, 24, 24, 0 };
 
 /* each decal slot's preview picture */
 BrImage *BrImgsDecal[10] = { &BrImg_CBD0, &BrImg_CC00, &BrImg_CC30, &BrImg_CC60, &BrImg_CC90, &BrImg_CCC0, &BrImg_CCF0, &BrImg_CD20, &BrImg_CD50, &BrImg_CD80 };

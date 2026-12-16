@@ -25,17 +25,11 @@ extern unsigned char D_8028DBE8;
 extern float D_802AB20C;
 extern float D_802AB210;
 extern char D_8036A8F8;
-typedef struct BrPaintRect { int x, y, w, h; } BrPaintRect;
-typedef struct BrPaintSwatch {  /* 0x14 bytes */
-  int x, y, w, h;
-  unsigned char r, g, b;
-} BrPaintSwatch;
 void BrFillRect(int x, int y, int w, int h, unsigned char r, unsigned char g, unsigned char b);
 void BrFillFrame(int x, int y, int w, int h, int t, unsigned char r, unsigned char g, unsigned char b);
 extern BrPaintRect D_8028D480;
 extern BrPaintRect D_8028D490;
 extern BrPaintRect D_8028D4A0[];
-extern BrPaintSwatch D_80369B98[16];
 extern unsigned char D_8028DB58;       /* the chosen palette colour */
 extern unsigned short *D_8028DB90;     /* the decal palette, RGBA5551 */
 typedef struct BrPaintArea { int x, y, w, h; } BrPaintArea;
@@ -92,19 +86,8 @@ void BrFillPoint(int x, int y, unsigned char c);
 extern unsigned char D_8028DAB8;        /* the two dash colours */
 extern unsigned char D_8028DABC;
 #include "tgr/image.h"
-typedef struct BrGlyph {
-  int x0;
-  int x4;
-  unsigned char c;
-  char pad9[3];
-  int off;
-  int w;
-  int kernL;
-  int kernR;
-} BrGlyph;
 void BrImageDrawPart(BrImage *img, int s, int t, int sw, int th, int x, int y, int w, int h,
                      unsigned char r, unsigned char g, unsigned char b);
-extern BrGlyph D_8028D540[50];
 extern unsigned char D_8028DB5C;
 extern unsigned char D_8028DBA8;
 extern unsigned char D_8028DBAC;

@@ -28,11 +28,6 @@ void BrTextPrint(char *s, int x, int y);
 void BrImageDrawAt(BrImage *img, int x, int y);
 void BrPaintFlipApply(void);
 void BrPaintMirrorSide(void);
-typedef struct BrPaintSwatch {  /* 0x14 bytes */
-  int x, y, w, h;
-  unsigned char r, g, b;
-} BrPaintSwatch;
-extern BrPaintSwatch D_80369B98[16];    /* the palette */
 extern unsigned char D_8028DB58;        /* the chosen palette colour */
 extern unsigned char D_8028DB70;
 extern unsigned char *D_8028DB78;       /* the decal texture being painted */

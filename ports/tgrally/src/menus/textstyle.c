@@ -4,15 +4,11 @@
  * the other popups'.
  */
 #include "tgr/common.h"
+#include "tgr/paint.h"
 #include "tgr/pad.h"
 
 /* -- declarations -- */
 #include "tgr/image.h"
-typedef struct BrPaintSwatch {  /* 0x14 bytes */
-  int x, y, w, h;
-  unsigned char r, g, b;
-} BrPaintSwatch;
-extern BrPaintSwatch D_80369B98[16];    /* the palette */
 extern unsigned char D_8028DB54;        /* the shadow colour before the picker opened */
 extern unsigned char D_8028DB58;        /* the chosen palette colour */
 extern unsigned char D_8028DB5C;        /* the shadow colour */
