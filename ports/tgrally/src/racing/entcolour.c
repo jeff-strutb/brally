@@ -8,10 +8,8 @@
 void BrEntPaintTexture(BrCarModel *m, unsigned int r, unsigned int g, int b);
 void BrCarPhysInit(BrCar *car);
 void BrCarColourFromModel(BrCar *car, BrCarModel *m);
-void BrCarModelInstall(int slot, int car, void *src);
+void BrCarModelInstall(int slot, int car);
 void BrFatal(char *msg);
-void BrEntRebaseModel(BrCarModel *m);
-extern unsigned char D_802F7F00[][0x8000];
 void BrEntSetRecord(BrCar *car, int slot);
 void BrEntRefreshColour(BrCar *car);
 extern int D_8031B238[];
@@ -38,7 +36,7 @@ void BrEntRefreshColour(BrCar *car)
 /* @implements 0x80220438 tgr BrEntLoadRecord */
 void BrEntLoadRecord(BrCar *car, int slot, int kind)
 {
-  BrCarModelInstall(slot, kind, 0);
+  BrCarModelInstall(slot, kind);
   BrEntSetRecord(car, slot);
 #if TGR_REGION_JPN
   BrCarColourFromModel(car, car->model);
@@ -54,7 +52,7 @@ void BrEntLoadRecord(BrCar *car, int slot, int kind)
 /* @implements eur:0x80221774 tgr BrEntLoadRecordPainted */
 void BrEntLoadRecordPainted(BrCar *car, int slot, int kind)
 {
-  BrCarModelInstall(slot, kind, 0);
+  BrCarModelInstall(slot, kind);
   BrEntSetRecord(car, slot);
 #if TGR_REGION_JPN
   BrEntPaintTexture(car->model, car->colour[0] >> 3, car->colour[1] >> 3,
@@ -63,15 +61,15 @@ void BrEntLoadRecordPainted(BrCar *car, int slot, int kind)
 }
 #endif
 
-/* WHAT IT DOES: Start streaming car n's model file from ROM into a slot's
- * model buffer through one of the 32 KB stream buffers, recording its size
- * and, in the stream, which slot and car it is for. */
+/* WHAT IT DOES: Start car n's model into a slot, recording in the stream which
+ * slot and car it is for.  The model is the pack's: it is in the slot at once
+ * and the stream has nothing left to load (bufIdx named one of the 32 KB
+ * stream buffers). */
 /* @implements 0x80220474 tgr BrCarModelStream */
 void BrCarModelStream(BrStream *s, int slot, int car, int bufIdx)
 {
-  D_8028AE0C[car].size = BrRomReadSize(D_8028AE0C[car].rom);
-  BrStreamInit(&s->u, D_802F7F00[bufIdx]);
-  BrRomUnpack(BrCarModels[slot].raw, D_8028AE0C[car].rom, &s->u);
+  memset(&s->u, 0, sizeof s->u);
+  BrCarModelInstall(slot, car);
   s->slot = slot;
   s->car = car;
 }
@@ -81,7 +79,7 @@ void BrCarModelStream(BrStream *s, int slot, int car, int bufIdx)
 /* @implements 0x80220534 tgr BrEntIsFree */
 int BrEntIsFree(void *p)
 {
-  return *(int *)((char *)p + 0x18) == 0;
+  return ((BrStream *)p)->u.left == 0;
 }
 
 /* WHAT IT DOES: Attach one of the car artwork records to a car and repaint
@@ -93,19 +91,11 @@ void BrEntSetRecord(BrCar *car, int slot)
   BrEntRefreshColour(car);
 }
 
-/* WHAT IT DOES: Load a car's model into its slot when the slot has an
- * owner, remember which model is there, and fix up the model's addresses. */
+/* WHAT IT DOES: Finish a car's streamed load: the stream's model is in its
+ * slot already (BrCarModelStream), so nothing is left (0). */
 /* @implements 0x80220544 tgr BrEntLoadModel */
 int BrEntLoadModel(BrStream *p)
 {
-  if (p->u.left != 0) {
-    /* the ROM leaves the stream in a2 for the unpack */
-    BrRomUnpack(BrCarModels[p->slot].raw, D_8028AE0C[p->car].rom, &p->u);
-    if (p->u.left == 0) {
-      D_8031B238[p->slot] = p->car;
-      BrEntRebaseModel(&BrCarModels[p->slot].hdr);
-    }
-  }
   return p->u.left;
 }
 

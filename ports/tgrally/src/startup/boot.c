@@ -36,9 +36,9 @@ extern char D_8033CBF0[];
 #include "tgr/car.h"
 
 void BrCarPhysInit(BrCar *car);
-void BrCarModelInstall(int slot, int car, void *src);
+void BrCarModelInstall(int slot, int car);
 void BrFatal(char *msg);
-void BrEntRebaseModel(BrCarModel *m);
+extern int D_8028AE08;                   /* cars */
 void BrEntSetRecord(void *, int);
 void BrEntRefreshColour(void *);
 extern int D_8031B238[];
@@ -93,7 +93,7 @@ extern int jpn_D_8028C844;
 #endif
 /* -- end declarations -- */
 
-BrCarModelSlot BrCarModels[4];          /* each car slot's model: the file as loaded and the header built from it */
+BrCarModelSlot BrCarModels[4];          /* each car slot's model: the header of the pack's model for the car it holds */
 
 /* WHAT IT DOES: Paint a car model in a colour (5 bits a channel): each of
  * the six paint slots names two parts, and every one of those parts with a
@@ -163,44 +163,62 @@ static float BrCarFileFloat(const unsigned char *p)
 }
 
 /* an address in the file, as a pointer into it (NULL for none) */
-static unsigned char *BrCarFilePtr(unsigned char *raw, unsigned int a)
+static unsigned char *BrCarFilePtr(unsigned char *raw, unsigned int size, unsigned int a)
 {
-  if (a < BR_CARMODEL_BASE || a >= BR_CARMODEL_BASE + BR_CARMODEL_FILE) {
+  if (a < BR_CARMODEL_BASE || a >= BR_CARMODEL_BASE + size) {
     return NULL;
   }
   return raw + (a - BR_CARMODEL_BASE);
 }
 
-/* WHAT IT DOES: Build a car model's native header from the file just loaded
- * into its slot: the part records, the display-list pointers, the camera
- * and wheel offsets, the decal slots and their masks are read once from the
+/* WHAT IT DOES: (The builder's, tgr --convert.)  Build car n's native model
+ * from its file, in the pack: the file is unpacked there (its textures,
+ * palettes and masks stay in it, as the drawer reads them), and the header
+ * with the part records, the display-list pointers, the camera and wheel
+ * offsets, the decal slots and their masks are read once from the
  * cartridge's byte order and addresses into host-order fields and real
- * pointers.  The textures and palettes stay in the file as the drawer reads
- * them; each display list is read into native commands and vertices
- * (gx_mesh_*), its addresses being offsets from the file's load address. */
-/* @implements 0x8021D32C tgr BrEntRebaseModel */
-void BrEntRebaseModel(BrCarModel *m)
+ * pointers.  Each display list is read into native commands and vertices
+ * (gx_mesh_*), its addresses being offsets from the file's load address, and
+ * the header points at the commands. */
+static BrCarModel *BrCarModelConvert(int car)
 {
-  BrCarModelSlot *s = (BrCarModelSlot *)m;
-  unsigned char *raw = s->raw;
+  BrCarModel *m;
+  BrCarModelPart *parts;
+  const GfxData *dl[3][10];
+  const GfxData *dl2[3][3];
+  unsigned char *raw;
   unsigned char *rec;
   unsigned char *tab;
+  unsigned int size;
+  char msg[80];
+  int nParts;
   int i;
   int j;
 
-  m->polys = (int)tgr_rd32(raw);
-  m->nParts = (int)tgr_rd32(raw + 0x10);
-  if (m->nParts < 0 || m->nParts > BR_CARPART_MAX) {
-    BrFatal("Car model has too many parts");
-    m->nParts = 0;
+  size = (unsigned int)BrRomReadSize(D_8028AE0C[car].rom);
+  if (size > BR_CARMODEL_FILE) {
+    sprintf(msg, "Car %d too big (%d vs. %d)", car, (int)size, BR_CARMODEL_FILE);
+    BrFatal(msg);
+    return NULL;
   }
-  m->parts = s->part;
-  rec = BrCarFilePtr(raw, tgr_rd32(raw + 0x14));
-  for (i = 0; i < m->nParts; i++, rec += 0x24) {
-    BrCarModelPart *p = &s->part[i];
+  raw = (unsigned char *)tgr_pack_alloc(size);
+  BrRomUnpack(raw, D_8028AE0C[car].rom, 0);
+  m = (BrCarModel *)tgr_pack_alloc(sizeof *m);
+  nParts = (int)tgr_rd32(raw + 0x10);
+  if (nParts < 0 || nParts > BR_CARPART_MAX) {
+    BrFatal("Car model has too many parts");
+    nParts = 0;
+  }
+  parts = (BrCarModelPart *)tgr_pack_alloc((nParts ? nParts : 1) * sizeof *parts);
+  m->polys = (int)tgr_rd32(raw);
+  m->nParts = nParts;
+  m->parts = parts;
+  rec = BrCarFilePtr(raw, size, tgr_rd32(raw + 0x14));
+  for (i = 0; i < nParts; i++, rec += 0x24) {
+    BrCarModelPart *p = &parts[i];
 
-    p->tex = BrCarFilePtr(raw, tgr_rd32(rec + 0x00));
-    p->pal = (unsigned short *)BrCarFilePtr(raw, tgr_rd32(rec + 0x04));
+    p->tex = BrCarFilePtr(raw, size, tgr_rd32(rec + 0x00));
+    p->pal = (unsigned short *)BrCarFilePtr(raw, size, tgr_rd32(rec + 0x04));
     p->w = tgr_rd16(rec + 0x0c);
     p->h = tgr_rd16(rec + 0x0e);
     p->ult = (short)tgr_rd16(rec + 0x10);
@@ -211,14 +229,14 @@ void BrEntRebaseModel(BrCarModel *m)
   }
   for (i = 0; i < 3; i++) {
     for (j = 0; j < 10; j++) {
-      m->dl[i][j] = (const GfxData *)BrCarFilePtr(raw, tgr_rd32(raw + 0x18 + 4 * (10 * i + j)));
+      dl[i][j] = (const GfxData *)BrCarFilePtr(raw, size, tgr_rd32(raw + 0x18 + 4 * (10 * i + j)));
     }
     for (j = 0; j < 3; j++) {
-      m->dl2[i][j] = (const GfxData *)BrCarFilePtr(raw, tgr_rd32(raw + 0xbc + 4 * (3 * i + j)));
+      dl2[i][j] = (const GfxData *)BrCarFilePtr(raw, size, tgr_rd32(raw + 0xbc + 4 * (3 * i + j)));
     }
   }
-  m->x90 = BrCarFilePtr(raw, tgr_rd32(raw + 0x90));
-  m->x94 = BrCarFilePtr(raw, tgr_rd32(raw + 0x94));
+  m->x90 = BrCarFilePtr(raw, size, tgr_rd32(raw + 0x90));
+  m->x94 = BrCarFilePtr(raw, size, tgr_rd32(raw + 0x94));
   for (i = 0; i < 3; i++) {
     m->cam[i] = BrCarFileFloat(raw + 0xb0 + 4 * i);
   }
@@ -230,52 +248,68 @@ void BrEntRebaseModel(BrCarModel *m)
   for (i = 0; i < 12; i++) {
     m->decalPart[i] = raw[0x110 + i];
   }
-  tab = BrCarFilePtr(raw, tgr_rd32(raw + 0x11c));
+  tab = BrCarFilePtr(raw, size, tgr_rd32(raw + 0x11c));
   for (i = 0; i < 12; i++) {
-    m->mask[i] = tab != NULL ? BrCarFilePtr(raw, tgr_rd32(tab + 4 * i)) : NULL;
+    m->mask[i] = tab != NULL ? BrCarFilePtr(raw, size, tgr_rd32(tab + 4 * i)) : NULL;
   }
-  gx_mesh_base(BR_CARMODEL_BASE, raw, BR_CARMODEL_FILE);   /* the file's addresses are offsets from its load address */
-  gx_mesh_begin(raw, raw + BR_CARMODEL_FILE);   /* the slot's model, read natively */
+  gx_mesh_base(BR_CARMODEL_BASE, raw, size);   /* the file's addresses are offsets from its load address */
+  gx_mesh_begin(NULL, NULL);
   for (i = 0; i < 3; i++) {
     for (j = 0; j < 10; j++) {
-      gx_mesh_list(m->dl[i][j]);
+      gx_mesh_list(dl[i][j]);
     }
     for (j = 0; j < 3; j++) {
-      gx_mesh_list(m->dl2[i][j]);
+      gx_mesh_list(dl2[i][j]);
     }
   }
   gx_mesh_end();
-}
-
-
-/* WHAT IT DOES: Load car n's model file from ROM into a model buffer,
- * recording its size; a file bigger than a buffer is a fatal error. */
-/* @implements 0x8021D534 tgr BrCarModelLoad */
-void BrCarModelLoad(void *buf, int car)
-{
-  char msg[80];
-
-  if ((D_8028AE0C[car].size = BrRomReadSize(D_8028AE0C[car].rom)) > BR_CARMODEL_FILE) {
-    sprintf(msg, "Car %d too big (%d vs. %d)", car, D_8028AE0C[car].size, BR_CARMODEL_FILE);
-    BrFatal(msg);
-  } else {
-    tgr_print("Loading car %d (%d / %d)\n", car, D_8028AE0C[car].size, BR_CARMODEL_FILE);
+  gx_mesh_base(BR_CARMODEL_BASE, NULL, 0);     /* (they mean nothing once it is read) */
+  for (i = 0; i < 3; i++) {
+    for (j = 0; j < 10; j++) {
+      m->dl[i][j] = gx_data_list(dl[i][j]);
+    }
+    for (j = 0; j < 3; j++) {
+      m->dl2[i][j] = gx_data_list(dl2[i][j]);
+    }
   }
-  BrRomUnpack(buf, D_8028AE0C[car].rom, 0);
+  return m;
 }
 
-/* WHAT IT DOES: Put car n's model into a slot's model buffer -- loaded
- * from ROM, or copied from a model already in memory -- rebase its
- * pointers there and record which car the slot holds. */
+/* WHAT IT DOES: (The builder's.)  Convert every car model the cartridge has:
+ * car n's is the pack's file TGR_PK_CAR, n. */
+void tgr_conv_cars(void)
+{
+  int n;
+
+  for (n = 0; n < D_8028AE08; n++) {
+    BrCarModel *m;
+
+    if (D_8028AE0C[n].rom == 0 || D_8028AE0C[n].present == 0) {
+      continue;
+    }
+    tgr_pack_begin(TGR_PK(TGR_PK_CAR, n));
+    m = BrCarModelConvert(n);
+    tgr_pack_end(m);
+  }
+}
+
+/* each slot's private copy of its car's model (grown by the pack as needed) */
+static void *s_slotMem[4];
+
+/* WHAT IT DOES: Put car n's model into a slot -- a private copy of the model
+ * the builder converted, so that the slot's paint, palette writes, race-kind
+ * patch and dents are its own -- and record which car the slot holds.  The
+ * slot takes the copy's header; what it points to is the copy's. */
 /* @implements 0x8021D5E4 tgr BrCarModelInstall */
-void BrCarModelInstall(int slot, int car, void *src)
+void BrCarModelInstall(int slot, int car)
 {
-  if (src == 0) {
-    BrCarModelLoad(BrCarModels[slot].raw, car);
-  } else {
-    memcpy(BrCarModels[slot].raw, src, D_8028AE0C[car].size);
+  BrCarModel *m = (BrCarModel *)tgr_pack_clone(TGR_PK(TGR_PK_CAR, car), &s_slotMem[slot]);
+
+  if (m == NULL) {
+    BrFatal("Car model missing from the pack");
+    return;
   }
-  BrEntRebaseModel(&BrCarModels[slot].hdr);
+  BrCarModels[slot].hdr = *m;
   D_8031B238[slot] = car;
 }
 
@@ -464,24 +498,6 @@ void BrAnimUpdate(BrAnimSet *set)
   }
 }
 
-/* The models loaded and not yet given up: a load into memory one of them was
- * read into ends it (the caller's buffer has been reused). */
-static BrModel **s_models;              /* every model built, until memory it was built from is loaded over */
-static int s_nmodels, s_capmodels;
-
-static void model_free_over(const unsigned char *lo, const unsigned char *hi)
-{
-  int i;
-
-  for (i = 0; i < s_nmodels; i++) {
-    BrModel *m = s_models[i];
-    if (m->raw < hi && lo < m->raw + m->size) {
-      free(m);
-      s_models[i--] = s_models[--s_nmodels];
-    }
-  }
-}
-
 /* a place in the file, from an offset the file stores (0: none) */
 static unsigned char *model_at(unsigned char *raw, unsigned int size, unsigned int off)
 {
@@ -491,11 +507,12 @@ static unsigned char *model_at(unsigned char *raw, unsigned int size, unsigned i
   return raw + off;
 }
 
-/* WHAT IT DOES: Build the model a file just read into raw holds: its parts'
- * display lists read into native commands (the file's addresses are offsets
- * from its start) and its animations, their keys put in host order where they
- * lie and their vertices the native ones the lists draw.  The model replaces
- * any read before into the same memory. */
+/* WHAT IT DOES: (The builder's, tgr --convert.)  Build the model a file just
+ * read into raw (pack memory) holds: its parts' display lists read into
+ * native commands (the file's addresses are offsets from its start) and its
+ * animations, their keys put in host order where they lie and their vertices
+ * the native ones the lists draw.  The model and everything it points to are
+ * the pack's. */
 /* @implements 0x8021DC34 tgr BrModelRebase */
 BrModel *BrModelRebase(unsigned char *raw, unsigned int size)
 {
@@ -511,7 +528,6 @@ BrModel *BrModelRebase(unsigned char *raw, unsigned int size)
   int j;
   int v;
 
-  model_free_over(raw, raw + size);
   nDl = (int)tgr_rd32(raw);
   list = model_at(raw, size, tgr_rd32(raw + 4));
   nAnims = list ? (int)tgr_rd32(list) : 0;
@@ -520,12 +536,8 @@ BrModel *BrModelRebase(unsigned char *raw, unsigned int size)
     rec = model_at(raw, size, tgr_rd32(list + 4 + 4 * i));
     nKeys += rec ? (int)tgr_rd32(rec + 0x0C) : 0;
   }
-  m = (BrModel *)calloc(1, sizeof *m + nDl * sizeof(BrModelDl) + nAnims * sizeof(BrAnim) +
-                           nKeys * sizeof(unsigned char *));
-  if (m == NULL) {
-    BrFatal("Out of memory for a model");
-    return NULL;
-  }
+  m = (BrModel *)tgr_pack_alloc(sizeof *m + nDl * sizeof(BrModelDl) + nAnims * sizeof(BrAnim) +
+                                nKeys * sizeof(unsigned char *));
   m->raw = raw;
   m->size = size;
   m->nDl = nDl;
@@ -535,7 +547,7 @@ BrModel *BrModelRebase(unsigned char *raw, unsigned int size)
   keys = (unsigned char **)(m->anims + nAnims);
 
   gx_mesh_base(0, raw, size);             /* the lists' addresses are offsets into the file */
-  gx_mesh_begin(raw, raw + size);         /* (what this memory held before is gone) */
+  gx_mesh_begin(NULL, NULL);
   for (i = 0; i < nDl; i++) {
     rec = raw + 8 + 0x14 * i;
     gx_mesh_list((const GfxData *)model_at(raw, size, tgr_rd32(rec)));
@@ -593,31 +605,109 @@ BrModel *BrModelRebase(unsigned char *raw, unsigned int size)
       }
     }
   }
-  if (s_nmodels == s_capmodels) {
-    s_capmodels = s_capmodels ? 2 * s_capmodels : 64;
-    s_models = (BrModel **)realloc(s_models, s_capmodels * sizeof *s_models);
-  }
-  s_models[s_nmodels++] = m;
   return m;
 }
 
-/* WHAT IT DOES: Copy an unpacked model straight out of ROM, from start to
- * end, into buf, and build the model it holds. */
+/* the model file at ROM offset rom, converted into the pack as that file: a
+ * packed file (end 0), or the bytes from rom to end as they lie */
+static void model_convert(unsigned int rom, int end, unsigned int *done, int *ndone)
+{
+  unsigned char *raw;
+  unsigned int size;
+  int i;
+
+  if (rom == 0) {
+    return;
+  }
+  for (i = 0; i < *ndone; i++) {
+    if (done[i] == rom) {
+      return;                             /* (a file named twice is one) */
+    }
+  }
+  done[(*ndone)++] = rom;
+  tgr_pack_begin(TGR_PK(TGR_PK_MODEL, rom));
+  if (end == 0) {
+    size = (unsigned int)BrRomReadSize((int)rom);
+    raw = (unsigned char *)tgr_pack_alloc(size);
+    BrRomUnpack(raw, rom, 0);
+  } else {
+    size = (unsigned int)(end - (int)rom);
+    raw = (unsigned char *)tgr_pack_alloc(size);
+    BrRomRead(raw, rom, (int)size);
+  }
+  tgr_pack_end(BrModelRebase(raw, size));
+}
+
+/* the files of a menu's icons */
+static void model_icons(MenuItem **items, unsigned int *done, int *ndone)
+{
+  for (; *items != NULL; items++) {
+    model_convert((*items)->iconRomStart, 0, done, ndone);
+  }
+}
+
+/* WHAT IT DOES: (The builder's.)  Convert every model file the game loads
+ * (BrModelLoad, BrModelReadRaw): the intro's and the credits' logos and
+ * title cards, the race's scene model, and the icon of every row of every
+ * menu (BrMenuLoadItems).  A file is the pack's TGR_PK_MODEL, its ROM offset. */
+void tgr_conv_models(void)
+{
+  unsigned int done[128];
+  int ndone = 0;
+  int i;
+  static const unsigned int logos[] = {
+#if TGR_REGION_EUR
+    0x001DB870u, 0x001DA840u,                 /* Europe's two publisher logos */
+    TGR_AT(001E09F0), TGR_AT(001E3DB0), TGR_AT(001E1CA0), TGR_AT(001E2B40),
+#elif TGR_REGION_JPN
+    TGR_AT(001DCD70), TGR_AT(001DBA40),
+#else
+    TGR_AT(001DCD70), TGR_AT(001DBA40), TGR_AT(001DA030),
+    TGR_AT(001E09F0), TGR_AT(001E3DB0), TGR_AT(001E1CA0), TGR_AT(001E2B40),
+#endif
+  };
+  MenuItem **menus[] = { BrMenuHandling, BrMenuTransmission, BrMenuTyres, BrMenuSuspension, BrMenuPreset,
+                         BrMenuWeather, BrMenuMain, BrMenuPlayers, BrMenuOptions, BrMenuControllers,
+                         BrMenuTracks };
+
+  for (i = 0; i < (int)(sizeof logos / sizeof logos[0]); i++) {
+    model_convert(logos[i], 0, done, &ndone);
+  }
+  model_convert(TGR_AT(001CB410), (int)TGR_AT(001D9CF0), done, &ndone);   /* the race's scene model */
+  for (i = 0; i < (int)(sizeof menus / sizeof menus[0]); i++) {
+    model_icons(menus[i], done, &ndone);
+  }
+}
+
+/* The model the pack holds for a file, as it was converted: what the game
+ * does to a model (an animation's play state and its vertices) is undone. */
+static BrModel *model_install(unsigned int rom)
+{
+  uint32_t id = TGR_PK(TGR_PK_MODEL, rom);
+  BrModel *m;
+
+  tgr_pack_reset(id);
+  m = (BrModel *)tgr_pack_root(id);
+  if (m == NULL) {
+    BrFatal("Model missing from the pack");
+  }
+  return m;
+}
+
+/* WHAT IT DOES: Install the model read from ROM from rom to end (buf is no
+ * longer used). */
 /* @implements 0x8021DDFC tgr BrModelReadRaw */
 BrModel *BrModelReadRaw(void *buf, int rom, int end)
 {
-  BrRomRead(buf, rom, end - rom);
-  return BrModelRebase((unsigned char *)buf, (unsigned int)(end - rom));
+  return model_install((unsigned int)rom);
 }
 
-/* WHAT IT DOES: Unpack a packed model from ROM into buf and build the model
- * it holds. */
+/* WHAT IT DOES: Install the model of the packed file at rom (buf is no
+ * longer used). */
 /* @implements 0x8021DE2C tgr BrModelLoad */
 BrModel *BrModelLoad(void *buf, int rom)
 {
-  unsigned int size = BrRomUnpack((unsigned char *)buf, rom, 0);
-
-  return BrModelRebase((unsigned char *)buf, size);
+  return model_install((unsigned int)rom);
 }
 
 /* The track.  The cartridge's file is unpacked into tgr_trackblob as it is

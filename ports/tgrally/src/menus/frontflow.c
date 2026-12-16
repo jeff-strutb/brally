@@ -161,8 +161,7 @@ void BrMenuLoadItems(MenuItem **items, int *count)
         }
       }
       if (i == *count) {
-        items[*count]->icon = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(items[*count]->iconRomStart)),
-                                          items[*count]->iconRomStart);
+        items[*count]->icon = BrModelLoad(NULL, items[*count]->iconRomStart);
       }
     }
   }

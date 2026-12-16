@@ -186,10 +186,10 @@ void BrCarDrawWheels(BrCar *car)
       gSPClearGeometryMode(D_8028A858++, 0xc0000);
       if (D_8028AA84 != 0) {
         if (D_8028AB08->dl2[0][2] != 0) {
-          gSPDisplayList(D_8028A858++, D_8028AB08->dl2[0][2]);
+          gSPCallList(D_8028A858++, D_8028AB08->dl2[0][2]);
         }
       } else if (D_8028AB08->dl2[0][0] != 0) {
-        gSPDisplayList(D_8028A858++, D_8028AB08->dl2[0][0]);
+        gSPCallList(D_8028A858++, D_8028AB08->dl2[0][0]);
       }
       gSPPopMatrix(D_8028A858++, 0);
     }
@@ -575,7 +575,7 @@ void BrCarDraw(BrCar *car, int lodBias)
     gSPLightColor(D_8028A858++, 2, colB);
     gDPSetTextureFilter(D_8028A858++, D_8028A898);
     if (D_8028AB08->dl[lod][8] != 0) {
-      gSPDisplayList(D_8028A858++, D_8028AB08->dl[lod][8]);
+      gSPCallList(D_8028A858++, D_8028AB08->dl[lod][8]);
     }
     gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
     gSPClearGeometryMode(D_8028A858++, 0xC0000);
@@ -644,7 +644,7 @@ void BrCarDraw(BrCar *car, int lodBias)
       gSPLightColor(D_8028A858++, 2, colB);
       gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
       if (D_8028AB08->dl[lod][6] != 0) {
-        gSPDisplayList(D_8028A858++, D_8028AB08->dl[lod][6]);
+        gSPCallList(D_8028A858++, D_8028AB08->dl[lod][6]);
       }
     }
   }
@@ -671,7 +671,7 @@ void BrCarDraw(BrCar *car, int lodBias)
     gSPLightColor(D_8028A858++, 2, colB);
     gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
     if (D_8028AB08->dl[lod][3] != 0) {
-      gSPDisplayList(D_8028A858++, D_8028AB08->dl[lod][3]);
+      gSPCallList(D_8028A858++, D_8028AB08->dl[lod][3]);
     }
   }
   if (D_8028AB0C == 1 && D_8028C334 == 0 && D_8028A8A8 == 0 && D_8028AA84 == 0 && D_8028AA8C == 0 &&
@@ -696,7 +696,7 @@ void BrCarDraw(BrCar *car, int lodBias)
                   ((BrHilite *)hilite)->x1, ((BrHilite *)hilite)->y1, 64, 64);
     gDPSetColorDither(D_8028A858++, 0xC0);
     if (D_8028AB08->dl[lod][9] != 0) {
-      gSPDisplayList(D_8028A858++, D_8028AB08->dl[lod][9]);
+      gSPCallList(D_8028A858++, D_8028AB08->dl[lod][9]);
     }
     gDPSetColorDither(D_8028A858++, D_8028A8A0);
   }
@@ -739,10 +739,10 @@ void BrCarDraw(BrCar *car, int lodBias)
   gSPLookAtX(D_8028A858++, reflect);
   gSPLookAtY(D_8028A858++, reflect + 0x10);
   if (D_8028AB08->dl[lod][4] != 0) {
-    gSPDisplayList(D_8028A858++, D_8028AB08->dl[lod][4]);
+    gSPCallList(D_8028A858++, D_8028AB08->dl[lod][4]);
   }
   if ((D_8028DDC8 != 0 || car->x2068 != 0) && D_8028AB08->dl[lod][9] != 0) {
-    gSPDisplayList(D_8028A858++, D_8028AB08->dl[lod][9]);
+    gSPCallList(D_8028A858++, D_8028AB08->dl[lod][9]);
   }
   gSPPopMatrix(D_8028A858++, 0);
   gSPClearGeometryMode(D_8028A858++, 0x40000);
@@ -798,7 +798,7 @@ void BrCarDrawBody(BrCar *car)
     }
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 6, 2, 0x80);
     if (D_8028AB08->dl[0][5] != 0) {
-      gSPDisplayList(D_8028A858++, D_8028AB08->dl[0][5]);
+      gSPCallList(D_8028A858++, D_8028AB08->dl[0][5]);
     }
     gDPPipeSync(D_8028A858++);
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 6, 2, D_8028A8A0);
