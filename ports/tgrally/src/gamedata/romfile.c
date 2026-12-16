@@ -1,6 +1,7 @@
 /* romfile.c -- loading ROM files into memory someone else allocates; drawing image files
  */
 #include "tgr/common.h"
+#include "tgr/textures.h"
 #include "tgr/load.h"
 #include "tgr/gbi.h"
 
@@ -53,6 +54,7 @@ void BrRomImageDraw(BrRomImage *img, int x, int y, int w, int h, int pr, int pg,
   int step;
   int yb;
 
+  BrTex();                      /* the pictures' pixels are the pack's */
   if (w < 0) {
     w = -w;
   }
@@ -135,24 +137,9 @@ void BrRomImageDraw(BrRomImage *img, int x, int y, int w, int h, int pr, int pg,
     left -= lines;
     step = ((lines << 10) / dtdy) << 10;
     yb -= step;
-    /* the strip: the image's next rows, one more than it advances, its rows padded to 8 bytes */
-    switch (img->siz) {
-    case 0:
-      gxBindTexture(D_8028A858++, 0, img->file.data + line * row, img->fmt, G_IM_SIZ_4b,
-                    (((img->w >> 1) + 7) >> 3) * 8, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, bitsS, bitsT, 0, 0,
-                    0, 0, img->w, lines + 1);
-      break;
-    case 1:
-      gxBindTexture(D_8028A858++, 0, img->file.data + line * row, img->fmt, G_IM_SIZ_8b,
-                    ((img->w + 7) >> 3) * 8, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, bitsS, bitsT, 0, 0,
-                    0, 0, img->w, lines + 1);
-      break;
-    case 2:
-      gxBindTexture(D_8028A858++, 0, img->file.data + line * row, img->fmt, G_IM_SIZ_16b,
-                    ((img->w * 2 + 7) >> 3) * 8, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, bitsS, bitsT, 0, 0,
-                    0, 0, img->w, lines + 1);
-      break;
-    }
+    /* the strip: the image's next rows, one more than it advances */
+    gxBindTexture(D_8028A858++, 0, img->tex, 0, row, 0, GX_TX_CLAMP, GX_TX_CLAMP, bitsS, bitsT, 0, 0,
+                  0, 0, img->w, lines + 1);
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 

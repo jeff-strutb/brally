@@ -139,7 +139,7 @@ void BrPaintClick(void)
         if (D_8028DB68 != D_8028DB6C) {
           D_8028DBD0 = 1;
           D_8028DBB0 = 0;
-          D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[i]].tex;
+          D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[i]].img->idx;
           D_8028DB7C = D_8028AB08->mask[D_8028DB68];
           D_8028DB88 = D_8028AB08->parts[D_8028AB08->decal[i]].w;
           D_8028DB8C = D_8028AB08->parts[D_8028AB08->decal[i]].h;

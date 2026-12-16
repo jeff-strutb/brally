@@ -11,7 +11,7 @@
 /* -- declarations -- */
 extern unsigned char D_8028DB68;
 extern unsigned char D_8028DB74;
-extern unsigned char *D_8028DB78;          /* the decal texture being painted (CI4) */
+extern unsigned char *D_8028DB78;          /* the decal texture being painted (a byte a texel: the image's indices) */
 extern unsigned char *D_8028DB7C;          /* its paint mask, 1 bit a texel, or 0 */
 extern unsigned char D_8028DB88;           /* texture width */
 extern unsigned char D_8028DB8C;           /* texture height */
@@ -31,7 +31,7 @@ extern BrPaintRect D_8028D480;
 extern BrPaintRect D_8028D490;
 extern BrPaintRect D_8028D4A0[];
 extern unsigned char D_8028DB58;       /* the chosen palette colour */
-extern unsigned short *D_8028DB90;     /* the decal palette, RGBA5551 */
+extern TgrPalette *D_8028DB90;        /* the decal palette (native) */
 typedef struct BrPaintArea { int x, y, w, h; } BrPaintArea;
 extern BrPaintArea D_8028DB94;         /* the paint area on screen */
 void BrPaintPlot(int x, int y, unsigned char c);
@@ -120,6 +120,28 @@ int BrPaintCursorInBox(BrImage *);               /* defined below */
 int BrPaintCursorInBrush(int *);
 /* -- end declarations -- */
 
+/* the decal buffers hold a byte a texel (the decal's colour index), as the images' own
+ * indices do: the working decal's size is that of the image it is drawn from */
+#define BR_DECAL_BYTES ((size_t)D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].img->w * \
+                        (size_t)D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].img->h)
+
+/* the ten decal images' pixels were written to */
+static void BrPaintTouch(void)
+{
+  int k;
+
+  for (k = 0; k < 10; k++) {
+    tgr_image_touch(D_8028AB08->parts[D_8028AB08->decal[k]].img);
+  }
+}
+
+/* a decal image's indices replaced by the working decal's */
+static void BrPaintImageSet(TgrImage *img, const unsigned char *idx)
+{
+  memcpy(img->idx, idx, (size_t)img->w * (size_t)img->h);
+  tgr_image_touch(img);
+}
+
 /* WHAT IT DOES: Take the chosen preset's rectangle, and make every view
  * slot (previous, current, saved) the current view. */
 /* @implements 0x802533F4 tgr BrPaintPresetApply */
@@ -139,12 +161,8 @@ unsigned char BrPaintGet(int x, int y)
   int o;
   unsigned char c;
 
-  o = (((y & 1) << 3 ^ x) >> 1) + y * (D_8028DB88 >> 1);
-  if (x & 1) {
-    c = D_8028DB78[o] & 0xf;
-  } else {
-    c = D_8028DB78[o] >> 4;
-  }
+  o = x + y * D_8028DB88;
+  c = D_8028DB78[o];
   return c;
 }
 
@@ -155,7 +173,7 @@ unsigned char BrPaintGet(int x, int y)
 void BrPaintDecalApply(void)
 {
   if (D_8028DBDC != 0) {
-    memcpy(D_8028AB08->parts[D_8028AB08->decal[D_8028DB74]].tex, (char *)D_8028DB80, 0x800);
+    BrPaintImageSet(D_8028AB08->parts[D_8028AB08->decal[D_8028DB74]].img, D_8028DB80);
     D_8028DBB4--;
     D_8028DBDC = 0;
   }
@@ -521,7 +539,7 @@ void BrPaintReset(void)
 /* @implements 0x80244CA8 tgr BrPaintDecalCommit */
 void BrPaintDecalCommit(void)
 {
-  memcpy((char *)D_8028DB80,(char *)D_8028DB78,0x800);
+  memcpy((char *)D_8028DB80,(char *)D_8028DB78, BR_DECAL_BYTES);
   D_8028DB74 = D_8028DB68;
   D_8028DBB4 = D_8028DBB4 + '\x01';
   D_8028DBDC = 1;
@@ -847,9 +865,15 @@ void BrPaintPaletteLoad(void)
   int i;
 
   for (i = 0; i < 16; i++) {
-    D_80369B98[i].r = ((*&D_8028DB90[i] >> 8) & 0xf8) | ((*&D_8028DB90[i] >> 13) & 7);
-    D_80369B98[i].g = ((*&D_8028DB90[i] >> 3) & 0xf8) | ((*&D_8028DB90[i] >> 8) & 7);
-    D_80369B98[i].b = ((*&D_8028DB90[i] << 2) & 0xf8) | ((*&D_8028DB90[i] >> 3) & 7);
+    int r5;
+    int g5;
+    int b5;
+    int a;
+
+    tgr_palette_get5(D_8028DB90, i, &r5, &g5, &b5, &a);
+    D_80369B98[i].r = (r5 << 3) | (r5 >> 2);
+    D_80369B98[i].g = (g5 << 3) | (g5 >> 2);
+    D_80369B98[i].b = (b5 << 3) | (b5 >> 2);
   }
 }
 
@@ -878,12 +902,8 @@ unsigned char BrPaintPeek(unsigned char *tex, int x, int y)
   int o;
   unsigned char c;
 
-  o = (((y & 1) << 3 ^ x) >> 1) + y * (D_8028DB88 >> 1);
-  if (x & 1) {
-    c = tex[o] & 0xf;
-  } else {
-    c = tex[o] >> 4;
-  }
+  o = x + y * D_8028DB88;
+  c = tex[o];
   return c;
 }
 
@@ -991,7 +1011,7 @@ void BrPaintFloodFill(int x, int y)
     stack[1].dy = -1; n = 2;
     mask = D_8028DB7C;
     D_8028DB7C = 0;
-    memcpy(D_8028DB84, D_8028DB78, 0x800);
+    memcpy(D_8028DB84, D_8028DB78, BR_DECAL_BYTES);
     decal = D_8028DB78;
     D_8028DB78 = D_8028DB84;
     while (n > 0 && n < 400) {
@@ -1050,6 +1070,9 @@ void BrPaintFloodFill(int x, int y)
 }
 
 
+/* is the keyboard font's texel at column u of row `row' full bright (its 4-bit intensity 15) */
+#define BR_FONT_ON(u, row) (tgr_rgba_r(BrImg_D2C0.tex->rgba[(row) * BrImg_D2C0.tex->w + (u)]) == 0xff)
+
 /* WHAT IT DOES: Stamp the typed text into the decal at a screen point (a
  * quarter scale, y flipped), centred on it: each glyph's full-bright texels
  * from the font image become texels of the chosen colour, with a shadow
@@ -1089,12 +1112,7 @@ void BrPaintTextStamp(int sx, int sy)
         for (u = u0; u <= u1; u++) {
           px = u - u0 + x;
           if (px >= 0 && px < D_8028DB88 && row + sy >= 0 && row + sy < D_8028DB8C) {
-            o = (u >> 1) + row * ((unsigned int)BrImg_D2C0.w >> 1);
-            if (u & 1) {
-              if ((BrImg_D2C0.data[o] & 0xf) == 0xf) {
-                BrPaintPlot(px + 1, row + sy - 1, D_8028DB5C);
-              }
-            } else if (BrImg_D2C0.data[o] >> 4 == 0xf) {
+            if (BR_FONT_ON(u, row)) {
               BrPaintPlot(px + 1, row + sy - 1, D_8028DB5C);
             }
           }
@@ -1105,12 +1123,7 @@ void BrPaintTextStamp(int sx, int sy)
       for (u = u0; u <= u1; u++) {
         px = u - u0 + x;
         if (px >= 0 && px < D_8028DB88 && row + sy >= 0 && row + sy < D_8028DB8C) {
-          o = (u >> 1) + row * ((unsigned int)BrImg_D2C0.w >> 1);
-          if (u & 1) {
-            if ((BrImg_D2C0.data[o] & 0xf) == 0xf) {
-              BrPaintPlot(px, row + sy, D_8028DB58);
-            }
-          } else if (BrImg_D2C0.data[o] >> 4 == 0xf) {
+          if (BR_FONT_ON(u, row)) {
             BrPaintPlot(px, row + sy, D_8028DB58);
           }
         }
@@ -1287,23 +1300,16 @@ void BrPaintPlot(int x, int y, unsigned char c)
   int m;
 
   if (x >= 0 && x < D_8028DB88 && y >= 0 && y < D_8028DB8C) {
-    o = ((x ^ ((y & 1) << 3)) >> 1) + y * (D_8028DB88 >> 1);
+    o = x + y * D_8028DB88;
     if (D_8028DB7C == 0) {
-      if (x & 1) {
-        D_8028DB78[o] = (D_8028DB78[o] & 0xf0) | c;
-      } else {
-        D_8028DB78[o] = (D_8028DB78[o] & 0xf) | (c << 4);
-      }
+      D_8028DB78[o] = c;
     } else {
       m = (x >> 3) + y * ((D_8028DB88 + 7) >> 3);
       if (!(D_8028DB7C[m] & (1 << ((x ^ 7) & 7)))) {
-        if (x & 1) {
-          D_8028DB78[o] = (D_8028DB78[o] & 0xf0) | c;
-        } else {
-          D_8028DB78[o] = (D_8028DB78[o] & 0xf) | (c << 4);
-        }
+        D_8028DB78[o] = c;
       }
     }
+    BrPaintTouch();
   }
 }
 
@@ -2299,9 +2305,9 @@ void BrPaintMirrorSide(void)
       break;
     }
     D_8028DB6C = D_8028DB68;
-    D_8028DCA4 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB6C]].tex;
+    D_8028DCA4 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB6C]].img->idx;
     D_8028DB68 = D_80369DAB;
-    D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].tex;
+    D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].img->idx;
     D_8028DB7C = D_8028AB08->mask[D_8028DB68];
     D_8028DB08 = BrImgsDecal[D_8028DB68];
     BrPaintDecalCommit();

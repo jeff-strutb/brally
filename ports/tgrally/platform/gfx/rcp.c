@@ -8,14 +8,15 @@
  * clip-space vertices.  The pixel half keeps the other modes, the combiner,
  * the colour registers and the eight tiles a primitive's texels come from.
  *
- * A texture is the game's own image, decoded where it lies: a command binds
- * an image to one of eight slots with its format, row length, palette, wrap
- * and the window of it that is read (bind_texture), and the decoded texture is
- * kept by that description and the bytes it covers.
+ * A texture is a native image (tgr_image.h, converted when the pack was built): a
+ * command binds one to one of eight slots with its wrap and the window of it that is
+ * read (bind_texture), and the renderer's texture is kept by that description and
+ * the image's and palette's change counts.
  *
  * The game's models (the cartridge's F3DEX words and big-endian vertices) are
- * read into native commands and vertices when the game loads them (gx_mesh_*);
- * the texture loads in them are folded into binds as they are read. */
+ * read into native commands and vertices when the builder converts them (gx_mesh_*);
+ * the texture and palette loads in them are folded into binds as they are read, and
+ * the texels and palettes they name become native images and palettes. */
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -241,25 +242,20 @@ static void rgba32f(uint32_t c, float out[4])
 }
 
 /* ---- textures: the game's images, as the commands bind them -------------------------- *
- * A texture is bound to one of eight slots (GX_BIND, GX_BIND_WRAP, GX_WINDOW): the
- * image's first texel and bytes a row, its format and texel size, the palette it
- * brings or the palette bank it names, how it wraps, and the window of it that is
- * read.  It is decoded where it lies, to RGBA, and the decoded texture is kept by
- * that description and a hash of the bytes it was decoded from (an image may
- * change). */
+ * A texture is bound to one of eight slots (GX_BIND, GX_BIND_WRAP, GX_WINDOW): a
+ * native image and where in it the window's first texel is, the palette bank it
+ * names, how it wraps, and the window of it that is read.  The renderer's texture
+ * is made from it (RGBA8, through the palette for a colour-indexed one) and kept by
+ * that description and the change counts of the image and palette. */
 typedef struct {
-    const uint8_t *img;       /* the first texel of the part of the image used */
-    const uint8_t *pal;       /* its own palette (NULL: the banks') */
-    int fmt, siz, pitch;      /* format, texel size (0 4-bit .. 3 32-bit), bytes a row */
-    int swapped;              /* the odd rows' 4-byte halves are exchanged in the image */
+    const TgrImage *img;      /* the image (NULL: none: a clear texture) */
+    int ox, oy;               /* its first texel's column and row in the image */
     int palno;                /* a 4-bit image's palette bank */
     int cms, cmt, masks, maskt, shifts, shiftt;
     int s0, t0, w, h;         /* the window: origin in quarter texels, size in texels */
-    int hashed, hash_w, hash_h;
-    uint64_t hash;            /* the bytes it covers at that size (texture_key) */
 } Slot;
 static Slot s_slot[8];
-static uint16_t s_bank[256];  /* the palette banks: RGBA16 entries */
+static uint32_t s_bank[256];  /* the palette banks: RGBA8 entries */
 static uint64_t s_bank_hash[16];
 
 static uint64_t fnv(const uint8_t *p, size_t n, uint64_t h)
@@ -270,86 +266,23 @@ static uint64_t fnv(const uint8_t *p, size_t n, uint64_t h)
     return h;
 }
 
-static void palette_banks(int first, int n, const uint8_t *p)
+static void palette_banks(int first, int n, const TgrPalette *p)
 {
-    int i, b;
-    for (i = 0; i < n && first + i < 256; i++)
-        s_bank[first + i] = be16(p + i * 2);
-    for (b = first >> 4; b <= (first + n - 1) >> 4 && b < 16; b++)
-        s_bank_hash[b] = fnv((const uint8_t *)&s_bank[b * 16], 32, 14695981039346656037ull);
-}
-
-static int slot_ci(const Slot *s)
-{
-    return s->fmt == 2 || (s->fmt == 0 && s->siz < 2);      /* (RGBA 4 and 8-bit are unused: read as colour-indexed) */
-}
-
-static int row_bytes(const Slot *s, int w)
-{
-    int n = s->siz == 0 ? (w + 1) / 2 : w << (s->siz - 1);
-    return s->swapped ? (n + 7) & ~7 : n;                  /* a swapped row's halves reach the 8-byte unit's end */
-}
-
-/* a texel of the slot at (x, y) in its window's image, as RGBA8 */
-static void texel(const Slot *s, int x, int y, uint8_t out[4])
-{
-    const uint8_t *row = s->img + (size_t)y * s->pitch;
-    int xr = (s->swapped && (y & 1)) ? 4 : 0, v, o;
-    switch (s->siz) {
-    case 0: v = row[(x >> 1) ^ xr]; v = (x & 1) ? v & 0xF : v >> 4; break;
-    case 1: v = row[x ^ xr]; break;
-    case 2: o = (x * 2) ^ xr; v = row[o] << 8 | row[o + 1]; break;
-    default:                                       /* 32-bit: the bytes as they lie */
-        out[0] = row[x * 4];
-        out[1] = row[x * 4 + 1];
-        out[2] = row[x * 4 + 2];
-        out[3] = row[x * 4 + 3];
+    int i, b, changed = 0;
+    if (!p)
         return;
-    }
-    if (slot_ci(s)) {
-        int idx = s->pal ? v : s->siz == 0 ? (s->palno << 4) | v : v;
-        uint16_t c = s->pal ? be16(s->pal + idx * 2) : s_bank[idx];
-        if ((s_omh >> 14 & 3) == 3) {        /* IA16 palette */
-            out[0] = out[1] = out[2] = (uint8_t)(c >> 8);
-            out[3] = (uint8_t)c;
-        } else {
-            out[0] = (uint8_t)(((c >> 11) & 31) * 255 / 31);
-            out[1] = (uint8_t)(((c >> 6) & 31) * 255 / 31);
-            out[2] = (uint8_t)(((c >> 1) & 31) * 255 / 31);
-            out[3] = (c & 1) ? 255 : 0;
+    for (i = 0; i < n && i < p->n && first + i < 256; i++)
+        if (s_bank[first + i] != p->c[i]) {
+            s_bank[first + i] = p->c[i];
+            changed = 1;
         }
+    if (!changed)
         return;
-    }
-    switch (s->fmt << 4 | s->siz) {
-    case 0x02:                                     /* RGBA16 */
-        out[0] = (uint8_t)(((v >> 11) & 31) * 255 / 31);
-        out[1] = (uint8_t)(((v >> 6) & 31) * 255 / 31);
-        out[2] = (uint8_t)(((v >> 1) & 31) * 255 / 31);
-        out[3] = (v & 1) ? 255 : 0;
-        break;
-    case 0x30:                                     /* IA4 */
-        out[0] = out[1] = out[2] = (uint8_t)((v >> 1) * 255 / 7);
-        out[3] = (v & 1) ? 255 : 0;
-        break;
-    case 0x31:                                     /* IA8 */
-        out[0] = out[1] = out[2] = (uint8_t)((v >> 4) * 17);
-        out[3] = (uint8_t)((v & 15) * 17);
-        break;
-    case 0x32:                                     /* IA16 */
-        out[0] = out[1] = out[2] = (uint8_t)(v >> 8);
-        out[3] = (uint8_t)v;
-        break;
-    case 0x40:                                     /* I4 */
-        out[0] = out[1] = out[2] = out[3] = (uint8_t)(v * 17);
-        break;
-    case 0x41:                                     /* I8 */
-    default:
-        out[0] = out[1] = out[2] = out[3] = (uint8_t)v;
-        break;
-    }
+    for (b = first >> 4; b <= (first + n - 1) >> 4 && b < 16; b++)
+        s_bank_hash[b] = fnv((const uint8_t *)&s_bank[b * 16], 64, 14695981039346656037ull);
 }
 
-/* ---- decoded textures, kept by what they were decoded from ------------------------------ */
+/* ---- the renderer's textures, kept by what they were made from ------------------------- */
 #define TEXCACHE 1024                                 /* a power of two */
 #define TEXPROBE 8
 static struct { uint64_t key; int tex, w, h; uint32_t used; } s_cache[TEXCACHE];
@@ -357,7 +290,7 @@ static uint32_t s_cache_clock;
 static uint64_t s_cur_key;                            /* the last texture looked up (TGR_WORLDDUMP) */
 static FILE *s_wdump;                                 /* TGR_WORLDDUMP: the world geometry, for tools */
 
-/* the size a slot's texture is decoded at: its window, cut to the wrap mask's period */
+/* the size a slot's texture is made at: its window, cut to the wrap mask's period */
 static void tile_dims(int t, int *w, int *h)
 {
     const Slot *s = &s_slot[t];
@@ -378,52 +311,83 @@ static void tile_dims(int t, int *w, int *h)
     *h = hh;
 }
 
-/* what a slot's texture is decoded from: the image's format and layout, the
- * bytes of the w by h texels (hashed once for as long as the binding stands),
- * and the palette */
-static uint64_t texture_key(Slot *s, int w, int h)
+/* what a slot's texture is made from: the image and its change count, the part of it,
+ * the palette's (its own, or the banks' it reads) */
+static uint64_t texture_key(const Slot *s, int w, int h)
 {
     uint64_t key = 14695981039346656037ull;
-    int d[9] = { s->fmt, s->siz, s->pitch, s->swapped, w, h, s->img != NULL, s->pal != NULL, 0 };
-    int ci = slot_ci(s), b;
-    if (ci)
-        d[8] = (s->pal || s->siz != 0) ? 0 : s->palno;
-    key = fnv((const uint8_t *)d, sizeof d, key);
-    if (ci) {
-        int lut = s_omh >> 14 & 3;
-        key = fnv((const uint8_t *)&lut, sizeof lut, key);
+    const TgrImage *im = s->img;
+    struct { const void *img, *pal; uint32_t igen, pgen; int ox, oy, w, h, palno; } d;
+    memset(&d, 0, sizeof d);
+    d.img = im;
+    d.ox = s->ox;
+    d.oy = s->oy;
+    d.w = w;
+    d.h = h;
+    if (im) {
+        d.igen = im->gen;
+        if (im->indexed) {
+            d.pal = im->pal;
+            if (im->pal)
+                d.pgen = im->pal->gen;
+            else if (im->ci4)
+                d.palno = s->palno;
+        }
     }
-    if (!s->hashed || s->hash_w != w || s->hash_h != h) {
-        uint64_t hh = 14695981039346656037ull;
-        int y, rb = row_bytes(s, w);
-        if (s->img)
-            for (y = 0; y < h; y++)
-                hh = fnv(s->img + (size_t)y * s->pitch, (size_t)rb, hh);
-        if (ci && s->pal)
-            hh = fnv(s->pal, s->siz == 0 ? 32 : 512, hh);
-        s->hash = hh;
-        s->hashed = 1;
-        s->hash_w = w;
-        s->hash_h = h;
-    }
-    key = fnv((const uint8_t *)&s->hash, sizeof s->hash, key);
-    if (ci && !s->pal) {                              /* the banks it reads */
-        if (s->siz == 0)
-            key = fnv((const uint8_t *)&s_bank_hash[s->palno], 8, key);
-        else
+    key = fnv((const uint8_t *)&d, sizeof d, key);
+    if (im && im->indexed && !im->pal) {              /* the banks it reads */
+        if (im->ci4)
+            key = fnv((const uint8_t *)&s_bank_hash[s->palno & 15], 8, key);
+        else {
+            int b;
             for (b = 0; b < 16; b++)
                 key = fnv((const uint8_t *)&s_bank_hash[b], 8, key);
+        }
     }
     return key;
+}
+
+/* the w by h pixels of a slot's image from its window's first texel, as RGBA8: a texel
+ * outside the image is its nearest edge's */
+static void expand(const Slot *s, int w, int h, uint32_t *out)
+{
+    const TgrImage *im = s->img;
+    int x, y;
+    if (!im) {
+        memset(out, 0, (size_t)w * h * 4);
+        return;
+    }
+    for (y = 0; y < h; y++) {
+        int sy = s->oy + y;
+        const uint8_t *ri;
+        const uint32_t *rc;
+        if (sy >= im->h)
+            sy = im->h - 1;
+        ri = im->idx ? im->idx + (size_t)sy * im->w : NULL;
+        rc = im->rgba ? im->rgba + (size_t)sy * im->w : NULL;
+        for (x = 0; x < w; x++) {
+            int sx = s->ox + x;
+            if (sx >= im->w)
+                sx = im->w - 1;
+            if (rc) {
+                out[y * w + x] = rc[sx];
+            } else if (im->pal) {
+                out[y * w + x] = ri[sx] < im->pal->n ? im->pal->c[ri[sx]] : 0;
+            } else {                                  /* the banks' */
+                int e = im->ci4 ? (s->palno & 15) << 4 | (ri[sx] & 15) : ri[sx];
+                out[y * w + x] = s_bank[e];
+            }
+        }
+    }
 }
 
 static int tile_texture(int t, int *pw, int *ph)
 {
     Slot *s = &s_slot[t];
-    int w, h, x, y, i, slot, oldest_i = 0;
+    int w, h, i, slot, oldest_i = 0;
     uint32_t oldest = 0xFFFFFFFFu;
     uint64_t key;
-    uint8_t *rgba;
+    uint32_t *rgba;
     tile_dims(t, &w, &h);
     key = texture_key(s, w, h);
     slot = (int)(key & (TEXCACHE - 1));
@@ -445,13 +409,10 @@ static int tile_texture(int t, int *pw, int *ph)
         }
     }
     slot = oldest_i;
-    rgba = (uint8_t *)calloc((size_t)w * h, 4);       /* (no image bound: clear) */
-    if (s->img)
-        for (y = 0; y < h; y++)
-            for (x = 0; x < w; x++)
-                texel(s, x, y, rgba + (y * w + x) * 4);
+    rgba = (uint32_t *)malloc((size_t)w * h * 4);
+    expand(s, w, h, rgba);
     s_cur_key = key;
-    if (s_wdump) {                                    /* 'X' key w h rgba: each texture once per decode */
+    if (s_wdump) {                                    /* 'X' key w h rgba: each texture once per build */
         int32_t wh[2] = { w, h };
         fputc('X', s_wdump);
         fwrite(&key, 8, 1, s_wdump);
@@ -460,17 +421,17 @@ static int tile_texture(int t, int *pw, int *ph)
     }
     if (s_cache[slot].tex)
         rdr_texture_free(s_cache[slot].tex);
-    s_cache[slot].tex = rdr_texture(rgba, w, h);
+    s_cache[slot].tex = rdr_texture((const uint8_t *)rgba, w, h);
     if (s_texdump) {
         static int n;
         char path[512];
         int brr_png_write(const char *path, const uint8_t *px, int w, int h, int stride, int order);
         int za = 0, q;
         for (q = 0; q < w * h; q++)
-            za += rgba[q * 4 + 3] == 0;
-        snprintf(path, sizeof path, "%s/tex%04d_h%d_f%d_s%d_%dx%d_a0-%d_pal%d.png", s_texdump, n++, s_cache[slot].tex, s->fmt,
-                 s->siz, w, h, za, s->palno);
-        brr_png_write(path, rgba, w, h, w * 4, 0);
+            za += ((const uint8_t *)rgba)[q * 4 + 3] == 0;
+        snprintf(path, sizeof path, "%s/tex%04d_h%d_%s_%dx%d_a0-%d_pal%d.png", s_texdump, n++, s_cache[slot].tex,
+                 s->img && s->img->indexed ? "ci" : "rgba", w, h, za, s->palno);
+        brr_png_write(path, (const uint8_t *)rgba, w, h, w * 4, 0);
     }
     s_cache[slot].key = key;
     s_cache[slot].w = w;
@@ -486,23 +447,20 @@ static int tile_texture(int t, int *pw, int *ph)
 static void bind_texture(const Gfx *c)
 {
     Slot *s = &s_slot[c->x & 7];
-    s->fmt = c->y;
-    s->siz = c->z & 3;
-    s->pitch = (int)c->a;
-    s->swapped = c->b & 1;
     if (c->p) {
-        s->img = (const uint8_t *)c->p;
-        s->pal = NULL;
+        s->img = (const TgrImage *)c->p;
+        s->ox = (int)(c->a & 0xFFFF);
+        s->oy = (int)(c->a >> 16);
     } else if (c->b & 2) {                            /* the image of another slot (and its window) */
         const Slot *o = &s_slot[(c->b >> 8) & 7];
         s->img = o->img;
-        s->pal = o->pal;
+        s->ox = o->ox;
+        s->oy = o->oy;
         s->s0 = o->s0;
         s->t0 = o->t0;
         s->w = o->w;
         s->h = o->h;
     }
-    s->hashed = 0;
 }
 
 static void bind_wrap(const Gfx *c)
@@ -515,9 +473,6 @@ static void bind_wrap(const Gfx *c)
     s->shifts = (c->a >> 16) & 0xFF;
     s->shiftt = (c->a >> 24) & 0xFF;
     s->palno = (int)c->b & 15;
-    if (c->p)
-        s->pal = (const uint8_t *)c->p;
-    s->hashed = 0;
 }
 
 static void bind_window(const Gfx *c)
@@ -938,8 +893,8 @@ static void rect_tex(int tile, uint32_t ul, uint32_t lr, uint32_t st0, uint32_t 
     frame_open();
     state(&st, tile);
     if (s_log)
-        fprintf(stderr, "texrect cyc %d omh %08X oml %08X cc %06X %08X slot%d fmt %d siz %d pitch %d mask %d/%d blend %d ac %d tex %d %dx%d\n",
-                cyc, s_omh, s_oml, s_cc0, s_cc1, tile, s_slot[tile].fmt, s_slot[tile].siz, s_slot[tile].pitch,
+        fprintf(stderr, "texrect cyc %d omh %08X oml %08X cc %06X %08X slot%d img %p mask %d/%d blend %d ac %d tex %d %dx%d\n",
+                cyc, s_omh, s_oml, s_cc0, s_cc1, tile, (const void *)s_slot[tile].img,
                 s_slot[tile].masks, s_slot[tile].maskt, st.blend_mode, st.alpha_compare,
                 st.tile[0].tex, st.tile[0].w, st.tile[0].h);
     if (cyc == 2) {                                   /* copy mode: inclusive, 4 texels a step */
@@ -1191,39 +1146,49 @@ static void fold_add_load(Fold *f, const FoldLoad *nl)
     f->load[f->nload++] = *nl;
 }
 
-/* the bind of tile t: the image its store span was loaded from */
+/* the bind of tile t: the image its store span was loaded from, converted: the
+ * texels from where the tile starts to the end of what was loaded, as many to a row as
+ * the tile's rows are long (the window the lists then name reads from them) */
 static void fold_bind(Fold *f, int t)
 {
     int tmem = f->tile[t].tmem, pitch = f->tile[t].line * 8, swapped = 0, flags = 0, i;
+    int siz = f->tile[t].siz, fmt = f->tile[t].fmt, bpp = 4 << siz, rows = 1, rowbytes = 0;
     const uint8_t *img = NULL;
+    TgrImage *native = NULL;
     Gfx *g;
     for (i = f->nload - 1; i >= 0 && !img; i--) {
         const FoldLoad *l = &f->load[i];
-        int off = tmem - l->tmem, bpp = l->siz == 0 ? 4 : 4 << l->siz;
+        int off = tmem - l->tmem, lbpp = l->siz == 0 ? 4 : 4 << l->siz;
         if (off < 0 || off >= l->words)
             continue;
         if (l->kind == LD_BLOCK) {
             /* a block is laid as the image is: rows of the tile's length.  The block
                step says whether the load exchanges the odd rows' halves (a tile reads
                them exchanged): with none, the image is stored that way */
-            img = l->img + (size_t)(l->ult * l->img_w + l->uls) * bpp / 8 + (size_t)off * 8;
+            int left = (l->words - off) * 8;
+            img = l->img + (size_t)(l->ult * l->img_w + l->uls) * lbpp / 8 + (size_t)off * 8;
             swapped = l->dxt == 0;
+            if (pitch <= 0)
+                pitch = left;
+            rowbytes = left < pitch ? left : pitch;
+            rows = (left + pitch - 1) / pitch;
         } else if (l->line > 0) {
             int row = off / l->line, unit = off % l->line;
-            img = l->img + ((size_t)(l->y0 + row) * l->img_w + l->x0) * bpp / 8 + (size_t)unit * 8;
-            pitch = l->img_w * bpp / 8;
+            img = l->img + ((size_t)(l->y0 + row) * l->img_w + l->x0) * lbpp / 8 + (size_t)unit * 8;
+            pitch = l->img_w * lbpp / 8;
+            rowbytes = (l->line - unit) * 8;
+            rows = l->words / l->line - row;
         }
     }
     if (!img && tmem == 0 && t != 0)                  /* what the game loaded for tile 0 */
         flags = 2;
+    if (img && rows > 0 && rowbytes > 0)
+        native = tgr_image_n64(fmt, siz, rowbytes * 8 / bpp, rows, pitch, swapped, img, NULL);
     g = fold_emit(f);
     g->op = GX_BIND;
     g->x = (uint8_t)t;
-    g->y = (uint8_t)f->tile[t].fmt;
-    g->z = (uint8_t)f->tile[t].siz;
-    g->a = (uint32_t)pitch;
-    g->b = (uint32_t)(swapped | flags);
-    g->p = img;
+    g->b = (uint32_t)flags;
+    g->p = native;
     g = fold_emit(f);
     g->op = GX_BIND_WRAP;
     g->x = (uint8_t)t;
@@ -1366,6 +1331,7 @@ void gx_mesh_begin(const void *lo, const void *hi)
     int i, j;
     if (!tgr_converting)
         tgr_gfx_lock();
+    tgr_image_scope();                                /* (what is converted is shared within a file only) */
     s_lo = (const uint8_t *)lo;
     s_hi = (const uint8_t *)hi;
     s_batch++;
@@ -1824,7 +1790,7 @@ static void fold_cmd(Fold *f, int op, uint32_t w0, uint32_t w1)
             g->op = GX_PALETTE;
             g->x = (uint8_t)first;
             g->y = (uint8_t)(n > 256 - first ? 255 - first : n - 1);
-            g->p = f->timg.img;
+            g->p = tgr_palette_n64(f->timg.img, n);
         }
         break;
     }
@@ -1981,7 +1947,7 @@ static void run(const Gfx *g)
         case GX_BIND: bind_texture(c); break;
         case GX_BIND_WRAP: bind_wrap(c); break;
         case GX_WINDOW: bind_window(c); break;
-        case GX_PALETTE: palette_banks(c->x, c->y + 1, (const uint8_t *)c->p); break;
+        case GX_PALETTE: palette_banks(c->x, c->y + 1, (const TgrPalette *)c->p); break;
         case GX_FILLRECT: rect_fill(c->a, c->b); break;
         case GX_FILLCOLOR: s_fill = c->a; break;
         case GX_FOGCOLOR: rgba32f(c->a, s_fogc); break;
@@ -2040,8 +2006,6 @@ void tgr_rcp_task(const void *dl)
             return;
     }
     s_mvn = 0;                                        /* each frame starts the matrix stack empty */
-    for (i = 0; i < 8; i++)
-        s_slot[i].hashed = 0;                         /* the images may have changed since */
     run((const Gfx *)dl);
     if (s_frame_open) {
         frame_end();

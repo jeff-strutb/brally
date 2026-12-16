@@ -1,6 +1,7 @@
 /* ifacemem.c -- the interface memory pool: a bump allocator for front-end graphics and buffers
  */
 #include "tgr/common.h"
+#include "tgr/textures.h"
 #include "tgr/load.h"
 #include "tgr/image.h"
 
@@ -59,14 +60,13 @@ void *BrIfaceMemAlloc(int size)
   return p;
 }
 
-/* WHAT IT DOES: Give an interface image its pixels: the file's decompressed
- * copy in the pack (the builder unpacked it once). */
+/* WHAT IT DOES: Give an interface image its pixels.  They are the pack's: the
+ * builder converted the ROM image once (tgr_conv_textures, startup/textures.c),
+ * so there is nothing to load; the name is the original's. */
 /* @implements 0x80242B10 tgr BrAllocPaintShopGfxMem */
 void BrAllocPaintShopGfxMem(BrImage *img)
 {
-  int size;
-
-  img->data = BrFrontFile(img->rom, &size);
+  BrTex();                      /* the pictures' pixels are the pack's */
 }
 
 /* WHAT IT DOES: Set aside memory for the paint shop: its two car-texture
@@ -91,7 +91,7 @@ void BrDecalMemInit(void)
 #if !TGR_REGION_JPN
   tgr_print("\nAllocating %d bytes for decal buffer...\n\n",0x800);
 #endif
-  D_8028DB80 = BrIfaceMemAlloc(0x800);
+  D_8028DB80 = BrIfaceMemAlloc(0x1100);
   BrAllocPaintShopGfxMem(&BrImg_D0B0);
   BrAllocPaintShopGfxMem(&BrImg_D0E0);
 }

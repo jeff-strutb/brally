@@ -5,6 +5,7 @@
 #ifndef TGR_ROMIMAGE_H
 #define TGR_ROMIMAGE_H
 #include "tgr/load.h"
+#include "tgr_image.h"
 
 typedef struct BrRomImage {
     BrRomFile file;             /* its ROM range and where it was loaded */
@@ -12,6 +13,8 @@ typedef struct BrRomImage {
     unsigned short h;
     unsigned char fmt;          /* G_IM_FMT_*; 2 = colour-indexed */
     unsigned char siz;          /* 0 4-bit, 1 8-bit, 2 16-bit */
+    const TgrImage *tex;        /* its pixels as the host draws them (converted once by the builder: textures.h);
+                                 * a colour-indexed one's palette is the banks' */
 } BrRomImage;
 
 /* draw a picture w by h at (x, y): tinted from the (pr, pg, pb, pa) at the top to the (er, eg, eb, ea) at the bottom, by mode */

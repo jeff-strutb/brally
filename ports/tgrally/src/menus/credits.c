@@ -4,6 +4,7 @@
 #include "tgr/load.h"
 #include "tgr/mixer.h"
 #include "tgr/gbi.h"
+#include "tgr/textures.h"
 #include "tgr/model.h"
 #include "tgr/pad.h"
 
@@ -192,8 +193,7 @@ void BrIntroScreen(void)
 #else
     D_80315E88 = BrModelLoad(NULL, D_001DCD70);
     D_80315E84 = BrModelLoad(NULL, D_001DBA40);
-    BrRomFileUnpack(&BrRomImgJpnTitle.file, BrIfaceMemAlloc);
-    /* (the title's palette, D_80315E8C, is in the initialised objects: the builder read it) */
+    /* (the title picture and its palette are the pack's: BrRomImgJpnTitle.tex, BrTex()->jpTitle) */
 #endif
     D_80315EA4 = BrFrontFile(D_001B5440, &D_80315EA0);      /* (0x100 zeros follow each) */
     D_80315EAC = BrFrontFile(D_001B93C0, &D_80315EA8);
@@ -432,7 +432,7 @@ void BrIntroScreen(void)
 #define INTRO_END 16.8f
   if (D_80315E9C > 8.5f) {
     gDPPipeSync(D_8028A858++);
-    gxPalette(D_8028A858++, 0, 256, D_80315E8C);
+    gxPalette(D_8028A858++, 0, 256, BrTex()->jpTitle);
     gDPPipeSync(D_8028A858++);
     BrRomImageDraw(&BrRomImgJpnTitle, 60, 36, 200, 150, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0);
     if (D_80315E9C - 8.5f < 1.0f) {

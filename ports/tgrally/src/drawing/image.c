@@ -1,6 +1,7 @@
 /* image.c -- drawing 2D images (the front end's pictures) in horizontal strips
  */
 #include "tgr/common.h"
+#include "tgr/textures.h"
 #include "tgr/gbi.h"
 #include "tgr/pad.h"
 
@@ -39,9 +40,8 @@ void BrImageDrawPart(BrImage *img, int s, int t, int sw, int th, int x, int y, i
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   gDPSetCombine(D_8028A858++, 0xffffff, 0xfffdf2f9);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, 0x504240);
-  /* the 4-bit image's rows are img->w / 2 bytes; the part starts at byte s / 2 of row t */
-  gxBindTexture(D_8028A858++, 0, img->data + t * (img->w >> 1) + (s >> 1), G_IM_FMT_I, 0,
-                img->w >> 1, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, 0, 0, 0, 0, s << 2, t << 2,
+  /* the part starts at column s (an even one) of row t */
+  gxBindTexture(D_8028A858++, 0, img->tex, s & ~1, t, 0, GX_TX_CLAMP, GX_TX_CLAMP, 0, 0, 0, 0, s << 2, t << 2,
                 lrs - s + 1, lrt - t + 1);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
@@ -76,23 +76,14 @@ void BrImageDraw(BrImage *img, void *tlut)
 void BrImageDraw(BrImage *img)
 #endif
 {
-  unsigned int total;
-  unsigned int strip;
   int n;
   int step;
   int i;
 
-  if (img->siz == 4) {
-    total = img->w * img->h >> 1;
-    strip = img->w * img->stripH >> 1;
-  } else {
-    total = img->w * img->h * (img->siz >> 3);
-    strip = img->w * img->stripH * (img->siz >> 3);
-  }
   n = img->h / img->stripH;
   step = img->drawH / n;
   for (i = 1; i <= n; i++) {
-    BrImageStrip(img, img->data + total - strip * i, STRIP_TLUT(tlut) img->w, img->stripH, img->x,
+    BrImageStrip(img, img->h - img->stripH * i, STRIP_TLUT(tlut) img->w, img->stripH, img->x,
                  img->y + step * (i - 1), img->drawW, step, 0, 0, 0);
   }
 }
@@ -101,23 +92,14 @@ void BrImageDraw(BrImage *img)
 /* @implements 0x80245604 tgr BrImageDrawAt */
 void BrImageDrawAt(BrImage *img, int x, int y)
 {
-  unsigned int total;
-  unsigned int strip;
   int n;
   int step;
   int i;
 
-  if (img->siz == 4) {
-    total = img->w * img->h >> 1;
-    strip = img->w * img->stripH >> 1;
-  } else {
-    total = img->w * img->h * (img->siz >> 3);
-    strip = img->w * img->stripH * (img->siz >> 3);
-  }
   n = img->h / img->stripH;
   step = img->drawH / n;
   for (i = 1; i <= n; i++) {
-    BrImageStrip(img, img->data + total - strip * i, STRIP_TLUT(0) img->w, img->stripH, x, y + step * (i - 1),
+    BrImageStrip(img, img->h - img->stripH * i, STRIP_TLUT(0) img->w, img->stripH, x, y + step * (i - 1),
                  img->drawW, step, 0, 0, 0);
   }
 }
@@ -127,23 +109,14 @@ void BrImageDrawAt(BrImage *img, int x, int y)
 /* @implements 0x80245798 tgr BrImageDrawTinted */
 void BrImageDrawTinted(BrImage *img, unsigned char r, unsigned char g, unsigned char b)
 {
-  unsigned int total;
-  unsigned int strip;
   int n;
   int step;
   int i;
 
-  if (img->siz == 4) {
-    total = img->w * img->h >> 1;
-    strip = img->w * img->stripH >> 1;
-  } else {
-    total = img->w * img->h * (img->siz >> 3);
-    strip = img->w * img->stripH * (img->siz >> 3);
-  }
   n = img->h / img->stripH;
   step = img->drawH / n;
   for (i = 1; i <= n; i++) {
-    BrImageStrip(img, img->data + total - strip * i, STRIP_TLUT(0) img->w, img->stripH, img->x,
+    BrImageStrip(img, img->h - img->stripH * i, STRIP_TLUT(0) img->w, img->stripH, img->x,
                  img->y + step * (i - 1), img->drawW, step, r, g, b);
   }
 }
@@ -155,22 +128,13 @@ void BrImageDrawRect(BrImage *img, int x, int y, int w, int h, unsigned char r, 
                      unsigned char b)
 {
   int step;
-  unsigned int total;
-  unsigned int strip;
   int n;
   int i;
 
-  if (img->siz == 4) {
-    total = img->w * img->h >> 1;
-    strip = img->w * img->stripH >> 1;
-  } else {
-    total = img->w * img->h * (img->siz >> 3);
-    strip = img->w * img->stripH * (img->siz >> 3);
-  }
   n = img->h / img->stripH;
   step = h / n;
   for (i = 1; i <= n; i++) {
-    BrImageStrip(img, img->data + total - strip * i, STRIP_TLUT(0) img->w, img->stripH, x, y + step * (i - 1),
+    BrImageStrip(img, img->h - img->stripH * i, STRIP_TLUT(0) img->w, img->stripH, x, y + step * (i - 1),
                  w, step, r, g, b);
   }
 }
@@ -184,10 +148,10 @@ void BrImageDrawRect(BrImage *img, int x, int y, int w, int h, unsigned char r, 
  * The rows are padded to 8 bytes, as the image holds them. */
 /* @implements 0x80245B00 tgr BrImageStrip */
 #if TGR_REGION_EUR || TGR_REGION_JPN
-void BrImageStrip(BrImage *img, unsigned char *data, void *tlut, int w, int h, int x, int y, int dw,
+void BrImageStrip(BrImage *img, int row, void *tlut, int w, int h, int x, int y, int dw,
                   int dh, unsigned char r, unsigned char g, unsigned char b)
 #else
-void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y, int dw, int dh,
+void BrImageStrip(BrImage *img, int row, int w, int h, int x, int y, int dw, int dh,
                   unsigned char r, unsigned char g, unsigned char b)
 #endif
 {
@@ -196,11 +160,11 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
   int maskS;
   int maskT;
   int flip;
-  int fmt;
-  int siz;
-  int pitch;
-  void *palette = NULL;
+#if TGR_REGION_EUR || TGR_REGION_JPN
+  int ci = 0;
+#endif
 
+  BrTex();                      /* the pictures' pixels are the pack's */
   flip = 0;
   if (dw < 0) {
     dw = -dw;
@@ -216,13 +180,11 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
   case 4:
 #if TGR_REGION_EUR || TGR_REGION_JPN
     if (tlut != 0) {
-      fmt = G_IM_FMT_CI;
-      palette = tlut;                 /* the 4-bit image's 16 colours (RGBA16) */
+      ci = 1;                         /* the 4-bit image's 16 colours (its palette) */
       gDPSetCombine(D_8028A858++, 0xffffff, 0xfffcf279);
       gDPSetRenderMode(D_8028A858++, 0x0f0a4000, 0);
     } else {
 #endif
-    fmt = G_IM_FMT_I;
     if (img == &BrImg_CB40) {
       gDPSetCombine(D_8028A858++, 0x309861, 0x5532ff7f);
       gDPSetRenderMode(D_8028A858++, 0x0f0a4000, 0);
@@ -233,36 +195,24 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
 #if TGR_REGION_EUR || TGR_REGION_JPN
     }
 #endif
-    siz = G_IM_SIZ_4b;
-    pitch = (((w >> 1) + 7) >> 3) * 8;
     break;
   case 8:
-    fmt = G_IM_FMT_IA;
     if (img->kind == 'c') {
       gDPSetCombine(D_8028A858++, 0x11fe23, 0xfffff3f9);
     } else {
       gDPSetCombine(D_8028A858++, 0xffffff, 0xfffcf279);
     }
     gDPSetRenderMode(D_8028A858++, 0x00504240, 0);
-    siz = G_IM_SIZ_8b;
-    pitch = ((w * 1 + 7) >> 3) * 8;
     break;
   case 16:
-    if (img == &BrImg_CB70) {
-      fmt = G_IM_FMT_IA;
-    } else {
-      fmt = G_IM_FMT_RGBA;
-    }
     gDPSetCombine(D_8028A858++, 0xffffff, 0xfffcf279);
     gDPSetRenderMode(D_8028A858++, 0x00504240, 0);
-    siz = G_IM_SIZ_16b;
-    pitch = ((w * 2 + 7) >> 3) * 8;
     break;
   }
-  gxBindTexture(D_8028A858++, 0, data, fmt, siz, pitch, 0, palette, 0, GX_TX_WRAP, GX_TX_WRAP, bitsS, bitsT, 0, 0,
+  gxBindTexture(D_8028A858++, 0, img->tex, 0, row, 0, GX_TX_WRAP, GX_TX_WRAP, bitsS, bitsT, 0, 0,
                 0, 0, w, h);
 #if TGR_REGION_EUR || TGR_REGION_JPN
-  if (fmt == G_IM_FMT_CI) {
+  if (ci) {
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0x8000);
   } else {
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
@@ -430,7 +380,6 @@ extern int D_80271FA8;
 extern short D_802A4BE8;
 extern unsigned char D_8028DB60;
 extern unsigned char D_8028DB64;
-extern unsigned char *D_8028DB80;  /* the transfer buffer */
 extern unsigned char D_8028DBB4;
 
 void BrSfxFadeTo(float level, float seconds);
@@ -453,25 +402,38 @@ void BrPaintDecalCommit(void);
 #define PAD (&D_8036A8E0[port])
 #define PFS (&D_80369EC0[port])
 
-/* The pak keeps a palette as the cartridge always has: its sixteen entries,
- * high byte first. */
-static void pak_pal_pack(unsigned char *out, const unsigned short *pal)
-{
-  int i;
+/* The pak keeps a decal as the cartridge always has: 4-bit texels, two to a
+ * byte (the high nibble first), the odd rows' eight-texel words exchanged;
+ * a palette as its sixteen RGBA5551 entries, high byte first.  Those are the
+ * pak's (a save made on a cartridge reads here), converted as they cross. */
+static unsigned char pak_decal[0x1000];
 
-  for (i = 0; i < 16; i++) {
-    out[2 * i] = (unsigned char)(pal[i] >> 8);
-    out[2 * i + 1] = (unsigned char)pal[i];
+static void pak_decal_pack(const TgrImage *im)
+{
+  int x;
+  int y;
+  int half = im->w >> 1;
+
+  memset(pak_decal, 0, sizeof(pak_decal));
+  for (y = 0; y < im->h; y++) {
+    for (x = 0; x < im->w; x++) {
+      int o = (((y & 1) << 3 ^ x) >> 1) + y * half;
+      int c = im->idx[y * im->w + x] & 0xf;
+
+      if (x & 1) {
+        pak_decal[o] = (unsigned char)((pak_decal[o] & 0xf0) | c);
+      } else {
+        pak_decal[o] = (unsigned char)((pak_decal[o] & 0xf) | (c << 4));
+      }
+    }
   }
 }
 
-static void pak_pal_unpack(unsigned short *pal, const unsigned char *in)
+static int pak_decal_texel(const TgrImage *im, int x, int y)
 {
-  int i;
+  int o = (((y & 1) << 3 ^ x) >> 1) + y * (im->w >> 1);
 
-  for (i = 0; i < 16; i++) {
-    pal[i] = (unsigned short)(in[2 * i] << 8 | in[2 * i + 1]);
-  }
+  return (x & 1) ? pak_decal[o] & 0xf : pak_decal[o] >> 4;
 }
 
 /* WHAT IT DOES: One frame of moving the paint shop's ten decals and its
@@ -502,11 +464,9 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
   extern unsigned char D_80369E62;      /* a frame counter */
   BrPaintPart *part;
   TgrPak *pfs;
-  unsigned char *tex;
   int top;
   unsigned char *mask;
   int stride;
-  int half;
   int ty;
   int row;
   int y;
@@ -514,12 +474,11 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
   int freeBytes;
   int w;
   int h;
-  unsigned short *pal;
+  TgrPalette *pal;
+  TgrImage *img;
   unsigned char palbuf[0x20];   /* the palette as the pak holds it */
   int k;
-  int flip;
   int n;
-  int x2;
   int tx;
   unsigned char pakBits;
   unsigned char name[16] = {
@@ -856,9 +815,10 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
         }
         D_80369E5C = (int)(w * h) >> 1;
         if (op == OP_LOAD) {
-          D_80369E54 = tgr_pak_io(pfs, D_80369E58, 0, D_8028DCC4, D_80369E5C, D_8028DB80);
+          D_80369E54 = tgr_pak_io(pfs, D_80369E58, 0, D_8028DCC4, D_80369E5C, pak_decal);
         } else {
-          D_80369E54 = tgr_pak_io(pfs, D_80369E58, 1, D_8028DCC4, D_80369E5C, m->parts[m->decal[D_80369E61]].tex);
+          pak_decal_pack(m->parts[m->decal[D_80369E61]].img);
+          D_80369E54 = tgr_pak_io(pfs, D_80369E58, 1, D_8028DCC4, D_80369E5C, pak_decal);
         }
         switch (D_80369E54) {
         case 0:
@@ -866,25 +826,18 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
 #if !TGR_REGION_EUR && !TGR_REGION_JPN
             tgr_print("Loading decal %d...\n", D_80369E61);
 #endif
-            tex = m->parts[m->decal[D_80369E61]].tex;
+            img = m->parts[m->decal[D_80369E61]].img;
             mask = m->mask[D_80369E61];
-            if (mask == 0) {
-              memcpy(tex, D_8028DB80, D_80369E5C);
-            } else {
-              /* keep the pixels the mask marks, take the rest from the pak */
-              for (row = 0; row < h; row++) {
-                stride = (int)(w + 7) >> 3;
-                half = (int)w >> 1;
-                flip = (row & 1) << 3;
-                for (col = 0; col < w; col++) {
-                  x2 = ((int)col >> 3) + row * stride;
-                  if ((mask[x2] & (1 << ((col ^ 7) & 7))) == 0) {
-                    k = ((int)(flip ^ col) >> 1) + row * half;
-                    tex[k] = D_8028DB80[k];
-                  }
+            /* keep the pixels the mask marks, take the rest from the pak */
+            for (row = 0; row < h; row++) {
+              stride = (int)(w + 7) >> 3;
+              for (col = 0; col < w; col++) {
+                if (mask == 0 || (mask[((int)col >> 3) + row * stride] & (1 << ((col ^ 7) & 7))) == 0) {
+                  img->idx[row * img->w + col] = (unsigned char)pak_decal_texel(img, col, row);
                 }
               }
             }
+            tgr_image_touch(img);
 #if TGR_REGION_EUR
             {
               /* dump the decal's bytes on the debug output, one a line */
@@ -897,7 +850,7 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
                 tgr_print("# Format SB BitSize 8 Rows 1 Columns 1\n");
               }
               for (i = 0; i < size; i++) {
-                tgr_print("%02x\n", tex[i]);
+                tgr_print("%02x\n", pak_decal[i]);
               }
             }
 #endif
@@ -951,22 +904,22 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
       pfs = PFS;
       D_80369E54 = tgr_pak_io(pfs, D_80369E58, 0, D_8028DCC4, 0x20, palbuf);
       if (D_80369E54 == 0) {
-        pal = m->parts[m->decal[2]].pal;
-        pak_pal_unpack(pal, palbuf);
+        pal = BR_PART_PAL(&m->parts[m->decal[2]]);
+        tgr_palette_from_n64(pal, palbuf, 16);
 #if TGR_REGION_EUR
         {
           /* dump the palette on the debug output, a byte a line */
           int i;
 
           for (i = 0; i < 16; i++) {
-            tgr_print("%02x\n%02x\n", pal[i] >> 8, pal[i] & 0xFF);
+            tgr_print("%02x\n%02x\n", palbuf[2 * i], palbuf[2 * i + 1]);
           }
         }
 #endif
-        m->parts[m->paint[0]].pal[0] = pal[0];
-        m->parts[m->paint[0]].pal[1] = pal[1];
-        m->parts[m->paint[1]].pal[0] = pal[0];
-        m->parts[m->paint[1]].pal[1] = pal[1];
+        tgr_palette_put(BR_PART_PAL(&m->parts[m->paint[0]]), 0, pal->c[0]);
+        tgr_palette_put(BR_PART_PAL(&m->parts[m->paint[0]]), 1, pal->c[1]);
+        tgr_palette_put(BR_PART_PAL(&m->parts[m->paint[1]]), 0, pal->c[0]);
+        tgr_palette_put(BR_PART_PAL(&m->parts[m->paint[1]]), 1, pal->c[1]);
         if (fromMenu == 0) {
           BrPaintPaletteLoad();
           BrPaintDecalCommit();
@@ -977,7 +930,7 @@ int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMe
       tgr_print("Saving color palette...\n");
 #endif
       pfs = PFS;
-      pak_pal_pack(palbuf, m->parts[m->decal[2]].pal);
+      tgr_palette_to_n64(BR_PART_PAL(&m->parts[m->decal[2]]), palbuf, 16);
       D_80369E54 = tgr_pak_io(pfs, D_80369E58, 1, D_8028DCC4, 0x20, palbuf);
     }
     switch (D_80369E54) {

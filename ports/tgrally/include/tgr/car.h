@@ -118,8 +118,8 @@ typedef struct BrSkidPt {
  * textures, palettes and masks the drawer and the paint shop read.  The game
  * installs it into a slot (BrCarModelInstall) without converting anything. */
 typedef struct BrCarModelPart {     /* a texture's load record (0x24 bytes in the file) */
-    unsigned char *tex;         /* 0x00  the texels, as the RSP reads them */
-    unsigned short *pal;        /* 0x04  the palette (RGBA5551, as the RSP reads it) of a 4-bit texture */
+    TgrImage *img;              /* 0x00, 0x04  the texture, converted (BrCarPartImage): its pixels and, for a
+                                 *       4-bit one, its 16-colour palette (img->pal); the paint shop edits them */
     unsigned short w;           /* 0x0C */
     unsigned short h;           /* 0x0E */
     short ult;                  /* 0x10 */
@@ -130,6 +130,12 @@ typedef struct BrCarModelPart {     /* a texture's load record (0x24 bytes in th
                                  *       type 1: a palette texture, 4: 8-bit intensity, else 16-bit RGBA */
 } BrCarModelPart;
 #define BR_PART_TYPE(p)         (((p)->bits >> 24) & 0xF)
+/* a part's own palette (a 4-bit texture's), NULL for none */
+#define BR_PART_PAL(p)          ((p)->img && (p)->img->indexed ? (TgrPalette *)(p)->img->pal : (TgrPalette *)0)
+/* convert mode: the part's image, from its texels and palette in the model's file (the palette
+ * only for a 4-bit texture); extra: 1 for the model's decal 0 and decal 1, whose texels hold
+ * a row more than the part's height (the Controller Pak's decal is w * (h + 1) / 2 bytes) */
+TgrImage *BrCarPartImage(const BrCarModelPart *p, const void *texels, const void *pal, int extra);
 
 #define BR_CARPART_MAX 256
 typedef struct BrCarModel {

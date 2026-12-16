@@ -4,6 +4,7 @@
 #include "tgr/common.h"
 #include "tgr/car.h"
 #include "tgr/gbi.h"
+#include "tgr/textures.h"
 
 /* -- declarations -- */
 /* A particle (0x20 bytes). */
@@ -303,7 +304,7 @@ void BrSkidDraw(void)
 
       gSPMatrix(_g, D_8028A878, 3);
     }
-    gxBindTexture(D_8028A858++, 0, D_802A2978, G_IM_FMT_I, G_IM_SIZ_4b, 16, 0, NULL, 0, GX_TX_WRAP, GX_TX_WRAP, 5, 6, 0, 0,
+    gxBindTexture(D_8028A858++, 0, BrTex()->spark, 0, 0, 0, GX_TX_WRAP, GX_TX_WRAP, 5, 6, 0, 0,
                   2, 2, 32, 64);
     {
       Gfx *_g = D_8028A858++;
@@ -899,7 +900,7 @@ void BrParticleFallDraw(void)
     gSPSetOtherMode(_g, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   }
   gDPSetCombine(D_8028A858++, 0xff97ff, 0xff2dfeff);
-  gxBindTexture(D_8028A858++, 0, &D_802A3790, G_IM_FMT_I, G_IM_SIZ_8b, 64, 0, NULL, 0, GX_TX_WRAP, GX_TX_WRAP, 6, 6, 0, 0,
+  gxBindTexture(D_8028A858++, 0, BrTex()->snow, 0, 0, 0, GX_TX_WRAP, GX_TX_WRAP, 6, 6, 0, 0,
                 0, 0, 64, 64);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
@@ -987,7 +988,7 @@ void BrParticleDraw(void)
   }
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   gDPSetCombine(D_8028A858++, 0xff97ff, 0xff2dfeff);
-  gxBindTexture(D_8028A858++, 0, &D_802A3790, G_IM_FMT_I, G_IM_SIZ_8b, 64, 0, NULL, 0, GX_TX_WRAP, GX_TX_WRAP, 6, 6, 0, 0,
+  gxBindTexture(D_8028A858++, 0, BrTex()->snow, 0, 0, 0, GX_TX_WRAP, GX_TX_WRAP, 6, 6, 0, 0,
                 0, 0, 64, 64);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);

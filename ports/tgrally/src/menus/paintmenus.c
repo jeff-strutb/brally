@@ -172,7 +172,7 @@ void BrPaintClearMenu(void)
     case 3:
       D_8028DB70 = D_8028DB68;
       for (k = 0; k < 10; k++) {
-        D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[k]].tex;
+        D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[k]].img->idx;
         D_8028DB7C = D_8028AB08->mask[k];
         D_8028DB88 = D_8028AB08->parts[D_8028AB08->decal[k]].w;
         D_8028DB8C = D_8028AB08->parts[D_8028AB08->decal[k]].h;
@@ -187,7 +187,7 @@ void BrPaintClearMenu(void)
         }
       }
       D_8028DB68 = D_8028DB70;
-      D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].tex;
+      D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].img->idx;
       D_8028DB7C = D_8028AB08->mask[D_8028DB68];
       D_8028DB88 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].w;
       D_8028DB8C = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].h;

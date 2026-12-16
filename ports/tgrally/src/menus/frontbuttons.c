@@ -153,14 +153,8 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
     D_80316244 = *sel;
     D_80316228 = 4.712389f;
     D_80316224 = 0.0f;
-    BrRomFileUnpack(&BrRomImgBtnA.file, BrIfaceMemAlloc);
-    BrRomFileUnpack(&BrRomImgBtnB.file, BrIfaceMemAlloc);
-    BrRomFileUnpack(&BrRomImgBackground.file, BrIfaceMemAlloc);
     D_80316230 = BrFrontFile(D_001BF480, &D_80316234);      /* (0x100 zeros follow each: a voice reads past its end) */
     D_80316238 = BrFrontFile(D_001BFEC0, &D_8031623C);
-    if (D_80271FB0 != 0) {
-      BrRomFileUnpack(&D_80271FB0->file, BrIfaceMemAlloc);
-    }
     D_80316240 = 0.0f;
     D_80271FD0 = -1;
     D_80271FD4 = 1;

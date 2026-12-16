@@ -95,55 +95,57 @@ extern int jpn_D_8028C844;
 
 BrCarModelSlot BrCarModels[4];          /* each car slot's model: the header of the pack's model for the car it holds */
 
+/* a part's 16-colour palette's first two entries, painted: entry 0 the colour, entry 1
+ * its half-bright shade, each keeping the alpha of palette entry k */
+static void BrPartPaint(BrCarModelPart *p, int k, unsigned int r, unsigned int g, int b)
+{
+  TgrPalette *pal = BR_PART_PAL(p);
+  int a;
+
+  if (pal != 0 && BR_PART_TYPE(p) == 1) {
+    tgr_palette_get5(pal, k, 0, 0, 0, &a);
+    tgr_palette_set5(pal, 0, r, g, b, a);
+    tgr_palette_set5(pal, 1, (r & 0x1e) >> 1, (g & 0x1e) >> 1, (b & 0x1e) >> 1, a);
+  }
+}
+
 /* WHAT IT DOES: Paint a car model in a colour (5 bits a channel): each of
  * the six paint slots names two parts, and every one of those parts with a
  * paletted texture gets its first two palette entries rewritten, entry 0
  * to the colour and entry 1 to its half-bright shade.  Both keep the alpha
  * bit of a palette entry picked by the slot (entry 2k for the slot's first
- * part, 2k + 1 for its second), as the ROM does.  (A palette is texture
- * data, kept as the RSP reads it.) */
+ * part, 2k + 1 for its second), as the ROM does.  (A palette is the part's
+ * native one: tgr_image.h.) */
 /* @implements 0x8021D140 tgr BrEntPaintTexture */
 void BrEntPaintTexture(BrCarModel *m, unsigned int r, unsigned int g, int b)
 {
   int i;
-  BrCarModelPart *p;
-  BrCarModelPart *p2;
-  unsigned char *pal;
 
   for (i = 0; i < 12; i += 2) {
-    p = &m->parts[m->decalPart[i]];
-    pal = (unsigned char *)p->pal;
-    if (pal != 0 && BR_PART_TYPE(p) == 1) {
-      tgr_wr16(pal + 0, (tgr_rd16(pal + 2 * i) & 1) | (r << 11) | (g << 6) | (b << 1));
-      tgr_wr16(pal + 2, (tgr_rd16(pal + 2 * i) & 1) | ((r & 0x1e) << 10) | ((g & 0x1e) << 5) | (b & 0x1e));
-    }
-    p2 = &m->parts[m->decalPart[i + 1]];
-    pal = (unsigned char *)p2->pal;
-    if (pal != 0 && BR_PART_TYPE(p2) == 1) {
-      tgr_wr16(pal + 0, (tgr_rd16(pal + 2 * (i + 1)) & 1) | (r << 11) | (g << 6) | (b << 1));
-      tgr_wr16(pal + 2, (tgr_rd16(pal + 2 * (i + 1)) & 1) | ((r & 0x1e) << 10) | ((g & 0x1e) << 5) | (b & 0x1e));
-    }
+    BrPartPaint(&m->parts[m->decalPart[i]], i, r, g, b);
+    BrPartPaint(&m->parts[m->decalPart[i + 1]], i + 1, r, g, b);
   }
 }
 
 /* WHAT IT DOES: Take a car's body colour from its model: the first
  * palette entry of the paint part (when that part is paletted), widened
- * from RGBA5551 to 8 bits a channel (each 5-bit value shifted up and its
+ * from 5 bits a channel to 8 (each 5-bit value shifted up and its
  * top 3 bits repeated below).  Each channel reads the entry afresh, which
  * puts all three ahead of the stores, as in the ROM. */
 /* @implements 0x8021D2A0 tgr BrCarColourFromModel */
 void BrCarColourFromModel(BrCar *car, BrCarModel *m)
 {
   BrCarModelPart *p = &m->parts[m->decalPart[2]];
-  unsigned char *pal = (unsigned char *)p->pal;
+  TgrPalette *pal = BR_PART_PAL(p);
   int r;
   int g;
   int b;
 
   if (pal != 0 && BR_PART_TYPE(p) == 1) {
-    r = ((tgr_rd16(pal) >> 8) & 0xf8) | ((tgr_rd16(pal) >> 13) & 7);
-    g = ((tgr_rd16(pal) >> 3) & 0xf8) | ((tgr_rd16(pal) >> 8) & 7);
-    b = ((tgr_rd16(pal) << 2) & 0xf8) | ((tgr_rd16(pal) >> 3) & 7);
+    tgr_palette_get5(pal, 0, &r, &g, &b, 0);
+    r = (r << 3) | (r >> 2);
+    g = (g << 3) | (g >> 2);
+    b = (b << 3) | (b >> 2);
     car->colour[2] = b;
     car->colour[1] = g;
     car->colour[0] = r;
@@ -226,6 +228,8 @@ static BrCarModel *BrCarModelConvert(int car)
     p->lrt = (short)tgr_rd16(rec + 0x14);
     p->lrs = (short)tgr_rd16(rec + 0x16);
     p->bits = tgr_rd32(rec + 0x20);
+    p->img = BrCarPartImage(p, BrCarFilePtr(raw, tgr_rd32(rec + 0x00)), BrCarFilePtr(raw, tgr_rd32(rec + 0x04)),
+                            i == m->decal[0] || i == m->decal[1]);
   }
   for (i = 0; i < 3; i++) {
     for (j = 0; j < 10; j++) {

@@ -130,13 +130,48 @@ void BrTexSizeBits(unsigned int v, int *mask, int *bits)
   *mask = 0xffff;
 }
 
+/* Convert mode: the image of a car model's texture part, as BrTexLoad binds it: a 4-bit
+ * colour-indexed texture with its own 16 colours, an 8-bit intensity one, or a 16-bit
+ * RGBA one; the cartridge stores the rows padded to 8 bytes with the odd rows' halves
+ * exchanged. */
+TgrImage *BrCarPartImage(const BrCarModelPart *p, const void *texels, const void *pal, int extra)
+{
+  int fmt;
+  int siz;
+  int w = p->w;
+  int h = p->h;
+  int wh = ((p->lrt - p->ult) & 0x3FF) + 1;
+  const TgrPalette *np = 0;
+
+  if (texels == 0) {
+    return 0;
+  }
+  if (BR_PART_TYPE(p) == 1) {
+    fmt = 2;
+    siz = 0;
+    np = tgr_palette_n64(pal, 16);
+  } else if (BR_PART_TYPE(p) == 4) {
+    fmt = 4;
+    siz = 1;
+  } else {
+    fmt = 0;
+    siz = 2;
+  }
+  if (extra) {
+    h++;
+  }
+  if (wh > h) {
+    h = wh;
+  }
+  return tgr_image_n64(fmt, siz, w, h, ((w * (4 << siz) + 63) >> 6) * 8, 1, texels, np);
+}
+
 /* WHAT IT DOES: Bind texture n of a table to its texture slot: wrap
  * (clamp/mirror) from its flags, a 4-bit colour-index texture with its
  * 16-colour palette, an 8-bit intensity one (clamped), or a 16-bit RGBA
  * one; mask sizes from the texture's width and height, read through the
  * window the texture names, and texturing on with the full scale.  The
- * textures are stored as the cartridge holds them: rows padded to 8 bytes,
- * the odd rows' halves exchanged.
+ * textures are the model's converted images (BrCarPartImage).
  * The slot is this function's own static (nothing else touches it), so each
  * use reloads it.  `pal' is set only for the palette texture: it is the
  * palette number, which a texture with a palette of its own does not read. */
@@ -153,10 +188,7 @@ void BrTexLoad(int n, const BrCarModelPart *tbl)
   int cmt;
   int w;
   int h;
-  int fmt;
-  int siz;
   int pal = 0;
-  void *palette = NULL;
 
   tx = &tbl[n];
   w = tx->w;
@@ -173,23 +205,15 @@ void BrTexLoad(int n, const BrCarModelPart *tbl)
   }
   if (TEX_TYPE(tx) == 1) {
     pal = 15;
-    palette = tx->pal;
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0x8000);
-    fmt = 2;
-    siz = 0;
   } else if (TEX_TYPE(tx) == 4) {
     cmt = cms = GX_TX_CLAMP;
     sins(0);
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
-    fmt = 4;
-    siz = 1;
   } else {
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
-    fmt = 0;
-    siz = 2;
   }
-  gxBindTexture(D_8028A858++, tile, tx->tex, fmt, siz, ((w * (4 << siz) + 63) >> 6) * 8, 1,
-                palette, pal, cms, cmt, bitsS, bitsT, 0, 0,
+  gxBindTexture(D_8028A858++, tile, tx->img, 0, 0, pal, cms, cmt, bitsS, bitsT, 0, 0,
                 tx->uls * 4 + 2, tx->ult * 4 + 2,
                 ((tx->lrs - tx->uls) & 0x3FF) + 1, ((tx->lrt - tx->ult) & 0x3FF) + 1);
   gSPTexture(D_8028A858++, maskS, maskT, 0, tile, 1);
