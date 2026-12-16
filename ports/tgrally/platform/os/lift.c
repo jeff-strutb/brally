@@ -2,11 +2,13 @@
  *
  * What the N64's boot code did: the ROM's .data/.rodata (on the USA
  * cartridge ROM 0x70AB0..0xAD400) lands at 0x8026FAB0 and .bss after it is
- * zero; each region's bounds are in gen/tgr_region.h.  Here it lands in
- * the arena; then each symbol's multi-byte units are turned to native order
- * (tools/globals.py's runs) and the pointer variables, which are native
- * objects, are given native pointers for the original addresses the ROM
- * holds in them. */
+ * zero; each region's bounds are in gen/tgr_region.h.  Here the .data
+ * lands in the arena (what no symbol owns, strings and the tables the
+ * pointer variables point into, stays there), each symbol's bytes are
+ * copied over its native object and its multi-byte units turned to
+ * native order (tools/globals.py's runs), and the pointer variables, which
+ * are native objects too, are given native pointers for the original
+ * addresses the ROM holds in them. */
 #include <stdio.h>
 #include <string.h>
 #include "tgr_addr.h"
@@ -35,9 +37,8 @@ static void swap_unit(uint8_t *p, uint32_t size)
 /* bytes of .data already turned native: each byte is swapped once */
 static uint8_t s_done[DATA_END - DATA_ROM];
 
-static void swap_runs(uint32_t addr, uint32_t run0, uint32_t nruns)
+static void swap_runs(uint32_t addr, uint8_t *base, uint32_t run0, uint32_t nruns)
 {
-    uint8_t *base = tgr_rdram + (addr & 0x7FFFFF);
     uint32_t j, k, b;
     for (j = 0; j < nruns; j++) {
         const TgrRun *r = &tgr_runs[run0 + j];
@@ -61,8 +62,13 @@ void tgr_lift(void)
     const uint8_t *data = tgr_romdata + (DATA_ROM - TGR_ROMDATA_BASE);   /* ROM DATA_ROM on */
     memcpy(tgr_rdram + (DATA_VA & 0x7FFFFF), data, DATA_END - DATA_ROM);
     memset(s_done, 0, sizeof s_done);
-    for (i = 0; i < tgr_nsyms; i++)
-        swap_runs(tgr_syms[i].addr, tgr_syms[i].run0, tgr_syms[i].nruns);
+    for (i = 0; i < tgr_nobjs; i++) {
+        const TgrObj *o = &tgr_objs[i];
+        if (!o->data)
+            continue;
+        memcpy(o->nat, data + (o->addr - DATA_VA), o->span < o->size ? o->span : o->size);
+        swap_runs(o->addr, o->nat, o->run0, o->nruns);
+    }
     for (i = 0; i < tgr_nnatives; i++) {
         const TgrNat *n = &tgr_natives[i];
         if (!n->lifted)
@@ -75,7 +81,7 @@ void tgr_lift(void)
             } else if (a & 0x80000000u) {
                 n->nat[k] = tgr_ptr32(a);
                 if (n->nruns)                       /* what it points at, if in .data */
-                    swap_runs(a, n->run0, n->nruns);
+                    swap_runs(a, n->nat[k], n->run0, n->nruns);
             } else {
                 n->nat[k] = (void *)(uintptr_t)a;     /* a number the source types as a pointer */
             }
@@ -90,38 +96,33 @@ void tgr_lift(void)
  * port's layout leaves as padding: the game's records are words there).
  * (Europe's and Japan's intro demo copies game variables back out of its
  * recording.) */
-static void be_to_native(const TgrSym *t, int n, uint32_t addr, uint32_t size, uint8_t *done)
+void tgr_be_to_native(uint32_t addr, uint32_t size)
 {
+    static uint8_t done[0x10000];
+    uint32_t w, j, k, b, end;
     int i;
-    uint32_t j, k, b, end = addr + size;
-    for (i = 0; i < n; i++) {
-        if (t[i].addr >= end || t[i].addr + t[i].size <= addr)
+    if (size > sizeof done)
+        size = sizeof done;
+    end = addr + size;
+    memset(done, 0, size);
+    for (i = 0; i < tgr_nobjs; i++) {
+        const TgrObj *o = &tgr_objs[i];
+        if (o->addr >= end || o->addr + o->span <= addr)
             continue;
-        for (j = 0; j < t[i].nruns; j++) {
-            const TgrRun *r = &tgr_runs[t[i].run0 + j];
+        for (j = 0; j < o->nruns; j++) {
+            const TgrRun *r = &tgr_runs[o->run0 + j];
             for (k = 0; k < r->count; k++) {
-                uint32_t u = t[i].addr + r->off + k * r->stride;
+                uint32_t u = o->addr + r->off + k * r->stride;
                 if (u >= addr && u + r->size <= end) {
-                    swap_unit(tgr_rdram + (u & 0x7FFFFF), r->size);
+                    swap_unit((uint8_t *)o->nat + (u - o->addr), r->size);
                     for (b = 0; b < r->size; b++)
                         done[u - addr + b] = 1;
                 }
             }
         }
     }
-}
-
-void tgr_be_to_native(uint32_t addr, uint32_t size)
-{
-    static uint8_t done[0x10000];
-    uint32_t w;
-    if (size > sizeof done)
-        size = sizeof done;
-    memset(done, 0, size);
-    be_to_native(tgr_syms, tgr_nsyms, addr, size, done);
-    be_to_native(tgr_bsyms, tgr_nbsyms, addr, size, done);
     if (size >= 4 && !(addr & 3))
         for (w = 0; w + 4 <= size; w += 4)
             if (!done[w] && !done[w + 1] && !done[w + 2] && !done[w + 3])
-                swap_unit(tgr_rdram + ((addr + w) & 0x7FFFFF), 4);
+                swap_unit(tgr_ptr32(addr + w), 4);
 }

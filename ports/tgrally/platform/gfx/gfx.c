@@ -35,6 +35,12 @@ void tgr_dump_state(const char *path, uint32_t dl)
         return;
     m = (uint8_t *)malloc(TGR_RDRAM_SIZE);
     memcpy(m, tgr_rdram, TGR_RDRAM_SIZE);
+    for (i = 0; i < tgr_nobjs; i++) {                 /* the game's data objects, at their original addresses */
+        const TgrObj *o = &tgr_objs[i];
+        uint32_t n = o->span < o->size ? o->span : o->size;
+        if (o->addr - 0x80000000u + n <= TGR_RDRAM_SIZE)
+            memcpy(m + (o->addr & 0x7FFFFF), o->nat, n);
+    }
     for (i = 0; i < tgr_nnatives; i++) {
         const TgrNat *n = &tgr_natives[i];
         for (k = 0; k < n->count; k++) {
@@ -42,7 +48,7 @@ void tgr_dump_state(const char *path, uint32_t dl)
             uint32_t a = 0;
             if (p) {
                 uintptr_t d = (uintptr_t)p - (uintptr_t)tgr_rdram;
-                a = d < TGR_RDRAM_SIZE ? 0x80000000u + (uint32_t)d : tgr_fnaddr(p);
+                a = d < TGR_RDRAM_SIZE ? 0x80000000u + (uint32_t)d : tgr_fnaddr(p);    /* (a function; else an object) */
             }
             tgr_wr32(m + (n->addr & 0x7FFFFF) + 4 * k, a);
         }

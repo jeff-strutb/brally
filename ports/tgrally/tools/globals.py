@@ -478,13 +478,14 @@ def main():
         if clash:
             report.append('%s: +0x%X read at different widths: %s' % (name, clash[0], '; '.join(
                 '%s %s' % (os.path.basename(r['tu']), r['spelling']) for r in rows)))
-        arena.append((name, a))
         if reg == 'arena':
+            arena.append((name, a))
             continue
         owner = max(rows, key=lambda r: (r['complete'], r['n64'] or 0, '*' in r['spelling'], -len(r['tu'])))
         ext = extent(a)
         if owner['err']:
             report.append('%s: cannot lay out %s: %s' % (name, owner['spelling'], owner['err']))
+            arena.append((name, a))
             continue
         lv = owner['l0'] or []
         n0 = owner['n64']
@@ -502,6 +503,7 @@ def main():
         if n0 is not None and n0 < 0:
             report.append('%s: %s has no size in %s (a type the TU does not define)' % (
                 name, owner['spelling'], os.path.basename(owner['tu'])))
+            arena.append((name, a))
             continue
         units = [(o, 4 if k == 'p' else z) for o, k, z in lv if (4 if k == 'p' else z) > 1]
         # what other declarations know of bytes the owner leaves as padding
@@ -526,15 +528,18 @@ def main():
                 taken[o:o + z] = b'\x01' * z
                 units.append((o, z))
             units.sort()
-        allunits.append((name, a, n0, units))
-        if reg == 'data':
-            lift.append((a, n0, units))
+        # the object's storage: what its types span there, and natively
+        span = max([r['n64'] or 0 for r in rows] + [n0 or 0])
+        if not owner['complete']:
+            span = max(span, ext)       # an array of unknown length: every byte to the next name
+        nsz = max([span] + [r['nat'] or 0 for r in rows if r['complete']])
+        allunits.append((name, a, n0, units, span, nsz))
 
     # a name inside another object (D_802723D4 in D_802723D0[3]) names
     # units its container already swaps: each byte is swapped once, by the
     # first (containing) symbol; a unit laid out differently is reported
     claimed = {}
-    for i, (name, a, n0, units) in enumerate(allunits):
+    for i, (name, a, n0, units, span, nsz) in enumerate(allunits):
         keep = []
         for o, z in units:
             u = a + o
@@ -546,14 +551,13 @@ def main():
             elif have[0] is None or have[0][:2] != (u, z) or any(h != have[0] for h in have):
                 report.append('%s: +0x%X (%d bytes) overlaps %s laid out differently' % (
                     name, o, z, next(h for h in have if h)[2]))
-        allunits[i] = (name, a, n0, keep)
-    lift = [(a, n0, units) for name, a, n0, units in allunits if region(a) == 'data']
+        allunits[i] = (name, a, n0, keep, span, nsz)
 
     # names inside another object: what the source must spell as a member
     spans = sorted((a, n, nm) for nm in decl for (a, n) in
                    [(addr_of(nm, syms), max([r['n64'] or 0 for r in decl[nm]] or [0]))])
     starts = [x[0] for x in spans]
-    aliases = []
+    aliases, alias_list = [], []
     for name in decl:
         a = addr_of(name, syms)
         i = bisect.bisect_right(starts, a) - 1
@@ -564,6 +568,7 @@ def main():
                 d = a - sa
                 pth = [p for o, z, p in (own['paths'] or []) if o <= d < o + z]
                 aliases.append('%s %s %s +0x%X' % (name, sn, pth[0] if pth else '?', d))
+                alias_list.append((name, sn, d))
                 break
             if sa + 0x10000 < a:
                 break
@@ -578,57 +583,75 @@ def main():
         if nm in natset:
             report.append('%s: a pointer-typed member of %s (%s): declare it TgrAddr' % (nm, owner, line))
 
-    # the lift: each .data symbol's multi-byte units, as strided runs
+    # every movable .data/.bss symbol is an ordinary native object (storage
+    # in gen/tgr_syms.c); a name inside another object is an alias of it
+    # (gen/arena.s, which defines such a container itself so the assembler
+    # can place the alias).  An address the game keeps of one (tgr_addr.h)
+    # is found through tgr_objs.
+    alias_of = {}
+    for nm, own, d in alias_list:
+        alias_of[nm] = (own, d)
+    info = {n: (a, n0, units, span, nsz) for n, a, n0, units, span, nsz in allunits}
+
+    def root(nm):
+        off = 0
+        while nm in alias_of:
+            nm, d = alias_of[nm]
+            off += d
+        return nm, off
+    objs = {}                   # root -> [address, span, native size, units, aliases]
+    for name, a, n0, units, span, nsz in allunits:
+        r, off = root(name)
+        if r not in info:
+            raise SystemExit('globals: %s is inside %s, which is not a movable object' % (name, r))
+        o = objs.setdefault(r, [info[r][0], info[r][3], info[r][4], [], []])
+        if r != name:
+            o[1] = max(o[1], off + span)
+            o[2] = max(o[2], off + nsz)
+            o[4].append((name, off))
+        o[3] += [(off + uo, z) for uo, z in units]
     os.makedirs(GEN, exist_ok=True)
-    runlist, rows_out = [], []
-    for a, n, units in lift:
+
+    def strided(units, runlist):
         r0 = len(runlist)
-        for o, z in units:
-            if runlist and len(runlist) > r0:
-                ro, rz, rc, rs = runlist[-1]
-                if rz == z and (rc == 1 and o > ro or rc > 1 and o == ro + rc * rs):
-                    runlist[-1] = (ro, rz, rc + 1, rs if rc > 1 else o - ro)
-                    continue
-            runlist.append((o, z, 1, 0))
-        rows_out.append((a, n, r0, len(runlist) - r0))
-    # .bss symbols' layouts too: not lifted (zero at start-up), but read when
-    # the game copies cartridge bytes over them (tgr_be_to_native)
-    brows = []
-    for name, a, n, units in allunits:
-        if region(a) != 'bss':
-            continue
-        r0 = len(runlist)
-        for o, z in units:
+        for o, z in sorted(units):
             if len(runlist) > r0:
                 ro, rz, rc, rs = runlist[-1]
                 if rz == z and (rc == 1 and o > ro or rc > 1 and o == ro + rc * rs):
                     runlist[-1] = (ro, rz, rc + 1, rs if rc > 1 else o - ro)
                     continue
             runlist.append((o, z, 1, 0))
-        brows.append((a, n, r0, len(runlist) - r0))
-    syms_h = 'ports/tgrally/platform/include/tgr_syms.h'
-    lines = ['/* generated by ports/tgrally/tools/globals.py: the game\'s initialised data, */',
-             '/* lifted from the ROM into the arena at start-up (platform/os/lift.c) */',
-             '#include "%s"' % rel(syms_h, GEN), '', 'const TgrRun tgr_runs[] = {']
-    lines += ['    {0x%X, %d, %d, %d},' % r for r in runlist]
-    lines += ['    {0, 0, 0, 0}', '};', '', 'const TgrSym tgr_syms[] = {']
-    lines += ['    {0x%08X, %d, %d, %d},' % r for r in rows_out]
-    lines += ['    {0, 0, 0, 0}', '};', 'const int tgr_nsyms = %d;' % len(rows_out), '']
-    lines += ['const TgrSym tgr_bsyms[] = {'] + ['    {0x%08X, %d, %d, %d},' % r for r in brows]
-    lines += ['    {0, 0, 0, 0}', '};', 'const int tgr_nbsyms = %d;' % len(brows), '']
-    lines += ['', '/* pointer variables and tables of pointers: native objects; the ROM\'s */',
-              '/* original addresses in them become native pointers at start-up */']
-    lines += ['void *%s[%d];' % (x[0], x[2]) for x in native]
-    # the runs of what each one points at, after the symbols' runs
+        return r0, len(runlist) - r0
+    runlist, obj_rows = [], []
+    for name in sorted(objs, key=lambda n: objs[n][0]):
+        a, span, nsz, units, als = objs[name]
+        r0, nr = strided(units, runlist)
+        obj_rows.append((name, a, span, nsz, 1 if region(a) == 'data' else 0, r0, nr))
     nat_rows = []
     for nm, a, n, d, punits, psize in native:
         r0 = len(runlist)
         for o, z in punits:
             runlist.append((o, z, 1, 0))
         nat_rows.append((nm, a, n, d, r0, len(runlist) - r0))
-    lines = lines[:lines.index('const TgrRun tgr_runs[] = {') + 1] + \
-        ['    {0x%X, %d, %d, %d},' % r for r in runlist] + \
-        lines[lines.index('    {0, 0, 0, 0}'):]
+    syms_h = 'ports/tgrally/platform/include/tgr_syms.h'
+    lines = ['/* generated by ports/tgrally/tools/globals.py: the game\'s data, each symbol a native */',
+             '/* object; the initialised ones are lifted from the ROM at start-up (platform/os/lift.c) */',
+             '#include "%s"' % rel(syms_h, GEN), '', 'const TgrRun tgr_runs[] = {']
+    lines += ['    {0x%X, %d, %d, %d},' % r for r in runlist]
+    lines += ['    {0, 0, 0, 0}', '};', '']
+    lines += ['/* the objects: storage, aligned for anything the game keeps in them */']
+    for name, a, span, nsz, data, r0, nr in obj_rows:
+        if objs[name][4]:
+            lines.append('extern unsigned char %s[];' % name)      # (defined in arena.s with its aliases)
+        else:
+            lines.append('unsigned char %s[%d] __attribute__((aligned(16)));' % (name, nsz))
+    lines += ['', 'const TgrObj tgr_objs[] = {']
+    lines += ['    {0x%08X, %d, %s, %d, %d, %d, %d},' % (a, span, name, nsz, data, r0, nr)
+              for name, a, span, nsz, data, r0, nr in obj_rows]
+    lines += ['    {0, 0, 0, 0, 0, 0, 0}', '};', 'const int tgr_nobjs = %d;' % len(obj_rows), '']
+    lines += ['', '/* pointer variables and tables of pointers: native objects; the ROM\'s */',
+              '/* original addresses in them become native pointers at start-up */']
+    lines += ['void *%s[%d];' % (x[0], x[2]) for x in native]
     lines += ['const TgrNat tgr_natives[] = {']
     lines += ['    {%s, 0x%08X, %d, %d, %d, %d},' % r for r in nat_rows]
     lines += ['    {0, 0, 0, 0, 0, 0}', '};', 'const int tgr_nnatives = %d;' % len(native), '']
@@ -642,23 +665,37 @@ def main():
     # C symbols carry a leading underscore on Mach-O and 32-bit Windows, not on x64 Windows or ELF
     us = '_' if any(x in NATIVE for x in ('apple', 'darwin')) or \
         (any(x in NATIVE for x in ('mingw', 'windows')) and not NATIVE.startswith('x86_64')) else ''
-    lines = ['/* generated by ports/tgrally/tools/globals.py: the RDRAM arena (8 MB, the N64\'s RAM) */',
-             '/* and every data symbol of the game, an alias at its original address in it */']
-    if 'apple' in NATIVE or 'darwin' in NATIVE:
-        lines += ['.globl _tgr_rdram', '.zerofill __DATA,__bss,_tgr_rdram,0x800000,12']
-    elif 'mingw' in NATIVE or 'windows' in NATIVE:
-        lines += ['.globl %stgr_rdram' % us, '.bss', '.p2align 12', '%stgr_rdram:' % us, '.space 0x800000']
-    else:
-        lines += ['.globl tgr_rdram', '.bss', '.p2align 12', '.type tgr_rdram, @object',
-                  'tgr_rdram:', '.space 0x800000', '.size tgr_rdram, 0x800000']
+    macho = 'apple' in NATIVE or 'darwin' in NATIVE
+    elf = not macho and not ('mingw' in NATIVE or 'windows' in NATIVE)
+
+    def storage(sym, size, align):
+        """assembler lines defining a zeroed global object (align: a power of two)"""
+        if macho:
+            return ['.globl %s%s' % (us, sym), '.zerofill __DATA,__bss,%s%s,%d,%d' % (us, sym, size, align)]
+        out = ['.globl %s%s' % (us, sym), '.bss', '.p2align %d' % align]
+        if elf:
+            out.append('.type %s, @object' % sym)
+        out += ['%s%s:' % (us, sym), '.space %d' % size]
+        if elf:
+            out.append('.size %s, %d' % (sym, size))
+        return out
+    lines = ['/* generated by ports/tgrally/tools/globals.py: the RDRAM arena (8 MB, the N64\'s RAM): */',
+             '/* what the game keeps at addresses no symbol of the game owns (its fixed buffers, the */',
+             '/* cartridge\'s data as loaded), and the game\'s objects that carry other names */']
+    lines += storage('tgr_rdram', 0x800000, 12)
     for name, a in arena:
         lines += ['.globl %s%s' % (us, name), '%s%s = %stgr_rdram + 0x%X' % (us, name, us, a - ARENA_LO)]
+    for name, a, span, nsz, data, r0, nr in obj_rows:
+        if objs[name][4]:
+            lines += storage(name, nsz, 4)
+            for al, off in objs[name][4]:
+                lines += ['.globl %s%s' % (us, al), '%s%s = %s%s + 0x%X' % (us, al, us, name, off)]
     open(os.path.join(GEN, 'arena.s'), 'w').write('\n'.join(lines) + '\n')
 
     # every .data/.bss symbol's multi-byte units, for tools/lockstep.py to read
     # the port's memory back as the original's bytes
     import json
-    json.dump([{'name': n, 'addr': a, 'size': z, 'units': u} for n, a, z, u in allunits],
+    json.dump([{'name': n, 'addr': a, 'size': z, 'units': u} for n, a, n0, u, z, nz in allunits],
               open(os.path.join(OUT, 'symunits.json'), 'w'))
     json.dump([{'name': nm, 'addr': a, 'count': n, 'units': pu} for nm, a, n, d, pu, ps in native if d and pu],
               open(os.path.join(OUT, 'natunits.json'), 'w'))
@@ -667,8 +704,8 @@ def main():
             report.append('%s: not in the %s map; placed at %08X, +0x%X into the object at USA %08X'
                           % (nm, R.REGION, addr_of(nm, syms), off, u))
     open(os.path.join(OUT, 'globals.txt'), 'w').write('\n'.join(report) + '\n')
-    print('globals: %d symbols in the arena, %d native, %d lifted in %d runs, %d to resolve (%s)' % (
-        len(arena), len(native), len(rows_out), len(runlist), len(report),
+    print('globals: %d native objects, %d in the arena, %d pointer tables, %d runs, %d to resolve (%s)' % (
+        len(obj_rows), len(arena), len(native), len(runlist), len(report),
         os.path.relpath(os.path.join(OUT, 'globals.txt'), ROOT)))
 
 

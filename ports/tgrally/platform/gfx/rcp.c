@@ -32,7 +32,6 @@
  *   TGR_RCPLOG=1         log each primitive's state to stderr
  *   TGR_RAMDUMP=FILE@N   write game memory at frame N (tools; 64 zero bytes first)
  *   TGR_WORLDDUMP=FILE   record the world-placed triangles, the camera and the textures (tools)
- *   TGR_HUDSTATE=FILE    record what the race HUD reads, each frame (tools)
  *   TGR_TEXDUMP=DIR      write every decoded texture as a PNG
  *   TGR_ONLYTRIS=N / TGR_SKIPTRIS=N   draw only the first N / skip the first N
  *                        triangles of each frame (to find what draws a region) */
@@ -43,65 +42,11 @@ uint64_t host_ticks_ns(void);
 uint32_t tgr_rcp_frames;                            /* frames finished (TGR_STATS) */
 uint64_t tgr_rcp_end_ns, tgr_rcp_end_max_ns;        /* time in rdr_frame_end: the present */
 
-/* TGR_HUDSTATE=FILE: what the race HUD (racing/racehud.c) reads, once a finished
- * frame, for tools: 'R' retrace, the mode and layout words, the laps, the view and
- * panel, then the player car's fields the HUD prints (raw), its two messages
- * (24 bytes each), and whether the view is the car's third camera; 'D' once: the
- * car's model record (its dial) */
-extern void *D_8028AAF0[1], *D_8028AAF4[1];
+/* The race HUD's state was once written out here, read by byte offset out of the
+ * original's car record; the game's records are native structures now, so there is
+ * nothing to read through (Remastered still calls this once a finished frame). */
 static void hud_state(void)
 {
-    static FILE *f;
-    static int init, dialed;
-    const uint8_t *car;
-    uint32_t w[24];
-    int i;
-    if (!init) {
-        init = 1;
-        if (getenv("TGR_HUDSTATE"))
-            f = fopen(getenv("TGR_HUDSTATE"), "wb");
-    }
-    car = (const uint8_t *)D_8028AAF0[0];
-    if (!f || !car)
-        return;
-    if (!dialed) {
-        int kind = *(const int *)(car + 0x205C);
-        dialed = 1;
-        fputc('D', f);
-        fwrite(TGR_PTR(uint8_t *, TGR_VA(8028AE0C) + kind * 0x60), 1, 0x60, f);
-    }
-    w[0] = tgr_frame();
-    w[1] = *TGR_PTR(uint32_t *, TGR_VA(8026FF18));     /* race mode */
-    w[2] = *TGR_PTR(uint32_t *, TGR_VA(8026FF10));
-    w[3] = *TGR_PTR(uint32_t *, TGR_VA(802723D8));     /* mph */
-    w[4] = *TGR_PTR(uint32_t *, TGR_VA(8028AB0C));     /* players' layout */
-    w[5] = *TGR_PTR(uint32_t *, TGR_VA(8028AA80));     /* night */
-    w[6] = *TGR_PTR(uint32_t *, TGR_VA(8028B304));     /* laps in the race */
-    for (i = 0; i < 4; i++)
-        w[7 + i] = TGR_PTR(uint32_t *, TGR_VA(8031B2C8))[i];          /* view 0: x y w h */
-    w[11] = *TGR_PTR(uint16_t *, TGR_VA(8028C7A8) + 0xC + 2);                /* its panel's height */
-    w[12] = *(const uint32_t *)(car + 0xF78);     /* laps */
-    w[13] = *(const uint32_t *)(car + 0xF80);     /* raceTime (the lap time shown) */
-    w[14] = *(const uint32_t *)(car + 0xF98);     /* best lap */
-    w[15] = *(const uint32_t *)(car + 0xFA0);     /* lapTime (the total shown) */
-    w[16] = *(const uint32_t *)(car + 0xFA4);     /* time left */
-    w[17] = *(const uint32_t *)(car + 0xFAC);     /* position */
-    w[18] = *(const uint32_t *)(car + 0xFE4);     /* speed */
-    w[19] = *(const uint32_t *)(car + 0xDF4);     /* revs */
-    w[20] = *(const uint32_t *)(car + 0xE38);
-    w[21] = *(const uint32_t *)(car + 0xE40);     /* rev lamp frame */
-    w[22] = *(const uint32_t *)(car + 0x205C);    /* kind */
-    w[23] = D_8028AAF4[0] == (const void *)(car + 0x1DF0 + 2 * 0x44);
-    fputc('R', f);
-    fwrite(w, 4, 24, f);
-    for (i = 0; i < 2; i++) {
-        uint32_t a = *(const uint32_t *)(car + (i ? 0xFB8 : 0xFB0));
-        char m[24];
-        memset(m, 0, sizeof m);
-        if (a)
-            strncpy(m, TGR_PTR(const char *, a), sizeof m - 1);
-        fwrite(m, 1, sizeof m, f);
-    }
 }
 
 static void frame_end(void)
