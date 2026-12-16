@@ -807,6 +807,15 @@ static unsigned int trk_u32(unsigned int a)
   return tgr_rd32(trk_at(a, 4));
 }
 
+/* an object's name (NULL for none: a track's last entry may hold what is no address of the file) */
+static const unsigned char *trk_name(unsigned int a)
+{
+  if (a < TRK_BASE || a - TRK_BASE >= s_blobSize) {
+    return 0;
+  }
+  return s_blob + (a - TRK_BASE);
+}
+
 /* a table of n halfwords */
 static unsigned short *trk_u16s(unsigned int a, unsigned int n)
 {
@@ -1009,14 +1018,17 @@ static void trk_build(BrTrackHdr *t, unsigned int *lists)
   a = tgr_rd32(h + 0x8C);
   if (a != 0 && t->triTrigger != 0) {
     for (n = i = 0; i < t->nTris; i++) {
-      if (t->triTrigger[i] > n) {
+      if (t->triTrigger[i] != 0xFFFF && t->triTrigger[i] > n) {      /* (-1: a triangle with none) */
         n = t->triTrigger[i];
       }
     }
     while (tgr_rd16(trk_at(a + 2 * n, 2)) != 0) {      /* to the end of the last list */
       n++;
     }
-    t->triggers = trk_u16s(a, n + 1);
+    t->triggers = trk_u16s(a - 2, n + 2);              /* (the halfword before it too: a triangle's -1 reads it) */
+    if (t->triggers != 0) {
+      t->triggers++;
+    }
   }
 
   /* the grid: each cell's range of entries, in the two tables */
@@ -1052,19 +1064,19 @@ static void trk_build(BrTrackHdr *t, unsigned int *lists)
     o->x52 = tgr_rd16(q + 0x52);
   }
   a = tgr_rd32(h + 0x5C);
-  if (a != 0) {
+  if (a >= TRK_BASE && a - TRK_BASE <= s_blobSize && t->nObjs * 4 <= s_blobSize - (a - TRK_BASE)) {   /* (no names: not an address of the file) */
     const unsigned char *tab = trk_at(a, t->nObjs * 4);
     unsigned int len = 0;
     char *pool;
 
     for (i = 0; i < t->nObjs; i++) {                    /* each name's length, then the names together */
-      const unsigned char *s = trk_at(tgr_rd32(tab + 4 * i), 1);
+      const unsigned char *s = trk_name(tgr_rd32(tab + 4 * i));
       len += s == 0 ? 1 : (unsigned int)strnlen((const char *)s, s_blob + s_blobSize - s) + 1;
     }
     t->names = (char **)trk_alloc(t->nObjs * sizeof(char *));
     pool = (char *)trk_alloc(len);
     for (i = 0; i < t->nObjs; i++) {
-      const unsigned char *s = trk_at(tgr_rd32(tab + 4 * i), 1);
+      const unsigned char *s = trk_name(tgr_rd32(tab + 4 * i));
       unsigned int l = s == 0 ? 0 : (unsigned int)strnlen((const char *)s, s_blob + s_blobSize - s);
 
       memcpy(pool, s, l);

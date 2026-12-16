@@ -213,7 +213,7 @@ void BrModPack(unsigned int rom)
 
   n = BrRomReadSize(rom);
   xm = (unsigned char *)malloc(n);
-  scratch = (unsigned char *)malloc(SCRATCH);
+  scratch = (unsigned char *)calloc(1, SCRATCH);   /* (zeroed: the gaps between the samples are in the pack) */
   BrRomUnpack(xm, rom, 0);
   memcpy(&savedState, &D_80378FA0, sizeof savedState);
   memcpy(savedPat, D_803789D0, sizeof savedPat);

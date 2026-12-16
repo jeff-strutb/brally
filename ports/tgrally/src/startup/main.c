@@ -153,7 +153,7 @@ void tgr_conv_startup(void)
   BrStartupListsPack();
   tgr_conv_textures();
   BrModPack(BR_ROM_MODULES);
-  for (i = 0; i < 12; i++) {
+  for (i = 0; i < 10; i++) {            /* (a track's music: the table's last two are not modules) */
     for (k = 0; k < i && D_8026FF24[k] != D_8026FF24[i]; k++) {
     }
     if (k == i && D_8026FF24[i] != BR_ROM_MODULES) {

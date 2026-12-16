@@ -1246,11 +1246,13 @@ int gx_data_list_len(const GfxData *d)
 void gx_data_list_set(const GfxData *d, Gfx *cmd, int n)
 {
     DataList *e;
+    int i;
     if (!d)
         return;
     if (s_ndl * 2 >= s_capdl && s_capdl)
         dl_grow();
-    e = &s_dl[dl_find(d)];
+    i = dl_find(d);                                   /* (the first call makes the table: s_dl is read after it) */
+    e = &s_dl[i];
     if (e->src != d) {
         e->src = d;
         s_ndl++;
@@ -1356,11 +1358,13 @@ void gx_mesh_begin(const void *lo, const void *hi)
 static void mesh_add(const GfxData *d, int live)
 {
     DataList *e;
+    int i;
     if (!d)
         return;
     if (s_ndl * 2 >= s_capdl && s_capdl)
         dl_grow();
-    e = &s_dl[dl_find(d)];
+    i = dl_find(d);                                   /* (the first call makes the table: s_dl is read after it) */
+    e = &s_dl[i];
     if (e->src != d) {
         e->src = d;
         s_ndl++;
@@ -1478,13 +1482,7 @@ void gx_mesh_end(void)
         int ncmd;
         for (k = 0; k < n; k++)
             read_cmd(f, be32(p + k * 8), be32(p + k * 8 + 4));
-        cmd = fold_finish(f, &ncmd);
-        if (tgr_converting) {                         /* the pack keeps the commands */
-            Gfx *kept = (Gfx *)tgr_pack_alloc((size_t)ncmd * sizeof *kept);
-            memcpy(kept, cmd, (size_t)ncmd * sizeof *kept);
-            free(cmd);
-            cmd = kept;
-        }
+        cmd = fold_finish(f, &ncmd);                  /* (the pack's, while the builder converts: mesh_mem) */
         for (k = 0; k < ncmd; k++) {
             if (cmd[k].op == GX_VTX && !live) {
                 cmd[k].p = gx_vtx_native(cmd[k].p);
