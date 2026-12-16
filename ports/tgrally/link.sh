@@ -108,7 +108,9 @@ if [ "$RENDER" = gl ]; then
 fi
 LIBS="$ZLIB"
 case "$HOST" in
-  null)  SRCS="$SRCS $H/null/host_null.c";;
+  null)  SRCS="$SRCS $H/null/host_null.c"
+         # Metal without a window: frames drawn offscreen (shots, measurements)
+         [ "$RENDER" = metal ] && LIBS="$LIBS -framework Metal -framework QuartzCore -framework Foundation";;
   macos) SRCS="$SRCS $H/macos/host_macos.m"
          LIBS="$LIBS -framework Cocoa -framework AudioToolbox -framework CoreAudio -framework GameController -framework QuartzCore -framework Metal -framework AVFoundation";;
   linux) [ -n "$LINUX" ] || { echo "link: HOST=linux needs CC=ports/brally/tools/linuxcc.sh" >&2; exit 2; }

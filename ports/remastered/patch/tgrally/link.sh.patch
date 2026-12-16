@@ -31,7 +31,7 @@
        $P/audio/mixer.c $P/audio/out.c $P/gfx/gfx.c $P/gfx/rcp.c $P/libc/xprintf.c $P/libc/bstring.c \
        ports/brally/platform/render/brr_png.c"
  # the OS layer under the host: Windows or POSIX (Linux: POSIX)
-@@ -117,7 +118,7 @@
+@@ -119,7 +120,7 @@
           HOSTFLAGS="-I$H/sdl -I$TL/sdl3/include"
           case "$RENDER" in vulkan) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_VULKAN";; gl) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_GL";; esac
           LIBS="$LIBS $TL/sdl3/lib/libSDL3.a $SL/libFLAC.a $SL/libogg.a";;

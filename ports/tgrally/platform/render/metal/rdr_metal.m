@@ -9,7 +9,11 @@
  * evaluated in the fragment shader from the RDP state of each draw, alpha
  * compare discards, and the blender's modes are fixed-function blends.  A
  * finished frame is put into the window's Metal layer (the host's) at its
- * own shape, letterboxed. */
+ * own shape, letterboxed.
+ *
+ * Consecutive draws under the same state are one draw (rdr_batch.h), their
+ * vertices written straight into the frame's buffer, one of three frames' in
+ * flight: the CPU never waits for the GPU unless it is three frames ahead. */
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 #include <TargetConditionals.h>
@@ -17,12 +21,16 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../rdr.h"
+#include "../rdr_batch.h"
 
 extern volatile int tgr_frames_shown;   /* os/thread.c (TGR_STATS) */
 
 CAMetalLayer *host_macos_metal_layer(void);
 void host_macos_layer_fit(int *w, int *h);
+/* without a window host (HOST=null: headless runs that take shots) there is
+ * no layer: frames are drawn offscreen and never presented */
+__attribute__((weak)) CAMetalLayer *host_macos_metal_layer(void) { return nil; }
+__attribute__((weak)) void host_macos_layer_fit(int *w, int *h) { *w = *h = 0; }
 
 static const char *k_shader =
 "#include <metal_stdlib>\n"
@@ -126,6 +134,11 @@ static id<MTLDepthStencilState> s_ds[2][2][2];       /* [test][write][decal] */
 static id<MTLTexture> s_color, s_depth, s_dummy, s_ms;   /* s_ms: the multisampled colour, resolved into s_color */
 static id<MTLCommandBuffer> s_cb;
 static id<MTLRenderCommandEncoder> s_enc;
+#define NF 3                                          /* frames in flight */
+static id<MTLBuffer> s_vb[NF];                        /* each frame's vertices */
+static size_t s_vused;
+static int s_slot;
+static dispatch_semaphore_t s_inflight;
 static float s_fb_w, s_fb_h;                          /* the frame, N64 pixels */
 static int s_first = 1;
 static int s_tw, s_th;                                /* the target: the frame at the output's size */
@@ -137,6 +150,22 @@ static int s_px_w, s_px_h;
 
 static CAMetalLayer *s_layer;
 static int s_gamma;                                   /* the VI's gamma correction is on */
+
+/* the draw being gathered: what it will bind, and its vertices' run in the
+ * frame's buffer (count 0: none) */
+static struct {
+    int mode, sc[4], tex[RDR_NTEX];
+    Uniforms u;
+    NSUInteger first, count;
+    RdrState st;                                      /* the state of the last draw added, */
+    int depth;                                        /* and whether it tested depth */
+} s_b;
+/* what the frame's encoder has bound (mode -1 and so on: nothing yet) */
+static struct {
+    int mode, sc[4], tex[RDR_NTEX], vb;
+    Uniforms u;
+    int has_u;
+} s_bound;
 
 int rdr_covers(void) { return 0; }
 
@@ -227,6 +256,9 @@ int rdr_init(void)
             [s_dummy replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:&z bytesPerRow:4];
         }
         s_tex = [NSMutableArray arrayWithObject:[NSNull null]];   /* handle 0: none */
+        for (k = 0; k < NF; k++)
+            s_vb[k] = [s_dev newBufferWithLength:1u << 20 options:MTLResourceStorageModeShared];
+        s_inflight = dispatch_semaphore_create(NF);
         return 1;
     }
 }
@@ -242,10 +274,14 @@ static void begin_pass(MTLLoadAction color, MTLLoadAction depth)
     p.depthAttachment.texture = s_depth;
     p.depthAttachment.loadAction = depth;
     p.depthAttachment.clearDepth = 1.0;
-    p.depthAttachment.storeAction = MTLStoreActionStore;
+    p.depthAttachment.storeAction = MTLStoreActionDontCare;   /* (each pass clears its own) */
     s_enc = [s_cb renderCommandEncoderWithDescriptor:p];
     [s_enc setDepthClipMode:MTLDepthClipModeClamp];   /* the RSP clips on w, not on z */
     [s_enc setViewport:(MTLViewport){ 0, 0, s_tw, s_th, 0, 1 }];
+    s_bound.mode = -1;                                /* a new encoder: nothing bound */
+    s_bound.sc[0] = -1;
+    s_bound.has_u = s_bound.vb = 0;
+    memset(s_bound.tex, -1, sizeof s_bound.tex);
 }
 
 /* the target's size: the largest area of the frame's shape the window holds,
@@ -275,6 +311,8 @@ static void target_size(float fb_w, float fb_h, int *tw, int *th)
 }
 
 static uint32_t s_frames;                              /* the noise's seed */
+
+static void flush(void);
 
 void rdr_frame_begin(float fb_w, float fb_h)
 {
@@ -309,7 +347,20 @@ void rdr_frame_begin(float fb_w, float fb_h)
         s_sx = (float)tw / fb_w;
         s_sy = (float)th / fb_h;
         s_scale = s_sy;
+        if (s_cb) {                                   /* (a frame never ended: as it is) */
+            flush();
+            [s_enc endEncoding];
+            [s_cb commit];
+        }
+        dispatch_semaphore_wait(s_inflight, DISPATCH_TIME_FOREVER);
         s_cb = [s_q commandBuffer];
+        {
+            dispatch_semaphore_t sem = s_inflight;
+            [s_cb addCompletedHandler:^(id<MTLCommandBuffer> b) { (void)b; dispatch_semaphore_signal(sem); }];
+        }
+        s_slot = (s_slot + 1) % NF;
+        s_vused = 0;
+        s_b.count = 0;
         begin_pass(s_first ? MTLLoadActionClear : MTLLoadActionLoad, MTLLoadActionClear);
         s_first = 0;
     }
@@ -336,8 +387,12 @@ int rdr_texture(const uint8_t *rgba, int w, int h)
 
 void rdr_texture_free(int tex)
 {
-    if (tex > 0 && (NSUInteger)tex < [s_tex count])
+    if (tex > 0 && (NSUInteger)tex < [s_tex count]) {
+        flush();                                      /* the gathered draw reads it */
+        if (s_bound.mode >= 0)
+            memset(s_bound.tex, -1, sizeof s_bound.tex);
         s_tex[tex] = [NSNull null];
+    }
 }
 
 static void uniforms(const RdrState *st, Uniforms *u)
@@ -377,40 +432,84 @@ static void uniforms(const RdrState *st, Uniforms *u)
     }
 }
 
+/* the gathered draw, encoded: what changed bound, then the draw */
+static void flush(void)
+{
+    int k;
+    if (!s_enc || !s_b.count)
+        return;
+    if (s_bound.mode != s_b.mode) {
+        int m = s_b.mode;
+        /* (rectangles carry mode b * 8: no depth test or write) */
+        [s_enc setRenderPipelineState:s_pipe[m >> 3]];
+        [s_enc setDepthStencilState:s_ds[(m >> 2) & 1][(m >> 1) & 1][m & 1]];
+        s_bound.mode = m;
+    }
+    if (memcmp(s_bound.sc, s_b.sc, sizeof s_b.sc)) {
+        memcpy(s_bound.sc, s_b.sc, sizeof s_b.sc);
+        [s_enc setScissorRect:(MTLScissorRect){ (NSUInteger)s_b.sc[0], (NSUInteger)s_b.sc[1],
+                                                (NSUInteger)(s_b.sc[2] - s_b.sc[0]),
+                                                (NSUInteger)(s_b.sc[3] - s_b.sc[1]) }];
+    }
+    for (k = 0; k < RDR_NTEX; k++)
+        if (s_bound.tex[k] != s_b.tex[k]) {
+            id t = s_b.tex[k] ? s_tex[(NSUInteger)s_b.tex[k]] : nil;
+            [s_enc setFragmentTexture:(t && t != [NSNull null]) ? t : s_dummy atIndex:(NSUInteger)k];
+            s_bound.tex[k] = s_b.tex[k];
+        }
+    if (!s_bound.has_u || memcmp(&s_bound.u, &s_b.u, sizeof s_b.u)) {
+        memcpy(&s_bound.u, &s_b.u, sizeof s_b.u);
+        s_bound.has_u = 1;
+        [s_enc setVertexBytes:&s_b.u length:sizeof s_b.u atIndex:1];
+        [s_enc setFragmentBytes:&s_b.u length:sizeof s_b.u atIndex:1];
+    }
+    if (!s_bound.vb) {
+        [s_enc setVertexBuffer:s_vb[s_slot] offset:0 atIndex:0];
+        s_bound.vb = 1;
+    }
+    [s_enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:s_b.first vertexCount:s_b.count];
+    s_b.count = 0;
+}
+
 static void draw(const RdrState *st, const RdrVtx *v, int n, int depth)
 {
-    Uniforms u;
-    int k;
-    uniforms(st, &u);
-    [s_enc setRenderPipelineState:s_pipe[st->aa && st->cvg_x_alpha && !st->force_bl ? 4 : st->blend_mode & 3]];
-    [s_enc setDepthStencilState:depth ? s_ds[st->z_test != 0][st->z_write != 0][st->z_decal != 0] : s_ds[0][0][0]];
-    {
-        int x0 = (int)(st->scissor[0] * s_sx + 0.5f), y0 = (int)(st->scissor[1] * s_sy + 0.5f);
-        int x1 = (int)(st->scissor[2] * s_sx + 0.5f), y1 = (int)(st->scissor[3] * s_sy + 0.5f);
-        x0 = x0 < 0 ? 0 : x0;
-        y0 = y0 < 0 ? 0 : y0;
-        x1 = x1 > s_tw ? s_tw : x1;
-        y1 = y1 > s_th ? s_th : y1;
-        if (x1 <= x0 || y1 <= y0)
+    size_t bytes = (size_t)n * sizeof(RdrVtx);
+    if (!s_enc || n <= 0)
+        return;
+    if (s_vused + bytes > s_vb[s_slot].length) {      /* a larger buffer: what is encoded keeps the old */
+        flush();
+        s_vb[s_slot] = [s_dev newBufferWithLength:2 * s_vb[s_slot].length + bytes
+                                          options:MTLResourceStorageModeShared];
+        s_vused = 0;
+        s_bound.vb = 0;
+    }
+    /* the last draw's state again: straight into its run */
+    if (!(s_b.count && depth == s_b.depth && !memcmp(st, &s_b.st, sizeof *st))) {
+        Uniforms u;
+        int sc[4], h[RDR_NTEX], k, mode;
+        if (!rdr_scissor(st, s_sx, s_sy, s_tw, s_th, sc))
             return;
-        [s_enc setScissorRect:(MTLScissorRect){ (NSUInteger)x0, (NSUInteger)y0, (NSUInteger)(x1 - x0),
-                                                (NSUInteger)(y1 - y0) }];
+        mode = rdr_mode(st, depth);
+        rdr_handles(st, h);
+        for (k = 0; k < RDR_NTEX; k++)
+            if (h[k] < 0 || (NSUInteger)h[k] >= [s_tex count])
+                h[k] = 0;
+        uniforms(st, &u);
+        if (!s_b.count || mode != s_b.mode || memcmp(sc, s_b.sc, sizeof sc) || memcmp(h, s_b.tex, sizeof h) ||
+            memcmp(&u, &s_b.u, sizeof u)) {
+            flush();
+            s_b.mode = mode;
+            memcpy(s_b.sc, sc, sizeof sc);
+            memcpy(s_b.tex, h, sizeof h);
+            memcpy(&s_b.u, &u, sizeof u);    /* (whole, padding and all: compared so) */
+            s_b.first = s_vused / sizeof(RdrVtx);
+        }
+        memcpy(&s_b.st, st, sizeof *st);
+        s_b.depth = depth;
     }
-    for (k = 0; k < 10; k++) {
-        int h = k < 2 ? st->tile[k].tex : (k - 2 < st->lod_levels ? st->lod[k - 2].tex : 0);
-        id t = h && (NSUInteger)h < [s_tex count] ? s_tex[h] : nil;
-        [s_enc setFragmentTexture:(t && t != [NSNull null]) ? t : s_dummy atIndex:k];
-    }
-    [s_enc setVertexBytes:&u length:sizeof u atIndex:1];
-    [s_enc setFragmentBytes:&u length:sizeof u atIndex:1];
-    if ((size_t)n * sizeof(RdrVtx) <= 4096) {
-        [s_enc setVertexBytes:v length:(NSUInteger)n * sizeof(RdrVtx) atIndex:0];
-    } else {
-        id<MTLBuffer> b = [s_dev newBufferWithBytes:v length:(NSUInteger)n * sizeof(RdrVtx)
-                                            options:MTLResourceStorageModeShared];
-        [s_enc setVertexBuffer:b offset:0 atIndex:0];
-    }
-    [s_enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:(NSUInteger)n];
+    memcpy((char *)[s_vb[s_slot] contents] + s_vused, v, bytes);
+    s_vused += bytes;
+    s_b.count += (NSUInteger)n;
 }
 
 void rdr_triangles(const RdrState *st, const RdrVtx *v, int n)
@@ -459,6 +558,7 @@ void rdr_clear_depth(void)
 {
     if (!s_enc)
         return;
+    flush();
     [s_enc endEncoding];
     begin_pass(MTLLoadActionLoad, MTLLoadActionClear);
 }
@@ -471,6 +571,7 @@ void rdr_frame_end(void)
         int dw = 0, dh = 0;
         if (!s_enc)
             return;
+        flush();
         [s_enc endEncoding];
         s_enc = nil;
         if (ml) {
