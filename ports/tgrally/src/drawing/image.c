@@ -464,7 +464,6 @@ void BrImageDrawAt(BrImage *img, int x, int y);
 void BrFillRect(int x, int y, int w, int h, unsigned char r, unsigned char g, unsigned char b);
 void BrPaintPaletteLoad(void);
 void BrPaintDecalCommit(void);
-void BrPadConsume(BrPadRec *pad, unsigned int bits);
 /* -- end declarations -- */
 
 #define COMPANY 0x3544          /* "5D" */

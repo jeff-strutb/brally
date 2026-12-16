@@ -13,6 +13,7 @@
  * prototypes take void *, the track header is one struct).
  */
 #include "tgr/car.h"
+#include "tgr/pad.h"
 #include "tgr/common.h"
 #include "tgr/gbi.h"
 
@@ -114,17 +115,12 @@ extern int D_8028A8A8;
 extern int D_8028A8AC;
 
 extern short D_802A4BE8;
-void BrPadStickRepeatPos(unsigned int *pressed, int *timer, float *axis, unsigned int bit);
-void BrPadStickRepeatNeg(unsigned int *pressed, int *timer, float *axis, unsigned int bit);
 extern float D_802AB414;
 extern float D_802AB418;
 extern float D_802AB41C;
 extern float D_802AB420;
 extern int D_8028AADC;
 extern TgrPad D_8031A3E0[4];
-void BrPadMapRead(unsigned int *param_1);
-void BrPadEdges(unsigned int *param_1);
-extern unsigned int D_8036A8E0[4][0x57];
 
 void guLookAtF(float mf[4][4], float xEye, float yEye, float zEye, float xAt, float yAt, float zAt,
                float xUp, float yUp, float zUp);
@@ -178,7 +174,6 @@ void BrModeSet(void (*fn)(void));
 void BrPakWarnScreen(void);
 void BrPakManager(void);
 int BrPakCheckFiles(void);
-void BrPadConsume(void *pad, int button);
 extern void (*D_8031B318)(void);
 extern char D_80270840;
 extern int D_802724F0;
@@ -186,7 +181,6 @@ extern char D_803163E0[];
 extern char D_80316400[];
 extern unsigned char D_80316420;
 extern unsigned char D_80316421;
-extern int D_8036A908;
 extern BrPfs D_80369EC0[2];
 extern int D_8028AA78;
 extern int D_8028AA80;
@@ -827,8 +821,8 @@ void BrPadPollAll(void)
 
   BrPadRead();
   for (i = 0; i < 4; i++) {
-    BrPadMapRead(D_8036A8E0[i]);
-    BrPadEdges(D_8036A8E0[i]);
+    BrPadMapRead(&D_8036A8E0[i]);
+    BrPadEdges(&D_8036A8E0[i]);
   }
 }
 
@@ -1192,17 +1186,17 @@ void BrRaceFlagsApply(void)
     for (j = 0; j < 3; j++) {
       if (D_8031B760[n].colour[3] == 2) {
         for (i = 0; i < 10; i++) {
-          BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, TGR_PTR(BrCarModel *, D_8031B760[n].model)->dl[j][i])), D_8028AC68);
+          BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, D_8031B760[n].model->dl[j][i])), D_8028AC68);
         }
         for (i = 0; i < 3; i++) {
-          BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, TGR_PTR(BrCarModel *, D_8031B760[n].model)->dl2[j][i])), D_8028AD28);
+          BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, D_8031B760[n].model->dl2[j][i])), D_8028AD28);
         }
       } else {
         for (i = 0; i < 10; i++) {
-          BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, TGR_PTR(BrCarModel *, D_8031B760[n].model)->dl[j][i])), D_8028ABA8);
+          BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, D_8031B760[n].model->dl[j][i])), D_8028ABA8);
         }
         for (i = 0; i < 3; i++) {
-          BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, TGR_PTR(BrCarModel *, D_8031B760[n].model)->dl2[j][i])), D_8028ABA8);
+          BrDlRaceKindPatch(gx_data_list(BEPTR(const GfxData *, D_8031B760[n].model->dl2[j][i])), D_8028ABA8);
         }
       }
     }
@@ -1295,7 +1289,7 @@ void BrBootCheck(void)
 
   BrPadPollAll();
   D_802A4BE8 = 0;
-  if (D_8036A908 != 0) {
+  if (D_8036A8E0[0].absent != 0) {
     BrModeSet(BrPakWarnScreen);
     D_80270840 = 0;
     while (D_8031B318 == BrPakWarnScreen) {
@@ -1340,8 +1334,8 @@ void BrBootCheck(void)
       D_80316421 = 1;
     }
   }
-  if (D_8036A8E0[0][0] & 0x4000) {
-    BrPadConsume(D_8036A8E0[0], 0x4000);
+  if (D_8036A8E0[0].pressed & 0x4000) {
+    BrPadConsume(&D_8036A8E0[0], 0x4000);
     BrModeSet(BrPakManager);
     while (D_8031B318 == BrPakManager) {
       BrPakManager();

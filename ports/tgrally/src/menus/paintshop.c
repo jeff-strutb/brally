@@ -2,6 +2,7 @@
  */
 #include "tgr/common.h"
 #include "tgr/car.h"
+#include "tgr/pad.h"
 #include "tgr/gbi.h"
 
 /* -- declarations -- */
@@ -45,7 +46,6 @@ extern unsigned char D_8028DBC4;
 extern unsigned char D_8028DBE8;
 extern float D_802AB20C;
 extern float D_802AB210;
-extern char D_8036A8E0;
 extern char D_8036A8F8;
 typedef struct BrPaintRect { int x, y, w, h; } BrPaintRect;
 typedef struct BrPaintSwatch {  /* 0x14 bytes */
@@ -145,22 +145,12 @@ void BrTextHighlightOff(void);
 void BrTextSetColours(int r, int g, int b, int a, int x, int y);
 void BrTextPrint(char *s, int x, int y);
 void BrImageDrawAt(BrImage *img, int x, int y);
-void BrPadConsume(unsigned int *pad, unsigned int bits);
 extern BrImage D_8028D0B0;              /* the A button */
 extern BrImage D_8028D0E0;              /* the B button */
 extern float D_802AB260;
 extern float D_802AB264;
-typedef struct BrPadRec {       /* as tgr/pad.h (0x15C bytes) */
-  unsigned int pressed;         /* 0x00 */
-  unsigned int held;            /* 0x04 */
-  int repeat[4];                /* 0x08 */
-  float axis[2];                /* 0x18  stick axes */
-  char pad20[0x15c - 0x20];
-} BrPadRec;
-#define PADS ((BrPadRec *)&D_8036A8E0)
 void BrImageDrawRect(BrImage *img, int x, int y, int w, int h, unsigned char r, unsigned char g, unsigned char b);
 void BrTextAlignCentre(void);
-void BrPadStickToButtons(int);
 extern unsigned char D_8028DBB8;       /* the chosen decal style */
 extern BrImage *D_8028DB34[4];         /* the four style pictures */
 typedef struct { TgrAddr n[4]; } BrPaintNames;   /* char * */
@@ -682,7 +672,7 @@ void BrPaintExitPrompt(void)
       BrTextPrint("%wwNO", (bx + D_8028D0E0.drawW + 8) >> 1, (y + 18) >> 1);
       BrImageDrawAt(&D_8028D0B0, 243, y);
       BrImageDrawAt(&D_8028D0E0, bx, y);
-      pad = (unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c);
+      pad = &D_8036A8E0[D_8028DBBC];
       if (*pad & 0x10) {
         BrPadConsume(pad, 0x10);
         D_8028DBE8 = 1;
@@ -747,7 +737,7 @@ void BrPaintKeyboard(void)
         D_8028D290.x = D_8028D540[i].x0;
         D_8028D290.y = D_8028D540[i].x4;
       }
-      if (BrPaintCursorInBox((int *)&D_8028D290) != 0 && ((pad = &PADS[D_8028DBBC])->pressed & 0x8010)) {
+      if (BrPaintCursorInBox((int *)&D_8028D290) != 0 && ((pad = &D_8036A8E0[D_8028DBBC])->pressed & 0x8010)) {
         BrPadConsume((unsigned int *)pad, 0x8010);
         D_8028DBB0 = 3;
         if (D_8028DBA4 == 49) {
@@ -815,14 +805,14 @@ void BrPaintStickMove(void)
   float a;
 
   if (D_8028DBE8 == 0) {
-    pad = &PADS[D_8028DBBC];
+    pad = &D_8036A8E0[D_8028DBBC];
     a = pad->axis[0] < 0.0 ? -pad->axis[0] : pad->axis[0];
     if (a >= D_802AB20C) {
       if (BrPaintCursorInRect((int *)&D_8028DB94) != 0 && D_8028DBC4 == 0) {
-        pad = &PADS[D_8028DBBC];
+        pad = &D_8036A8E0[D_8028DBBC];
         D_8028D110.x += (int)(pad->axis[0] * 6.0f);
       } else {
-        pad = &PADS[D_8028DBBC];
+        pad = &D_8036A8E0[D_8028DBBC];
         D_8028D110.x += (int)(pad->axis[0] * 12.0f);
       }
     } else if (pad->pressed & 0x201) {
@@ -833,9 +823,9 @@ void BrPaintStickMove(void)
     a = pad->axis[1] < 0.0 ? -pad->axis[1] : pad->axis[1];
     if (a >= D_802AB210) {
       if (BrPaintCursorInRect((int *)&D_8028DB94) != 0 && D_8028DBC4 == 0) {
-        D_8028D110.y -= (int)(PADS[D_8028DBBC].axis[1] * 6.0f);
+        D_8028D110.y -= (int)(D_8036A8E0[D_8028DBBC].axis[1] * 6.0f);
       } else {
-        D_8028D110.y -= (int)(PADS[D_8028DBBC].axis[1] * 12.0f);
+        D_8028D110.y -= (int)(D_8036A8E0[D_8028DBBC].axis[1] * 12.0f);
       }
     } else if (pad->pressed & 0x402) {
       D_8028D110.y++;
@@ -1003,17 +993,17 @@ void BrPaintBrushSelect(void)
   BrTextAlignLeft();
   BrTextPrint("%wwSELECT", (unsigned int)(D_8028D0B0.w + 222) >> 1, (y + 18) >> 1);
   BrTextPrint("%wwCANCEL", (unsigned int)(bx + D_8028D0E0.w + 6) >> 1, (y + 18) >> 1);
-  BrPadStickToButtons(tgr_addr32(&PADS[D_8028DBBC]));
-  if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c) & 5) {
-    BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c), 5);
+  BrPadStickToButtons(&D_8036A8E0[D_8028DBBC]);
+  if (D_8036A8E0[D_8028DBBC].pressed & 5) {
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 5);
     D_8028DBB8 ^= 1;
   }
-  if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c) & 0x10) {
-    BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c), 0x10);
+  if (D_8036A8E0[D_8028DBBC].pressed & 0x10) {
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x10);
     D_8028CE9C = D_8028DBB8;
     D_8028DBE0 = 0;
-  } else if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c) & 0x20) {
-    BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c), 0x20);
+  } else if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x20);
     D_8028DBE0 = 0;
   }
 }
@@ -1241,28 +1231,28 @@ void BrPaintStyleSelect(void)
   BrTextPrint("%wwCANCEL", (unsigned int)(bx + D_8028D0E0.w + 6) >> 1, (y + 18) >> 1);
   BrImageDrawAt(&D_8028D0B0, 213, y);
   BrImageDrawAt(&D_8028D0E0, bx, y);
-  BrPadStickToButtons(tgr_addr32(&PADS[D_8028DBBC]));
-  if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * sizeof(BrPadRec)) & 4) {
-    BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * sizeof(BrPadRec)), 4);
+  BrPadStickToButtons(&D_8036A8E0[D_8028DBBC]);
+  if (D_8036A8E0[D_8028DBBC].pressed & 4) {
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 4);
     if (D_8028DBB8 == 0) {
       D_8028DBB8 = 3;
     } else {
       D_8028DBB8--;
     }
-  } else if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * sizeof(BrPadRec)) & 1) {
-    BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * sizeof(BrPadRec)), 1);
+  } else if (D_8036A8E0[D_8028DBBC].pressed & 1) {
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 1);
     if (D_8028DBB8 == 3) {
       D_8028DBB8 = 0;
     } else {
       D_8028DBB8++;
     }
   }
-  if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * sizeof(BrPadRec)) & 0x10) {
-    BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * sizeof(BrPadRec)), 0x10);
+  if (D_8036A8E0[D_8028DBBC].pressed & 0x10) {
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x10);
     D_8028CF5C = D_8028DBB8;
     D_8028DBE0 = 0;
-  } else if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * sizeof(BrPadRec)) & 0x20) {
-    BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * sizeof(BrPadRec)), 0x20);
+  } else if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x20);
     D_8028DBE0 = 0;
   }
 }
@@ -1783,28 +1773,28 @@ void BrPaintOvalStyleSelect(void)
   BrTextPrint("%wwCANCEL", (unsigned int)(bx + D_8028D0E0.w + 6) >> 1, (y + 18) >> 1);
   BrImageDrawAt(&D_8028D0B0, 214, y);
   BrImageDrawAt(&D_8028D0E0, bx, y);
-  BrPadStickToButtons(tgr_addr32(&PADS[D_8028DBBC]));
-  if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c) & 4) {
-    BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c), 4);
+  BrPadStickToButtons(&D_8036A8E0[D_8028DBBC]);
+  if (D_8036A8E0[D_8028DBBC].pressed & 4) {
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 4);
     if (D_8028DBB8 == 0) {
       D_8028DBB8 = 3;
     } else {
       D_8028DBB8--;
     }
-  } else if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c) & 1) {
-    BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c), 1);
+  } else if (D_8036A8E0[D_8028DBBC].pressed & 1) {
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 1);
     if (D_8028DBB8 == 3) {
       D_8028DBB8 = 0;
     } else {
       D_8028DBB8++;
     }
   }
-  if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c) & 0x10) {
-    BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c), 0x10);
+  if (D_8036A8E0[D_8028DBBC].pressed & 0x10) {
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x10);
     D_8028CF8C = D_8028DBB8;
     D_8028DBE0 = 0;
-  } else if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c) & 0x20) {
-    BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c), 0x20);
+  } else if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x20);
     D_8028DBE0 = 0;
   }
 }
@@ -2195,7 +2185,7 @@ void BrPaintCarView(void)
   BrVec3 *q;
 
   D_8028AAF0 = &D_8031B760[D_8028DBBC];
-  D_8028AAF4 = TGR_PTR(BrCarCam *, D_8028AAF0->cam = tgr_addr32(&D_8028AAF0->cams[3]));
+  D_8028AAF4 = D_8028AAF0->cam = &D_8028AAF0->cams[3];
   if (D_8028DBD0 != 0) {
     p = &D_8028DC08[D_8028DB6C];
     from[0] = p->x;

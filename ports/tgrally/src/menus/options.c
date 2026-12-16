@@ -320,13 +320,13 @@ int BrOptionsEepromLoad(void)
   if (sum != stored) {
     goto fail;
   }
-  memcpy(TGR_PTR(BrSeason *, D_8031B760[0].season), data, 0x128);   /* port: the settings as the port keeps them */
-  memcpy(TGR_PTR(BrSeason *, D_8031B760[1].season), data, 0x128);
-  TGR_PTR(BrSeason *, D_8031B760[1].season)->xd4 = p2[0];
-  TGR_PTR(BrSeason *, D_8031B760[1].season)->xd8 = p2[1];
-  TGR_PTR(BrSeason *, D_8031B760[1].season)->xdc = p2[2];
-  TGR_PTR(BrSeason *, D_8031B760[1].season)->xe0 = p2[3];
-  TGR_PTR(BrSeason *, D_8031B760[1].season)->xe4 = p2[4];
+  memcpy(D_8031B760[0].season, data, 0x128);   /* port: the settings as the port keeps them */
+  memcpy(D_8031B760[1].season, data, 0x128);
+  D_8031B760[1].season->xd4 = p2[0];
+  D_8031B760[1].season->xd8 = p2[1];
+  D_8031B760[1].season->xdc = p2[2];
+  D_8031B760[1].season->xe0 = p2[3];
+  D_8031B760[1].season->xe4 = p2[4];
   memcpy(D_802723D0, data + 0x13c, 0xc);
   D_802A4BE8 = 1;
   return 1;
@@ -372,25 +372,25 @@ void BrOptionsEepromSave(void)
         tgr_print("checksum fail (%08x vs %08x/%02x%02x%02x%02x) (%d)\n", check, sum,
                      D_80272500[0], D_80272500[1], D_80272500[2], D_80272500[3], n);
 #endif
-        memcpy(data, TGR_PTR(BrSeason *, D_8031B760[0].season), 0x128);
-        p2[0] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xd4;
-        p2[1] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xd8;
-        p2[2] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xdc;
-        p2[3] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xe0;
-        p2[4] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xe4;
+        memcpy(data, D_8031B760[0].season, 0x128);
+        p2[0] = D_8031B760[1].season->xd4;
+        p2[1] = D_8031B760[1].season->xd8;
+        p2[2] = D_8031B760[1].season->xdc;
+        p2[3] = D_8031B760[1].season->xe0;
+        p2[4] = D_8031B760[1].season->xe4;
         memcpy(data + 0x13c, D_802723D0, 0xc);
       }
-      ((BrSeason *)data)->xd4 = TGR_PTR(BrSeason *, D_8031B760[0].season)->xd4;
-      ((BrSeason *)data)->xd8 = TGR_PTR(BrSeason *, D_8031B760[0].season)->xd8;
-      ((BrSeason *)data)->xdc = TGR_PTR(BrSeason *, D_8031B760[0].season)->xdc;
-      ((BrSeason *)data)->xe0 = TGR_PTR(BrSeason *, D_8031B760[0].season)->xe0;
-      ((BrSeason *)data)->xe4 = TGR_PTR(BrSeason *, D_8031B760[0].season)->xe4;
+      ((BrSeason *)data)->xd4 = D_8031B760[0].season->xd4;
+      ((BrSeason *)data)->xd8 = D_8031B760[0].season->xd8;
+      ((BrSeason *)data)->xdc = D_8031B760[0].season->xdc;
+      ((BrSeason *)data)->xe0 = D_8031B760[0].season->xe0;
+      ((BrSeason *)data)->xe4 = D_8031B760[0].season->xe4;
       memcpy(data + 0x13c, D_802723D0, 0xc);
-      p2[0] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xd4;
-      p2[1] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xd8;
-      p2[2] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xdc;
-      p2[3] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xe0;
-      p2[4] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xe4;
+      p2[0] = D_8031B760[1].season->xd4;
+      p2[1] = D_8031B760[1].season->xd8;
+      p2[2] = D_8031B760[1].season->xdc;
+      p2[3] = D_8031B760[1].season->xe0;
+      p2[4] = D_8031B760[1].season->xe4;
       sum = 0xBFED812;
       for (i = 4; i < n; i++) {
         sum += D_80272500[i];

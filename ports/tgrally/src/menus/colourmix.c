@@ -43,9 +43,6 @@ void BrTextAlignRight(void);
 void BrTextSetColours(int r, int g, int b, int a, int x, int y);
 void BrTextPrint(char *s, int x, int y);
 void BrImageDrawAt(BrImage *img, int x, int y);
-void BrPadConsume(unsigned int *pad, unsigned int bits);
-void BrPadStickRepeatPos(unsigned int *pressed, int *timer, float *axis, unsigned int bit);
-void BrPadStickRepeatNeg(unsigned int *pressed, int *timer, float *axis, unsigned int bit);
 /* -- end declarations -- */
 
 /* WHAT IT DOES: The paint shop's colour mixer: a preview of the chosen
@@ -146,14 +143,14 @@ void BrPaintColourMix(void)
     step = -1;
   }
   if (D_8036A8E0[D_8028DBBC].pressed & 0x402) {
-    BrPadConsume(&D_8036A8E0[D_8028DBBC].pressed, 0x402);
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x402);
     if (D_8028DCE0 == 2) {
       *chan = 0;
     } else {
       (*chan)++;
     }
   } else if (D_8036A8E0[D_8028DBBC].pressed & 0x108) {
-    BrPadConsume(&D_8036A8E0[D_8028DBBC].pressed, 0x108);
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x108);
     if (D_8028DCE0 == 0) {
       *chan = 2;
     } else {
@@ -208,12 +205,12 @@ void BrPaintColourMix(void)
     }
   }
   if (D_8036A8E0[D_8028DBBC].pressed & 0x10) {
-    BrPadConsume(&D_8036A8E0[D_8028DBBC].pressed, 0x10);
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x10);
     D_8028DCE0 = 0;
     D_8028DBD4 = 0;
     D_8028DBB4++;
   } else if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {
-    BrPadConsume(&D_8036A8E0[D_8028DBBC].pressed, 0x20);
+    BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x20);
     tgr_wr16(&D_8028DB90[D_8028DB58], ((D_80369DA8[0] & 0xf8) << 8) | ((D_80369DA8[1] & 0xf8) << 3) | ((D_80369DA8[2] & 0xf8) >> 2) | (tgr_rd16(&D_8028DB90[D_8028DB58]) & 1));
     for (i = 0; i < 3; i++) {
       D_80369B98[D_8028DB58].c[i] = D_80369DA8[i];

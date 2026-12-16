@@ -2,6 +2,7 @@
  */
 #include "tgr/car.h"
 #include "tgr/common.h"
+#include "tgr/pad.h"
 
 /* -- declarations -- */
 typedef struct { char raw[0x68]; } BrPfs;   /* an OSPfs */
@@ -34,9 +35,7 @@ extern BrPfs D_8031A3F8[4];
  * motor on and off at the rates the current effect asks for, while the
  * player's pad is live, stopping it when the effect runs out; every 64
  * frames look for paks again.  Source facts: the pulse loop has its own
- * counter j; the frame count goes through a local k, and is read through
- * the word after the hold-off flag (the same address as D_802A4C08), so the
- * read and the write keep their own lui as in the ROM. */
+ * counter j; the frame count goes through a local k. */
 /* @implements 0x80260490 tgr BrRumbleUpdate */
 void BrRumbleUpdate(int arg0)
 {
@@ -67,7 +66,7 @@ void BrRumbleUpdate(int arg0)
   if (D_802A4BE8 != 0 && D_802A4C04 == 0 && D_8026FF10 == 0) {
 #endif
     for (j = 0; j != 2; j++) {
-      if (D_8031B1E8[j] != 0 && D_802A4BEC[j] != 0 && TGR_PTR(unsigned int *, D_8031B760[j].pad)[0x11] == 0) {
+      if (D_8031B1E8[j] != 0 && D_802A4BEC[j] != 0 && D_8031B760[j].pad->ghost == 0) {
         if (D_802A4BFC[j] == 0) {
           if (D_802A4BF0[j] != 0) {
             D_802A4BFC[j] = D_802A4BF8[j];
@@ -91,7 +90,7 @@ void BrRumbleUpdate(int arg0)
       }
     }
   }
-  k = ((int *)&D_802A4C04)[1] + 1;
+  k = D_802A4C08 + 1;
   D_802A4C08 = k = k & 0x3f;
   if (k == 0 && D_802A4BE8 != 0) {
     for (i = 0; i != 2; i++) {

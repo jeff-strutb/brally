@@ -3,6 +3,7 @@
  */
 #include "tgr/common.h"
 #include "tgr/car.h"
+#include "tgr/pad.h"
 
 /* -- declarations -- */
 extern int D_8028AA94;
@@ -14,13 +15,6 @@ typedef struct BrCheat {        /* one button-sequence cheat (8 bytes) */
 } BrCheat;
 extern BrCheat D_8028DF48[12];         /* eleven and the end */
 extern TgrAddr D_8028DF4C;              /* D_8028DF48[0].seq (unsigned short *) */
-typedef struct BrPadHistory {   /* a controller's button history */
-  unsigned int pressed;         /* 0x00  buttons held this frame: the low half (the
-                                 * N64 read it as the halfword at 0x02) */
-  char pad04[0x50 - 0x04];
-  unsigned short hist[128];     /* 0x50  ring of button changes */
-  unsigned int pos;             /* 0x150 newest entry */
-} BrPadHistory;
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Flip the debug flag at 0x8028AA94 on or off. */
@@ -55,56 +49,56 @@ void BrCheatFinish(void)
 /* @implements 0x80254F58 tgr BrCheatUnlockCE1F */
 void BrCheatUnlockCE1F(void)
 {
-  TGR_PTR(BrSeason *, D_8031B760[0].season)->xce |= 0x1f;
+  D_8031B760[0].season->xce |= 0x1f;
 }
 
 /* WHAT IT DOES: Cheat: set bits 0x1FF of player 1's season record's unlock mask. */
 /* @implements 0x80254F70 tgr BrCheatUnlockCars */
 void BrCheatUnlockCars(void)
 {
-  TGR_PTR(BrSeason *, D_8031B760[0].season)->unlocked |= 0x1ff;
+  D_8031B760[0].season->unlocked |= 0x1ff;
 }
 
 /* WHAT IT DOES: Cheat: set bits 0x200 of player 1's season record's unlock mask. */
 /* @implements 0x80254F88 tgr BrCheatUnlock0200 */
 void BrCheatUnlock0200(void)
 {
-  TGR_PTR(BrSeason *, D_8031B760[0].season)->unlocked |= 0x200;
+  D_8031B760[0].season->unlocked |= 0x200;
 }
 
 /* WHAT IT DOES: Cheat: set bits 0x1000 of player 1's season record's unlock mask. */
 /* @implements 0x80254FA0 tgr BrCheatUnlock1000 */
 void BrCheatUnlock1000(void)
 {
-  TGR_PTR(BrSeason *, D_8031B760[0].season)->unlocked |= 0x1000;
+  D_8031B760[0].season->unlocked |= 0x1000;
 }
 
 /* WHAT IT DOES: Cheat: set bits 0x800 of player 1's season record's unlock mask. */
 /* @implements 0x80254FB8 tgr BrCheatUnlock0800 */
 void BrCheatUnlock0800(void)
 {
-  TGR_PTR(BrSeason *, D_8031B760[0].season)->unlocked |= 0x800;
+  D_8031B760[0].season->unlocked |= 0x800;
 }
 
 /* WHAT IT DOES: Cheat: set bits 0x400 of player 1's season record's unlock mask. */
 /* @implements 0x80254FD0 tgr BrCheatUnlock0400 */
 void BrCheatUnlock0400(void)
 {
-  TGR_PTR(BrSeason *, D_8031B760[0].season)->unlocked |= 0x400;
+  D_8031B760[0].season->unlocked |= 0x400;
 }
 
 /* WHAT IT DOES: Cheat: set bits 0x3E0 of player 1's season record's second unlock mask. */
 /* @implements 0x80254FE8 tgr BrCheatUnlockCE3E0 */
 void BrCheatUnlockCE3E0(void)
 {
-  TGR_PTR(BrSeason *, D_8031B760[0].season)->xce |= 0x3e0;
+  D_8031B760[0].season->xce |= 0x3e0;
 }
 
 /* WHAT IT DOES: Cheat: set bits 0x8000 of player 1's season record's unlock mask. */
 /* @implements 0x80255000 tgr BrCheatUnlock8000 */
 void BrCheatUnlock8000(void)
 {
-  TGR_PTR(BrSeason *, D_8031B760[0].season)->unlocked |= 0x8000;
+  D_8031B760[0].season->unlocked |= 0x8000;
 }
 
 /* WHAT IT DOES: Flip the debug flag at 0x8026FF20 on or off. */
@@ -129,7 +123,7 @@ void BrCheatToggleAA68(void)
  * history and the code read from it, which puts it in a2 as the ROM has it;
  * IDO still strength-reduces the index to a pointer. */
 /* @implements 0x80255048 tgr BrCheatInput */
-void BrCheatInput(BrPadHistory *pad)
+void BrCheatInput(BrPadRec *pad)
 {
   BrCheat *c;
   be16_t *seq;                  /* the sequences are .data the lift does not reach:
@@ -138,13 +132,13 @@ void BrCheatInput(BrPadHistory *pad)
   unsigned int i;
   int k;
 
-  if ((unsigned short)pad->pressed != pad->hist[pad->pos]) {
-    pad->pos = (pad->pos - 1) & 0x7f;
-    pad->hist[pad->pos] = (unsigned short)pad->pressed;
+  if ((unsigned short)pad->pressed != pad->hist[pad->histPos]) {
+    pad->histPos = (pad->histPos - 1) & 0x7f;
+    pad->hist[pad->histPos] = (unsigned short)pad->pressed;
     seq = TGR_PTR(be16_t *, D_8028DF4C);
     c = D_8028DF48;
     while (seq != 0) {
-      i = pad->pos;
+      i = pad->histPos;
       h = pad->hist;
       k = 0;
       while (BE16(seq[k]) != 0xffff) {

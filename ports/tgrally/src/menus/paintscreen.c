@@ -5,6 +5,7 @@
  */
 #include "tgr/common.h"
 #include "tgr/car.h"
+#include "tgr/pad.h"
 #include "tgr/gbi.h"
 
 /* -- declarations -- */
@@ -40,14 +41,6 @@ typedef struct BrPaintModel {   /* the car model being painted */
   unsigned char paint[2];       /* 0x11A */
   be32_t mask;         /* unsigned char ** -- 0x11C */
 } BrPaintModel;
-typedef struct BrPadRec {       /* as tgr/pad.h (0x15C bytes) */
-  unsigned int pressed;
-  unsigned int held;
-  int repeat[4];
-  float axis[2];
-  char pad20[0x15c - 0x20];
-} BrPadRec;
-extern char D_8036A8E0;
 extern BrCar D_8031B760[];
 extern int D_80271FA8;                  /* the player's controller */
 extern int D_8028B7F4;
@@ -131,7 +124,6 @@ extern unsigned char D_8028DBE0;        /* a popup is open */
 extern unsigned char D_8028DBE8;        /* leaving */
 extern unsigned char D_8028DBEC;        /* the eyedropper is held */
 void BrCarDefaultColour(BrCar *car);
-void BrCarCamStep(void *car);
 void BrEntLoadRecord(BrCar *car, int slot, int kind);
 void BrVec3Negate(BrVec3 *out, BrVec3 *v);
 void BrVec3Normalise(BrVec3 *v);
@@ -172,7 +164,6 @@ void BrPaintCarView(void);
 void BrPaintReset(void);
 int BrPaintCursorInRect(BrPaintRect *r);
 unsigned char BrPaintGet(int x, int y);
-void BrPadConsume(unsigned int *pad, unsigned int bits);
 void BrPakMessage(int msg, char op, char mode);
 int BrDecalPakTransfer(BrPaintModel *m, unsigned char port, char op, char fromMenu, unsigned char *done);
 void BrPaintClick(void);
@@ -244,11 +235,11 @@ void BrPaintShopScreen(void)
     D_8028B7F4 = 1;
     BrCarDefaultColour(&D_8031B760[D_8028DBBC]);
     car = &D_8031B760[D_8028DBBC];
-    car->xed8 = TGR_FA(BrCarCamStep);
+    car->xed8 = BrCarCamStep;
     n = D_8028DBBC;
     D_8031B760[n].kind = D_8031B760[0].kind;
     BrEntLoadRecord(&D_8031B760[n], n, D_8031B760[n].kind);
-    D_8028AB08 = (BrPaintModel *)TGR_PTR(char *, D_8031B760[D_8028DBBC].model);
+    D_8028AB08 = (BrPaintModel *)D_8031B760[D_8028DBBC].model;
     {
       float *p = D_8031B760[D_8028DBBC].mtx0[3];
 
@@ -610,8 +601,8 @@ void BrPaintShopScreen(void)
         D_802724F0 = BrDecalPakTransfer(D_8028AB08, D_8028DBBC, 9, 0, &done);
       } else {
         BrPakMessage(D_802724F0, 9, 0);
-        if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c) & 0x30) {
-          BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c), 0x30);
+        if (D_8036A8E0[D_8028DBBC].pressed & 0x30) {
+          BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x30);
           D_802724F0 = 0;
           D_8028DB60 = D_8028DB64;
         }
@@ -622,8 +613,8 @@ void BrPaintShopScreen(void)
         D_802724F0 = BrDecalPakTransfer(D_8028AB08, D_8028DBBC, 10, 0, &done);
       } else {
         BrPakMessage(D_802724F0, 10, 0);
-        if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c) & 0x30) {
-          BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c), 0x30);
+        if (D_8036A8E0[D_8028DBBC].pressed & 0x30) {
+          BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x30);
           D_802724F0 = 0;
           D_8028DB60 = D_8028DB64;
         }
@@ -660,7 +651,7 @@ void BrPaintShopScreen(void)
     BrPerfMeterDraw();
   }
   BrFrameEnd();
-  if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c) & 0x20) {
+  if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {
     if (BrPaintCursorInRect(&D_8028DB94) && D_8028DBC0 == 0 && D_8028DBC4 == 0) {
       i = D_8028D110.x;
       r = D_8028D110.y;
@@ -669,7 +660,7 @@ void BrPaintShopScreen(void)
       D_8028DB58 = BrPaintGet(i, r);
       D_8028DBEC = 1;
     } else if (D_8028DBC0 != 0 || D_8028DBC4 != 0) {
-      BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c), 0x20);
+      BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x20);
       D_8028DBC4 = 0;
       D_8028DBC0 = 0;
       D_8028DBD8 = 1;

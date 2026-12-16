@@ -1,6 +1,7 @@
 /* credits.c -- the credits sequence
  */
 #include "tgr/common.h"
+#include "tgr/mixer.h"
 #include "tgr/gbi.h"
 #include "tgr/pad.h"
 
@@ -13,8 +14,6 @@ extern char D_80270828[];
 extern char D_80271F88[];               /* the title card's lights */
 extern char D_80271F90[];
 extern int D_80271D98;                  /* BrModelDraw: the opaque surface mode, once */
-typedef struct BrRaceSnd { TgrAddr p; int x4; unsigned long long pitch; int x10; unsigned int level; } BrRaceSnd;
-extern BrRaceSnd D_802A4920[6];         /* six sound channels */
 extern Gfx *D_8028A858;
 extern int D_8028AAB0;                  /* screen width */
 extern int D_8028AAB4;                  /* screen height */
@@ -49,7 +48,7 @@ unsigned int BrRomUnpack(void *, unsigned int, void *);
 void * BrModelLoad(void *, int);
 void BrAnimSetLoop(void *);
 short BrSfxFreeVoice(void);
-void BrSfxVoiceStart(short, unsigned int, unsigned int, unsigned int);
+void BrSfxVoiceStart(short, const signed char *, unsigned int, unsigned int);
 void BrClockTick(void);
 void BrFrameBeginLayout1(void);
 void BrZBufferClear(void);
@@ -76,7 +75,6 @@ void BrScreenFlush3Layout1(void);
 void BrModeSet(void (*mode)(void));
 void BrMainMenu(void);
 void BrDemoRaceStartA(void);
-void BrPadConsume(BrPadRec *pad, unsigned int bits);
 void BrCreditsDrawCars(void);
 #if TGR_REGION_JPN
 #include "tgr/romimage.h"
@@ -273,9 +271,9 @@ void BrIntroScreen(void)
         short v1 = BrSfxFreeVoice();
 
         if (v1 != -1) {
-          BrSfxVoiceStart(v1, tgr_addr32(D_80315EA4), D_80315EA0, 0);
-          D_802A4920[v1].level = 0x200020;
-          D_802A4920[v1].pitch = 0x100000000;
+          BrSfxVoiceStart(v1, (const signed char *)D_80315EA4, D_80315EA0, 0);
+          D_802A4920[v1].baseVol = 0x200020;
+          D_802A4920[v1].rate = 0x100000000;
         }
         D_80315EB4 = 1;
       }
@@ -283,9 +281,9 @@ void BrIntroScreen(void)
         short v2 = BrSfxFreeVoice();
 
         if (v2 != -1) {
-          BrSfxVoiceStart(v2, tgr_addr32(D_80315EAC), D_80315EA8, 0);
-          D_802A4920[v2].level = 0x200020;
-          D_802A4920[v2].pitch = 0x100000000;
+          BrSfxVoiceStart(v2, (const signed char *)D_80315EAC, D_80315EA8, 0);
+          D_802A4920[v2].baseVol = 0x200020;
+          D_802A4920[v2].rate = 0x100000000;
         }
         D_80315EB8 = 1;
       }
@@ -303,9 +301,9 @@ void BrIntroScreen(void)
         if (D_80315EB4 < 2) {
           D_80315EB0 = BrSfxFreeVoice();
           if (D_80315EB0 != -1) {
-            BrSfxVoiceStart(D_80315EB0, tgr_addr32(D_80315EA4), D_80315EA0, 0);
-            D_802A4920[D_80315EB0].level = 0x140014;
-            D_802A4920[D_80315EB0].pitch = 0x100000000;
+            BrSfxVoiceStart(D_80315EB0, (const signed char *)D_80315EA4, D_80315EA0, 0);
+            D_802A4920[D_80315EB0].baseVol = 0x140014;
+            D_802A4920[D_80315EB0].rate = 0x100000000;
           }
           D_80315EB4 = 2;
         } else {
@@ -315,7 +313,7 @@ void BrIntroScreen(void)
           if (v > 20) {
             v = 20;
           }
-          D_802A4920[D_80315EB0].level = ((20 - v) << 16) + v + 20;
+          D_802A4920[D_80315EB0].baseVol = ((20 - v) << 16) + v + 20;
         }
       }
     }
@@ -341,9 +339,9 @@ void BrIntroScreen(void)
         short v3 = BrSfxFreeVoice();
 
         if (v3 != -1) {
-          BrSfxVoiceStart(v3, tgr_addr32(D_80315EA4), D_80315EA0, 0);
-          D_802A4920[v3].level = 0x200020;
-          D_802A4920[v3].pitch = 0x100000000;
+          BrSfxVoiceStart(v3, (const signed char *)D_80315EA4, D_80315EA0, 0);
+          D_802A4920[v3].baseVol = 0x200020;
+          D_802A4920[v3].rate = 0x100000000;
         }
         D_80315EC0 = 1;
       }
@@ -351,9 +349,9 @@ void BrIntroScreen(void)
         short v4 = BrSfxFreeVoice();
 
         if (v4 != -1) {
-          BrSfxVoiceStart(v4, tgr_addr32(D_80315EAC), D_80315EA8, 0);
-          D_802A4920[v4].level = 0x200020;
-          D_802A4920[v4].pitch = 0x100000000;
+          BrSfxVoiceStart(v4, (const signed char *)D_80315EAC, D_80315EA8, 0);
+          D_802A4920[v4].baseVol = 0x200020;
+          D_802A4920[v4].rate = 0x100000000;
         }
         D_80315EC4 = 1;
       }
@@ -377,9 +375,9 @@ void BrIntroScreen(void)
         if (D_80315EC0 < 2) {
           D_80315EBC = BrSfxFreeVoice();
           if (D_80315EBC != -1) {
-            BrSfxVoiceStart(D_80315EBC, tgr_addr32(D_80315EA4), D_80315EA0, 0);
-            D_802A4920[D_80315EBC].level = 0x140014;
-            D_802A4920[D_80315EBC].pitch = 0x100000000;
+            BrSfxVoiceStart(D_80315EBC, (const signed char *)D_80315EA4, D_80315EA0, 0);
+            D_802A4920[D_80315EBC].baseVol = 0x140014;
+            D_802A4920[D_80315EBC].rate = 0x100000000;
           }
           D_80315EC0 = 2;
         } else {
@@ -389,7 +387,7 @@ void BrIntroScreen(void)
           if (v > 20) {
             v = 20;
           }
-          D_802A4920[D_80315EBC].level = ((20 - v) << 16) + v + 20;
+          D_802A4920[D_80315EBC].baseVol = ((20 - v) << 16) + v + 20;
         }
       }
     }
@@ -495,11 +493,11 @@ void BrIntroScreen(void)
   if (BrFadeIsOut() != 0) {
     if (BrFadeAtTarget() != 0) {
       D_80270810 = 0;
-      D_802A4920[0].level = D_802A4920[0].pitch = 0;
-      D_802A4920[1].level = D_802A4920[1].pitch = 0;
-      D_802A4920[2].level = D_802A4920[2].pitch = 0;
-      D_802A4920[3].level = D_802A4920[3].pitch = 0;
-      D_802A4920[4].level = D_802A4920[4].pitch = 0;
+      D_802A4920[0].baseVol = D_802A4920[0].rate = 0;
+      D_802A4920[1].baseVol = D_802A4920[1].rate = 0;
+      D_802A4920[2].baseVol = D_802A4920[2].rate = 0;
+      D_802A4920[3].baseVol = D_802A4920[3].rate = 0;
+      D_802A4920[4].baseVol = D_802A4920[4].rate = 0;
       if (D_80315ED4 != 0) {
         BrScreenFlush3Layout1();
         BrModeSet(BrMainMenu);
@@ -636,9 +634,9 @@ void BrIntroScreen(void)
         short v1 = BrSfxFreeVoice();
 
         if (v1 != -1) {
-          BrSfxVoiceStart(v1, tgr_addr32(D_80315EA4), D_80315EA0, 0);
-          D_802A4920[v1].level = 0x200020;
-          D_802A4920[v1].pitch = 0x100000000;
+          BrSfxVoiceStart(v1, (const signed char *)D_80315EA4, D_80315EA0, 0);
+          D_802A4920[v1].baseVol = 0x200020;
+          D_802A4920[v1].rate = 0x100000000;
         }
         D_80315EB4 = 1;
       }
@@ -646,9 +644,9 @@ void BrIntroScreen(void)
         short v2 = BrSfxFreeVoice();
 
         if (v2 != -1) {
-          BrSfxVoiceStart(v2, tgr_addr32(D_80315EAC), D_80315EA8, 0);
-          D_802A4920[v2].level = 0x200020;
-          D_802A4920[v2].pitch = 0x100000000;
+          BrSfxVoiceStart(v2, (const signed char *)D_80315EAC, D_80315EA8, 0);
+          D_802A4920[v2].baseVol = 0x200020;
+          D_802A4920[v2].rate = 0x100000000;
         }
         D_80315EB8 = 1;
       }
@@ -666,9 +664,9 @@ void BrIntroScreen(void)
         if (D_80315EB4 < 2) {
           D_80315EB0 = BrSfxFreeVoice();
           if (D_80315EB0 != -1) {
-            BrSfxVoiceStart(D_80315EB0, tgr_addr32(D_80315EA4), D_80315EA0, 0);
-            D_802A4920[D_80315EB0].level = 0x140014;
-            D_802A4920[D_80315EB0].pitch = 0x100000000;
+            BrSfxVoiceStart(D_80315EB0, (const signed char *)D_80315EA4, D_80315EA0, 0);
+            D_802A4920[D_80315EB0].baseVol = 0x140014;
+            D_802A4920[D_80315EB0].rate = 0x100000000;
           }
           D_80315EB4 = 2;
         } else {
@@ -678,7 +676,7 @@ void BrIntroScreen(void)
           if (v > 20) {
             v = 20;
           }
-          D_802A4920[D_80315EB0].level = ((20 - v) << 16) + v + 20;
+          D_802A4920[D_80315EB0].baseVol = ((20 - v) << 16) + v + 20;
         }
       }
     }
@@ -704,9 +702,9 @@ void BrIntroScreen(void)
         short v3 = BrSfxFreeVoice();
 
         if (v3 != -1) {
-          BrSfxVoiceStart(v3, tgr_addr32(D_80315EA4), D_80315EA0, 0);
-          D_802A4920[v3].level = 0x200020;
-          D_802A4920[v3].pitch = 0x100000000;
+          BrSfxVoiceStart(v3, (const signed char *)D_80315EA4, D_80315EA0, 0);
+          D_802A4920[v3].baseVol = 0x200020;
+          D_802A4920[v3].rate = 0x100000000;
         }
         D_80315EC0 = 1;
       }
@@ -714,9 +712,9 @@ void BrIntroScreen(void)
         short v4 = BrSfxFreeVoice();
 
         if (v4 != -1) {
-          BrSfxVoiceStart(v4, tgr_addr32(D_80315EAC), D_80315EA8, 0);
-          D_802A4920[v4].level = 0x200020;
-          D_802A4920[v4].pitch = 0x100000000;
+          BrSfxVoiceStart(v4, (const signed char *)D_80315EAC, D_80315EA8, 0);
+          D_802A4920[v4].baseVol = 0x200020;
+          D_802A4920[v4].rate = 0x100000000;
         }
         D_80315EC4 = 1;
       }
@@ -736,9 +734,9 @@ void BrIntroScreen(void)
         if (D_80315EC0 < 2) {
           D_80315EBC = BrSfxFreeVoice();
           if (D_80315EBC != -1) {
-            BrSfxVoiceStart(D_80315EBC, tgr_addr32(D_80315EA4), D_80315EA0, 0);
-            D_802A4920[D_80315EBC].level = 0x140014;
-            D_802A4920[D_80315EBC].pitch = 0x100000000;
+            BrSfxVoiceStart(D_80315EBC, (const signed char *)D_80315EA4, D_80315EA0, 0);
+            D_802A4920[D_80315EBC].baseVol = 0x140014;
+            D_802A4920[D_80315EBC].rate = 0x100000000;
           }
           D_80315EC0 = 2;
         } else {
@@ -748,7 +746,7 @@ void BrIntroScreen(void)
           if (v > 20) {
             v = 20;
           }
-          D_802A4920[D_80315EBC].level = ((20 - v) << 16) + v + 20;
+          D_802A4920[D_80315EBC].baseVol = ((20 - v) << 16) + v + 20;
         }
       }
     }
@@ -774,9 +772,9 @@ void BrIntroScreen(void)
         short v5 = BrSfxFreeVoice();
 
         if (v5 != -1) {
-          BrSfxVoiceStart(v5, tgr_addr32(D_80315EA4), D_80315EA0, 0);
-          D_802A4920[v5].level = 0x200020;
-          D_802A4920[v5].pitch = 0x100000000;
+          BrSfxVoiceStart(v5, (const signed char *)D_80315EA4, D_80315EA0, 0);
+          D_802A4920[v5].baseVol = 0x200020;
+          D_802A4920[v5].rate = 0x100000000;
         }
         D_80315ECC = 1;
       }
@@ -784,9 +782,9 @@ void BrIntroScreen(void)
         short v6 = BrSfxFreeVoice();
 
         if (v6 != -1) {
-          BrSfxVoiceStart(v6, tgr_addr32(D_80315EAC), D_80315EA8, 0);
-          D_802A4920[v6].level = 0x200020;
-          D_802A4920[v6].pitch = 0x100000000;
+          BrSfxVoiceStart(v6, (const signed char *)D_80315EAC, D_80315EA8, 0);
+          D_802A4920[v6].baseVol = 0x200020;
+          D_802A4920[v6].rate = 0x100000000;
         }
         D_80315ED0 = 1;
       }
@@ -806,9 +804,9 @@ void BrIntroScreen(void)
         if (D_80315ECC < 2) {
           D_80315EC8 = BrSfxFreeVoice();
           if (D_80315EC8 != -1) {
-            BrSfxVoiceStart(D_80315EC8, tgr_addr32(D_80315EA4), D_80315EA0, 0);
-            D_802A4920[D_80315EC8].level = 0x140014;
-            D_802A4920[D_80315EC8].pitch = 0x100000000;
+            BrSfxVoiceStart(D_80315EC8, (const signed char *)D_80315EA4, D_80315EA0, 0);
+            D_802A4920[D_80315EC8].baseVol = 0x140014;
+            D_802A4920[D_80315EC8].rate = 0x100000000;
           }
           D_80315ECC = 2;
         } else {
@@ -818,7 +816,7 @@ void BrIntroScreen(void)
           if (v > 20) {
             v = 20;
           }
-          D_802A4920[D_80315EC8].level = ((20 - v) << 16) + v + 20;
+          D_802A4920[D_80315EC8].baseVol = ((20 - v) << 16) + v + 20;
         }
       }
     }
@@ -908,11 +906,11 @@ void BrIntroScreen(void)
   if (BrFadeIsOut() != 0) {
     if (BrFadeAtTarget() != 0) {
       D_80270810 = 0;
-      D_802A4920[0].level = D_802A4920[0].pitch = 0;
-      D_802A4920[1].level = D_802A4920[1].pitch = 0;
-      D_802A4920[2].level = D_802A4920[2].pitch = 0;
-      D_802A4920[3].level = D_802A4920[3].pitch = 0;
-      D_802A4920[4].level = D_802A4920[4].pitch = 0;
+      D_802A4920[0].baseVol = D_802A4920[0].rate = 0;
+      D_802A4920[1].baseVol = D_802A4920[1].rate = 0;
+      D_802A4920[2].baseVol = D_802A4920[2].rate = 0;
+      D_802A4920[3].baseVol = D_802A4920[3].rate = 0;
+      D_802A4920[4].baseVol = D_802A4920[4].rate = 0;
       BrScreenFlush3Layout1();
       if (D_80315ED4 != 0) {
         BrModeSet(BrMainMenu);

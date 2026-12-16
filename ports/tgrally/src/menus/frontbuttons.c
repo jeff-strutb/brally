@@ -1,9 +1,11 @@
 /* frontbuttons.c -- the button prompts along the bottom of front-end screens
  */
 #include "tgr/common.h"
+#include "tgr/mixer.h"
 #include "tgr/romimage.h"
 #include "tgr/gbi.h"
 #include "tgr/car.h"
+#include "tgr/pad.h"
 #include "tgr/menu.h"
 
 /* -- declarations -- */
@@ -17,9 +19,6 @@ extern BrRomImage D_80271D70;           /* the A and B button images */
 extern BrRomImage D_80271D84;
 extern int D_8028AAB4;
 extern int D_80271FD0;
-typedef struct BrRaceSnd { TgrAddr p; int x4; long long x8; int x10; int x14; } BrRaceSnd;
-extern BrRaceSnd D_802A4920[6];         /* six sound channels */
-extern char D_802A4A08[];
 extern BrRomImage D_80272048;            /* the menu background */
 extern BrRomImage *D_80271FB0;           /* the screen's panel, and where it goes */
 extern int D_80271FB4;
@@ -59,7 +58,7 @@ int BrFadeIsOut(void);
 int BrFadeAtTarget(void);
 void BrFadeBarsDraw(void);
 short BrSfxFreeVoice(void);
-void BrSfxVoiceStart(short, unsigned int, unsigned int, unsigned int);
+void BrSfxVoiceStart(short, const signed char *, unsigned int, unsigned int);
 void BrClockTick(void);
 void BrFrameBeginLayout1(void);
 void BrPerfMark(int bar, int r, int g, int b, int a);
@@ -77,8 +76,6 @@ void BrMenuIconDraw(int, float, float, float, float);
 void BrPerfMeterDraw(void);
 void BrFrameEnd(void);
 void BrScreenFlush3Layout1(void);
-void BrPadStickToButtons(int);
-void BrPadConsume(unsigned int *pad, unsigned int bits);
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Draw the A and B button icons at the foot of the screen
@@ -192,7 +189,7 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
       D_80316224 = -1.0f;
       v = BrSfxFreeVoice();
       if (v != -1) {
-        BrSfxVoiceStart(v, tgr_addr32(D_80316230), D_80316234, 0);
+        BrSfxVoiceStart(v, (const signed char *)D_80316230, D_80316234, 0);
       }
     }
     D_80271FD0 = -1;
@@ -346,10 +343,10 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
         *sel = D_80316244;
         BrScreenFlush3Layout1();
         for (ch = 0; ch < 6; ch++) {
-          D_802A4920[ch].x14 = 0;
-          D_802A4920[ch].x10 = 0;
-          D_802A4920[ch].x8 = 0;
-          D_802A4920[ch].p = tgr_addr32(D_802A4A08);
+          D_802A4920[ch].baseVol = 0;
+          D_802A4920[ch].vol = 0;
+          D_802A4920[ch].rate = 0;
+          D_802A4920[ch].pos = (const signed char *)D_802A4A08;
         }
         if (D_8031622C != 0) {
           return 1;
@@ -362,13 +359,13 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
           continue;
         }
         BrPadStickToButtons(D_8031B760[i].pad);
-        if (*TGR_PTR(unsigned int *, D_8031B760[i].pad) != 0) {
+        if (D_8031B760[i].pad->pressed != 0) {
           D_80316240 = 0.0f;
         }
         if (D_80316224 == 0) {
-          if (*TGR_PTR(unsigned int *, D_8031B760[i].pad) & 4) {
-            BrPadConsume(TGR_PTR(unsigned int *, D_8031B760[i].pad), 10);
-            *TGR_PTR(unsigned int *, D_8031B760[i].pad) &= ~10;
+          if (D_8031B760[i].pad->pressed & 4) {
+            BrPadConsume(D_8031B760[i].pad, 10);
+            D_8031B760[i].pad->pressed &= ~10;
             D_80316220 = D_80316244;
             do {
               D_80316244 = (D_80316244 + n - 1) % n;
@@ -378,9 +375,9 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
               goto move;
             }
           }
-          if (*TGR_PTR(unsigned int *, D_8031B760[i].pad) & 1) {
-            BrPadConsume(TGR_PTR(unsigned int *, D_8031B760[i].pad), 10);
-            *TGR_PTR(unsigned int *, D_8031B760[i].pad) &= ~10;
+          if (D_8031B760[i].pad->pressed & 1) {
+            BrPadConsume(D_8031B760[i].pad, 10);
+            D_8031B760[i].pad->pressed &= ~10;
             D_80316220 = D_80316244;
             do {
               D_80316244 = (D_80316244 + 1) % n;
@@ -390,34 +387,34 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
             move:
               v = BrSfxFreeVoice();
               if (v != -1) {
-                BrSfxVoiceStart(v, tgr_addr32(D_80316230), D_80316234, 0);
+                BrSfxVoiceStart(v, (const signed char *)D_80316230, D_80316234, 0);
               }
             }
           }
           if (items[D_80316244]->flags & 1) {
-            if (*TGR_PTR(unsigned int *, D_8031B760[i].pad) & 8) {
+            if (D_8031B760[i].pad->pressed & 8) {
               *sel = D_80316244;
-              BrPadConsume(TGR_PTR(unsigned int *, D_8031B760[i].pad), 8);
+              BrPadConsume(D_8031B760[i].pad, 8);
               result = 3;
               goto choose;
             }
-            if (*TGR_PTR(unsigned int *, D_8031B760[i].pad) & 2) {
+            if (D_8031B760[i].pad->pressed & 2) {
               *sel = D_80316244;
-              BrPadConsume(TGR_PTR(unsigned int *, D_8031B760[i].pad), 2);
+              BrPadConsume(D_8031B760[i].pad, 2);
               result = 4;
               goto choose;
             }
           }
-          if (*TGR_PTR(unsigned int *, D_8031B760[i].pad) & 0x20) {
-            BrPadConsume(TGR_PTR(unsigned int *, D_8031B760[i].pad), 0x20);
+          if (D_8031B760[i].pad->pressed & 0x20) {
+            BrPadConsume(D_8031B760[i].pad, 0x20);
             D_8031622C = 0;
             BrFadeTo(0.0f, 0.2f);
             BrSfxFadeTo(0.0f, 0.2f);
             goto choose;
           }
         }
-        if (!(items[D_80316244]->flags & 8) && !(items[D_80316244]->flags & 0x40) && (*TGR_PTR(unsigned int *, D_8031B760[i].pad) & 0xC010)) {
-          BrPadConsume(TGR_PTR(unsigned int *, D_8031B760[i].pad), 0xC010);
+        if (!(items[D_80316244]->flags & 8) && !(items[D_80316244]->flags & 0x40) && (D_8031B760[i].pad->pressed & 0xC010)) {
+          BrPadConsume(D_8031B760[i].pad, 0xC010);
           if (i == 0 || !(items[D_80316244]->flags & 0x20)) {
             D_80271FA8 = i;
             if ((items[D_80316244]->flags & 2) == 0) {
@@ -431,7 +428,7 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
           choose:
             v = BrSfxFreeVoice();
             if (v != -1) {
-              BrSfxVoiceStart(v, tgr_addr32(D_80316238), D_8031623C, 0);
+              BrSfxVoiceStart(v, (const signed char *)D_80316238, D_8031623C, 0);
             }
           }
         }

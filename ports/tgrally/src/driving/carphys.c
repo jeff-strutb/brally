@@ -2,6 +2,7 @@
  */
 #include "tgr/common.h"
 #include "tgr/car.h"
+#include "tgr/pad.h"
 
 /* -- declarations -- */
 void BrMatToQuat(float *param_1,float *param_2);
@@ -117,31 +118,31 @@ void BrCarPhysStep(BrCar *car)
 
   BrPerfMark(0, 0x80, 0x80, 0, 0xFF);
   *(TgrAddr *)CP_AT(car, 0x160) = tgr_addr32(CP_AT(car, 0xB70));
-  TGR_PTR(struct BrCarWheel *, car->wheel[0])->forces = tgr_addr32(CP_AT(car, 0xCF0));
-  TGR_PTR(struct BrCarWheel *, car->wheel[1])->forces = tgr_addr32(CP_AT(car, 0xD30));
-  TGR_PTR(struct BrCarWheel *, car->wheel[2])->forces = tgr_addr32(CP_AT(car, 0xD10));
-  TGR_PTR(struct BrCarWheel *, car->wheel[3])->forces = tgr_addr32(CP_AT(car, 0xD50));
-  *(float *)(TGR_PTR(char *, TGR_PTR(struct BrCarWheel *, car->wheel[0])->forces) + 0x08) = 0.0f;
-  *(float *)(TGR_PTR(char *, TGR_PTR(struct BrCarWheel *, car->wheel[0])->forces) + 0x0C) = 0.0f;
-  *(float *)(TGR_PTR(char *, TGR_PTR(struct BrCarWheel *, car->wheel[0])->forces) + 0x10) = 0.0f;
-  *(float *)(TGR_PTR(char *, TGR_PTR(struct BrCarWheel *, car->wheel[1])->forces) + 0x08) = 0.0f;
-  *(float *)(TGR_PTR(char *, TGR_PTR(struct BrCarWheel *, car->wheel[1])->forces) + 0x0C) = 0.0f;
-  *(float *)(TGR_PTR(char *, TGR_PTR(struct BrCarWheel *, car->wheel[1])->forces) + 0x10) = 0.0f;
-  *(float *)(TGR_PTR(char *, TGR_PTR(struct BrCarWheel *, car->wheel[2])->forces) + 0x08) = 0.0f;
-  *(float *)(TGR_PTR(char *, TGR_PTR(struct BrCarWheel *, car->wheel[2])->forces) + 0x0C) = 0.0f;
-  *(float *)(TGR_PTR(char *, TGR_PTR(struct BrCarWheel *, car->wheel[2])->forces) + 0x10) = 0.0f;
-  *(float *)(TGR_PTR(char *, TGR_PTR(struct BrCarWheel *, car->wheel[3])->forces) + 0x08) = 0.0f;
-  *(float *)(TGR_PTR(char *, TGR_PTR(struct BrCarWheel *, car->wheel[3])->forces) + 0x0C) = 0.0f;
-  *(float *)(TGR_PTR(char *, TGR_PTR(struct BrCarWheel *, car->wheel[3])->forces) + 0x10) = 0.0f;
+  car->wheel[0]->forces = tgr_addr32(CP_AT(car, 0xCF0));
+  car->wheel[1]->forces = tgr_addr32(CP_AT(car, 0xD30));
+  car->wheel[2]->forces = tgr_addr32(CP_AT(car, 0xD10));
+  car->wheel[3]->forces = tgr_addr32(CP_AT(car, 0xD50));
+  *(float *)(TGR_PTR(char *, car->wheel[0]->forces) + 0x08) = 0.0f;
+  *(float *)(TGR_PTR(char *, car->wheel[0]->forces) + 0x0C) = 0.0f;
+  *(float *)(TGR_PTR(char *, car->wheel[0]->forces) + 0x10) = 0.0f;
+  *(float *)(TGR_PTR(char *, car->wheel[1]->forces) + 0x08) = 0.0f;
+  *(float *)(TGR_PTR(char *, car->wheel[1]->forces) + 0x0C) = 0.0f;
+  *(float *)(TGR_PTR(char *, car->wheel[1]->forces) + 0x10) = 0.0f;
+  *(float *)(TGR_PTR(char *, car->wheel[2]->forces) + 0x08) = 0.0f;
+  *(float *)(TGR_PTR(char *, car->wheel[2]->forces) + 0x0C) = 0.0f;
+  *(float *)(TGR_PTR(char *, car->wheel[2]->forces) + 0x10) = 0.0f;
+  *(float *)(TGR_PTR(char *, car->wheel[3]->forces) + 0x08) = 0.0f;
+  *(float *)(TGR_PTR(char *, car->wheel[3]->forces) + 0x0C) = 0.0f;
+  *(float *)(TGR_PTR(char *, car->wheel[3]->forces) + 0x10) = 0.0f;
   BrTyreSprings(CP_AT(car, 0x148));
   if (*(int *)CP_AT(car, 0xE54) == 0) {
     *(float *)CP_AT(car, 0xE44) = 0.0f;
     *(float *)CP_AT(car, 0xE4C) = 0.0f;
     *(unsigned char *)CP_AT(car, 0xE50) = 0;
-    BrWheelTyre(CP_AT(car, 0x148), TGR_PTR(struct BrCarWheel *, car->wheel[0]), (float *)CP_AT(car, 0xE4C), (unsigned char *)CP_AT(car, 0xE50), FRAME_DT);
-    BrWheelTyre(CP_AT(car, 0x148), TGR_PTR(struct BrCarWheel *, car->wheel[1]), (float *)CP_AT(car, 0xE4C), (unsigned char *)CP_AT(car, 0xE50), FRAME_DT);
-    BrWheelTyre(CP_AT(car, 0x148), TGR_PTR(struct BrCarWheel *, car->wheel[2]), (float *)CP_AT(car, 0xE44), (unsigned char *)CP_AT(car, 0xE48), FRAME_DT);
-    BrWheelTyre(CP_AT(car, 0x148), TGR_PTR(struct BrCarWheel *, car->wheel[3]), (float *)CP_AT(car, 0xE44), (unsigned char *)CP_AT(car, 0xE48), FRAME_DT);
+    BrWheelTyre(CP_AT(car, 0x148), car->wheel[0], (float *)CP_AT(car, 0xE4C), (unsigned char *)CP_AT(car, 0xE50), FRAME_DT);
+    BrWheelTyre(CP_AT(car, 0x148), car->wheel[1], (float *)CP_AT(car, 0xE4C), (unsigned char *)CP_AT(car, 0xE50), FRAME_DT);
+    BrWheelTyre(CP_AT(car, 0x148), car->wheel[2], (float *)CP_AT(car, 0xE44), (unsigned char *)CP_AT(car, 0xE48), FRAME_DT);
+    BrWheelTyre(CP_AT(car, 0x148), car->wheel[3], (float *)CP_AT(car, 0xE44), (unsigned char *)CP_AT(car, 0xE48), FRAME_DT);
   }
   *(int *)CP_AT(car, 0xE54) = 0;
   *(float *)CP_AT(car, 0x244) = 0.0f;
@@ -156,10 +157,10 @@ void BrCarPhysStep(BrCar *car)
                 (unsigned char *)CP_AT(car, 0xE50), (unsigned char *)CP_AT(car, 0xE48));
   BrRbQuatDerivative(&car->st);
   *(TgrAddr *)CP_AT(car, 0x160) = tgr_addr32(CP_AT(car, 0xBF0));
-  TGR_PTR(struct BrCarWheel *, car->wheel[0])->forces = 0;
-  TGR_PTR(struct BrCarWheel *, car->wheel[2])->forces = 0;
-  TGR_PTR(struct BrCarWheel *, car->wheel[1])->forces = 0;
-  TGR_PTR(struct BrCarWheel *, car->wheel[3])->forces = 0;
+  car->wheel[0]->forces = 0;
+  car->wheel[2]->forces = 0;
+  car->wheel[1]->forces = 0;
+  car->wheel[3]->forces = 0;
   BrTyreSkidCheck(CP_AT(car, 0x148), CP_AT(car, 0xCD0));
   BrTyreLoads(CP_AT(car, 0x148));
   *(float *)CP_AT(car, 0x244) = 0.0f;
@@ -191,10 +192,10 @@ void BrCarPhysStep(BrCar *car)
   BrCarPhysAdvance(CP_AT(car, 0x148));
   memcpy((char *)&car->st, (char *)&car->stB, sizeof(BrRbState));
   BrTyreDepthAll(CP_AT(car, 0x148));
-  BrQuatToMat((float *)TGR_PTR(struct BrCarWheel *, car->wheel[0])->mtx, (float *)TGR_PTR(struct BrCarWheel *, car->wheel[0])->state);
-  BrQuatToMat((float *)TGR_PTR(struct BrCarWheel *, car->wheel[1])->mtx, (float *)TGR_PTR(struct BrCarWheel *, car->wheel[1])->state);
-  BrQuatToMat((float *)TGR_PTR(struct BrCarWheel *, car->wheel[2])->mtx, (float *)TGR_PTR(struct BrCarWheel *, car->wheel[2])->state);
-  BrQuatToMat((float *)TGR_PTR(struct BrCarWheel *, car->wheel[3])->mtx, (float *)TGR_PTR(struct BrCarWheel *, car->wheel[3])->state);
+  BrQuatToMat((float *)car->wheel[0]->mtx, (float *)car->wheel[0]->state);
+  BrQuatToMat((float *)car->wheel[1]->mtx, (float *)car->wheel[1]->state);
+  BrQuatToMat((float *)car->wheel[2]->mtx, (float *)car->wheel[2]->state);
+  BrQuatToMat((float *)car->wheel[3]->mtx, (float *)car->wheel[3]->state);
   BrPerfMark(0, 0, 0x80, 0, 0xFF);
 }
 
@@ -215,7 +216,6 @@ extern short D_8028B730;
 extern int D_8026FF18;                  /* game mode */
 float sqrtf(float x);
 void BrMat4RotateVec(float out[3], float m[4][4], BrVec3 *v);
-void BrPadConsume(BrDrivePad *pad, int bit);
 /* -- end declarations -- */
 
 #define SGN(x) ((x) == 0.0f ? 0.0f : ((x) > 0.0f ? 1.0f : -1.0f))
@@ -253,8 +253,8 @@ void BrCarDriveInput(BrCar *car)
   short k;
   int g;
 
-  s = ((BrDrivePad *)TGR_PTR(unsigned int *, car->pad))->steer;
-  if (((BrDrivePad *)TGR_PTR(unsigned int *, car->pad))->kind == 4) {
+  s = car->pad->axis[2];
+  if (car->pad->layout == 4) {
     a = s < 0.0f ? -s : s;
     car->xdf0 = -(SGN(s) * sqrtf(sqrtf(a) * sqrtf(sqrtf(a) * a))) * 10.0f * 3.1415927f / 180.0f;
   } else {
@@ -380,20 +380,20 @@ void BrCarDriveInput(BrCar *car)
     g = car->xe40;
     if (g >= 2 && car->xdf4 < 4000.0f) {
       car->xe40 = g - 1;
-    } else if (g < car->xe28[0] && 6000.0f < car->xdf4 && !(((BrDrivePad *)TGR_PTR(unsigned int *, car->pad))->flags & 0x20000)) {
+    } else if (g < car->xe28[0] && 6000.0f < car->xdf4 && !(car->pad->pressed & 0x20000)) {
       car->xe40 = g + 1;
     }
-    flags = ((BrDrivePad *)TGR_PTR(unsigned int *, car->pad))->flags;
-  } else if (car->xe40 > 0 && (((BrDrivePad *)TGR_PTR(unsigned int *, car->pad))->flags & 0x200000)) {
-    BrPadConsume((BrDrivePad *)TGR_PTR(unsigned int *, car->pad), 0x200000);
+    flags = car->pad->pressed;
+  } else if (car->xe40 > 0 && (car->pad->pressed & 0x200000)) {
+    BrPadConsume(car->pad, 0x200000);
     car->xe40--;
-    flags = ((BrDrivePad *)TGR_PTR(unsigned int *, car->pad))->flags;
+    flags = car->pad->pressed;
   } else {
-    flags = ((BrDrivePad *)TGR_PTR(unsigned int *, car->pad))->flags;
+    flags = car->pad->pressed;
     if (car->xe40 < car->xe28[0] && (flags & 0x100000) && !(flags & 0x20000)) {
-      BrPadConsume((BrDrivePad *)TGR_PTR(unsigned int *, car->pad), 0x100000);
+      BrPadConsume(car->pad, 0x100000);
       car->xe40++;
-      flags = ((BrDrivePad *)TGR_PTR(unsigned int *, car->pad))->flags;
+      flags = car->pad->pressed;
     }
   }
   lo = 0.0f;
@@ -417,7 +417,7 @@ void BrCarDriveInput(BrCar *car)
   }
   g = 0;
   car->xe38 = t * 7.0f;
-  if (TGR_PTR(struct BrCarLink *, car->link)->flags & 1) {
+  if (car->link->flags & 1) {
     car->xe40 = 0;
   } else {
     g = car->xe40;
@@ -429,7 +429,7 @@ void BrCarDriveInput(BrCar *car)
   if (g != 0) {
     car->xdf4 = (-(*(float *)CP_AT(car, 0x71C) / 6.2831855f) * 60.0f * car->xe24) * ((float *)car->xdf8)[g];
   } else {
-    if (((BrDrivePad *)TGR_PTR(unsigned int *, car->pad))->flags & 0x10000) {
+    if (car->pad->pressed & 0x10000) {
       car->xdf4 += 300.0f;
     } else {
       car->xdf4 -= 200.0f;
@@ -451,7 +451,7 @@ void BrCarDriveInput(BrCar *car)
   }
   car->xdf4 = old + lim;
   car->xe3c = 0;
-  if (((BrDrivePad *)TGR_PTR(unsigned int *, car->pad))->flags & 0x40000) {
+  if (car->pad->pressed & 0x40000) {
     car->xe3c = -140000.0f;
   }
 }
@@ -508,8 +508,8 @@ void BrCarPhysInit(BrCar *car)
     CP_BODY(car, 0x350)->x1d8 = 0;
     CP_BODY(car, 0x350)->x1c4 = 0;
     BrRbBodyInit(CP_BODY(car, 0x350));
-    CP_BODY(car, 0x350)->pos[0] = BEF(((BrCarMounts *)TGR_PTR(char *, car->model))->frontX);
-    CP_BODY(car, 0x350)->pos[1] = BEF(((BrCarMounts *)TGR_PTR(char *, car->model))->frontY);
+    CP_BODY(car, 0x350)->pos[0] = BEF(((BrCarMounts *)car->model)->frontX);
+    CP_BODY(car, 0x350)->pos[1] = BEF(((BrCarMounts *)car->model)->frontY);
     CP_BODY(car, 0x350)->pos[2] = -0.1f;
     CP_BODY(car, 0x350)->vel[2] = 0.0f;
     CP_BODY(car, 0x350)->vel[1] = 0.0f;
@@ -531,8 +531,8 @@ void BrCarPhysInit(BrCar *car)
     CP_BODY(car, 0x760)->h = 0.0f;
     CP_BODY(car, 0x760)->d = 0.0f;
     BrRbBodyInit(CP_BODY(car, 0x760));
-    CP_BODY(car, 0x760)->pos[0] = BEF(((BrCarMounts *)TGR_PTR(char *, car->model))->frontX);
-    CP_BODY(car, 0x760)->pos[1] = -BEF(((BrCarMounts *)TGR_PTR(char *, car->model))->frontY);
+    CP_BODY(car, 0x760)->pos[0] = BEF(((BrCarMounts *)car->model)->frontX);
+    CP_BODY(car, 0x760)->pos[1] = -BEF(((BrCarMounts *)car->model)->frontY);
     CP_BODY(car, 0x760)->pos[2] = -0.1f;
     CP_BODY(car, 0x760)->vel[2] = 0.0f;
     CP_BODY(car, 0x760)->vel[1] = 0.0f;
@@ -554,8 +554,8 @@ void BrCarPhysInit(BrCar *car)
     CP_BODY(car, 0x558)->h = 0.0f;
     CP_BODY(car, 0x558)->d = 0.0f;
     BrRbBodyInit(CP_BODY(car, 0x558));
-    CP_BODY(car, 0x558)->pos[0] = BEF(((BrCarMounts *)TGR_PTR(char *, car->model))->rearX);
-    CP_BODY(car, 0x558)->pos[1] = BEF(((BrCarMounts *)TGR_PTR(char *, car->model))->rearY);
+    CP_BODY(car, 0x558)->pos[0] = BEF(((BrCarMounts *)car->model)->rearX);
+    CP_BODY(car, 0x558)->pos[1] = BEF(((BrCarMounts *)car->model)->rearY);
     CP_BODY(car, 0x558)->pos[2] = -0.1f;
     CP_BODY(car, 0x558)->vel[2] = 0.0f;
     CP_BODY(car, 0x558)->vel[1] = 0.0f;
@@ -577,8 +577,8 @@ void BrCarPhysInit(BrCar *car)
     CP_BODY(car, 0x968)->h = 0.0f;
     CP_BODY(car, 0x968)->d = 0.0f;
     BrRbBodyInit(CP_BODY(car, 0x968));
-    CP_BODY(car, 0x968)->pos[0] = BEF(((BrCarMounts *)TGR_PTR(char *, car->model))->rearX);
-    CP_BODY(car, 0x968)->pos[1] = -BEF(((BrCarMounts *)TGR_PTR(char *, car->model))->rearY);
+    CP_BODY(car, 0x968)->pos[0] = BEF(((BrCarMounts *)car->model)->rearX);
+    CP_BODY(car, 0x968)->pos[1] = -BEF(((BrCarMounts *)car->model)->rearY);
     CP_BODY(car, 0x968)->pos[2] = -0.1f;
     CP_BODY(car, 0x968)->vel[2] = 0.0f;
     CP_BODY(car, 0x968)->vel[1] = 0.0f;
@@ -591,10 +591,10 @@ void BrCarPhysInit(BrCar *car)
     CP_BODY(car, 0x968)->omega[1] = 0.0f;
     CP_BODY(car, 0x968)->omega[0] = 0.0f;
     BrQuatToMat((float *)CP_BODY(car, 0x968)->mtx, CP_BODY(car, 0x968)->pos);
-    car->wheel[0] = tgr_addr32((struct BrCarWheel *)CP_AT(car, 0x350));
-    car->wheel[1] = tgr_addr32((struct BrCarWheel *)CP_AT(car, 0x760));
-    car->wheel[2] = tgr_addr32((struct BrCarWheel *)CP_AT(car, 0x558));
-    car->wheel[3] = tgr_addr32((struct BrCarWheel *)CP_AT(car, 0x968));
+    car->wheel[0] = (struct BrCarWheel *)CP_AT(car, 0x350);
+    car->wheel[1] = (struct BrCarWheel *)CP_AT(car, 0x760);
+    car->wheel[2] = (struct BrCarWheel *)CP_AT(car, 0x558);
+    car->wheel[3] = (struct BrCarWheel *)CP_AT(car, 0x968);
     BrRbSetParams(CP_AT(car, 0xB70), 0.0f, 0.0f, 0.0f, -1.5f, -1.0f, 0.0f, 1);
     BrRbSetParams(CP_AT(car, 0xBB0), 0.0f, 0.0f, 0.0f, -1.5f, 1.0f, 0.0f, 1);
     BrRbSetParams(CP_AT(car, 0xB90), 0.0f, 0.0f, 0.0f, 1.5f, -1.0f, 0.0f, 1);

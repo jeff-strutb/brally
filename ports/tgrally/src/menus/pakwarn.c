@@ -24,7 +24,6 @@ void BrTextAlignLeft(void);
 void BrTextSetFont(int font);
 void BrTextPrint(char *s, int x, int y);
 void BrFadeBarsDraw(void);
-void BrPadConsume(unsigned int *pressed, unsigned int buttons);
 int BrFadeOutDone(void);
 void BrScreenFlush3Layout1(void);
 void BrModeSet(void (*fn)(void));
@@ -183,7 +182,7 @@ void BrPakWarnScreen(void)
   BrFadeBarsDraw();
   BrFrameEnd();
   if (D_8036A8E0[0].pressed & 0x10) {
-    BrPadConsume(&D_8036A8E0[0].pressed, 0x10);
+    BrPadConsume(&D_8036A8E0[0], 0x10);
     BrFadeTo(0.0f, 0.2f);
   } else if (D_8028DBB0++ == 910) {
     BrFadeTo(0.0f, 0.2f);

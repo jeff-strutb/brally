@@ -76,8 +76,6 @@ void BrTextAlignLeft(void);
 void BrTextSetColours(int a, int b, int c, int d, int e, int f);
 void BrTextSetFont(int font);
 void BrTextPrint(char *s, int x, int y);
-void BrPadConsume(BrPadRec *pad, unsigned int bits);
-void BrPadStickToButtons(int);
 /* -- end declarations -- */
 
 #define PAD (&D_8036A8E0[D_80271FA8])
@@ -376,7 +374,7 @@ void BrLoadSaveScreen(void)
     break;
   case 1:                       /* the menu: the cursor skips headings and gaps */
     D_80316423 = 1;
-    BrPadStickToButtons(tgr_addr32(PAD));
+    BrPadStickToButtons(PAD);
     if (PAD->pressed & 2) {
       BrPadConsume(PAD, 2);
       do {
@@ -459,12 +457,12 @@ void BrLoadSaveScreen(void)
           D_80272554 = 15;
           break;
         }
-        memcpy(data, TGR_PTR(BrSeason *, D_8031B760[0].season), 0x128);
-        p2[0] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xd4;
-        p2[1] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xd8;
-        p2[2] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xdc;
-        p2[3] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xe0;
-        p2[4] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xe4;
+        memcpy(data, D_8031B760[0].season, 0x128);
+        p2[0] = D_8031B760[1].season->xd4;
+        p2[1] = D_8031B760[1].season->xd8;
+        p2[2] = D_8031B760[1].season->xdc;
+        p2[3] = D_8031B760[1].season->xe0;
+        p2[4] = D_8031B760[1].season->xe4;
         memcpy(data + 0x13c, D_802723D0, 12);
       } else {
 #if TGR_REGION_EUR
@@ -479,50 +477,50 @@ void BrLoadSaveScreen(void)
     jpn_D_80316D38 = 0;
     switch (items[D_80272550].kind) {
     case 6:
-      memcpy(TGR_PTR(BrSeason *, D_8031B760[0].season), data, 0x128);
-      memcpy(TGR_PTR(BrSeason *, D_8031B760[1].season), data, 0x128);
-      TGR_PTR(BrSeason *, D_8031B760[1].season)->xd4 = p2[0];
-      TGR_PTR(BrSeason *, D_8031B760[1].season)->xd8 = p2[1];
-      TGR_PTR(BrSeason *, D_8031B760[1].season)->xdc = p2[2];
-      TGR_PTR(BrSeason *, D_8031B760[1].season)->xe0 = p2[3];
-      TGR_PTR(BrSeason *, D_8031B760[1].season)->xe4 = p2[4];
+      memcpy(D_8031B760[0].season, data, 0x128);
+      memcpy(D_8031B760[1].season, data, 0x128);
+      D_8031B760[1].season->xd4 = p2[0];
+      D_8031B760[1].season->xd8 = p2[1];
+      D_8031B760[1].season->xdc = p2[2];
+      D_8031B760[1].season->xe0 = p2[3];
+      D_8031B760[1].season->xe4 = p2[4];
       D_80272554 = 18;
       D_80316422 = 1;
       break;
     case 8:
-      TGR_PTR(BrSeason *, D_8031B760[0].season)->xd4 = ((BrSeason *)data)->xd4;
-      TGR_PTR(BrSeason *, D_8031B760[0].season)->xd8 = ((BrSeason *)data)->xd8;
-      TGR_PTR(BrSeason *, D_8031B760[0].season)->xdc = ((BrSeason *)data)->xdc;
-      TGR_PTR(BrSeason *, D_8031B760[0].season)->xe0 = ((BrSeason *)data)->xe0;
-      TGR_PTR(BrSeason *, D_8031B760[0].season)->xe4 = ((BrSeason *)data)->xe4;
-      TGR_PTR(BrSeason *, D_8031B760[1].season)->xd4 = p2[0];
-      TGR_PTR(BrSeason *, D_8031B760[1].season)->xd8 = p2[1];
-      TGR_PTR(BrSeason *, D_8031B760[1].season)->xdc = p2[2];
-      TGR_PTR(BrSeason *, D_8031B760[1].season)->xe0 = p2[3];
-      TGR_PTR(BrSeason *, D_8031B760[1].season)->xe4 = p2[4];
+      D_8031B760[0].season->xd4 = ((BrSeason *)data)->xd4;
+      D_8031B760[0].season->xd8 = ((BrSeason *)data)->xd8;
+      D_8031B760[0].season->xdc = ((BrSeason *)data)->xdc;
+      D_8031B760[0].season->xe0 = ((BrSeason *)data)->xe0;
+      D_8031B760[0].season->xe4 = ((BrSeason *)data)->xe4;
+      D_8031B760[1].season->xd4 = p2[0];
+      D_8031B760[1].season->xd8 = p2[1];
+      D_8031B760[1].season->xdc = p2[2];
+      D_8031B760[1].season->xe0 = p2[3];
+      D_8031B760[1].season->xe4 = p2[4];
       memcpy(D_802723D0, data + 0x13c, 12);
       BrVolumesApply();
       D_80316422 = 1;
       D_80272554 = 16;
       break;
     case 9:
-      ((BrSeason *)data)->xd4 = TGR_PTR(BrSeason *, D_8031B760[0].season)->xd4;
-      ((BrSeason *)data)->xd8 = TGR_PTR(BrSeason *, D_8031B760[0].season)->xd8;
-      ((BrSeason *)data)->xdc = TGR_PTR(BrSeason *, D_8031B760[0].season)->xdc;
-      ((BrSeason *)data)->xe0 = TGR_PTR(BrSeason *, D_8031B760[0].season)->xe0;
-      ((BrSeason *)data)->xe4 = TGR_PTR(BrSeason *, D_8031B760[0].season)->xe4;
+      ((BrSeason *)data)->xd4 = D_8031B760[0].season->xd4;
+      ((BrSeason *)data)->xd8 = D_8031B760[0].season->xd8;
+      ((BrSeason *)data)->xdc = D_8031B760[0].season->xdc;
+      ((BrSeason *)data)->xe0 = D_8031B760[0].season->xe0;
+      ((BrSeason *)data)->xe4 = D_8031B760[0].season->xe4;
       k = 4;
       memcpy(data + 0x13c, D_802723D0, 12);
       goto write;
     case 7:
       k = 4;
-      memcpy(data, TGR_PTR(BrSeason *, D_8031B760[0].season), 0x128);
+      memcpy(data, D_8031B760[0].season, 0x128);
     write:
-      p2[0] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xd4;
-      p2[1] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xd8;
-      p2[2] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xdc;
-      p2[3] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xe0;
-      p2[4] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xe4;
+      p2[0] = D_8031B760[1].season->xd4;
+      p2[1] = D_8031B760[1].season->xd8;
+      p2[2] = D_8031B760[1].season->xdc;
+      p2[3] = D_8031B760[1].season->xe0;
+      p2[4] = D_8031B760[1].season->xe4;
       sum = 0xBFED812;
       for (k = 4; k < len; k++) {
         sum += D_80272500[k];
@@ -557,12 +555,12 @@ void BrLoadSaveScreen(void)
       n = (blk - D_80272500 + 0x14f) & ~7;
       BrCarReset(&D_8031B760[0]);
       BrCarReset(&D_8031B760[1]);
-      memcpy(blk, TGR_PTR(BrSeason *, D_8031B760[0].season), 0x128);
-      p2[0] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xd4;
-      p2[1] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xd8;
-      p2[2] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xdc;
-      p2[3] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xe0;
-      p2[4] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xe4;
+      memcpy(blk, D_8031B760[0].season, 0x128);
+      p2[0] = D_8031B760[1].season->xd4;
+      p2[1] = D_8031B760[1].season->xd8;
+      p2[2] = D_8031B760[1].season->xdc;
+      p2[3] = D_8031B760[1].season->xe0;
+      p2[4] = D_8031B760[1].season->xe4;
       memcpy(blk + 0x13c, D_802723D0, 12);
       s = 0xBFED812;
       for (j = 4; j < n; j++) {
@@ -732,20 +730,20 @@ void BrLoadSaveScreen(void)
       } else if (items[D_80272550].kind == 0) {
 #endif
         if (D_802724F4 == 0) {
-          opts[0] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xd4;
-          opts[1] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xd8;
-          opts[2] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xdc;
-          opts[3] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xe0;
-          opts[4] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xe4;
+          opts[0] = D_8031B760[D_80271FA8 ^ 1].season->xd4;
+          opts[1] = D_8031B760[D_80271FA8 ^ 1].season->xd8;
+          opts[2] = D_8031B760[D_80271FA8 ^ 1].season->xdc;
+          opts[3] = D_8031B760[D_80271FA8 ^ 1].season->xe0;
+          opts[4] = D_8031B760[D_80271FA8 ^ 1].season->xe4;
         }
-        memcpy(TGR_PTR(BrSeason *, D_8031B760[0].season), D_80272500, 0x128);
-        memcpy(TGR_PTR(BrSeason *, D_8031B760[1].season), D_80272500, 0x128);
+        memcpy(D_8031B760[0].season, D_80272500, 0x128);
+        memcpy(D_8031B760[1].season, D_80272500, 0x128);
         if (D_802724F4 == 0) {
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xd4 = opts[0];
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xd8 = opts[1];
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xdc = opts[2];
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xe0 = opts[3];
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xe4 = opts[4];
+          D_8031B760[D_80271FA8 ^ 1].season->xd4 = opts[0];
+          D_8031B760[D_80271FA8 ^ 1].season->xd8 = opts[1];
+          D_8031B760[D_80271FA8 ^ 1].season->xdc = opts[2];
+          D_8031B760[D_80271FA8 ^ 1].season->xe0 = opts[3];
+          D_8031B760[D_80271FA8 ^ 1].season->xe4 = opts[4];
         }
         DBG(("Done!\n"));
         if (D_802724FC == 0) {
@@ -764,11 +762,11 @@ void BrLoadSaveScreen(void)
         D_80270784 = BrRlePlanesUnpack(D_80307F00, 0xDE5C, D_80272500, 2);
         D_8028B940 = D_80307F00[0];
 #if TGR_REGION_EUR || TGR_REGION_JPN
-        TGR_PTR(BrSeason *, D_8031B760[0].season)->xce |= 1 << D_80307F00[0];
+        D_8031B760[0].season->xce |= 1 << D_80307F00[0];
 #else
-        TGR_PTR(BrSeason *, D_8031B760[0].season)->xce |= 1 << D_8028B940;
+        D_8031B760[0].season->xce |= 1 << D_8028B940;
 #endif
-        TGR_PTR(BrSeason *, D_8031B760[0].season)->unlocked |= 1 << D_80307F00[1];
+        D_8031B760[0].season->unlocked |= 1 << D_80307F00[1];
         DBG(("Done!\n"));
         if (D_802724FC == 0) {
           D_80272554 = 18;
@@ -786,11 +784,11 @@ void BrLoadSaveScreen(void)
         D_802724F0 = tgr_pak_io(PFS, D_80316424, 0, 0x80, 0x80, D_80272500);
         if (D_802724F0 == 0) {
           memcpy(opts, D_80272500, 20);
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd4 = opts[0];
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd8 = opts[1];
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xdc = opts[2];
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe0 = opts[3];
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe4 = opts[4];
+          D_8031B760[D_80271FA8].season->xd4 = opts[0];
+          D_8031B760[D_80271FA8].season->xd8 = opts[1];
+          D_8031B760[D_80271FA8].season->xdc = opts[2];
+          D_8031B760[D_80271FA8].season->xe0 = opts[3];
+          D_8031B760[D_80271FA8].season->xe4 = opts[4];
           DBG(("Done!\n"));
           BrVolumesApply();
           D_80272554 = 16;
@@ -929,7 +927,7 @@ void BrLoadSaveScreen(void)
     switch (items[D_80272550].kind) {
     case 1:
       tgr_print("Saving season data...\n");
-      memcpy(D_80272500, TGR_PTR(BrSeason *, D_8031B760[0].season), 0x128);
+      memcpy(D_80272500, D_8031B760[0].season, 0x128);
       D_802724F0 = tgr_pak_io(PFS, D_80316424, 1, 0, 0x200, D_80272500);
       if (D_802724F0 == 0) {
         tgr_print("Done!\n");
@@ -963,11 +961,11 @@ void BrLoadSaveScreen(void)
       if (D_802724F0 != 0) {
         D_80272554 = 15;
       } else {
-        opts[0] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd4;
-        opts[1] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd8;
-        opts[2] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xdc;
-        opts[3] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe0;
-        opts[4] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe4;
+        opts[0] = D_8031B760[D_80271FA8].season->xd4;
+        opts[1] = D_8031B760[D_80271FA8].season->xd8;
+        opts[2] = D_8031B760[D_80271FA8].season->xdc;
+        opts[3] = D_8031B760[D_80271FA8].season->xe0;
+        opts[4] = D_8031B760[D_80271FA8].season->xe4;
         memcpy(D_80272500, opts, 20);
         D_802724F0 = tgr_pak_io(PFS, D_80316424, 1, 0x80, 0x80, D_80272500);
         if (D_802724F0 == 0) {
@@ -982,7 +980,7 @@ void BrLoadSaveScreen(void)
 #elif TGR_REGION_JPN
     switch (items[D_80272550].kind) {
     case 1:
-      memcpy(D_80272500, TGR_PTR(BrSeason *, D_8031B760[0].season), 0x128);
+      memcpy(D_80272500, D_8031B760[0].season, 0x128);
       D_802724F0 = tgr_pak_io(PFS, D_80316424, 1, 0, 0x200, D_80272500);
       if (D_802724F0 == 0) {
         D_80272554 = 16;
@@ -1009,11 +1007,11 @@ void BrLoadSaveScreen(void)
       if (D_802724F0 != 0) {
         D_80272554 = 15;
       } else {
-        opts[0] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd4;
-        opts[1] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd8;
-        opts[2] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xdc;
-        opts[3] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe0;
-        opts[4] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe4;
+        opts[0] = D_8031B760[D_80271FA8].season->xd4;
+        opts[1] = D_8031B760[D_80271FA8].season->xd8;
+        opts[2] = D_8031B760[D_80271FA8].season->xdc;
+        opts[3] = D_8031B760[D_80271FA8].season->xe0;
+        opts[4] = D_8031B760[D_80271FA8].season->xe4;
         memcpy(D_80272500, opts, 20);
         D_802724F0 = tgr_pak_io(PFS, D_80316424, 1, 0x80, 0x80, D_80272500);
         if (D_802724F0 == 0) {
@@ -1026,7 +1024,7 @@ void BrLoadSaveScreen(void)
     }
 #else
     if (items[D_80272550].kind == 1) {
-      memcpy(D_80272500, TGR_PTR(BrSeason *, D_8031B760[0].season), 0x128);
+      memcpy(D_80272500, D_8031B760[0].season, 0x128);
       D_802724F0 = tgr_pak_io(PFS, D_80316424, 1, 0, 0x200, D_80272500);
       if (D_802724F0 == 0) {
         D_80272554 = 16;
@@ -1051,11 +1049,11 @@ void BrLoadSaveScreen(void)
       if (D_802724F0 != 0) {
         D_80272554 = 15;
       } else {
-        opts[0] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd4;
-        opts[1] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd8;
-        opts[2] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xdc;
-        opts[3] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe0;
-        opts[4] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe4;
+        opts[0] = D_8031B760[D_80271FA8].season->xd4;
+        opts[1] = D_8031B760[D_80271FA8].season->xd8;
+        opts[2] = D_8031B760[D_80271FA8].season->xdc;
+        opts[3] = D_8031B760[D_80271FA8].season->xe0;
+        opts[4] = D_8031B760[D_80271FA8].season->xe4;
         memcpy(D_80272500, opts, 20);
         D_802724F0 = tgr_pak_io(PFS, D_80316424, 1, 0x80, 0x80, D_80272500);
         if (D_802724F0 == 0) {
@@ -1708,7 +1706,7 @@ void BrLoadSaveScreen(void)
   case 1:                       /* the menu */
     D_80316423 = 1;
     if (D_802724F4 == 0) {
-      BrPadStickToButtons(tgr_addr32(PAD));
+      BrPadStickToButtons(PAD);
       if (PAD->pressed & 2) {
         BrPadConsume(PAD, 2);
         if (D_80272550 == 5) {
@@ -1860,20 +1858,20 @@ void BrLoadSaveScreen(void)
       } else {
         if (D_80272550 == 0) {
           if (D_802724F4 == 0) {
-            opts[0] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xd4;
-            opts[1] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xd8;
-            opts[2] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xdc;
-            opts[3] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xe0;
-            opts[4] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xe4;
+            opts[0] = D_8031B760[D_80271FA8 ^ 1].season->xd4;
+            opts[1] = D_8031B760[D_80271FA8 ^ 1].season->xd8;
+            opts[2] = D_8031B760[D_80271FA8 ^ 1].season->xdc;
+            opts[3] = D_8031B760[D_80271FA8 ^ 1].season->xe0;
+            opts[4] = D_8031B760[D_80271FA8 ^ 1].season->xe4;
           }
-          memcpy(TGR_PTR(BrSeason *, D_8031B760[0].season), D_80272500, 0x128);
-          memcpy(TGR_PTR(BrSeason *, D_8031B760[1].season), D_80272500, 0x128);
+          memcpy(D_8031B760[0].season, D_80272500, 0x128);
+          memcpy(D_8031B760[1].season, D_80272500, 0x128);
           if (D_802724F4 == 0) {
-            TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xd4 = opts[0];
-            TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xd8 = opts[1];
-            TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xdc = opts[2];
-            TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xe0 = opts[3];
-            TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xe4 = opts[4];
+            D_8031B760[D_80271FA8 ^ 1].season->xd4 = opts[0];
+            D_8031B760[D_80271FA8 ^ 1].season->xd8 = opts[1];
+            D_8031B760[D_80271FA8 ^ 1].season->xdc = opts[2];
+            D_8031B760[D_80271FA8 ^ 1].season->xe0 = opts[3];
+            D_8031B760[D_80271FA8 ^ 1].season->xe4 = opts[4];
           }
           tgr_print("Done!\n");
           if (D_802724FC == 0) {
@@ -1886,8 +1884,8 @@ void BrLoadSaveScreen(void)
           tgr_print("Extracting ghost data...\n");
           D_80270784 = BrRlePlanesUnpack(D_80307F00, 0xDE5C, D_80272500, 2);
           D_8028B940 = D_80307F00[0];
-          TGR_PTR(BrSeason *, D_8031B760[0].season)->xce |= 1 << D_80307F00[0];
-          TGR_PTR(BrSeason *, D_8031B760[0].season)->unlocked |= 1 << D_80307F00[1];
+          D_8031B760[0].season->xce |= 1 << D_80307F00[0];
+          D_8031B760[0].season->unlocked |= 1 << D_80307F00[1];
           tgr_print("Done!\n");
           if (D_802724FC == 0) {
             D_80272554 = 15;
@@ -1900,11 +1898,11 @@ void BrLoadSaveScreen(void)
           D_802724F0 = tgr_pak_io(PFS, D_80316424, 0, 0x80, 0x80, D_80272500);
           if (D_802724F0 == 0) {
             memcpy(opts, D_80272500, 20);
-            TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd4 = opts[0];
-            TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd8 = opts[1];
-            TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xdc = opts[2];
-            TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe0 = opts[3];
-            TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe4 = opts[4];
+            D_8031B760[D_80271FA8].season->xd4 = opts[0];
+            D_8031B760[D_80271FA8].season->xd8 = opts[1];
+            D_8031B760[D_80271FA8].season->xdc = opts[2];
+            D_8031B760[D_80271FA8].season->xe0 = opts[3];
+            D_8031B760[D_80271FA8].season->xe4 = opts[4];
             tgr_print("Done!\n");
             BrVolumesApply();
             D_80272554 = 13;
@@ -1980,7 +1978,7 @@ void BrLoadSaveScreen(void)
   case 11:                      /* save */
     if (D_80272550 == 1) {
       tgr_print("Saving season data...\n");
-      memcpy(D_80272500, TGR_PTR(BrSeason *, D_8031B760[0].season), 0x128);
+      memcpy(D_80272500, D_8031B760[0].season, 0x128);
       D_802724F0 = tgr_pak_io(PFS, D_80316424, 1, 0, 0x200, D_80272500);
       if (D_802724F0 == 0) {
         tgr_print("Done!\n");
@@ -2012,11 +2010,11 @@ void BrLoadSaveScreen(void)
       if (D_802724F0 != 0) {
         D_80272554 = 12;
       } else {
-        opts[0] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd4;
-        opts[1] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd8;
-        opts[2] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xdc;
-        opts[3] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe0;
-        opts[4] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe4;
+        opts[0] = D_8031B760[D_80271FA8].season->xd4;
+        opts[1] = D_8031B760[D_80271FA8].season->xd8;
+        opts[2] = D_8031B760[D_80271FA8].season->xdc;
+        opts[3] = D_8031B760[D_80271FA8].season->xe0;
+        opts[4] = D_8031B760[D_80271FA8].season->xe4;
         memcpy(D_80272500, opts, 20);
         D_802724F0 = tgr_pak_io(PFS, D_80316424, 1, 0x80, 0x80, D_80272500);
         if (D_802724F0 == 0) {

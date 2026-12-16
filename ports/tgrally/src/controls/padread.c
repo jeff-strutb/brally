@@ -3,39 +3,20 @@
 #include "tgr/common.h"
 
 /* -- declarations -- */
+#include "tgr/pad.h"
+extern int D_80272D48;
+extern int D_8028AB6C;
 extern short D_802A4BE8;
-void BrPadStickRepeatPos(unsigned int *pressed, int *timer, float *axis, unsigned int bit);
-void BrPadStickRepeatNeg(unsigned int *pressed, int *timer, float *axis, unsigned int bit);
 extern float D_802AB414;
 extern float D_802AB418;
 extern float D_802AB41C;
 extern float D_802AB420;
 extern int D_8028AADC;
+void BrPadStartRead(void);
 extern TgrPad D_8031A3E0[4];
-void BrPadEdges(unsigned int *param_1);
-extern unsigned int D_8036A8E0[4][0x57];
-typedef struct BrPadMap {       /* the pad record (0x15C bytes), as tgr/pad.h */
-  unsigned int pressed;         /* 0x00  the game's buttons */
-  unsigned int held;            /* 0x04 */
-  int repeat[4];                /* 0x08 */
-  float axis[3];                /* 0x18  stick x and y, and the steering */
-  signed char steer;            /* 0x24  the steering, -128..127 */
-  unsigned char layout;         /* 0x25  the control layout, 0..4 */
-  char pad26[2];
-  int absent;                   /* 0x28  non-zero while no controller answers */
-  TgrAddr rec[2];        /* unsigned char * -- 0x2C  the laps being recorded */
-  int recLen[2];                /* 0x34  bytes recorded */
-  int recMax[2];                /* 0x3C  room for */
-  TgrAddr ghost;         /* unsigned char * -- 0x44  the recording being played back */
-  int ghostPos;                 /* 0x48 */
-  int ghostLen;                 /* 0x4C */
-  char pad50[0x158 - 0x50];
-  TgrAddr cont;              /* OSContPad * -- 0x158  its read */
-} BrPadMap;
 extern int D_8026FF10;                  /* the race is paused */
 int BrModeIs(void (*mode)(void));
 void BrRaceTick(void);
-void BrCheatInput(BrPadMap *p);
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Turn a controller's read into the game's pad record.  A
@@ -50,20 +31,20 @@ void BrCheatInput(BrPadMap *p);
  * them in instead.  The three axes are the stick and the steering over 70,
  * held to -1..1.  Last, the cheat sequences watch the buttons. */
 /* @implements 0x80255120 tgr BrPadMapRead */
-void BrPadMapRead(BrPadMap *p)
+void BrPadMapRead(BrPadRec *p)
 {
   unsigned int b;
   int k;
 
-  if ((b = TGR_PTR(TgrPad *, p->cont)->errnum) != 0) {
+  if ((b = p->cont->errnum) != 0) {
     p->absent = b == 8;
-    TGR_PTR(TgrPad *, p->cont)->stick_x = 0;
-    TGR_PTR(TgrPad *, p->cont)->stick_y = 0;
-    TGR_PTR(TgrPad *, p->cont)->button = 0;
+    p->cont->stick_x = 0;
+    p->cont->stick_y = 0;
+    p->cont->button = 0;
   } else {
     p->absent = 0;
   }
-  b = TGR_PTR(TgrPad *, p->cont)->button;
+  b = p->cont->button;
   p->pressed = 0;
   if (b & 0x800) {
     p->pressed |= 8;
@@ -125,9 +106,9 @@ void BrPadMapRead(BrPadMap *p)
         p->pressed |= 0x100000;
       }
     stick:
-      p->steer = TGR_PTR(TgrPad *, p->cont)->stick_x;
+      p->steer = p->cont->stick_x;
       if (p->pressed & 0x10) {
-        if (TGR_PTR(TgrPad *, p->cont)->stick_y < -0x40) {
+        if (p->cont->stick_y < -0x40) {
           p->pressed |= 0x20000;
         }
         p->pressed |= 0x10000;
@@ -156,9 +137,9 @@ void BrPadMapRead(BrPadMap *p)
       if (p->pressed & 0x2000) {
         p->pressed |= 0x100000;
       }
-      p->steer = TGR_PTR(TgrPad *, p->cont)->stick_x;
+      p->steer = p->cont->stick_x;
       if (p->pressed & 0x10) {
-        if (TGR_PTR(TgrPad *, p->cont)->stick_y < -0x40) {
+        if (p->cont->stick_y < -0x40) {
           p->pressed |= 0x20000;
         }
         p->pressed |= 0x10000;
@@ -221,12 +202,12 @@ void BrPadMapRead(BrPadMap *p)
       }
       break;
     case 3:
-      if (TGR_PTR(TgrPad *, p->cont)->stick_y > 0x20) {
+      if (p->cont->stick_y > 0x20) {
         p->pressed |= 0x10000;
-      } else if (TGR_PTR(TgrPad *, p->cont)->stick_y < -0x10) {
+      } else if (p->cont->stick_y < -0x10) {
         p->pressed |= 0x30000;
       }
-      p->steer = TGR_PTR(TgrPad *, p->cont)->stick_x;
+      p->steer = p->cont->stick_x;
       if (p->pressed & 0x8000) {
         if (p->pressed & 0x10000) {
           p->pressed |= 0x80000;
@@ -255,8 +236,8 @@ void BrPadMapRead(BrPadMap *p)
   if (p->rec[0] != 0 || p->rec[1] != 0) {
     for (k = 0; k < 2; k++) {
       if (p->rec[k] != 0 && p->recLen[k] < p->recMax[k]) {
-        TGR_PTR(unsigned char *, p->rec[k])[p->recLen[k]] = p->steer;
-        TGR_PTR(unsigned char *, p->rec[k])[p->recLen[k] + 1] = (p->pressed & 0x3f0000) >> 16;
+        p->rec[k][p->recLen[k]] = p->steer;
+        p->rec[k][p->recLen[k] + 1] = (p->pressed & 0x3f0000) >> 16;
         if (D_8026FF10 == 0) {
           p->recLen[k] += 2;
         }
@@ -264,8 +245,8 @@ void BrPadMapRead(BrPadMap *p)
     }
   } else if (p->ghost != 0) {
     if (p->ghostPos < p->ghostLen) {
-      p->steer = TGR_PTR(unsigned char *, p->ghost)[p->ghostPos];
-      p->pressed = (TGR_PTR(unsigned char *, p->ghost)[p->ghostPos + 1] << 16) | (p->pressed & 0xffc0ffff);
+      p->steer = p->ghost[p->ghostPos];
+      p->pressed = (p->ghost[p->ghostPos + 1] << 16) | (p->pressed & 0xffc0ffff);
       if (D_8026FF10 == 0) {
         p->ghostPos += 2;
       }
@@ -274,8 +255,8 @@ void BrPadMapRead(BrPadMap *p)
       p->pressed &= 0xffc0ffff;
     }
   }
-  p->axis[0] = (float)TGR_PTR(TgrPad *, p->cont)->stick_x / 70.0f;
-  p->axis[1] = (float)TGR_PTR(TgrPad *, p->cont)->stick_y / 70.0f;
+  p->axis[0] = (float)p->cont->stick_x / 70.0f;
+  p->axis[1] = (float)p->cont->stick_y / 70.0f;
   p->axis[2] = (float)p->steer / 70.0f;
   if (p->axis[0] > 1.0f) {
     p->axis[0] = 1.0f;
@@ -366,45 +347,45 @@ void BrPadStickRepeatNeg(unsigned int *pressed, int *timer, float *axis, unsigne
  * threshold on either axis sets the matching up, down, left or right bit,
  * with a delay before it starts repeating. */
 /* @implements 0x80255ADC tgr BrPadStickToButtons */
-void BrPadStickToButtons(int param_1)
+void BrPadStickToButtons(BrPadRec *pad)
 {
-  BrPadStickRepeatPos(TGR_PTR(unsigned int *, param_1),TGR_PTR(int *, param_1 + 8),TGR_PTR(float *, param_1 + 0x1c),8);
-  BrPadStickRepeatNeg(TGR_PTR(unsigned int *, param_1),TGR_PTR(int *, param_1 + 0xc),TGR_PTR(float *, param_1 + 0x1c),2);
-  BrPadStickRepeatNeg(TGR_PTR(unsigned int *, param_1),TGR_PTR(int *, param_1 + 0x10),TGR_PTR(float *, param_1 + 0x18),4);
-  BrPadStickRepeatPos(TGR_PTR(unsigned int *, param_1),TGR_PTR(int *, param_1 + 0x14),TGR_PTR(float *, param_1 + 0x18),1);
+  BrPadStickRepeatPos(&pad->pressed, &pad->repeat[0], &pad->axis[1], 8);
+  BrPadStickRepeatNeg(&pad->pressed, &pad->repeat[1], &pad->axis[1], 2);
+  BrPadStickRepeatNeg(&pad->pressed, &pad->repeat[2], &pad->axis[0], 4);
+  BrPadStickRepeatPos(&pad->pressed, &pad->repeat[3], &pad->axis[0], 1);
 }
 
 /* WHAT IT DOES: Mark buttons as handled: moves the given bits from the
  * pad's pressed word to its held word, so one press is acted on once. */
 /* @implements 0x80255910 tgr BrPadConsume */
-void BrPadConsume(unsigned int *param_1,unsigned int param_2)
+void BrPadConsume(BrPadRec *pad, unsigned int bits)
 {
-  param_1[1] |= *param_1 & param_2;
-  *param_1 = *param_1 & ~param_2;
+  pad->held |= pad->pressed & bits;
+  pad->pressed = pad->pressed & ~bits;
 }
 
 /* WHAT IT DOES: Turn the raw button word into presses: a button counts as
  * pressed only on the frame it goes down. */
 /* @implements 0x80255934 tgr BrPadEdges */
-void BrPadEdges(unsigned int *pad)
+void BrPadEdges(BrPadRec *pad)
 {
-  unsigned int cur = pad[0];
+  unsigned int cur = pad->pressed;
 
-  pad[0] ^= cur & pad[1];
-  pad[1] &= cur;
+  pad->pressed ^= cur & pad->held;
+  pad->held &= cur;
 }
 
 
 /* WHAT IT DOES: Reset a pad record and point it at its own controller data. */
 /* @implements 0x80255B54 tgr BrPadInit */
-void BrPadInit(unsigned int *pad)
+void BrPadInit(BrPadRec *pad)
 {
   int i;
 
-  i = (unsigned int (*)[0x57])pad - D_8036A8E0;
-  pad[12] = 0;
-  pad[11] = 0;
-  pad[17] = 0;
-  pad[0x55] = i;
-  ((TgrAddr *)pad)[0x56] = tgr_addr32(&D_8031A3E0[i]);
+  i = pad - D_8036A8E0;
+  pad->rec[0] = 0;
+  pad->rec[1] = 0;
+  pad->ghost = 0;
+  pad->index = i;
+  pad->cont = &D_8031A3E0[i];
 }

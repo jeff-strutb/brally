@@ -19,7 +19,6 @@ void BrTextSetColours();
 void BrTextSetFont(int param_1);
 void BrTextPrint(void *, int, int);
 void BrBevelPanel(int, int, int, int, int, char, char, unsigned char, unsigned char, unsigned char);
-void BrPadConsume(unsigned int *param_1,unsigned int param_2);
 extern int D_80216398;
 extern int D_80270784;
 extern int D_80271FA8;
@@ -119,7 +118,7 @@ int BrRumbleInsertPrompt(int anyPad)
   for (i = 0; i < 2; i++) {
     if (anyPad == 0 && i != D_80271FA8) continue;
     if (D_8036A8E0[i].pressed & 0x8030) {
-      BrPadConsume(&D_8036A8E0[i].pressed, 0x8030);
+      BrPadConsume(&D_8036A8E0[i], 0x8030);
       return 1;
     }
   }
@@ -336,7 +335,7 @@ int BrCpakCheck(int kind, unsigned char quiet)
       BrTextPrint("WILL BE USED.", 95, 158);
 #endif
       if (D_8036A8E0[D_80271FA8].pressed & 0x8030) {
-        BrPadConsume(&D_8036A8E0[D_80271FA8].pressed, 0x8030);
+        BrPadConsume(&D_8036A8E0[D_80271FA8], 0x8030);
         D_80316430 = 5;
       }
     }
@@ -379,24 +378,24 @@ int BrCpakCheck(int kind, unsigned char quiet)
     }
     if (D_802724F0 == 0) {
       if (kind == 0) {
-        opts[0] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xd4;
-        opts[1] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xd8;
-        opts[2] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xdc;
-        opts[3] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xe0;
-        opts[4] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xe4;
-        memcpy(TGR_PTR(BrSeason *, D_8031B760[0].season), D_80272500, 0x128);
-        memcpy(TGR_PTR(BrSeason *, D_8031B760[1].season), D_80272500, 0x128);
-        TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xd4 = opts[0];
-        TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xd8 = opts[1];
-        TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xdc = opts[2];
-        TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xe0 = opts[3];
-        TGR_PTR(BrSeason *, D_8031B760[D_80271FA8 ^ 1].season)->xe4 = opts[4];
+        opts[0] = D_8031B760[D_80271FA8 ^ 1].season->xd4;
+        opts[1] = D_8031B760[D_80271FA8 ^ 1].season->xd8;
+        opts[2] = D_8031B760[D_80271FA8 ^ 1].season->xdc;
+        opts[3] = D_8031B760[D_80271FA8 ^ 1].season->xe0;
+        opts[4] = D_8031B760[D_80271FA8 ^ 1].season->xe4;
+        memcpy(D_8031B760[0].season, D_80272500, 0x128);
+        memcpy(D_8031B760[1].season, D_80272500, 0x128);
+        D_8031B760[D_80271FA8 ^ 1].season->xd4 = opts[0];
+        D_8031B760[D_80271FA8 ^ 1].season->xd8 = opts[1];
+        D_8031B760[D_80271FA8 ^ 1].season->xdc = opts[2];
+        D_8031B760[D_80271FA8 ^ 1].season->xe0 = opts[3];
+        D_8031B760[D_80271FA8 ^ 1].season->xe4 = opts[4];
         CPAK_LOG(("Done!\n"));
       } else if (kind == 1) {
         CPAK_LOG(("Extracting ghost data...\n"));
         D_80270784 = BrRlePlanesUnpack(&D_80307F00, 0xDE5C, D_80272500, 2);
-        TGR_PTR(BrSeason *, D_8031B760[0].season)->xce |= 1 << (&D_80307F00)[0];
-        TGR_PTR(BrSeason *, D_8031B760[0].season)->unlocked |= 1 << (&D_80307F00)[1];
+        D_8031B760[0].season->xce |= 1 << (&D_80307F00)[0];
+        D_8031B760[0].season->unlocked |= 1 << (&D_80307F00)[1];
         CPAK_LOG(("Done!\n"));
       } else if (kind == 2) {
         memcpy(&D_802723D0, D_80272500, 12);
@@ -404,11 +403,11 @@ int BrCpakCheck(int kind, unsigned char quiet)
         D_802724F0 = tgr_pak_io(&D_80369EC0[D_80271FA8], D_8031642C, 0, 0x80, 0x80, D_80272500);
         if (D_802724F0 == 0) {
           memcpy(opts, D_80272500, 20);
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd4 = opts[0];
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd8 = opts[1];
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xdc = opts[2];
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe0 = opts[3];
-          TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe4 = opts[4];
+          D_8031B760[D_80271FA8].season->xd4 = opts[0];
+          D_8031B760[D_80271FA8].season->xd8 = opts[1];
+          D_8031B760[D_80271FA8].season->xdc = opts[2];
+          D_8031B760[D_80271FA8].season->xe0 = opts[3];
+          D_8031B760[D_80271FA8].season->xe4 = opts[4];
           CPAK_LOG(("Done!\n"));
         } else {
           D_80316430 = 9;
@@ -457,11 +456,11 @@ int BrCpakCheck(int kind, unsigned char quiet)
     if (D_802724F0 != 0) {
       D_80316430 = 9;
     } else {
-      opts[0] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd4;
-      opts[1] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xd8;
-      opts[2] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xdc;
-      opts[3] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe0;
-      opts[4] = TGR_PTR(BrSeason *, D_8031B760[D_80271FA8].season)->xe4;
+      opts[0] = D_8031B760[D_80271FA8].season->xd4;
+      opts[1] = D_8031B760[D_80271FA8].season->xd8;
+      opts[2] = D_8031B760[D_80271FA8].season->xdc;
+      opts[3] = D_8031B760[D_80271FA8].season->xe0;
+      opts[4] = D_8031B760[D_80271FA8].season->xe4;
       memcpy(D_80272500, opts, 20);
       D_802724F0 = tgr_pak_io(&D_80369EC0[D_80271FA8], D_8031642C, 1, 0x80, 0x80, D_80272500);
       if (D_802724F0 == 0) {
@@ -626,7 +625,7 @@ int BrCpakCheck(int kind, unsigned char quiet)
 #endif
     if (D_802724F0 != 9999) {
       if (D_8036A8E0[D_80271FA8].pressed & 0x8030) {
-        BrPadConsume(&D_8036A8E0[D_80271FA8].pressed, 0x8030);
+        BrPadConsume(&D_8036A8E0[D_80271FA8], 0x8030);
         D_802724F0 = 0;
         if (D_802724F0 == 2) {
           D_80316430 = 2;
@@ -635,11 +634,11 @@ int BrCpakCheck(int kind, unsigned char quiet)
         }
       }
     } else if (D_8036A8E0[D_80271FA8].pressed & 0x10) {
-      BrPadConsume(&D_8036A8E0[D_80271FA8].pressed, 0x10);
+      BrPadConsume(&D_8036A8E0[D_80271FA8], 0x10);
       D_802724F0 = 0;
       D_80316430 = 2;
     } else if (D_8036A8E0[D_80271FA8].pressed & 0x20) {
-      BrPadConsume(&D_8036A8E0[D_80271FA8].pressed, 0x20);
+      BrPadConsume(&D_8036A8E0[D_80271FA8], 0x20);
       D_80316430 = 12;
     }
     break;
@@ -698,7 +697,7 @@ int BrCpakCheck(int kind, unsigned char quiet)
 #endif
     }
     if (D_8036A8E0[D_80271FA8].pressed & 0x8030) {
-      BrPadConsume(&D_8036A8E0[D_80271FA8].pressed, 0x8030);
+      BrPadConsume(&D_8036A8E0[D_80271FA8], 0x8030);
       if (kind == 2) {
         BrVolumesApply();
       }
