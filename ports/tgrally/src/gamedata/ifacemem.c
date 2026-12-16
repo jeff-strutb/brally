@@ -59,23 +59,14 @@ void *BrIfaceMemAlloc(int size)
   return p;
 }
 
-/* WHAT IT DOES: Give an interface image its RAM copy: take width x height x
- * depth / 8 bytes from the interface pool and decompress the ROM image into
- * it. A ROM image of any other size is reported and the game stops. The
- * original name is in its error message. */
+/* WHAT IT DOES: Give an interface image its pixels: the file's decompressed
+ * copy in the pack (the builder unpacked it once). */
 /* @implements 0x80242B10 tgr BrAllocPaintShopGfxMem */
 void BrAllocPaintShopGfxMem(BrImage *img)
 {
-  img->data = BrIfaceMemAlloc(img->w * img->h * img->siz >> 3);
-  if (BrRomReadSize(img->rom) != img->w * img->h * img->siz >> 3) {
-#if !TGR_REGION_JPN
-    tgr_print("ERROR: AllocPaintShopGfxMem given image %dx%dx%d = %d bytes but uncompressed rom image is %d bytes\n",
-                 img->w, img->h, img->siz, BrRomReadSize(img->rom));
-#endif
-    for (;;) {
-    }
-  }
-  BrRomUnpack(img->data, img->rom, 0);
+  int size;
+
+  img->data = BrFrontFile(img->rom, &size);
 }
 
 /* WHAT IT DOES: Set aside memory for the paint shop: its two car-texture

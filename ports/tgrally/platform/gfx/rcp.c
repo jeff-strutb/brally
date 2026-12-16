@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "plat.h"
+#include "pack.h"
 #include "tgr_core.h"
 #include "tgr/gbi.h"
 #include "../render/rdr.h"
@@ -1078,6 +1079,13 @@ static void dl_grow(void)
     free(old);
 }
 
+/* What a load makes (commands, vertices, matrices, viewports) the builder keeps in the pack
+ * (tgr --convert); the game's own loads, were there any, in the heap. */
+static void *mesh_mem(size_t n)
+{
+    return tgr_converting ? tgr_pack_alloc(n) : malloc(n);
+}
+
 static const void *word_ptr(uint32_t a);
 /* the memory a model's file addresses name (gx_mesh_base) */
 static struct { uint32_t addr, size; const void *mem; } s_base[8];
@@ -1150,8 +1158,12 @@ static Gfx *fold_emit(Fold *f)
 
 static Gfx *fold_finish(Fold *f, int *n)
 {
-    Gfx *out = (Gfx *)realloc(f->out, (size_t)(f->n ? f->n : 1) * sizeof(Gfx));
+    size_t bytes = (size_t)(f->n ? f->n : 1) * sizeof(Gfx);
+    Gfx *out = (Gfx *)mesh_mem(bytes);
+    if (f->n)
+        memcpy(out, f->out, bytes);
     *n = f->n;
+    free(f->out);
     free(f);
     return out;
 }
@@ -1248,6 +1260,34 @@ Gfx *gx_data_list(const GfxData *d)
     return (Gfx *)s_end_list;
 }
 
+/* how many commands a loaded list was read to (0: it was not) */
+int gx_data_list_len(const GfxData *d)
+{
+    if (d && s_capdl) {
+        DataList *e = &s_dl[dl_find(d)];
+        if (e->src == d && e->cmd)
+            return e->n;
+    }
+    return 0;
+}
+
+/* a list the builder read (tgr --convert) and the pack holds: the game finds it as one it loaded */
+void gx_data_list_set(const GfxData *d, Gfx *cmd, int n)
+{
+    DataList *e;
+    if (!d)
+        return;
+    if (s_ndl * 2 >= s_capdl && s_capdl)
+        dl_grow();
+    e = &s_dl[dl_find(d)];
+    if (e->src != d) {
+        e->src = d;
+        s_ndl++;
+    }
+    e->cmd = cmd;
+    e->n = n;
+}
+
 /* a command given as the cartridge's two words (the game's tables of them) */
 void gx_cmd_read(Gfx *g, unsigned int w0, unsigned int w1)
 {
@@ -1327,13 +1367,16 @@ void gx_mesh_begin(const void *lo, const void *hi)
         return;
     for (i = 0; i < s_capdl; i++)
         if (s_dl[i].src && s_dl[i].cmd && in_region(s_dl[i].src)) {
-            free(s_dl[i].cmd);
+            if (!tgr_converting)
+                free(s_dl[i].cmd);
             s_dl[i].cmd = NULL;
             s_dl[i].n = 0;
         }
     for (i = j = 0; i < s_nrun; i++) {
-        if (s_run[i].src < s_hi && s_lo < s_run[i].src + (size_t)s_run[i].n * 16)
-            free(s_run[i].vtx);
+        if (s_run[i].src < s_hi && s_lo < s_run[i].src + (size_t)s_run[i].n * 16) {
+            if (!tgr_converting)
+                free(s_run[i].vtx);
+        }
         else
             s_run[j++] = s_run[i];
     }
@@ -1435,13 +1478,14 @@ void gx_mesh_end(void)
             }
             for (k = 0; k < s_nrun;) {                /* what the new run lies over is gone */
                 if (s_run[k].src < b && a < s_run[k].src + (size_t)s_run[k].n * 16) {
-                    free(s_run[k].vtx);
+                    if (!tgr_converting)
+                        free(s_run[k].vtx);
                     s_run[k] = s_run[--s_nrun];
                 } else {
                     k++;
                 }
             }
-            r.vtx = (Vtx *)malloc((size_t)r.n * sizeof(Vtx));
+            r.vtx = (Vtx *)mesh_mem((size_t)r.n * sizeof(Vtx));
             vtx_read(r.vtx, a, r.n);
             add = (VtxRun *)realloc(add, (size_t)(nadd + 1) * sizeof *add);
             add[nadd++] = r;
@@ -1473,7 +1517,8 @@ void gx_mesh_end(void)
                     cmd[k].x = 0;
             }
         }
-        free(e->cmd);
+        if (!tgr_converting)
+            free(e->cmd);
         e->cmd = cmd;
         e->n = ncmd;
     }
@@ -1503,7 +1548,7 @@ static const void *word_ptr(uint32_t a)
  * once, with the list */
 static const Mtx *data_mtx(const uint8_t *p)
 {
-    Mtx *m = (Mtx *)malloc(sizeof *m);
+    Mtx *m = (Mtx *)mesh_mem(sizeof *m);
     int i, j;
     if (!m)
         return NULL;
@@ -1519,7 +1564,7 @@ static const Mtx *data_mtx(const uint8_t *p)
 /* a viewport a model's list names, in the cartridge's byte order, as the native one */
 static const Vp *data_vp(const uint8_t *p)
 {
-    Vp *v = (Vp *)malloc(sizeof *v);
+    Vp *v = (Vp *)mesh_mem(sizeof *v);
     int i;
     if (!v)
         return NULL;

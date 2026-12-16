@@ -1,7 +1,9 @@
 /* music.c -- the module music player
  */
+#include <stdlib.h>
 #include "tgr/common.h"
 #include "tgr/mixer.h"
+#include "../../platform/os/pack.h"
 
 /* -- declarations -- */
 typedef struct BrModChan {      /* one module channel, 0x18 bytes */
@@ -32,7 +34,9 @@ typedef struct BrModState {
 } BrModState;
 extern BrModChan D_80378DD0[];
 extern BrModState D_80378FA0;
-void BrModLoad(unsigned char *xm, unsigned char *buf);
+int BrModLoad(unsigned char *xm, unsigned char *buf);
+unsigned int BrRomUnpack(unsigned char *dst, unsigned int rom, void *s);
+int BrRomReadSize(int rom);
 unsigned char *BrModRowRead(unsigned char *p);
 void BrModReset(void);
 extern int D_802A49C0;
@@ -71,7 +75,7 @@ void BrRumbleUpdate(int);
 #define LE16(p) ((p)[1] * 0x100 + (p)[0])
 #define LE32(p) ((p)[0] + (p)[1] * 0x100 + (p)[2] * 0x10000 + (p)[3] * 0x1000000)
 
-/* WHAT IT DOES: Load a FastTracker II module into the player: song
+/* WHAT IT DOES (the builder runs it, BrModPack): Load a FastTracker II module into the player: song
  * length, restart, channels and speed from the header, the order list
  * copied to the front of buf, then every pattern (header and packed rows)
  * copied word-aligned behind it with its address in the pattern table,
@@ -85,7 +89,7 @@ void BrRumbleUpdate(int);
  * the 0x28-byte header loop counts from its own initialiser (so IDO does
  * not unroll it) and the instrument types are a switch. */
 /* @implements 0x80256720 tgr BrModLoad */
-void BrModLoad(unsigned char *xm, unsigned char *buf)
+int BrModLoad(unsigned char *xm, unsigned char *buf)
 {
   unsigned char *src;
   unsigned int i;
@@ -170,6 +174,97 @@ void BrModLoad(unsigned char *xm, unsigned char *buf)
     }
   }
   tgr_print("\n\nSample Space used = %d bytes\n", buf - start);
+  return buf - start;
+}
+
+/* A module as the builder made of it: what BrModLoad leaves in the player's tables, as
+ * offsets into the data that follows (the order list, the patterns, the instruments'
+ * samples).  The game installs it as it is (BrModInstall). */
+typedef struct BrModImage {
+  unsigned int size;                    /* bytes of data after the header */
+  unsigned int order;                   /* the order list's offset */
+  unsigned short x0;                    /* ticks per row */
+  unsigned char len;                    /* orders in the song */
+  unsigned char restart;
+  unsigned char chans;                  /* music channels (D_802A49C0) */
+  unsigned char npat;
+  unsigned char ninst;
+  unsigned char pad;
+  unsigned int pat[256];                /* each pattern's offset */
+  unsigned int inst[128];               /* each instrument's sample header's offset, 0 none */
+} BrModImage;
+
+/* The module in the file at rom, unpacked and loaded as the player loads one, kept in the
+ * pack as it came out (the builder; id TGR_PK(TGR_PK_STARTUP, rom)).  The player's own
+ * tables are left as they were. */
+void BrModPack(unsigned int rom)
+{
+  enum { SCRATCH = 310000 };
+  BrModState savedState;
+  unsigned char *savedPat[256];
+  void *savedInst[128];
+  int savedChans;
+  unsigned char *xm;
+  unsigned char *scratch;
+  BrModImage *img;
+  int n;
+  int size;
+  int i;
+
+  n = BrRomReadSize(rom);
+  xm = (unsigned char *)malloc(n);
+  scratch = (unsigned char *)malloc(SCRATCH);
+  BrRomUnpack(xm, rom, 0);
+  memcpy(&savedState, &D_80378FA0, sizeof savedState);
+  memcpy(savedPat, D_803789D0, sizeof savedPat);
+  memcpy(savedInst, D_803787D0, sizeof savedInst);
+  savedChans = D_802A49C0;
+  size = BrModLoad(xm, scratch);
+  tgr_pack_begin(TGR_PK(TGR_PK_STARTUP, rom));
+  img = (BrModImage *)tgr_pack_alloc(sizeof *img + size);
+  img->size = size;
+  img->order = D_80378FA0.order - scratch;
+  img->x0 = D_80378FA0.x0;
+  img->len = D_80378FA0.len;
+  img->restart = D_80378FB2;
+  img->chans = D_802A49C0;
+  img->npat = xm[0x46];
+  img->ninst = xm[0x48];
+  for (i = 0; i < img->npat; i++) {
+    img->pat[i] = D_803789D0[i] - scratch;
+  }
+  for (i = 0; i < img->ninst && i < 128; i++) {
+    img->inst[i] = D_803787D0[i] == 0 ? 0 : (unsigned char *)D_803787D0[i] - scratch;
+  }
+  memcpy(img + 1, scratch, size);
+  tgr_pack_end(img);
+  memcpy(&D_80378FA0, &savedState, sizeof savedState);
+  memcpy(D_803789D0, savedPat, sizeof savedPat);
+  memcpy(D_803787D0, savedInst, sizeof savedInst);
+  D_802A49C0 = savedChans;
+  free(scratch);
+  free(xm);
+}
+
+/* Load a module into the player from its image in the pack: the order list, the patterns
+ * and the samples where BrModLoad would have put them. */
+static void BrModInstall(const BrModImage *img)
+{
+  unsigned char *data;
+  int i;
+
+  data = (unsigned char *)(img + 1);
+  D_80378FA0.order = data + img->order;
+  D_80378FA0.len = img->len;
+  D_80378FA0.x0 = img->x0;
+  D_802A49C0 = img->chans;
+  D_80378FB2 = img->restart;
+  for (i = 0; i < img->npat; i++) {
+    D_803789D0[i] = data + img->pat[i];
+  }
+  for (i = 0; i < img->ninst && i < 128; i++) {
+    D_803787D0[i] = img->inst[i] == 0 ? 0 : (BrSample *)(data + img->inst[i]);
+  }
 }
 
 /* WHAT IT DOES: Build the mixer's note-rate table: for ten octaves of the
@@ -472,7 +567,7 @@ void BrModTick(void)
  * and note-rate tables, reset the module player, start the mixer's clock and
  * the mixer thread. */
 /* @implements 0x802575C4 tgr BrMusicInit */
-void BrMusicInit(unsigned char *xm, unsigned char *buf)
+void BrMusicInit(const void *module)
 {
   int i;
   int j;
@@ -489,7 +584,7 @@ void BrMusicInit(unsigned char *xm, unsigned char *buf)
     D_802A4920[j].baseVol = 0x20;
   }
   tgr_print("Creating I entries\n");
-  BrModLoad(xm, buf);
+  BrModInstall((const BrModImage *)module);
   tgr_print("Creating Note Frequency entries\n");
   BrNoteRatesInit();
   tgr_print("Starting Mod\n");
@@ -518,12 +613,12 @@ void BrMusicStop(void)
 /* WHAT IT DOES: Start a piece of music: builds its instrument entries,
  * starts the module player and sets every channel to its starting volume. */
 /* @implements 0x80257964 tgr BrMusicStart */
-void BrMusicStart(unsigned char *xm, unsigned char *buf)
+void BrMusicStart(const void *module)
 {
   int i;
 
   tgr_print("Creating I entries\n");
-  BrModLoad(xm, buf);
+  BrModInstall((const BrModImage *)module);
   tgr_print("Starting Mod\n");
   BrModReset();
   D_80378F98 = 1;

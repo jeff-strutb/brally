@@ -12,22 +12,14 @@ extern int D_8028A898;                  /* the texture filter mode */
 void BrTexSizeBits(unsigned int v, int *mask, int *bits);
 /* -- end declarations -- */
 
-/* WHAT IT DOES: Load a ROM file as it is: allocate its length with the
- * given allocator and copy it in. */
-/* @implements 0x8023DF00 tgr BrRomFileLoad */
-void BrRomFileLoad(BrRomFile *f, void *(*alloc)(int size))
-{
-  f->data = alloc(f->end - f->start);
-  BrRomRead(f->data, f->start, f->end - f->start);
-}
-
-/* WHAT IT DOES: Load a compressed ROM file: allocate its unpacked size with
- * the given allocator and unpack it there. */
+/* WHAT IT DOES: Load a compressed ROM file: it is in the pack, unpacked once by the
+ * builder; the file's data is that copy. */
 /* @implements 0x8023DF4C tgr BrRomFileUnpack */
 void BrRomFileUnpack(BrRomFile *f, void *(*alloc)(int size))
 {
-  f->data = alloc(BrRomReadSize(f->start));
-  BrRomUnpack(f->data, f->start, 0);
+  int size;
+
+  f->data = BrFrontFile(f->start, &size);
 }
 
 /* WHAT IT DOES: Draw a loaded ROM image as a w by h rectangle at (x, y)

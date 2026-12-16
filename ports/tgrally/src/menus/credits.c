@@ -75,9 +75,9 @@ void BrModeSet(void (*mode)(void));
 void BrMainMenu(void);
 void BrDemoRaceStartA(void);
 void BrCreditsDrawCars(void);
+unsigned char *BrFrontFile(unsigned int rom, int *size);
 #if TGR_REGION_JPN
 #include "tgr/romimage.h"
-#define jpn_D_001F5EA0 0x001F5EA0           /* its palette in ROM */
 extern int D_8028A884;
 void BrScreenBlank(void);
 void BrFrameEnd(void);
@@ -193,18 +193,10 @@ void BrIntroScreen(void)
     D_80315E88 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(D_001DCD70)), D_001DCD70);
     D_80315E84 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(D_001DBA40)), D_001DBA40);
     BrRomFileUnpack(&BrRomImgJpnTitle.file, BrIfaceMemAlloc);
-    BrRomUnpack((unsigned char *)D_80315E8C, jpn_D_001F5EA0, 0);   /* the palette as the cartridge has it */
+    /* (the title's palette, D_80315E8C, is in the initialised objects: the builder read it) */
 #endif
-    D_80315EA0 = BrRomReadSize(D_001B5440);
-    D_80315EA4 = BrIfaceMemAlloc(D_80315EA0 + 0x100);
-    BrRomUnpack(D_80315EA4, D_001B5440, 0);
-    D_80315EA8 = BrRomReadSize(D_001B93C0);
-    D_80315EAC = BrIfaceMemAlloc(D_80315EA8 + 0x100);
-    BrRomUnpack(D_80315EAC, D_001B93C0, 0);
-    for (i = 0; i != 0x100; i++) {
-      D_80315EA4[D_80315EA0 + i] = 0;
-      D_80315EAC[D_80315EA8 + i] = 0;
-    }
+    D_80315EA4 = BrFrontFile(D_001B5440, &D_80315EA0);      /* (0x100 zeros follow each) */
+    D_80315EAC = BrFrontFile(D_001B93C0, &D_80315EA8);
     D_80315EB8 = 0;
     D_80315EB4 = 0;
     D_80315EC4 = 0;
@@ -564,16 +556,8 @@ void BrIntroScreen(void)
     BrAnimSetLoop(D_80315E94);
     D_80315E98 = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize((int)D_001E2B40)), (int)D_001E2B40);
     BrAnimSetLoop(D_80315E98);
-    D_80315EA0 = BrRomReadSize((int)D_001B5440);
-    D_80315EA4 = BrIfaceMemAlloc(D_80315EA0 + 0x100);
-    BrRomUnpack(D_80315EA4, (int)D_001B5440, 0);
-    D_80315EA8 = BrRomReadSize((int)D_001B93C0);
-    D_80315EAC = BrIfaceMemAlloc(D_80315EA8 + 0x100);
-    BrRomUnpack(D_80315EAC, (int)D_001B93C0, 0);
-    for (i = 0; i != 0x100; i++) {
-      D_80315EA4[D_80315EA0 + i] = 0;
-      D_80315EAC[D_80315EA8 + i] = 0;
-    }
+    D_80315EA4 = BrFrontFile((unsigned int)D_001B5440, &D_80315EA0);      /* (0x100 zeros follow each) */
+    D_80315EAC = BrFrontFile((unsigned int)D_001B93C0, &D_80315EA8);
     D_80315EB8 = 0;
     D_80315EB4 = 0;
     D_80315EC4 = 0;

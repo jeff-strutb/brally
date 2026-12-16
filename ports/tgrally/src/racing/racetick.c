@@ -193,6 +193,7 @@ void BrFrameSetHook(void (*hook)(void));
 void BrModeSet(void (*mode)(void));
 int BrRomReadSize(int rom);
 unsigned int BrRomUnpack(void *, unsigned int, void *);
+unsigned char *BrFrontFile(unsigned int rom, int *size);
 void BrEntPaintTexture(void *, unsigned int, unsigned int, int);
 void BrAnimSetOnce(void *);
 void BrTrackLoad(int track);
@@ -298,6 +299,7 @@ void tgr_exit_game(void);
 /* the ghost playing back (the demo's recording, or the saved time-attack
  * ghost) and each player's recording of this lap */
 static unsigned char s_ghost[0xF000];
+static int s_demoLen;                 /* bytes in the demo recording being played */
 static unsigned char s_rec[2][0xF000];
 #define OBJ(n) (&tgr_track.objs[n])
 #define LEFT PLANE->left        /* the plane's path */
@@ -426,22 +428,20 @@ void BrRaceTick(void)
       D_8028B7F4 = 1;
       D_8027078C = 0;
       D_8031B760[0].xe58 = 0;
-      PAD(0)->ghost = s_ghost;
+      /* the demo's recording is the builder's copy in the pack (read, not written) */
       switch (D_8026FF1C) {
       case 0:
-        PAD(0)->ghostLen = BrRomReadSize((int)D_000AD400);
-        BrRomUnpack(PAD(0)->ghost, D_000AD400, 0);
+        PAD(0)->ghost = BrFrontFile((unsigned int)D_000AD400, &s_demoLen);
         break;
       case 1:
-        PAD(0)->ghostLen = BrRomReadSize((int)D_000AD740);
-        BrRomUnpack(PAD(0)->ghost, D_000AD740, 0);
+        PAD(0)->ghost = BrFrontFile((unsigned int)D_000AD740, &s_demoLen);
         break;
       case 2:
         BrRaceCueLayout();
-        PAD(0)->ghostLen = BrRomReadSize((int)D_000ADB00);
-        BrRomUnpack(PAD(0)->ghost, D_000ADB00, 0);
+        PAD(0)->ghost = BrFrontFile((unsigned int)D_000ADB00, &s_demoLen);
         break;
       }
+      PAD(0)->ghostLen = s_demoLen;
       PAD(0)->ghostPos = 8;
       PAD(0)->rec[0] = 0;
       PAD(0)->rec[1] = 0;

@@ -304,6 +304,7 @@ void BrIfaceMemReset(void);
 void BrMenuLoadItems(MenuItem **items, int *count);
 void *BrIfaceMemAlloc(int size);
 void BrDecalMemInit(void);
+unsigned char *BrFrontFile(unsigned int rom, int *size);
 void BrClockTick(void);
 void BrFadeStep(void);
 void BrFrameBeginLayout1(void);
@@ -590,16 +591,8 @@ void BrCarSelect(void)
     BrRomFileUnpack(&BrRomImgBtnA.file, BrIfaceMemAlloc);
     BrRomFileUnpack(&BrRomImgBtnB.file, BrIfaceMemAlloc);
     BrRomFileUnpack(&BrRomImgPanel.file, BrIfaceMemAlloc);
-    D_803162A0 = BrRomReadSize((int)D_001BF480);
-    D_8031629C = BrIfaceMemAlloc(D_803162A0 + 0x100);
-    BrRomUnpack(D_8031629C, (int)D_001BF480, 0);
-    D_803162A8 = BrRomReadSize((int)D_001BFEC0);
-    D_803162A4 = BrIfaceMemAlloc(D_803162A8 + 0x100);
-    BrRomUnpack(D_803162A4, (int)D_001BFEC0, 0);
-    for (p = 0; p != 0x100; p++) {
-      D_8031629C[D_803162A0 + p] = 0;
-      D_803162A4[D_803162A8 + p] = 0;
-    }
+    D_8031629C = BrFrontFile((unsigned int)D_001BF480, &D_803162A0);      /* (0x100 zeros follow each) */
+    D_803162A4 = BrFrontFile((unsigned int)D_001BFEC0, &D_803162A8);
     BrDecalMemInit();
     D_803162AC = 2;
     D_80272238 = 1;
