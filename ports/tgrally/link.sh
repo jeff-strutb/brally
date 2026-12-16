@@ -112,7 +112,7 @@ case "$HOST" in
          # Metal without a window: frames drawn offscreen (shots, measurements)
          [ "$RENDER" = metal ] && LIBS="$LIBS -framework Metal -framework QuartzCore -framework Foundation";;
   macos) SRCS="$SRCS $H/macos/host_macos.m"
-         LIBS="$LIBS -framework Cocoa -framework AudioToolbox -framework CoreAudio -framework GameController -framework QuartzCore -framework Metal -framework AVFoundation";;
+         LIBS="$LIBS -framework Cocoa -framework AudioToolbox -framework CoreAudio -framework GameController -framework CoreHaptics -framework QuartzCore -framework Metal -framework AVFoundation";;
   linux) [ -n "$LINUX" ] || { echo "link: HOST=linux needs CC=ports/brally/tools/linuxcc.sh" >&2; exit 2; }
          [ -f $TL/sdl3/lib/libSDL3.a ] || { echo "link: no SDL 3 (tools/toolchains/linux/setup.sh)" >&2; exit 2; }
          SRCS="$SRCS $H/linux/host_linux.c $H/sdl/sdl_pads.c"
