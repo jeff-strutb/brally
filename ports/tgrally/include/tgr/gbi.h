@@ -57,8 +57,8 @@ enum {
     GX_ENVCOLOR,        /* a: RGBA */
     GX_COMBINE,         /* a: the mux's high 24 bits; b: its low word */
     GX_PRIMDEPTH,       /* a: z << 16 | dz */
-    GX_CIMG,            /* x: format; y: texel size; a: width; b: address (the depth image's: a depth clear) */
-    GX_ZIMG,            /* b: address */
+    GX_CIMG,            /* x: format; y: texel size; a: width; p: the image (the depth image: a depth clear) */
+    GX_ZIMG,            /* p: the image */
     GX_BIND,            /* a texture bound to a slot, first record (gxBindTexture): x: slot 0..7; y: format;
                            z: texel size (0 4-bit .. 3 32-bit); a: the image's bytes a row; b: bit 0 the
                            odd rows' 4-byte halves are exchanged (how the cartridge's block-loaded
@@ -118,6 +118,11 @@ void gx_mesh_end(void);
 Gfx *gx_data_list(const GfxData *d);     /* a loaded list's commands */
 void gx_cmd_read(Gfx *g, unsigned int w0, unsigned int w1);   /* a command the cartridge's data holds, as the native one */
 Vtx *gx_vtx_native(const void *v);       /* the native vertex a loaded model's file vertex became */
+/* The addresses a loaded model's file holds (in its lists: vertices, images,
+ * called lists) name memory by where the file was built to be loaded: a
+ * model loaded to `mem' for `size' bytes at `addr'.  Given before the lists
+ * are read (gx_mesh_end); a second call with the same addr replaces. */
+void gx_mesh_base(uint32_t addr, const void *mem, uint32_t size);
 
 typedef struct {
     be16_t vscale[4];
@@ -272,8 +277,8 @@ typedef union {
            _SHIFTL((int)((float)(lrx) * 4.0f), 0, 12) | _SHIFTL((int)((float)(lry) * 4.0f), 16, 12), NULL)
 #define gDPSetFillColor(pkt, d)     GX_CMD(pkt, GX_FILLCOLOR, 0, 0, 0, d, 0, NULL)
 #define gDPSetColorImage(pkt, f, s, w, i) \
-    GX_CMD(pkt, GX_CIMG, f, s, 0, (((w) - 1) & 0xFFF) + 1, TGR_W1(i), NULL)
-#define gDPSetDepthImage(pkt, i)    GX_CMD(pkt, GX_ZIMG, 0, 0, 0, 0, TGR_W1(i), NULL)
+    GX_CMD(pkt, GX_CIMG, f, s, 0, (((w) - 1) & 0xFFF) + 1, 0, (const void *)(i))
+#define gDPSetDepthImage(pkt, i)    GX_CMD(pkt, GX_ZIMG, 0, 0, 0, 0, 0, (const void *)(i))
 /* a texture bound to a slot: the image (its first texel, and the bytes a row), its format
  * and texel size, the palette of its own (NULL: the banks' by palette number), how
  * each axis wraps (GX_TX_*) and its mask and shift, and the window of texels it is

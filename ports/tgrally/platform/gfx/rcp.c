@@ -226,7 +226,7 @@ static void load_vertices(const Vtx *src, int n, int v0)
 
 /* ---- the pixel half's state --------------------------------------------------------- */
 static uint32_t s_omh, s_oml, s_fill;
-static uint32_t s_cimg, s_zimg;
+static const void *s_cimg, *s_zimg;                 /* the colour image and the depth image */
 static int s_cimg_w;
 static uint32_t s_cc0, s_cc1;
 static float s_prim[4], s_env[4], s_fogc[4], s_blendc[4], s_prim_lod;
@@ -974,7 +974,7 @@ static void rect_fill(uint32_t ul, uint32_t lr)
     int cyc = (s_omh >> 20) & 3;
     frame_open();
     if (s_log)
-        fprintf(stderr, "fillrect cyc %d %.0f,%.0f-%.0f,%.0f fill %08X cimg %X zimg %X cc %06X %08X prim %.2f %.2f %.2f oml %08X\n",
+        fprintf(stderr, "fillrect cyc %d %.0f,%.0f-%.0f,%.0f fill %08X cimg %p zimg %p cc %06X %08X prim %.2f %.2f %.2f oml %08X\n",
                 cyc, x0, y0, x1, y1, s_fill, s_cimg, s_zimg, s_cc0, s_cc1, s_prim[0], s_prim[1], s_prim[2], s_oml);
     if (cyc == 3 && s_cimg == s_zimg) {               /* the depth buffer filled: a depth clear */
         rdr_clear_depth();
@@ -1081,6 +1081,22 @@ static void dl_grow(void)
 }
 
 static const void *word_ptr(uint32_t a);
+/* the memory a model's file addresses name (gx_mesh_base) */
+static struct { uint32_t addr, size; const void *mem; } s_base[8];
+static int s_nbase;
+void gx_mesh_base(uint32_t addr, const void *mem, uint32_t size)
+{
+    int i;
+    for (i = 0; i < s_nbase && s_base[i].addr != addr; i++)
+        ;
+    if (i == 8)
+        return;
+    if (i == s_nbase)
+        s_nbase++;
+    s_base[i].addr = addr;
+    s_base[i].size = size;
+    s_base[i].mem = mem;
+}
 static void read_plain(Gfx *g, uint32_t w0, uint32_t w1);
 
 /* ---- the cartridge's texture loads, folded into binds ----------------------------------- *
@@ -1471,6 +1487,10 @@ void gx_mesh_end(void)
  * is RAM from 0: the game sets no other) */
 static const void *word_ptr(uint32_t a)
 {
+    int i;
+    for (i = 0; i < s_nbase; i++)
+        if (a - s_base[i].addr < s_base[i].size)
+            return (const uint8_t *)s_base[i].mem + (a - s_base[i].addr);
     return a ? tgr_ptr32(a < TGR_RDRAM_SIZE ? a | 0x80000000u : a) : NULL;
 }
 
@@ -1608,13 +1628,13 @@ static void read_plain(Gfx *g, uint32_t w0, uint32_t w1)
         break;
     case 0xFB: g->op = GX_ENVCOLOR; g->a = w1; break;
     case 0xFC: g->op = GX_COMBINE; g->a = w0 & 0xFFFFFF; g->b = w1; break;
-    case 0xFE: g->op = GX_ZIMG; g->b = w1; break;
+    case 0xFE: g->op = GX_ZIMG; g->p = word_ptr(w1); break;
     case 0xFF:
         g->op = GX_CIMG;
         g->x = (uint8_t)((w0 >> 21) & 7);
         g->y = (uint8_t)((w0 >> 19) & 3);
         g->a = (w0 & 0xFFF) + 1;
-        g->b = w1;
+        g->p = word_ptr(w1);
         break;
     default:
         g->op = GX_NOP;                               /* the syncs: nothing to wait for */
@@ -1876,9 +1896,9 @@ static void run(const Gfx *g)
             break;
         case GX_ENVCOLOR: rgba32f(c->a, s_env); break;
         case GX_COMBINE: s_cc0 = c->a & 0xFFFFFF; s_cc1 = c->b; break;
-        case GX_ZIMG: s_zimg = c->b & 0x7FFFFF; break;
+        case GX_ZIMG: s_zimg = c->p; break;
         case GX_CIMG:
-            s_cimg = c->b & 0x7FFFFF;
+            s_cimg = c->p;
             s_cimg_w = (int)c->a;
             if (s_cimg != s_zimg) {
                 int w = s_cimg_w, h = w * 3 / 4;

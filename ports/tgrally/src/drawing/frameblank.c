@@ -29,8 +29,8 @@ extern int D_8028B74C;
 extern int D_8028AAB0;
 extern int D_8028AAB4;
 extern int D_8028A85C;                 /* the frame buffer being drawn */
-extern unsigned int D_8031AA28[];      /* the frame buffers */
-#define D_00000400 0x400                 /* the Z-buffer: physical 0x400 (a link-time address) */
+extern unsigned short *D_8031AA28[];   /* the frame buffers */
+extern unsigned short tgr_zbuffer[];   /* the depth buffer (frameloop.c) */
 void BrPerfMark(int bar, int r, int g, int b, int a);
 void BrFramePoolsReset(void);
 typedef struct BrViewRect { int x; int y; int w; int h; int x10; } BrViewRect;
@@ -46,8 +46,6 @@ extern int D_8028AA50;                  /* z-buffering on */
 extern int D_8028AA4C;                  /* gamma off */
 extern int D_8028A8A4;                  /* the viewport being used */
 extern char D_8028A900[];               /* the viewports (0x28 bytes each) */
-extern char D_801B5000[];               /* the low-res frame buffers */
-extern char D_801DA800[];
 extern int D_8028AB70;                  /* display-list commands this frame */
 extern int D_8028AB7C;                  /* the most commands in one frame */
 extern Gfx *D_8028C75C;                 /* the shadow display list: next and start */
@@ -60,7 +58,6 @@ extern int D_8028AB78;                  /* the most vertices in one frame */
 extern void (*D_8031B31C)(void);        /* run once the RSP has finished */
 extern int D_8031B320;
 extern int D_8028AA94;                  /* debug: copy the low-memory frame into the display */
-extern int D_80000400[];
 extern int D_8028AAE0;                  /* CPU time of the last frame */
 extern int D_8028AAE4;
 extern int D_8028AAE8;
@@ -91,28 +88,18 @@ void BrVideoBlank(void);
 
 /* WHAT IT DOES: Clear the Z-buffer: point the colour image at it, fill it
  * with the far depth, and point the colour image back at the frame buffer
- * being drawn.  The first colour image and the fill colour are written as
- * raw words through block-scope pointers (the macros schedule their two
- * words the other way round). */
+ * being drawn. */
 /* @implements 0x80217C94 tgr BrZBufferClear */
 void BrZBufferClear(void)
 {
   gDPPipeSync(D_8028A858++);
   gDPSetCycleType(D_8028A858++, G_CYC_FILL);
   gDPSetRenderMode(D_8028A858++, G_RM_OPA_SURF, G_RM_OPA_SURF2);
-  {
-    unsigned int *p = (unsigned int *)D_8028A858++;
-    tgr_wr32(&p[0], 0xff100000 | (((D_8028AAB0 << D_8028A850) - 1) & 0xfff));
-    tgr_wr32(&p[1], D_00000400);
-  }
-  {
-    unsigned int *p = (unsigned int *)D_8028A858++;
-    tgr_wr32(&p[0], 0xf7000000);
-    tgr_wr32(&p[1], GPACK_ZDZ(G_MAXFBZ, 0) << 16 | GPACK_ZDZ(G_MAXFBZ, 0));
-  }
+  gDPSetColorImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, D_8028AAB0 << D_8028A850, tgr_zbuffer);
+  gDPSetFillColor(D_8028A858++, GPACK_ZDZ(G_MAXFBZ, 0) << 16 | GPACK_ZDZ(G_MAXFBZ, 0));
   gDPFillRectangle(D_8028A858++, 0, 0, (D_8028AAB0 << D_8028A850) - 1, (D_8028AAB4 << D_8028A850) - 1);
   gDPPipeSync(D_8028A858++);
-  gDPSetColorImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, D_8028AAB0 << D_8028A850, D_8031AA28[D_8028A85C] + 0x80000000);
+  gDPSetColorImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, D_8028AAB0 << D_8028A850, D_8031AA28[D_8028A85C]);
 }
 
 /* WHAT IT DOES: BrZBufferClear for a rectangle: the Z-buffer is filled with
@@ -126,57 +113,37 @@ void BrZBufferClearRect(int x, int y, int w, int h)
   gDPPipeSync(D_8028A858++);
   gDPSetCycleType(D_8028A858++, G_CYC_FILL);
   gDPSetRenderMode(D_8028A858++, G_RM_OPA_SURF, G_RM_OPA_SURF2);
-  {
-    unsigned int *p = (unsigned int *)D_8028A858++;
-    tgr_wr32(&p[0], 0xff100000 | (((D_8028AAB0 << D_8028A850) - 1) & 0xfff));
-    tgr_wr32(&p[1], D_00000400);
-  }
-  {
-    unsigned int *p = (unsigned int *)D_8028A858++;
-    tgr_wr32(&p[0], 0xf7000000);
-    tgr_wr32(&p[1], GPACK_ZDZ(G_MAXFBZ, 0) << 16 | GPACK_ZDZ(G_MAXFBZ, 0));
-  }
+  gDPSetColorImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, D_8028AAB0 << D_8028A850, tgr_zbuffer);
+  gDPSetFillColor(D_8028A858++, GPACK_ZDZ(G_MAXFBZ, 0) << 16 | GPACK_ZDZ(G_MAXFBZ, 0));
   gDPFillRectangle(D_8028A858++, x, y, x + w - 1, x + h - 1);
   gDPPipeSync(D_8028A858++);
-  gDPSetColorImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, D_8028AAB0 << D_8028A850, D_8031AA28[D_8028A85C] + 0x80000000);
+  gDPSetColorImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, D_8028AAB0 << D_8028A850, D_8031AA28[D_8028A85C]);
 }
 
 /* WHAT IT DOES: Clear the whole screen to one colour (fill mode,
- * RGBA5551).  Both cycle-type commands are raw words; the last one through
- * a block-scope pointer with each store on its own line (the block gives
- * the ROM's dead pointer spill; a one-line block swaps the two stores). */
+ * RGBA5551). */
 /* @implements 0x80217FB8 tgr BrScreenClear */
 void BrScreenClear(int r, int g, int b)
 {
   unsigned short c;
-  unsigned int *p;
 
   gDPPipeSync(D_8028A858++);
   gDPSetRenderMode(D_8028A858++, G_RM_OPA_SURF, G_RM_OPA_SURF2);
-  p = (unsigned int *)D_8028A858++;
-  tgr_wr32(&p[0], 0xba001402);
-  tgr_wr32(&p[1], G_CYC_FILL);
+  gDPSetCycleType(D_8028A858++, G_CYC_FILL);
   c = GPACK_RGBA5551(r, g, b, 1);
   gDPSetFillColor(D_8028A858++, c | c << 16);
   gDPFillRectangle(D_8028A858++, 0, 0, (D_8028AAB0 << D_8028A850) - 1, (D_8028AAB4 << D_8028A850) - 1);
   gDPPipeSync(D_8028A858++);
-  {
-    unsigned int *q = (unsigned int *)D_8028A858++;
-    tgr_wr32(&q[0], 0xba001402);
-    tgr_wr32(&q[1], G_CYC_1CYCLE);
-  }
+  gDPSetCycleType(D_8028A858++, G_CYC_1CYCLE);
 }
 
 /* WHAT IT DOES: Fill a w by h rectangle at (x, y) with one colour (fill
  * mode, RGBA5551); on a hi-res screen the rectangle's numbers are doubled
- * (and its far corner shifted by the resolution again, as the ROM does).
- * Cycle-type commands as raw words, as in BrScreenClear; the PC twin
- * (br_gfxfill.c) writes every command that way. */
+ * (and its far corner shifted by the resolution again, as the ROM does). */
 /* @implements 0x80218104 tgr BrGfxFillRect */
 void BrGfxFillRect(int x, int y, int w, int h, int r, int g, int b)
 {
   unsigned short c;
-  unsigned int *p;
 
   if (D_8028A850 != 0) {
     x <<= 1;
@@ -187,15 +154,11 @@ void BrGfxFillRect(int x, int y, int w, int h, int r, int g, int b)
   c = GPACK_RGBA5551(r, g, b, 1);
   gDPPipeSync(D_8028A858++);
   gDPSetRenderMode(D_8028A858++, G_RM_OPA_SURF, G_RM_OPA_SURF2);
-  p = (unsigned int *)D_8028A858++;
-  tgr_wr32(&p[0], 0xba001402);
-  tgr_wr32(&p[1], G_CYC_FILL);
+  gDPSetCycleType(D_8028A858++, G_CYC_FILL);
   gDPSetFillColor(D_8028A858++, c | c << 16);
   gDPFillRectangle(D_8028A858++, x, y, ((x + w) << D_8028A850) - 1, ((y + h) << D_8028A850) - 1);
   gDPPipeSync(D_8028A858++);
-  p = (unsigned int *)D_8028A858++;
-  tgr_wr32(&p[0], 0xba001402);
-  tgr_wr32(&p[1], G_CYC_1CYCLE);
+  gDPSetCycleType(D_8028A858++, G_CYC_1CYCLE);
 }
 
 /* WHAT IT DOES: Push three empty frames through the second screen layout

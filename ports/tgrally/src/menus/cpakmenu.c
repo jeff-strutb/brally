@@ -59,7 +59,7 @@ void BrBevelPanel(int, int, int, int, int, char, char, unsigned char, unsigned c
 char BrPaintCharset(unsigned char i);
 extern int D_8028A850;                  /* hi-res screen */
 extern int D_8028A85C;                  /* the frame buffer being drawn */
-extern unsigned int D_8031AA28[];       /* the frame buffers */
+extern unsigned short *D_8031AA28[];    /* the frame buffers */
 extern int D_8028AAB0;                  /* the screen width */
 extern int D_8028DDD0;                  /* the debug text's x */
 extern int D_8028DDD4;                  /* and y */
@@ -639,7 +639,7 @@ void BrDebugPrint(char *s)
   w = D_8028AAB0 << D_8028A850;
   y = D_8028DDD4;
   x = D_8028DDD0;
-  p = TGR_PTR(short *, D_8031AA28[D_8028A85C ^ 1]);
+  p = (short *)D_8031AA28[D_8028A85C ^ 1];
   p += y * w;
   col = D_8028DDDC;
   p += x;

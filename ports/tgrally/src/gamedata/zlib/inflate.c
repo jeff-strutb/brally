@@ -43,8 +43,7 @@ extern char *D_80368AC0;               /* the unpack scratch range, if any */
 extern char *D_80368AC4;
 BrZHeap tgr_zheap;
 extern int D_8028A888;                 /* frames the screen stays blank */
-extern unsigned short D_801B5000[];    /* the frame buffers, borrowed */
-extern char D_801DA800[];
+static char s_zmem[0x25800];           /* zlib's heap when the caller gives no range */
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Restart a stream: zero the in and out totals and the
@@ -83,7 +82,8 @@ int inflateEnd(z_streamp z)
  * negative w: raw deflate data, no zlib header or check), after checking
  * the caller was built against the same zlib.  Altered by the game: with no
  * allocator given, zcalloc hands out the unpack scratch range, or, when
- * there is none, the frame buffers (blanking the screen for 2 frames). */
+ * there is none, a heap of its own (the screen blanks for 2 frames, as it
+ * did when this was the frame buffers). */
 /* @implements 0x80240070 tgr inflateInit2_ */
 int inflateInit2_(z_streamp z, int w, const char *version, int stream_size)
 {
@@ -104,8 +104,8 @@ int inflateInit2_(z_streamp z, int w, const char *version, int stream_size)
     else
     {
       D_8028A888 = 2;
-      D_80368AC8.next = (char *)D_801B5000;
-      D_80368AC8.end = (char *)(D_801B5000 + ((char *)D_801DA800 - (char *)D_801B5000));
+      D_80368AC8.next = s_zmem;
+      D_80368AC8.end = s_zmem + sizeof s_zmem;
     }
     z->opaque = (voidpf)&D_80368AC8;
     z->zalloc = zcalloc;

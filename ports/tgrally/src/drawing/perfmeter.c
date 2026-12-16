@@ -18,7 +18,7 @@ extern int D_8028AAB0;                  /* the screen width */
 extern int D_8028AAB4;                  /* and height */
 extern int D_8028A850;                  /* the frame buffer's scale shift (1 in high resolution) */
 extern int D_8028A85C;                  /* the frame buffer being drawn */
-extern unsigned int D_8031AA28[];      /* the frame buffers */
+extern unsigned short *D_8031AA28[];   /* the frame buffers */
 extern unsigned int D_8028A890;         /* the render mode to restore */
 extern unsigned int D_8028A894;
 void BrScissorSet(int x, int y, int w, int h);
@@ -95,7 +95,7 @@ void BrPerfMeterDraw(void)
   gDPSetRenderMode(D_8028A858++, G_RM_OPA_SURF, G_RM_OPA_SURF2);
   gDPSetCycleType(D_8028A858++, G_CYC_FILL);
   gDPSetColorImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, D_8028AAB0 << D_8028A850,
-                   D_8031AA28[D_8028A85C] + 0x80000000);
+                   D_8031AA28[D_8028A85C]);
   max = 0;
   for (bar = 0; bar < 3; bar++) {
     e = D_8034E9B0[D_8028BDA0 ^ 1][bar];

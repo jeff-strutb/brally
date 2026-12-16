@@ -60,8 +60,15 @@ extern int D_8028B74C;
 extern int D_8028AAB0;
 extern int D_8028AAB4;
 extern int D_8028A85C;                 /* the frame buffer being drawn */
-extern unsigned int D_8031AA28[];      /* the frame buffers */
-#define D_00000400 0x400                 /* the Z-buffer: physical 0x400 (a link-time address) */
+extern unsigned short *D_8031AA28[];   /* the frame buffers */
+/* The frame buffers' memory: eight low-resolution frames (320 x 240 pixels
+ * each) in a block.  The low-resolution pair are its last two frames; the
+ * high-resolution pair (each four frames) are its first and its second half,
+ * so the second overlays the low-resolution pair. */
+#define BR_FB_LOW (320 * 240)
+unsigned short tgr_framemem[8 * BR_FB_LOW];
+/* the depth buffer: room for a high-resolution frame */
+unsigned short tgr_zbuffer[640 * 480];
 void BrPerfMark(int bar, int r, int g, int b, int a);
 void BrFramePoolsReset(void);
 typedef struct BrViewRect { int x; int y; int w; int h; int x10; } BrViewRect;
@@ -77,8 +84,6 @@ extern int D_8028AA50;                  /* z-buffering on */
 extern int D_8028AA4C;                  /* gamma off */
 extern int D_8028A8A4;                  /* the viewport being used */
 extern char D_8028A900[];               /* the viewports (0x28 bytes each) */
-extern char D_801B5000[];               /* the low-res frame buffers */
-extern char D_801DA800[];
 extern int D_8028AB70;                  /* display-list commands this frame */
 extern int D_8028AB7C;                  /* the most commands in one frame */
 extern Gfx *D_8028C75C;                 /* the shadow display list: next and start */
@@ -91,7 +96,6 @@ extern int D_8028AB78;                  /* the most vertices in one frame */
 extern void (*D_8031B31C)(void);        /* run once the RSP has finished */
 extern void (*D_8031B320)(void);
 extern int D_8028AA94;                  /* debug: copy the low-memory frame into the display */
-extern int D_80000400[];
 extern int D_8028AAE0;                  /* CPU time of the last frame */
 extern int D_8028AAE4;
 extern int D_8028AAE8;
@@ -300,11 +304,11 @@ void BrFrameBegin(int hires)
   if (D_8028A84C != 0) {
     if (!(D_8028A84C - 1)) {
       if (D_8028A850 != 0) {
-        D_8031AA28[0] = tgr_addr32(D_801B5000) - (tgr_addr32(D_801DA800) - tgr_addr32(D_801B5000)) * 6;
-        D_8031AA28[1] = tgr_addr32(D_801B5000) - (tgr_addr32(D_801DA800) - tgr_addr32(D_801B5000)) * 2;
+        D_8031AA28[0] = tgr_framemem;
+        D_8031AA28[1] = tgr_framemem + 4 * BR_FB_LOW;
       } else {
-        D_8031AA28[0] = tgr_addr32(D_801B5000);
-        D_8031AA28[1] = tgr_addr32(D_801DA800);
+        D_8031AA28[0] = tgr_framemem + 6 * BR_FB_LOW;
+        D_8031AA28[1] = tgr_framemem + 7 * BR_FB_LOW;
       }
     }
   }
@@ -351,11 +355,11 @@ void BrFrameBegin(int hires)
   }
   gSPDisplayList(D_8028A858++, D_8028A900 + D_8028A8A4 * 0x28);
   gSPTexture(D_8028A858++, 0, 0, 0, 0, 0);
-  gDPSetColorImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, D_8028AAB0 << D_8028A850, D_8031AA28[D_8028A85C] + 0x80000000);
+  gDPSetColorImage(D_8028A858++, G_IM_FMT_RGBA, G_IM_SIZ_16b, D_8028AAB0 << D_8028A850, D_8031AA28[D_8028A85C]);
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    gDPSetDepthImage(_g, (D_00000400));
+    gDPSetDepthImage(_g, tgr_zbuffer);
   }
   tgr_video_features(0x40);
   tgr_video_features(0x10);
@@ -651,23 +655,17 @@ void BrScreenUnblank(void)
 /* WHAT IT DOES: Push two empty black frames through the second screen
  * layout with the video output blanked, so a mode change starts from a
  * clean screen.  Europe and Japan leave the output as it is, push the first frame
- * through the first layout and clear the frame buffers' words (0x800D4000
- * to the code) between the two.  The dead i = 0 after the clear keeps IDO
- * from unrolling it, as the ROM has it (also in BrScreenFlush2Layout0). */
+ * through the first layout and clear the frame buffers' memory between the
+ * two. */
 /* @implements 0x8021A4C8 tgr BrScreenFlush2Layout1 */
 void BrScreenFlush2Layout1(void)
 {
 #if TGR_REGION_EUR || TGR_REGION_JPN
-  unsigned int i;
-
   D_8028A884 = 1;
   BrFrameBeginLayout0();
   BrScreenClear(0,0,0);
   BrFrameEnd();
-  for (i = 0x800D4000 / 4; i < 0x80200000 / 4; i++) {
-    ((int *)0)[i] = 0;
-  }
-  i = 0;
+  memset(tgr_framemem, 0, sizeof tgr_framemem);
   BrFrameBeginLayout1();
   BrScreenClear(0,0,0);
   BrFrameEnd();
@@ -687,14 +685,12 @@ void BrScreenFlush2Layout1(void)
 /* WHAT IT DOES: Push two empty black frames through the first screen layout
  * with the video output blanked, so a mode change starts from a clean
  * screen.  Europe and Japan leave the output as it is, push the two frames
- * through the second layout, clear the words from 0x801B5000 to the code
+ * through the second layout, clear the low-resolution frame buffers' memory
  * and push a third through the first layout. */
 /* @implements 0x8021A540 tgr BrScreenFlush2Layout0 */
 void BrScreenFlush2Layout0(void)
 {
 #if TGR_REGION_EUR || TGR_REGION_JPN
-  unsigned int i;
-
   D_8028A884 = 1;
   BrFrameBeginLayout1();
   BrScreenClear(0,0,0);
@@ -702,10 +698,7 @@ void BrScreenFlush2Layout0(void)
   BrFrameBeginLayout1();
   BrScreenClear(0,0,0);
   BrFrameEnd();
-  for (i = 0x801B5000 / 4; i < 0x80200000 / 4; i++) {
-    ((int *)0)[i] = 0;
-  }
-  i = 0;
+  memset(tgr_framemem + 6 * BR_FB_LOW, 0, 2 * BR_FB_LOW * sizeof(unsigned short));
   BrFrameBeginLayout0();
   BrScreenClear(0,0,0);
   BrFrameEnd();
@@ -875,8 +868,8 @@ void BrFrameEnd(void)
     BrPerfMark(0, 0, 0, 0, 0xff);
     if (D_8028AA94 != 0) {
       mul = D_8028A850 != 0 ? 4 : 1; n = mul * D_8028AAB0 * D_8028AAB4 >> 1;
-      src = D_80000400;
-      dst = TGR_PTR(int *, D_8031AA28[D_8028A85C ^ 1]);
+      src = (int *)tgr_zbuffer;
+      dst = (int *)D_8031AA28[D_8028A85C ^ 1];
       for (i = 0; i < n; i++) {
         dst[i] = src[i];
       }
@@ -924,7 +917,7 @@ void BrFrameEnd(void)
     BrPerfMark(1, 0x20, 0x20, 0x20, 0xff);
     BrPerfMark(2, 0x20, 0x20, 0x20, 0xff);
     BrPerfMark(0, 0x20, 0x20, 0x20, 0xff);
-    fb = TGR_PTR(void *, D_8031AA28[D_8028A85C ^ 1]);
+    fb = D_8031AA28[D_8028A85C ^ 1];
     tgr_retrace_wait();
     tgr_video_show(fb);
     tgr_retrace_wait();
@@ -1236,8 +1229,8 @@ void BrSchedInit(void)
   int r;
 
   D_8028A848 = s_lists;
-  D_8031AA28[0] = tgr_addr32(D_801B5000);
-  D_8031AA28[1] = tgr_addr32(D_801DA800);
+  D_8031AA28[0] = tgr_framemem + 6 * BR_FB_LOW;
+  D_8031AA28[1] = tgr_framemem + 7 * BR_FB_LOW;
   D_8028A8B0 = 46875.0f;
   tgr_pad_init(&bits, D_8031A3D0);
   BrStub802607AC();
