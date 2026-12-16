@@ -32,7 +32,6 @@ void BrFrontMenuEnter(MenuItem **items, int *count);
 int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int, int, int, int, int, int);
 void BrModeSet(void (*fn)(void));
 void BrOptionsScreen(void);
-extern MenuItem *D_80272468[];          /* the options screen's rows: [3] its controller row */
 extern int D_80271FA0;                  /* -1, or only that player chooses */
 extern int D_80271FA4;
 extern int D_80271FA8;                  /* the player who chose */
@@ -42,7 +41,6 @@ extern int D_80271FB4;
 extern int D_80271FB8;
 extern int D_80271FBC;
 extern int D_80271FC0;
-extern BrRomImage D_8027205C;
 /* the app's (ports/remastered/platform/controls.h) */
 enum { RM_ACT_COUNT = 17, RM_BIND_KEY = 0, RM_BIND_PAD = 1 };   /* (controls.h: keep in step) */
 const char *rm_action_name(int act);
@@ -83,7 +81,7 @@ static void labels(void)
   }
   sprintf(s_label[ROWS - 1], "Reset Player %d", s_player + 1);
   for (a = 0; a < ROWS; a++) {
-    s_row[a].label = tgr_addr32(s_label[a]);
+    s_row[a].label = s_label[a];
   }
 }
 
@@ -150,7 +148,7 @@ void rm_controls_screen(void)
   int i;
 
   if (!s_set) {
-    MenuItem *ctl = D_80272468[3];      /* (the options screen's controller row: its icon) */
+    MenuItem *ctl = BrMenuOptions[3];      /* (the options screen's controller row: its icon) */
     for (i = 0; i < ROWS; i++) {
       s_row[i].flags = i == 0 ? 0x03 : 0x02;   /* the player: up, down, A; the rest A at once */
       s_row[i].iconRomStart = ctl->iconRomStart;
@@ -163,7 +161,7 @@ void rm_controls_screen(void)
     D_80271FA4 = -1;
     labels();
     BrFrontMenuEnter(s_items, &s_count);
-    D_80271FB0 = &D_8027205C;
+    D_80271FB0 = &BrRomImgPanel;
     D_80271FB4 = 22;
     D_80271FB8 = 9;
     D_80271FBC = 280;

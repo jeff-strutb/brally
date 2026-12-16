@@ -1,6 +1,6 @@
 --- a/src/menus/seasonmenu.c
 +++ b/src/menus/seasonmenu.c
-@@ -72,6 +72,8 @@
+@@ -68,6 +68,8 @@
  void BrWeatherScreen(void);
  void BrMainMenu(void);
  void BrPlayerSelectScreen(void);
@@ -9,7 +9,7 @@
  /* -- end declarations -- */
  
  static int loadPending = 0;     /* 0x80271D58: Load Season/Ghost Data was chosen; the help panel runs the load */
-@@ -118,7 +120,7 @@
+@@ -114,7 +116,7 @@
      BrTextSetFont(10);
      BrTextHighlightOff();
      BrTextAlignCentre();
@@ -18,7 +18,7 @@
    }
  #endif
    if (D_8026FF18 == 0 && row < D_8028AE04) {
-@@ -475,10 +477,16 @@
+@@ -471,10 +473,16 @@
      }
      break;
    case 2:

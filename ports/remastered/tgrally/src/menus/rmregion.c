@@ -10,12 +10,13 @@
  *   the other cartridge's cars (below)
  */
 #include "tgr/common.h"
+#include "tgr/track.h"
 
 /* -- declarations -- */
 int  rm_option(int which);              /* the app's (ports/remastered/platform/options.h) */
 void BrMusicStop(void);
 unsigned int BrRomUnpack(unsigned char *dst, unsigned int rom, void *s);
-void BrMusicStart(int buf, int voices);
+void BrMusicStart(unsigned char *xm, unsigned char *buf);
 extern char D_802AC400[];               /* the music's voices */
 /* -- end declarations -- */
 
@@ -29,11 +30,15 @@ static int tune_want(void)
 {
   int pal = rm_option(RM_OPT_MUSIC) == RM_MUSIC_N64_PAL;
 #if TGR_REGION_JPN
-  return pal ? TGR_VA(000EBC00) : RM_ROM_TUNE;
+  return pal ? TGR_AT(000EBC00) : RM_ROM_TUNE;
 #else
-  return pal ? RM_ROM_TUNE : TGR_VA(000EBC00);
+  return pal ? RM_ROM_TUNE : TGR_AT(000EBC00);
 #endif
 }
+
+/* the buffer the front-end tune is unpacked into: the track's own, so that a
+ * track loaded over it (a race) is seen (the tune is not playing then) */
+#define TUNE_BUF tgr_trackblob
 
 /* the tune in the music's buffer: its ROM offset (-1: none known) and the
  * buffer's first bytes as it was put there, which tell whether the buffer
@@ -55,13 +60,13 @@ int rm_menu_tune(void)
 /* the front-end tune again, from its start */
 void rm_menu_tune_restart(void)
 {
-  unsigned char *b = TGR_PTR(unsigned char *, TGR_VA(80025C00));
+  unsigned char *b = TUNE_BUF;
 
   BrMusicStop();
   BrRomUnpack(b, rm_menu_tune(), 0);
   memcpy(s_tune_sig, b, RM_TUNE_SIG);
   s_tune_sig_due = 0;
-  BrMusicStart(TGR_VA(80025C00), tgr_addr32(D_802AC400));
+  BrMusicStart(b, (unsigned char *)D_802AC400);
 }
 
 /* each frame of the game, and of the pause screen over its menus: the
@@ -71,7 +76,7 @@ void rm_menu_tune_restart(void)
  * tune the Soundtrack chose when the game is back there */
 void rm_menu_tune_follow(void)
 {
-  unsigned char *b = TGR_PTR(unsigned char *, TGR_VA(80025C00));
+  unsigned char *b = TUNE_BUF;
 
   if (s_tune < 0) {
     return;
@@ -111,10 +116,9 @@ extern int D_8028AE08;                  /* cars */
 int BrCarSelectable(int n);
 
 #define RM_ROM_TWINS 0x840000
-#define RM_TWNAMES 0x807F0000u          /* their names, in the arena's top (the game never goes there) */
 #define RM_TW 11                        /* kinds 0..10 (regionextras.py, TWINS) */
 
-static struct { int kind; BrCarModelRec rec; } s_tw[RM_TW];
+static struct { int kind; BrCarModelRec rec; char name[16]; } s_tw[RM_TW];
 static int s_ntw = -1;
 static BrCarModelRec s_saved;
 static int s_saved_kind = -1;
@@ -122,6 +126,8 @@ unsigned char rm_twin_car[4];             /* each player's: the other cartridge'
 static unsigned char rm_slot_twin[16];    /* a model buffer holds the other cartridge's car of its kind */
 
 static unsigned int rd32(const unsigned char *b) { return (unsigned int)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
+static int rdi(const unsigned char *b) { return (int)rd32(b); }
+static float rdf(const unsigned char *b) { unsigned int w = rd32(b); float f; memcpy(&f, &w, 4); return f; }
 
 static void twin_load(void)
 {
@@ -138,21 +144,42 @@ static void twin_load(void)
   }
   for (i = 0; i < s_ntw; i++) {
     const unsigned char *e = buf + 4 + i * (4 + 0x60 + 16);
-    unsigned char *r = (unsigned char *)&s_tw[i].rec;
-    char *name = TGR_PTR(char *, RM_TWNAMES + i * 16);
+    BrCarModelRec *r = &s_tw[i].rec;
+    const unsigned char *c = e + 4;     /* the record as the cartridge has it (0x60 bytes) */
 
     s_tw[i].kind = (int)rd32(e);
-    memcpy(r, e + 4, 0x60);
-    /* the record as the cartridge has it, turned native: words but for its
-       bytes at 0x28..0x33 (the dial's and the lamps' sizes and places) */
-    for (k = 0; k < 0x60; k += 4) {
-      if (k >= 0x28 && k < 0x34) {
-        continue;
-      }
-      *(unsigned int *)(r + k) = rd32(e + 4 + k);
+    memset(r, 0, sizeof *r);
+    for (k = 0; k < 4; k++) {
+      r->x04[k] = rdi(c + 0x04 + k * 4);
     }
-    memcpy(name, e + 4 + 0x60, 16);
-    s_tw[i].rec.name = RM_TWNAMES + i * 16;
+    r->rom = rdi(c + 0x14);
+    r->present = rdi(c + 0x18);
+    r->size = rd32(c + 0x1C);
+    r->dialRom = rdi(c + 0x20);
+    r->x24 = rdi(c + 0x24);
+    r->dialW = c[0x28];                 /* (the dial's and the lamps' sizes and places: bytes) */
+    r->dialH = c[0x29];
+    r->lampX = (signed char)c[0x2A];
+    r->lampY = (signed char)c[0x2B];
+    r->lampW = c[0x2C];
+    r->lampH = c[0x2D];
+    r->dialMode = c[0x2E];
+    r->needleX = c[0x2F];
+    r->needleY = c[0x30];
+    r->needleMax = rdf(c + 0x34);
+    r->needleRest = rdf(c + 0x38);
+    r->drive = rdi(c + 0x3C);
+    r->x40 = rdi(c + 0x40);
+    r->maxSpeed = rdf(c + 0x44);
+    r->accel = rdf(c + 0x48);
+    r->x4c[0] = rdi(c + 0x4C);
+    r->x4c[1] = rdi(c + 0x50);
+    r->gears = rdi(c + 0x54);
+    r->len = rdf(c + 0x58);
+    r->wid = rdf(c + 0x5C);
+    memcpy(s_tw[i].name, c + 0x60, 16);
+    s_tw[i].name[15] = 0;
+    r->name = s_tw[i].name;
   }
 }
 
@@ -213,7 +240,7 @@ static int twin_is_livery(int kind)
 {
   BrCarModelRec *j = twin_rec(kind);
 
-  return j && strcmp(TGR_PTR(const char *, j->name), TGR_PTR(const char *, D_8028AE0C[kind].name)) == 0;
+  return j && strcmp(j->name, D_8028AE0C[kind].name) == 0;
 }
 
 static unsigned char s_livery[4];       /* each player's: the other cartridge's livery (up and down) */
@@ -327,5 +354,5 @@ const char *rm_car_name_br(int code)
 #else
   r = code >= 13 && twin_rec(kind) ? twin_rec(kind) : &D_8028AE0C[kind];
 #endif
-  return TGR_PTR(const char *, r->name);
+  return r->name;
 }

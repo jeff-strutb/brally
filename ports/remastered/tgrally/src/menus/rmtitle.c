@@ -20,8 +20,7 @@
  * in the screen's camera, which the port shows past the 4:3 edges, not as the
  * game's 2D pictures (a texture rectangle cannot start left of the screen).
  * They come on as the USA logo lands (its last piece in place, 16.2 s into
- * the sequence).  They are placed in the arena's upper half, which the game
- * never uses (above rmoptions.c's icons, below rmprompt.c's caps).  The screen
+ * the sequence).  They are kept in buffers of this file's own.  The screen
  * behind is black: the title card's own backdrop shrinks with its logo. */
 #include "tgr/common.h"
 #include "tgr/romimage.h"
@@ -30,8 +29,6 @@
 /* -- declarations -- */
 extern Gfx *D_8028A858;
 extern float D_8031AB10[4][4];
-void BrRomRead(void *dst, unsigned int rom, int n);
-unsigned int BrRomUnpack(unsigned char *dst, unsigned int rom, void *s);
 void BrScissorSet(int x, int y, int w, int h);
 Mtx *BrMtxAlloc(void);
 void guTranslateF(float mf[4][4], float x, float y, float z);
@@ -42,8 +39,9 @@ int rm_br_logo(unsigned char *out, int max_bytes, int *w, int *h);   /* the app'
 void rm_sign_logo_jpn(const unsigned char *ci, const unsigned char *pal, int w, int h);   /* the app's (platform/signlogos.c): Japan's logo for Boss Rally's signs */
 /* -- end declarations -- */
 
-#define RM_LOGOS 0x80700000u            /* the pictures: Japan's, its palette, Boss Rally's, the quads */
-#define RM_LOGOS_END 0x807B0000u        /* (rmprompt.c's caps) */
+#define JPN_BYTES 0x20000               /* room for Japan's picture, its palette, Boss Rally's, the quads */
+#define BR_BYTES 0x50000
+#define QUAD_VTX 4096
 #define EXTRAS_LOGO 0x880000u           /* Japan's picture in this library's extras */
 
 #define SIDE_W 100                      /* a side picture's width, of the 320-wide screen */
@@ -67,16 +65,19 @@ void BrTexSizeBits(unsigned int v, int *mask, int *bits);
 #define CALC_DXT(width, b_txl)  (((1 << 11) + TXL2WORDS(width, b_txl) - 1) / (unsigned)TXL2WORDS(width, b_txl))
 
 /* a picture's quads: one a strip of rows (as many as the texture memory holds,
-   one more loaded for the filter), its four corners in the arena */
+   one more loaded for the filter), its four corners in s_vtx */
 typedef struct {
   BrRomImage im;
   int have;
-  unsigned int vtx;                     /* its corners: four a strip */
+  Vtx *vtx;                             /* its corners: four a strip */
   int lines;                            /* rows a strip */
 } Side;
 
 static Side s_jpn, s_br;
-static unsigned int s_jpn_pal;
+static unsigned char s_jpn_px[JPN_BYTES];
+static unsigned char s_jpn_pal[512];
+static unsigned char s_br_px[BR_BYTES];
+static Vtx s_vtx[QUAD_VTX];
 static float s_h = 39.0f;               /* the USA logo's height: Boss Rally's */
 #define USA_SCALE (s_h / (USA_Y1 - USA_Y0))
 
@@ -89,7 +90,7 @@ static int line_bytes(const BrRomImage *im) { return (im->w * bpp(im) + 7) / 8 *
    plane (PLANE_Z), x right and y up from the middle (as the card's models are
    placed), in 1/SUB units; each strip's rows up from its foot in t (the
    picture is kept foot first); the next free place */
-static unsigned int quads(Side *sd, unsigned int at, float x, float y, float w, float h)
+static Vtx *quads(Side *sd, Vtx *at, float x, float y, float w, float h)
 {
   const BrRomImage *im = &sd->im;
   float px = h / im->h, bot = y + h;
@@ -98,7 +99,7 @@ static unsigned int quads(Side *sd, unsigned int at, float x, float y, float w, 
   sd->lines = (im->fmt == 2 ? 0x800 : 0x1000) / line_bytes(im) - 1;
   sd->vtx = at;
   for (row = 0; row < im->h; row += n, k++) {
-    Vtx *v = TGR_PTR(Vtx *, at) + 4 * k;
+    Vtx *v = at + 4 * k;
     float yb = bot - row * px, yt;
     int c, xs[4], ys[4], ss[4], ts[4];
 
@@ -122,51 +123,47 @@ static unsigned int quads(Side *sd, unsigned int at, float x, float y, float w, 
       v[c].cn[0] = v[c].cn[1] = v[c].cn[2] = v[c].cn[3] = 0xFF;
     }
   }
-  return (at + 4 * k * sizeof(Vtx) + 15) & ~15u;
+  return at + 4 * k;
 }
 
 /* the pictures and their quads (the start screen's first frame) */
 void rm_title_load(void)
 {
   unsigned char h[16];
-  unsigned int at = RM_LOGOS;
+  Vtx *vt = s_vtx;
   float usa_w, jh, bh;
   int w, hh;
 
   s_jpn.have = s_br.have = 0;
   BrRomRead(h, EXTRAS_LOGO, sizeof h);
-  if (!memcmp(h, "LOGO", 4)) {
+  if (!memcmp(h, "LOGO", 4) && (h[4] << 8 | h[5]) * (h[6] << 8 | h[7]) <= JPN_BYTES) {
     s_jpn.im.w = (unsigned short)(h[4] << 8 | h[5]);
     s_jpn.im.h = (unsigned short)(h[6] << 8 | h[7]);
     s_jpn.im.fmt = 2;                   /* colour-indexed */
     s_jpn.im.siz = 1;                   /* 8 bits */
-    s_jpn.im.data = at;
-    BrRomUnpack(TGR_PTR(unsigned char *, at), 0x800000u + rd32(h + 8), 0);
-    at = (at + s_jpn.im.w * s_jpn.im.h + 15) & ~15u;
-    s_jpn_pal = at;
-    BrRomUnpack(TGR_PTR(unsigned char *, at), 0x800000u + rd32(h + 12), 0);
-    rm_sign_logo_jpn(TGR_PTR(unsigned char *, s_jpn.im.data), TGR_PTR(unsigned char *, at), s_jpn.im.w, s_jpn.im.h);
-    at = (at + 512 + 15) & ~15u;
+    s_jpn.im.file.data = s_jpn_px;
+    BrRomUnpack(s_jpn_px, 0x800000u + rd32(h + 8), 0);
+    BrRomUnpack(s_jpn_pal, 0x800000u + rd32(h + 12), 0);
+    rm_sign_logo_jpn(s_jpn_px, s_jpn_pal, s_jpn.im.w, s_jpn.im.h);
     s_jpn.have = 1;
   }
-  if (rm_br_logo(TGR_PTR(unsigned char *, at), (int)(RM_LOGOS_END - 0x4000u - at), &w, &hh)) {
+  if (rm_br_logo(s_br_px, BR_BYTES, &w, &hh)) {
     s_br.im.w = (unsigned short)w;
     s_br.im.h = (unsigned short)hh;
     s_br.im.fmt = 0;                    /* RGBA */
     s_br.im.siz = 2;                    /* 16 bits */
-    s_br.im.data = at;
+    s_br.im.file.data = s_br_px;
     s_br.have = 1;
-    at = (at + w * hh * 2 + 15) & ~15u;
   }
   bh = s_br.have ? (float)SIDE_W * s_br.im.h / s_br.im.w : 39.0f;
   s_h = bh;
   usa_w = s_h * (USA_X1 - USA_X0) / (USA_Y1 - USA_Y0);
   if (s_jpn.have) {
     jh = (float)SIDE_W * s_jpn.im.h / s_jpn.im.w;
-    at = quads(&s_jpn, at, 160.0f - usa_w * 0.5f - GAP - SIDE_W, MID_Y - jh * 0.5f, SIDE_W, jh);
+    vt = quads(&s_jpn, vt, 160.0f - usa_w * 0.5f - GAP - SIDE_W, MID_Y - jh * 0.5f, SIDE_W, jh);
   }
   if (s_br.have) {
-    at = quads(&s_br, at, 160.0f + usa_w * 0.5f + GAP, MID_Y - bh * 0.5f, SIDE_W, bh);
+    vt = quads(&s_br, vt, 160.0f + usa_w * 0.5f + GAP, MID_Y - bh * 0.5f, SIDE_W, bh);
   }
 }
 
@@ -233,9 +230,9 @@ static void side_draw(const Side *sd, const void *pal)
     n = im->h - row < sd->lines ? im->h - row : sd->lines;
     /* the strip, and the row above it for the filter: the next strip's first,
        or (the last strip) none, clamped to its own top row */
-    gxBindTexture(D_8028A858++, 0, TGR_PTR(unsigned char *, im->data) + line * row, im->fmt, b, line, 0, pal, 0,
+    gxBindTexture(D_8028A858++, 0, im->file.data + line * row, im->fmt, b, line, 0, pal, 0,
                   GX_TX_CLAMP, GX_TX_CLAMP, bitsS, bitsT, 0, 0, 0, 0, im->w, row + n < im->h ? n + 1 : n);
-    gSPVertex(D_8028A858++, sd->vtx + 4u * 16u * (unsigned)k, 4, 0);   /* the strip's four corners */
+    gSPVertex(D_8028A858++, sd->vtx + 4 * k, 4, 0);   /* the strip's four corners */
     gSP2Triangles(D_8028A858++, 0, 1, 2, 0, 0, 2, 3, 0);
   }
   gDPPipeSync(D_8028A858++);
@@ -249,7 +246,7 @@ void rm_title_logos(int on)
     return;
   }
   if (s_jpn.have) {
-    side_draw(&s_jpn, TGR_PTR(const void *, s_jpn_pal));   /* its 256 colours */
+    side_draw(&s_jpn, s_jpn_pal);   /* its 256 colours */
   }
   if (s_br.have) {
     side_draw(&s_br, NULL);

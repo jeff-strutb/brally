@@ -36,7 +36,7 @@ MenuItem **rm_mainmenu_items(MenuItem **game)
   }
   if (n > RM_SAVES_ROW && !s_saves.label) {   /* (once: the menu unpacks its icon into this copy) */
     s_saves = *game[RM_SAVES_ROW];      /* its icon and its flags (A chooses it) */
-    s_saves.label = tgr_addr32(s_saves_label);
+    s_saves.label = s_saves_label;
   }
   if (n > RM_SAVES_ROW) {
     s_items[RM_SAVES_ROW] = &s_saves;

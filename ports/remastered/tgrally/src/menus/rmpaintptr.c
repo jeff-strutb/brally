@@ -32,8 +32,6 @@ typedef struct { int x, y, w, h; unsigned char c[3]; } RmSwatch;
 extern BrImage D_8028D110;              /* the cursor: its x, y */
 extern RmRect D_8028DB94;               /* the paint area on screen */
 extern RmSwatch D_80369B98[16];         /* the palette */
-extern BrImage D_8028D0B0;              /* the A button */
-extern BrImage D_8028D0E0;              /* the B button */
 extern unsigned char D_8028DBBC;        /* the controller */
 extern unsigned char D_8028DB58;        /* the chosen palette colour */
 extern unsigned char D_8028DB60;        /* the tool (7-10, 12: a popup of its own) */
@@ -202,15 +200,15 @@ void rm_paint_pointer_after(void)
 /* BrImageDrawAt: the A and B pictures of a popup's buttons are clicked as those buttons */
 void rm_paint_drawn(BrImage *img, int x, int y)
 {
-    if ((img != &D_8028D0B0 && img != &D_8028D0E0) || tgr_frame() - s_at > FRESH || s_nbtn >= 8)
+    if ((img != &BrImg_D0B0 && img != &BrImg_D0E0) || tgr_frame() - s_at > FRESH || s_nbtn >= 8)
         return;
-    s_btn[s_nbtn].bit = img == &D_8028D0B0 ? P_A : P_B;
+    s_btn[s_nbtn].bit = img == &BrImg_D0B0 ? P_A : P_B;
     s_btn[s_nbtn].x = x;
     s_btn[s_nbtn].y = y;
     s_btn[s_nbtn].h = img->drawH > 28 ? img->drawH : 28;
     s_nbtn++;
     if (tgr_check_env("RM_PAINTLOG", 0))
-        tgr_check_print("paintbtn: %c %d %d %d\n", img == &D_8028D0B0 ? 'A' : 'B', x, y, img->drawH);
+        tgr_check_print("paintbtn: %c %d %d %d\n", img == &BrImg_D0B0 ? 'A' : 'B', x, y, img->drawH);
 }
 
 /* a popup's choice i at (x, y, w, h): a click there chooses it, and on the

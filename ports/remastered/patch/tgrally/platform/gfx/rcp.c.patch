@@ -1,16 +1,15 @@
 --- a/platform/gfx/rcp.c
 +++ b/platform/gfx/rcp.c
-@@ -23,7 +23,9 @@
+@@ -23,6 +23,8 @@
  #include <stdlib.h>
  #include <string.h>
  #include "plat.h"
 +#include "tgr_touch.h"
- #include "tgr_addr.h"
 +#include "tgr_view.h"
  #include "tgr_core.h"
  #include "tgr/gbi.h"
  #include "../render/rdr.h"
-@@ -49,10 +51,22 @@
+@@ -47,10 +49,22 @@
  {
  }
  
@@ -34,7 +33,7 @@
      rdr_vi(tgr_vi_ctrl());
      rdr_frame_end();
      t = host_ticks_ns() - t0;
-@@ -357,6 +371,8 @@
+@@ -355,6 +369,8 @@
  static uint32_t s_cache_clock;
  static uint64_t s_cur_key;                            /* the last texture looked up (TGR_WORLDDUMP) */
  static FILE *s_wdump;                                 /* TGR_WORLDDUMP: the world geometry, for tools */
@@ -43,7 +42,7 @@
  
  /* the size a slot's texture is decoded at: its window, cut to the wrap mask's period */
  static void tile_dims(int t, int *w, int *h)
-@@ -460,7 +476,7 @@
+@@ -458,7 +474,7 @@
          fwrite(rgba, 4, (size_t)w * h, s_wdump);
      }
      if (s_cache[slot].tex)
@@ -52,7 +51,7 @@
      s_cache[slot].tex = rdr_texture(rgba, w, h);
      if (s_texdump) {
          static int n;
-@@ -696,10 +712,444 @@
+@@ -694,10 +710,444 @@
      st->scissor[3] = s_scissor[3];
  }
  
@@ -498,7 +497,7 @@
          s_frame_open = 1;
      }
  }
-@@ -920,11 +1370,114 @@
+@@ -918,11 +1368,114 @@
              fan[m++] = poly[k + 1];
          }
          if (m)
@@ -615,7 +614,7 @@
  /* ---- rectangles ------------------------------------------------------------------------ *
   * corners in 10.2 (x0 y0 the upper left, x1 y1 the lower right); a textured
   * one's s t in 10.5 and steps in 5.10 */
-@@ -936,6 +1489,7 @@
+@@ -934,6 +1487,7 @@
      int cyc = (s_omh >> 20) & 3;
      float s = (int16_t)(st0 >> 16) / 32.0f, t = (int16_t)st0 / 32.0f;
      float dsdx = (int16_t)(steps >> 16) / 1024.0f, dtdy = (int16_t)steps / 1024.0f;
@@ -623,7 +622,7 @@
      frame_open();
      state(&st, tile);
      if (s_log)
-@@ -963,7 +1517,7 @@
+@@ -961,7 +1515,7 @@
          if (!st.tile[0].tex)
              fill_tile(&st.tile[0], tile);
      }
@@ -632,14 +631,14 @@
  }
  
  static void rect_fill(uint32_t ul, uint32_t lr)
-@@ -972,12 +1526,13 @@
+@@ -970,12 +1524,13 @@
      float x0 = (ul & 0xFFF) / 4.0f, y0 = ((ul >> 16) & 0xFFF) / 4.0f;
      float x1 = (lr & 0xFFF) / 4.0f, y1 = ((lr >> 16) & 0xFFF) / 4.0f;
      int cyc = (s_omh >> 20) & 3;
 +    tw_rect(&x0, &y0, &x1, &y1);                      /* Remastered: kept, or blended */
      frame_open();
      if (s_log)
-         fprintf(stderr, "fillrect cyc %d %.0f,%.0f-%.0f,%.0f fill %08X cimg %X zimg %X cc %06X %08X prim %.2f %.2f %.2f oml %08X\n",
+         fprintf(stderr, "fillrect cyc %d %.0f,%.0f-%.0f,%.0f fill %08X cimg %p zimg %p cc %06X %08X prim %.2f %.2f %.2f oml %08X\n",
                  cyc, x0, y0, x1, y1, s_fill, s_cimg, s_zimg, s_cc0, s_cc1, s_prim[0], s_prim[1], s_prim[2], s_oml);
      if (cyc == 3 && s_cimg == s_zimg) {               /* the depth buffer filled: a depth clear */
 -        rdr_clear_depth();
@@ -647,7 +646,7 @@
          return;
      }
      if (cyc == 3 && s_cimg != s_zimg) {
-@@ -999,16 +1554,16 @@
+@@ -997,16 +1552,16 @@
          st.scissor[2] = s_scissor[2];
          st.scissor[3] = s_scissor[3];
          if (hl[0] == hl[1]) {
@@ -667,7 +666,7 @@
  }
  
  /* ---- the game's models, read when they are loaded ----------------------------------- *
-@@ -1730,11 +2285,15 @@
+@@ -1770,11 +2325,15 @@
              M4 m;
              int p = c->x;
              m4_load(&m, (const Mtx *)c->p);
@@ -685,7 +684,7 @@
              } else {
                  if ((p & 4) && s_mvn < 9) {
                      s_mv[s_mvn + 1] = s_mv[s_mvn];
-@@ -1861,6 +2420,16 @@
+@@ -1901,6 +2460,16 @@
              s_scissor[1] = (int)((c->a >> 16) & 0xFFF) / 4;
              s_scissor[2] = (int)(c->b & 0xFFF) / 4;
              s_scissor[3] = (int)((c->b >> 16) & 0xFFF) / 4;
@@ -702,7 +701,7 @@
              break;
          case GX_BIND: bind_texture(c); break;
          case GX_BIND_WRAP: bind_wrap(c); break;
-@@ -1926,6 +2495,13 @@
+@@ -1966,9 +2535,143 @@
      s_mvn = 0;                                        /* each frame starts the matrix stack empty */
      for (i = 0; i < 8; i++)
          s_slot[i].hashed = 0;                         /* the images may have changed since */
@@ -714,9 +713,6 @@
 +        s_tw_imtx = s_tw_irect = s_tw_iscis = 0;
 +    }
      run((const Gfx *)dl);
-     if (getenv("TGR_RAMDUMP")) {                      /* FILE@FRAME: game memory, once */
-         static int done;
-@@ -1946,5 +2522,132 @@
      if (s_frame_open) {
          frame_end();
          s_frame_open = 0;

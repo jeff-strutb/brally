@@ -23,6 +23,7 @@
 #include "tgr/menu.h"
 #include "tgr/season.h"
 #include "tgr/romimage.h"
+#include "tgr/model.h"
 
 /* -- declarations -- */
 extern int D_80271FA0;                  /* the menu's player (-1: any) */
@@ -31,22 +32,16 @@ extern int D_80271FA8;                  /* the port of the controlling pad */
 extern void (*D_80271FC8)(int);         /* the menu's row hook (under the caption) */
 extern void *D_80271FB0;                /* the menu's panel */
 extern int D_80271FB4, D_80271FB8, D_80271FBC, D_80271FC0;
-extern BrRomImage D_802722C0;           /* the main menu's banner */
 extern int D_8028AAB0;                  /* screen width */
 extern int D_8028AAB4;                  /* screen height */
-extern MenuItem *D_80271D1C[];          /* the course menu's rows (five courses, then mirrored) */
-extern BrRound D_8028B944[];            /* the championship's rounds: each race's course */
 extern int (*rm_menu_icon_hook)(MenuItem *item, int x, int y, float spin);   /* frontbuttons.c */
-unsigned int BrIfaceMemAlloc(int size);
+void *BrIfaceMemAlloc(int size);
 int  BrRomReadSize(int rom);
-void *BrModelLoad(void *dst, int rom);
 void BrFrontMenuEnter(MenuItem **items, int *count);
 int  BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r1, int g1, int b1, int r2,
             int g2, int b2);
 void BrModeSet(void (*mode)(void));
 void BrMainMenu(void);
-void BrPadConsume(BrPadRec *pad, unsigned int bits);
-void BrPadStickToButtons(unsigned int pad);
 void BrTextHighlightOff(void);
 void BrTextAlignCentre(void);
 void BrTextSetColours(int a, int b, int c, int d, int e, int f);
@@ -79,7 +74,7 @@ static int s_in;
 static int s_ask, s_choice, s_yes;
 static char s_said[40];
 static float s_said_t;
-static unsigned int s_icon[NCOURSES];  /* each course's model, loaded once a visit (0: not yet) */
+static BrModel *s_icon[NCOURSES];  /* each course's model, loaded once a visit (0: not yet) */
 
 /* ---- the courses --------------------------------------------------------------- */
 /* the course a saved championship is on: its round's race (the course menu's
@@ -112,13 +107,12 @@ static void course_icon(int i)
   }
   k = course_of(i);
   if (!s_icon[k]) {
-    int rom = D_80271D1C[k]->iconRomStart;
-    s_icon[k] = BrIfaceMemAlloc(BrRomReadSize(rom));
-    BrModelLoad(TGR_PTR(void *, s_icon[k]), rom);
+    int rom = BrMenuTracks[k]->iconRomStart;
+    s_icon[k] = BrModelLoad(BrIfaceMemAlloc(BrRomReadSize(rom)), rom);
   }
   s_item[i].icon = s_icon[k];
-  s_item[i].iconRomStart = D_80271D1C[k]->iconRomStart;
-  s_item[i].iconRomEnd = D_80271D1C[k]->iconRomEnd;
+  s_item[i].iconRomStart = BrMenuTracks[k]->iconRomStart;
+  s_item[i].iconRomEnd = BrMenuTracks[k]->iconRomEnd;
 }
 
 /* an empty slot's icon: none (its caption says EMPTY SLOT), not its label drawn large */
@@ -139,7 +133,7 @@ static void refresh(void)
   for (i = 0; i < NSLOTS; i++) {
     s_state[i] = rm_saves_info(i, &s_season[i], &s_round[i], &s_race[i], s_when[i], sizeof s_when[i]);
     sprintf(s_label[i], "SLOT %d", i + 1);   /* the caption; the championship and when under it (row_hook) */
-    s_item[i].label = tgr_addr32(s_label[i]);
+    s_item[i].label = s_label[i];
     course_icon(i);
   }
 }
@@ -218,17 +212,18 @@ static void enter(void)
   }
   s_items[NSLOTS] = 0;
   for (i = 0; i < NCOURSES; i++) {
-    s_icon[i] = 0;
+    s_icon[i] = NULL;
   }
   for (i = 0; i < NSLOTS; i++) {        /* (no icons yet: the menu's memory is emptied next) */
-    s_item[i].icon = s_item[i].iconRomStart = s_item[i].iconRomEnd = 0;
+    s_item[i].icon = NULL;
+    s_item[i].iconRomStart = s_item[i].iconRomEnd = 0;
   }
   D_80271FA4 = -1;
   D_80271FA0 = -1;
   BrFrontMenuEnter(s_items, &s_count);
   refresh();                            /* the slots, their courses' models loaded now */
   D_80271FC8 = row_hook;
-  D_80271FB0 = &D_802722C0;             /* the main menu's banner and its place */
+  D_80271FB0 = &BrRomImgMainPanel;      /* the main menu's banner and its place */
   D_80271FB4 = 25;
   D_80271FB8 = 14;
   D_80271FBC = 280;
@@ -243,7 +238,7 @@ static void ask_input(void)
 {
   unsigned int p;
 
-  BrPadStickToButtons(tgr_addr32(PAD));
+  BrPadStickToButtons(PAD);
   p = PAD->pressed;
   if (p & 0xF) {                        /* any way: the next choice */
     BrPadConsume(PAD, 0xF);

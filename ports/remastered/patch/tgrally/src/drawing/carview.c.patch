@@ -1,13 +1,13 @@
 --- a/src/drawing/carview.c
 +++ b/src/drawing/carview.c
-@@ -88,7 +88,11 @@
+@@ -86,7 +86,11 @@
    gSPPerspNormalize(D_8028A858++, &D_8028A874);
    m = BrMtxAlloc();
-   k = D_8031B238[(BrCarModelBuf *)TGR_PTR(char *, car->model) - D_803C8000];
+   k = D_8031B238[(BrCarModelSlot *)car->model - BrCarModels];
 -  guScaleF(D_8031AB10, D_8028AE0C[k].len / (double)256, D_8028AE0C[k].wid * 2.0 / 256, 1.0f / 256.0f);
 +  {
 +    BrCarModelRec *rm_slot_rec(int slot, int k);
-+    BrCarModelRec *r = rm_slot_rec((int)((BrCarModelBuf *)TGR_PTR(char *, car->model) - D_803C8000), k);
++    BrCarModelRec *r = rm_slot_rec((int)((BrCarModelSlot *)car->model - BrCarModels), k);
 +    guScaleF(D_8031AB10, r->len / (double)256, r->wid * 2.0 / 256, 1.0f / 256.0f);
 +  }
    memcpy(D_8031AB50, car, 0x40);

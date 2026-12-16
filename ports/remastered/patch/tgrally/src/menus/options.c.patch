@@ -1,11 +1,12 @@
 --- a/src/menus/options.c
 +++ b/src/menus/options.c
-@@ -48,6 +48,12 @@
+@@ -45,6 +45,13 @@
+ extern int D_803163A8;
  extern char D_803163B0[24];
  extern char D_803163C8[24];
- extern MenuItem D_802723DC[];
 +MenuItem **rm_options_items(MenuItem **game);   /* port: the Remaster Options' rows (rmoptions.c) */
 +void rm_options_frame(void);
++void rm_options_enter(void);
 +int rm_options_ours(int row);
 +int rm_options_row(int result, int row);
 +void rm_controls_screen(void);         /* port: the controls (rmcontrols.c) */
@@ -13,7 +14,7 @@
  /* -- end declarations -- */
  
  /* WHAT IT DOES: Turn the music up one notch on the options screen (to at
-@@ -113,11 +119,11 @@
+@@ -110,11 +117,11 @@
  void BrOptionsDrawHelp(int row)
  {
  #if !TGR_REGION_JPN
@@ -27,30 +28,31 @@
    }
  #endif
    if (D_803163A0 != 0) {
-@@ -162,7 +168,7 @@
+@@ -159,7 +166,8 @@
    if (D_802724E0 <= 0) {
      D_80271FA4 = -1;
      D_80271FA0 = -1;
--    BrFrontMenuEnter(tgr_keys_items(D_80272468), &D_803163A8);   /* port: with Keys and Pad */
-+    BrFrontMenuEnter(rm_options_items(D_80272468), &D_803163A8);   /* port: with ours */
+-    BrFrontMenuEnter(tgr_keys_items(BrMenuOptions), &D_803163A8);   /* port: with Keys and Pad */
++    rm_options_enter();                 /* port: our icons built afresh */
++    BrFrontMenuEnter(rm_options_items(BrMenuOptions), &D_803163A8);   /* port: with ours */
      BrPaintShopMemInit();
      D_80271FC8 = BrOptionsDrawHelp;
-     D_80271FB0 = &D_8027205C;
-@@ -202,10 +208,11 @@
-     D_802723DC[2].label = tgr_addr32("Units: kph");
+     D_80271FB0 = &BrRomImgPanel;
+@@ -199,10 +207,11 @@
+     BrOptionRows[2].label = "Units: kph";
  #endif
    }
 +  rm_options_frame();                   /* port: our rows' labels and icons */
    {
--  int res = BrMenu("OPTIONS", D_803163A8, tgr_keys_items(D_80272468), &D_803163AC, 0, 0, 0, 0, 0x80, 0x40, 0x20);
-+  int res = BrMenu("OPTIONS", D_803163A8, rm_options_items(D_80272468), &D_803163AC, 0, 0, 0, 0, 0x80, 0x40, 0x20);
+-  int res = BrMenu("OPTIONS", D_803163A8, tgr_keys_items(BrMenuOptions), &D_803163AC, 0, 0, 0, 0, 0x80, 0x40, 0x20);
++  int res = BrMenu("OPTIONS", D_803163A8, rm_options_items(BrMenuOptions), &D_803163AC, 0, 0, 0, 0, 0x80, 0x40, 0x20);
    int keep = D_803163AC;               /* port: the game's switch sees its own row numbers */
 -  D_803163AC = tgr_keys_row(res, keep);
 +  D_803163AC = rm_options_row(res, keep);
    switch (D_803163AC < 0 ? 0 : res) {
    case 4:
      switch (D_803163AC) {
-@@ -249,7 +256,7 @@
+@@ -246,7 +255,7 @@
        D_802724E0 = -1;
        D_80271FA0 = D_80271FA8;
        D_80271FA4 = 1 << D_80271FA0;

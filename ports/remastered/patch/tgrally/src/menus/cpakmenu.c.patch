@@ -8,7 +8,7 @@
  
  /* -- declarations -- */
  #include "tgr/image.h"
-@@ -208,7 +209,7 @@
+@@ -201,7 +202,7 @@
    BrTextAlignLeft();
    BrTextSetFont(12);
    BrTextPrint("%yw#", 0x48, 0x34);
@@ -17,7 +17,7 @@
    BrTextSetFont(13);
    BrTextPrint("%yw%j\xB9(\xA6\xC4(\xC3", 0x74, 0x34);
    BrTextAlignRight();
-@@ -302,6 +303,9 @@
+@@ -295,6 +296,9 @@
          } else {
            BrTextSetColours(0xff, 0xff, 0xff, 0x80, 0x80, 0x80);
          }
@@ -27,7 +27,7 @@
  #if TGR_REGION_JPN
          BrTextPrint((char *)name, 0x5a, i * 9 + y);
          sprintf(num, "%d", D_8036A070[i].file_size >> 8);
-@@ -441,7 +445,7 @@
+@@ -434,7 +438,7 @@
      BrBevelPanel((0x280 - w) >> 1, 200, w, 0x50, 3, 0, 0, 0x80, 0x80, 0x80);
      BrTextAlignCentre();
      BrTextHighlightOff();
@@ -36,7 +36,7 @@
      BrTextSetFont(14);
      sprintf((char *)name, "%%yw%%j\xB9(\xA6\xC4(\xC3w\xE0" "B6R1%%%%%%e NO%d", D_8036A061 + 1);
  #else
-@@ -470,7 +474,7 @@
+@@ -463,7 +467,7 @@
      BrBevelPanel(0xb1, 0xcb, 0x11e, 0x4a, 3, 0, 0, 0x80, 0x80, 0x80);
      BrTextAlignCentre();
      BrTextHighlightOff();
@@ -45,7 +45,7 @@
      BrTextSetFont(14);
      BrTextPrint("%j\xC1\xCF\xC3\xC8(\x88\x8D\x8F\xA1" "D", 0x9f, 0x75);
      BrTextPrint(" %j\xB0\x88(9\xED\xEE" "B6B3&", 0x9f, 0x83);
-@@ -532,7 +536,7 @@
+@@ -525,7 +529,7 @@
    case 6:
      BrTextHighlightOff();
      BrTextAlignLeft();
@@ -54,7 +54,7 @@
      BrBevelPanel(0x99, 0xb5, 0x14e, 0x89, 3, 0, 0, 0x80, 0x80, 0x80);
      BrTextSetFont(14);
      BrTextPrint("%j038B@\xC1\xCF\xC3\xC8(\x88\x8D\x8F\xA1" "9", 0x54, 0x6a);
-@@ -540,7 +544,7 @@
+@@ -533,7 +537,7 @@
      BrTextPrint("%jqt\xC1\xCF\xC3\xC8(\x88\x8D\x8F\xA1w'", 0x54, 0x8a);
      BrTextPrint("%j\xDE@6R&", 0x54, 0x97);
  #else

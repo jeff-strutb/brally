@@ -9,7 +9,7 @@
  #include "tgr/pad.h"
  #include "tgr/car.h"
  #endif
-@@ -22,6 +22,10 @@
+@@ -23,6 +23,10 @@
  void BrCarSelect(void);
  void BrLoadSaveScreen(void);
  void BrIntroScreen(void);
@@ -20,22 +20,21 @@
  void BrOptionsScreen(void);
  extern int D_8026FF08;
  extern int D_8026FF18;
-@@ -42,7 +46,8 @@
+@@ -41,7 +45,8 @@
  extern int D_80272380;
  extern unsigned char D_802724F4;
  extern int D_80316380;
--#define D_000EBC00 TGR_VA(000EBC00)        /* a ROM offset */
+-#define D_000EBC00 TGR_AT(000EBC00)        /* a ROM offset */
 +int rm_menu_tune(void);                 /* Remastered: the front-end tune the Music chose (rmregion.c) */
 +#define D_000EBC00 rm_menu_tune()
  extern char D_802AC400[];
  extern int D_8028AAB0;                  /* the screen's width */
  void BrTextSetFont(int size);
-@@ -52,9 +57,9 @@
+@@ -51,8 +56,9 @@
  void BrTextPrint(char *s, int x, int y);
  int tgr_exit_shown(void);               /* port: Exit Game (platform/os/si.c, tgr_keys.h) */
  void tgr_exit_menu_frame(void);
 -#if TGR_REGION_JPN || TGR_REGION_EUR
--void BrPadConsume(BrPadRec *pad, unsigned int bits);
 -#endif
 +int rm_cheat_unlock(void);             /* Remastered: platform/os/rmcheat.c */
 +int rm_two_players(void);              /* Remastered: rmmainmenu.c */
@@ -43,7 +42,7 @@
  /* -- end declarations -- */
  
  /* WHAT IT DOES: Begin a one-player Championship: set the race type, go to
-@@ -94,16 +99,14 @@
+@@ -92,16 +98,14 @@
  void BrMainMenu(void)
  {
    extern int D_80272384;         /* 0x80272384: 1 once set up, -1 = returning from a sub-screen */
@@ -57,26 +56,26 @@
      D_80271FA4 = -1;
      D_80271FA0 = -1;
      D_8026FF08 = 2;
--    BrFrontMenuEnter(D_80272360, &D_80316380);
-+    BrFrontMenuEnter(rm_mainmenu_items(D_80272360), &D_80316380);   /* port: Saves, no Options */
+-    BrFrontMenuEnter(BrMenuMain, &D_80316380);
++    BrFrontMenuEnter(rm_mainmenu_items(BrMenuMain), &D_80316380);   /* port: Saves, no Options */
      if (D_802A49C0 < 8) {
        BrMusicStop();
-       BrRomUnpack(TGR_PTR(unsigned char *, TGR_VA(80025C00)), D_000EBC00, 0);
-@@ -128,8 +131,12 @@
+       BrRomUnpack(tgr_trackblob, D_000EBC00, 0);         /* (staged where the track file goes) */
+@@ -126,8 +130,12 @@
        D_80316384 = 0;
      }
      D_80272384 = 1;
 +    tgr_menus_boot_leave();             /* port: at launch, to the other game's menus kept */
    }
--  switch (BrMenu("TOP GEAR RALLY", D_80316380, D_80272360, &D_80316384, 0, 0, 0, 0, 0x40, 0x40, 0x40)) {
+-  switch (BrMenu("TOP GEAR RALLY", D_80316380, BrMenuMain, &D_80316384, 0, 0, 0, 0, 0x40, 0x40, 0x40)) {
 +  rm_menu_no_back = 1;                  /* port: the menus begin here (Quit is the pause screen's): no B, where */
-+  res = BrMenu("RALLY REMASTERED", D_80316380, rm_mainmenu_items(D_80272360), &D_80316384, 0, 0, 0, 0, 0x40, 0x40, 0x40);
++  res = BrMenu("RALLY REMASTERED", D_80316380, rm_mainmenu_items(BrMenuMain), &D_80316384, 0, 0, 0, 0, 0x40, 0x40, 0x40);
 +  rm_menu_no_back = 0;                  /* the cartridge went back to the intro, the front end again */
 +  switch (res) {
    case 1:
      D_80272070 = 0;
      switch (D_80316384) {
-@@ -139,7 +146,12 @@
+@@ -137,7 +145,12 @@
      case 1:
        D_8026FF08 = 2;
        D_8026FF18 = 1;
@@ -90,7 +89,7 @@
        break;
      case 2:
        BrTimeAttackStart();
-@@ -147,7 +159,12 @@
+@@ -145,7 +158,12 @@
      case 3:
        D_8026FF08 = 2;
        D_8026FF18 = 3;
@@ -104,7 +103,7 @@
        break;
      case 4:
        D_80272070 = 1;
-@@ -157,11 +174,10 @@
+@@ -155,11 +173,10 @@
        BrModeSet(BrCarSelect);
        break;
      case 5:
@@ -119,7 +118,7 @@
        break;
      }
      D_80272384 = -1;
-@@ -180,19 +196,12 @@
+@@ -178,19 +195,12 @@
      BrTextPrint("%wwEsc: Exit Game", D_8028AAB0 - 8, 12);
      BrTextAlignCentre();
    }
@@ -129,9 +128,9 @@
 -      tgr_print("BANG!\n");
 -      BrPadConsume(&D_8036A8E0[0], 0x200);
 -      if (++bangs == 3) {
--        TGR_PTR(BrSeason *, D_8031B760[0].season)->xce = 0xffff;
--        TGR_PTR(BrSeason *, D_8031B760[0].season)->unlocked = 0xffff;
--        TGR_PTR(BrSeason *, D_8031B760[0].season)->xd0 = 0xffff;
+-        D_8031B760[0].season->xce = 0xffff;
+-        D_8031B760[0].season->unlocked = 0xffff;
+-        D_8031B760[0].season->xd0 = 0xffff;
 -      }
 -    }
 -  } else {
@@ -140,9 +139,9 @@
 +     player's own controls (platform/os/rmcheat.c) */
 +  if (rm_cheat_unlock()) {
 +    tgr_print("BANG!\n");
-+    TGR_PTR(BrSeason *, D_8031B760[0].season)->xce = 0xffff;
-+    TGR_PTR(BrSeason *, D_8031B760[0].season)->unlocked = 0xffff;
-+    TGR_PTR(BrSeason *, D_8031B760[0].season)->xd0 = 0xffff;
++    D_8031B760[0].season->xce = 0xffff;
++    D_8031B760[0].season->unlocked = 0xffff;
++    D_8031B760[0].season->xd0 = 0xffff;
    }
 -#endif
  }

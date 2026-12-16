@@ -1,6 +1,6 @@
 --- a/platform/audio/mixer.c
 +++ b/platform/audio/mixer.c
-@@ -42,6 +42,12 @@
+@@ -32,6 +32,12 @@
  static int s_sfx_odd;               /* the next output sample is the second of an effects step */
  static int32_t s_sfx_l, s_sfx_r;    /* the effects' current step */
  
@@ -10,16 +10,16 @@
 +static volatile int s_music_mute;
 +void tgr_music_mute(int on) { s_music_mute = on; }
 +
- /* the music voices of one channel, added into acc (stereo, interleaved) */
- static void music_voices(int32_t *acc, int n, Voice *v, int count)
- {
-@@ -55,7 +61,8 @@
+ /* a voice's position moved on by its rate: whole samples into the pointer,
+  * the fraction kept (the old 32.32 accumulator, with a pointer for its high word) */
+ static inline void advance(const int8_t **p, uint32_t *f, uint64_t rate)
+@@ -56,7 +62,8 @@
          vol = v[k].vol;
          for (i = 0; i < n; i++) {
-             a += v[k].rate;
--            acc[2 * i + (k & 1)] += vol * smp(a);
+             advance(&p, &f, v[k].rate);
+-            acc[2 * i + (k & 1)] += vol * *p;
 +            if (!s_music_mute)
-+                acc[2 * i + (k & 1)] += vol * smp(a);
++                acc[2 * i + (k & 1)] += vol * *p;
          }
-         acc_set(&v[k], a);
-     }
+         v[k].pos = p;
+         v[k].frac = f;

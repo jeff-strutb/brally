@@ -5,13 +5,13 @@
  /* -- declarations -- */
  #include "tgr/image.h"
 +#include "tgr_touch.h"                 /* port: tap targets */
- extern BrImage D_8028CB40;      /* the background */
- extern BrImage D_8028CB70;      /* the panel */
- extern BrImage D_8028D0B0;      /* the A button */
-@@ -78,11 +79,12 @@
+ 
+ extern TgrPak D_80369EC0[4];     /* one per port */
+ extern TgrPak D_8031A3F8[4];     /* the Rumble Pak's, one per port */
+@@ -72,11 +73,12 @@
+ void BrTextSetColours(int a, int b, int c, int d, int e, int f);
+ void BrTextSetFont(int font);
  void BrTextPrint(char *s, int x, int y);
- void BrPadConsume(BrPadRec *pad, unsigned int bits);
- void BrPadStickToButtons(int);
 +char *rm_ptext(const char *fmt);       /* Remastered: the controls named (rmprompt.c) */
  /* -- end declarations -- */
  
@@ -22,7 +22,7 @@
  #define COMPANY 0x3238          /* "28" */
  #define GAME 0x4E54524A         /* "NTRJ" */
  #elif TGR_REGION_EUR
-@@ -219,7 +221,7 @@
+@@ -213,7 +215,7 @@
      { 0, 0 },
    };
    static BrDataItem jpn_D_80274018[] = {
@@ -31,7 +31,7 @@
      { 7, "SAVE SEASON DATA TO GAME PAK" },
      { 15, "" },
      { 1, "SAVE SEASON DATA TO CONTROLLER PAK" },
-@@ -235,7 +237,7 @@
+@@ -229,7 +231,7 @@
      { 0, 0 },
    };
    static BrDataItem jpn_D_80274048[] = {
@@ -40,7 +40,7 @@
      { 3, "SAVE GHOST CAR DATA TO CONTROLLER PAK" },
      { 15, "" },
      { 11, "DONE" },
-@@ -557,6 +559,10 @@
+@@ -551,6 +553,10 @@
        n = (blk - D_80272500 + 0x14f) & ~7;
        BrCarReset(&D_8031B760[0]);
        BrCarReset(&D_8031B760[1]);
@@ -48,10 +48,10 @@
 +        void rm_progress_erase(void);
 +        rm_progress_erase();            /* Remastered: all three games' (progress.h) */
 +      }
-       memcpy(blk, TGR_PTR(BrSeason *, D_8031B760[0].season), 0x128);
-       p2[0] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xd4;
-       p2[1] = TGR_PTR(BrSeason *, D_8031B760[1].season)->xd8;
-@@ -633,7 +639,7 @@
+       memcpy(blk, D_8031B760[0].season, 0x128);
+       p2[0] = D_8031B760[1].season->xd4;
+       p2[1] = D_8031B760[1].season->xd8;
+@@ -627,7 +633,7 @@
      D_80316423 = 0;
      BrTextHighlightOff();
      BrTextAlignLeft();
@@ -60,16 +60,16 @@
      BrTextSetFont(12);
      BrTextSetColours(0xFF, 0xFF, 0xFF, 0xFF, 0xF5, 0);
      BrBevelPanel(0xAF, 0xB9, 0x122, 0x89, 3, 0, 0, 0x80, 0x80, 0x80);
-@@ -847,7 +853,7 @@
+@@ -841,7 +847,7 @@
    case 6:                       /* erase both seasons and the options? */
      D_80316423 = 0;
-     y = 0x139 - D_8028D0B0.w;
+     y = 0x139 - BrImg_D0B0.w;
 -#if TGR_REGION_EUR
 +#if TGR_REGION_EUR || TGR_RM_EN  /* (Remastered, Japan's menus in English: TGR_RM_EN) */
      BrBevelPanel(0x73, 0xBB, 0x19A, 0x86, 3, 0, 0, 0x80, 0x80, 0x80);
      BrTextAlignLeft();
      BrTextHighlightOff();
-@@ -896,7 +902,7 @@
+@@ -890,7 +896,7 @@
      BrTextAlignLeft();
      BrTextHighlightOff();
      BrTextSetColours(0xFF, 0xFF, 0xFF, 0xFF, 0xF5, 0);
@@ -78,7 +78,7 @@
      BrTextSetFont(13);
      BrTextPrint("OK TO OVERWRITE", 114, (h + 30) >> 1);
      BrTextPrint("SAVED DATA?", 114, ((h + 30) >> 1) + 14);
-@@ -1071,7 +1077,7 @@
+@@ -1065,7 +1071,7 @@
      D_80316423 = 0;
      BrTextHighlightOff();
      BrTextAlignLeft();
@@ -87,7 +87,7 @@
      BrTextSetFont(12);
      BrTextSetColours(0xFF, 0xFF, 0xFF, 0xFF, 0xF5, 0);
      switch (D_802724F0) {
-@@ -1113,7 +1119,7 @@
+@@ -1107,7 +1113,7 @@
        BrTextPrint("PLEASE REMOVE THE RUMBLE PAK", 68, 103);
        BrTextPrint("AND INSERT THE CONTROLLER PAK", 68, 116);
        BrTextPrint("INTO THE CONTROLLER.  PRESS", 68, 129);
@@ -95,8 +95,8 @@
 +      BrTextPrint(rm_ptext("{A} WHEN READY."), 68, 142);
        BrTextAlignLeft();
        BrTextSetFont(10);
-       BrTextPrint("%wwOK", (D_8028D0B0.w + 0xE3U) >> 1, (y + 18) >> 1);
-@@ -1387,7 +1393,7 @@
+       BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xE3U) >> 1, (y + 18) >> 1);
+@@ -1381,7 +1387,7 @@
          h = 0xCE;
        }
        BrBevelPanel(0xE2, h, 0xBC, 0x4A, 3, 0, 0, 0x80, 0x80, 0x80);
@@ -105,7 +105,7 @@
        BrTextPrint("%ywSEASON DATA", 159, (h + 32) >> 1);
        BrTextPrint("%ywLOADED OK!", 159, ((h + 32) >> 1) + 14);
  #else
-@@ -1401,7 +1407,7 @@
+@@ -1395,7 +1401,7 @@
          h = 0xCE;
        }
        BrBevelPanel(0xE2, h, 0xBC, 0x4A, 3, 0, 0, 0x80, 0x80, 0x80);
@@ -114,7 +114,7 @@
        BrTextPrint("%ywGHOST DATA", 159, (h + 32) >> 1);
        BrTextPrint("%ywLOADED OK!", 159, ((h + 32) >> 1) + 14);
  #else
-@@ -1416,7 +1422,7 @@
+@@ -1410,7 +1416,7 @@
          h = 0xCE;
        }
        BrBevelPanel(0xE2, h, 0xBC, 0x4A, 3, 0, 0, 0x80, 0x80, 0x80);
@@ -123,7 +123,7 @@
        BrTextPrint("%ywSEASON DATA", 159, (h + 32) >> 1);
        BrTextPrint("%ywSAVED OK!", 159, ((h + 32) >> 1) + 14);
  #else
-@@ -1430,7 +1436,7 @@
+@@ -1424,7 +1430,7 @@
          h = 0xCE;
        }
        BrBevelPanel(0xD8, h, 0xD0, 0x4A, 3, 0, 0, 0x80, 0x80, 0x80);
@@ -132,7 +132,7 @@
        BrTextPrint("%ywGHOST CAR DATA", 159, (h + 32) >> 1);
        BrTextPrint("%ywSAVED OK!", 159, ((h + 32) >> 1) + 14);
  #else
-@@ -1440,7 +1446,7 @@
+@@ -1434,7 +1440,7 @@
      case 4:
      case 8:
        BrBevelPanel(0xC3, 0xE7, 0xFA, 0x2E, 3, 0, 0, 0x80, 0x80, 0x80);
@@ -141,7 +141,7 @@
        BrTextPrint("%ywOPTIONS LOADED OK!", 159, 131);
  #else
        BrTextPrint("%yw%j\xC8(\xCB%e OK!", 159, 131);
-@@ -1449,7 +1455,7 @@
+@@ -1443,7 +1449,7 @@
      case 5:
      case 9:
        BrBevelPanel(0xC3, 0xE7, 0xFA, 0x2E, 3, 0, 0, 0x80, 0x80, 0x80);
@@ -150,7 +150,7 @@
        BrTextPrint("%ywOPTIONS SAVED OK!", 159, 131);
  #else
        BrTextPrint("%yw%j\xB2(\xAC%e OK!", 159, 131);
-@@ -1479,13 +1485,13 @@
+@@ -1473,13 +1479,13 @@
      BrTextHighlightOff();
      BrTextAlignLeft();
      BrTextSetColours(0xFF, 0xFF, 0xFF, 0xFF, 0xF5, 0);
@@ -166,15 +166,15 @@
      BrTextPrint("TO CONTINUE.", 65, 157);
  #else
      BrBevelPanel(0xAA, 0xCC, 0x12C, 0x64, 3, 0, 0, 0x80, 0x80, 0x80);
-@@ -1669,6 +1675,7 @@
+@@ -1663,6 +1669,7 @@
        } else {
          BrTextSetColours(0x80, 0x78, 0, 100, 0, 0);
        }
 +      tgr_touch_row(i, D_80272550);     /* port: a tap target (tgr_touch.h) */
        BrTextPrint(labels[i], 158, 87 + i * 18);
      }
-     BrImageDrawAt(&D_8028D0B0, 202, 432);
-@@ -2056,7 +2063,7 @@
+     BrImageDrawAt(&BrImg_D0B0, 202, 432);
+@@ -2050,7 +2057,7 @@
        BrTextPrint("PLEASE REMOVE THE RUMBLE PAK", 68, 103);
        BrTextPrint("AND INSERT THE CONTROLLER PAK", 68, 116);
        BrTextPrint("INTO THE CONTROLLER.  PRESS", 68, 129);
@@ -182,8 +182,8 @@
 +      BrTextPrint(rm_ptext("{A} WHEN READY."), 68, 142);
        BrTextAlignLeft();
        BrTextSetFont(10);
-       BrTextPrint("%wwOK", (D_8028D0B0.w + 0xE3U) >> 1, (y + 18) >> 1);
-@@ -2233,7 +2240,7 @@
+       BrTextPrint("%wwOK", (BrImg_D0B0.w + 0xE3U) >> 1, (y + 18) >> 1);
+@@ -2227,7 +2234,7 @@
      BrTextPrint("IF THE RUMBLE PAK IS TO BE USED,", 65, 105);
      BrTextPrint("REMOVE THE CONTROLLER PAK AND", 65, 118);
      BrTextPrint("INSERT THE RUMBLE PAK INTO THE", 65, 131);

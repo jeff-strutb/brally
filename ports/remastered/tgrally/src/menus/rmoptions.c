@@ -31,25 +31,23 @@
  * (ports/remastered/tools/handicons.py: platform/os/rm_icons.c, the game's own
  * icon format), the boxes from their pictures (tools/boxicons.py:
  * platform/os/rm_boxes.c, the same format, their faces textured).  They are
- * placed once in the arena's upper half, which the
- * game never uses (it runs in the N64's 4 MB, no Expansion Pak): copied, the
- * wide monitor's vertices stretched across, and rebased as BrModelLoad rebases
- * a model from the cartridge.
+ * copied into memory of their own, the wide monitor's vertices stretched
+ * across, and built into models as BrModelLoad builds a model from the
+ * cartridge (BrModelRebase); built again at each visit of the screen, as the
+ * loader keeps only the last sixty-four.
  *
  * options.c (port) asks for the screen's items (rm_options_items), passes its
  * rows through rm_options_row (ours handled here, the game's given back the
  * numbers its switch knows) and shows the help line on ours too. */
+#include <stdlib.h>
 #include "tgr/common.h"
 #include "tgr/menu.h"
 #include "tgr/model.h"
+#include "tgr/load.h"
 
 /* -- declarations -- */
-void BrModelRebase(BrModel *m);
+BrModel *BrModelRebase(unsigned char *raw, unsigned int size);
 float floorf(float x);
-unsigned int BrRomUnpack(unsigned char *dst, unsigned int rom, void *s);
-int  BrRomReadSize(int rom);
-extern MenuItem *D_80272360[];          /* the main menu's rows: [2] is Time Attack */
-extern MenuItem *D_80271D1C[];          /* the course menu's rows (seasonmenu.c): [2] is Coastline */
 int  rm_option(int which);              /* the app's (ports/remastered/platform/options.h) */
 void rm_option_set(int which, int value);
 extern const unsigned char rm_icon_crt[], rm_icon_n64[];
@@ -75,42 +73,60 @@ void rm_menu_tune_restart(void);        /* rmregion.c */
 
 #define RM_FIRST 3                      /* our rows: after BGM, SFX and Units */
 #define RM_ROWS 5
-#define RM_ICONS 0x80600000u            /* the arena's upper half (no Expansion Pak in the game) */
+enum { RM_M_CRT, RM_M_WIDE, RM_M_N64, RM_M_COURSE, RM_M_COURSECUT, RM_M_BOX, RM_M_COUNT = RM_M_BOX + 3 };
 
 static const int k_opt[RM_ROWS] = { RM_OPT_WIDESCREEN, RM_OPT_MUSIC, RM_OPT_FPS, RM_OPT_VIEWDIST, RM_OPT_MENUS };
 static MenuItem s_row[RM_ROWS];
 static char s_label[RM_ROWS][32];
 static MenuItem *s_items[16];
-static unsigned int s_crt, s_wide, s_n64;   /* the icons, placed */
-static unsigned int s_course, s_coursecut; /* View Distance's: Unlimited's, Original's */
-static unsigned int s_box[3];           /* the boxes, by Menus choice: TGR USA, Boss Rally, TGR PAL/Japan */
+static BrModel *s_crt, *s_wide, *s_n64;   /* the icons, built */
+static BrModel *s_course, *s_coursecut; /* View Distance's: Unlimited's, Original's */
+static BrModel *s_box[3];               /* the boxes, by Menus choice: TGR USA, Boss Rally, TGR PAL/Japan */
+static unsigned char *s_raw[RM_M_COUNT]; /* each model's file, kept (its lists and vertices are read from it) */
 static int s_menus_next = -1;           /* the Menus chosen, taken on leaving the screen (-1: none) */
 static int s_turn_row = -1;             /* the row whose box is turning (-1: none) */
 static float s_turn;                    /* its turn left, 1 to 0 */
 static float s_turn_dir;                /* 1 or -1: the way it turns */
-static unsigned int s_turn_old;         /* the box it turns from, until it is edge on */
+static BrModel *s_turn_old;         /* the box it turns from, until it is edge on */
 static float s_turn_at;                 /* its angle as drawn, unwrapped (BrMenu wraps its spin) */
 static int s_turn_half;                 /* the half turn of the spin it started in */
 static int s_turn_fresh;                /* started this frame: rm_options_row's own rm_options_frame */
 
-/* a model copied to `at` (stretched across by kx: its vertices' x) and rebased;
- * answers where the next may go */
-static unsigned int place(unsigned int at, const unsigned char *src, unsigned int n, float kx)
+static unsigned int rd32(const unsigned char *b) { return (unsigned int)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
+static void wr32(unsigned char *b, unsigned int w) { b[0] = (unsigned char)(w >> 24); b[1] = (unsigned char)(w >> 16); b[2] = (unsigned char)(w >> 8); b[3] = (unsigned char)w; }
+static float rdf(const unsigned char *b) { unsigned int w = rd32(b); float f; memcpy(&f, &w, 4); return f; }
+
+/* the memory of model `slot`'s file, n bytes, got once */
+static unsigned char *raw_of(int slot, unsigned int n)
 {
-  BrModel *m = TGR_PTR(BrModel *, at);
+  if (s_raw[slot] == NULL) {
+    s_raw[slot] = (unsigned char *)malloc(n);
+  }
+  return s_raw[slot];
+}
+
+/* model `slot` built from the file src (n bytes), its vertices' x stretched
+ * across by kx */
+static BrModel *place(int slot, const unsigned char *src, unsigned int n, float kx)
+{
+  unsigned char *raw = raw_of(slot, n);
   unsigned int i, k;
 
-  memcpy(m, src, n);
+  memcpy(raw, src, n);
   if (kx != 1.0f) {
-    for (i = 0; i < BE32(m->nDl); i++) {
-      unsigned char *g = (unsigned char *)m + BE32(m->dls[i].dl);
-      for (;; g += 8) {
-        unsigned int w0 = tgr_be32(*(unsigned int *)g);
+    for (i = 0; i < rd32(raw); i++) {
+      unsigned int off = rd32(raw + 8 + 0x14 * i);
+      unsigned char *g;
+      if (off == 0) {
+        continue;
+      }
+      for (g = raw + off;; g += 8) {
+        unsigned int w0 = rd32(g);
         if (w0 >> 24 == 0xB8) {
           break;
         }
         if (w0 >> 24 == 0x04) {
-          unsigned char *v = (unsigned char *)m + tgr_be32(*(unsigned int *)(g + 4));
+          unsigned char *v = raw + rd32(g + 4);
           for (k = 0; k < ((w0 >> 10) & 0x3F); k++, v += 16) {
             short x = (short)(v[0] << 8 | v[1]);
             x = (short)(x * kx);
@@ -121,39 +137,37 @@ static unsigned int place(unsigned int at, const unsigned char *src, unsigned in
       }
     }
   }
-  BrModelRebase(m);
-  return (at + n + 15) & ~15u;
+  return BrModelRebase(raw, n);
 }
 
-/* the Coastline course's icon unpacked to `at`; with `cut`, as Original's
+/* the Coastline course's icon unpacked, built; with `cut`, as Original's
  * view sees it: every triangle reaching past RM_CUT_X gone, the far end of
  * the course with the lighthouse (the model's -x end: the course runs from
  * x -1674 to 1608, the lighthouse stands at -1437..-1304, the windmill at the
- * other end) not drawn.  Rebased;
- * answers where the next may go */
+ * other end) not drawn */
 #define RM_CUT_X (-360)
-static unsigned int course(unsigned int at, int cut)
+static BrModel *course(int slot, int cut)
 {
-  unsigned int rom = D_80271D1C[2]->iconRomStart;
-  BrModel *m = TGR_PTR(BrModel *, at);
-  unsigned int n = (unsigned int)BrRomReadSize((int)rom);
+  unsigned int rom = BrMenuTracks[2]->iconRomStart;
+  unsigned char *raw = raw_of(slot, (unsigned int)BrRomReadSize((int)rom));
+  unsigned int n = BrRomUnpack(raw, rom, 0);
   unsigned int i, k;
 
-  BrRomUnpack((unsigned char *)m, rom, 0);
-  for (i = 0; cut && i < BE32(m->nDl); i++) {
-    float px = BEF(m->dls[i].pos[0]), x[64] = { 0 };
+  for (i = 0; cut && i < rd32(raw); i++) {
+    const unsigned char *rec = raw + 8 + 0x14 * i;
+    float px = rdf(rec + 8), x[64] = { 0 };
     unsigned char *g;
-    if (BE32(m->dls[i].dl) == 0) {
+    if (rd32(rec) == 0) {
       continue;
     }
-    for (g = (unsigned char *)m + BE32(m->dls[i].dl);; g += 8) {
-      unsigned int w0 = tgr_be32(*(unsigned int *)g), w1 = tgr_be32(*(unsigned int *)(g + 4));
+    for (g = raw + rd32(rec);; g += 8) {
+      unsigned int w0 = rd32(g), w1 = rd32(g + 4);
       unsigned int op = w0 >> 24;
       if (op == 0xB8) {
         break;
       }
       if (op == 0x04) {                 /* G_VTX: each vertex's x, by its slot */
-        unsigned char *v = (unsigned char *)m + w1;
+        unsigned char *v = raw + w1;
         unsigned int v0 = ((w0 >> 16) & 0xFF) / 2;
         for (k = 0; k < ((w0 >> 10) & 0x3F) && v0 + k < 64; k++, v += 16) {
           x[v0 + k] = px + (short)(v[0] << 8 | v[1]);
@@ -175,42 +189,39 @@ static unsigned int course(unsigned int at, int cut)
         if (w0 == 0) {
           w1 = 0;
         }
-        *(unsigned int *)g = tgr_be32(w0);
-        *(unsigned int *)(g + 4) = tgr_be32(w1);
+        wr32(g, w0);
+        wr32(g + 4, w1);
       }
     }
   }
-  BrModelRebase(m);
-  return (at + n + 15) & ~15u;
+  return BrModelRebase(raw, n);
 }
 
-static void icons(void)
+/* the icons, built (again, with `again`: the loader has let the last go) */
+static void icons(int again)
 {
-  unsigned int at = RM_ICONS;
-
-  if (s_crt != 0) {
+  if (s_crt != NULL && !again) {
     return;
   }
-  s_crt = at;
-  at = place(at, rm_icon_crt, rm_icon_crt_len, 1.0f);
-  s_wide = at;
-  at = place(at, rm_icon_crt, rm_icon_crt_len, 16.0f / 12.0f);
-  s_n64 = at;
-  at = place(at, rm_icon_n64, rm_icon_n64_len, 1.0f);
-  s_course = at;
-  at = course(at, 0);
-  s_coursecut = at;
-  at = course(at, 1);
-  s_box[RM_MENUS_TGR] = at;
-  at = place(at, rm_box_usa, rm_box_usa_len, 1.0f);
-  s_box[RM_MENUS_BR] = at;
-  at = place(at, rm_box_br, rm_box_br_len, 1.0f);
-  s_box[RM_MENUS_TGR_PAL] = at;
-  at = place(at, rm_box_jpn, rm_box_jpn_len, 1.0f);
+  s_crt = place(RM_M_CRT, rm_icon_crt, rm_icon_crt_len, 1.0f);
+  s_wide = place(RM_M_WIDE, rm_icon_crt, rm_icon_crt_len, 16.0f / 12.0f);
+  s_n64 = place(RM_M_N64, rm_icon_n64, rm_icon_n64_len, 1.0f);
+  s_course = course(RM_M_COURSE, 0);
+  s_coursecut = course(RM_M_COURSECUT, 1);
+  s_box[RM_MENUS_TGR] = place(RM_M_BOX + RM_MENUS_TGR, rm_box_usa, rm_box_usa_len, 1.0f);
+  s_box[RM_MENUS_BR] = place(RM_M_BOX + RM_MENUS_BR, rm_box_br, rm_box_br_len, 1.0f);
+  s_box[RM_MENUS_TGR_PAL] = place(RM_M_BOX + RM_MENUS_TGR_PAL, rm_box_jpn, rm_box_jpn_len, 1.0f);
+}
+
+/* the screen is entered: the icons built afresh, no box turning */
+void rm_options_enter(void)
+{
+  icons(1);
+  s_turn_row = -1;
 }
 
 /* the box of a Music choice */
-static unsigned int music_box(int music)
+static BrModel *music_box(int music)
 {
   return s_box[music == RM_MUSIC_PC ? RM_MENUS_BR : music == RM_MUSIC_N64 ? RM_MENUS_TGR : RM_MENUS_TGR_PAL];
 }
@@ -231,7 +242,7 @@ static int half_turn(float a)
 }
 
 /* the row's box turns from `old` to its new one */
-static void turn_start(int k, unsigned int old, int dir)
+static void turn_start(int k, BrModel *old, int dir)
 {
   s_turn_row = RM_FIRST + k;
   s_turn = 1.0f;
@@ -250,9 +261,9 @@ float rm_options_turn(MenuItem **items, int row)
 }
 
 /* the console's icon, placed (the main menu's Quit: rmmainmenu.c) */
-unsigned int rm_options_icon_console(void)
+BrModel *rm_options_icon_console(void)
 {
-  icons();
+  icons(0);
   return s_n64;
 }
 
@@ -261,7 +272,7 @@ MenuItem **rm_options_items(MenuItem **game)
 {
   int i, n = 0, k;
 
-  icons();
+  icons(0);
   for (i = 0; game[i] != 0 && i < RM_FIRST; i++) {
     s_items[n++] = game[i];
   }
@@ -274,15 +285,15 @@ MenuItem **rm_options_items(MenuItem **game)
   }
   s_items[n] = 0;
   /* the stopwatch: the cartridge's, loaded with the screen as the game's own icons are */
-  s_row[2].iconRomStart = D_80272360[2]->iconRomStart;
-  s_row[2].iconRomEnd = D_80272360[2]->iconRomEnd;
+  s_row[2].iconRomStart = BrMenuMain[2]->iconRomStart;
+  s_row[2].iconRomEnd = BrMenuMain[2]->iconRomEnd;
   return s_items;
 }
 
 /* each frame: our rows' labels and icons, from the options in force */
 void rm_options_frame(void)
 {
-  unsigned int old = 0;
+  BrModel *old = NULL;
   int wide = rm_option(RM_OPT_WIDESCREEN) != 0;
   int music = rm_option(RM_OPT_MUSIC);
 #if TGR_REGION_JPN                      /* (Japan's font has no brackets) */
@@ -294,8 +305,8 @@ void rm_options_frame(void)
   sprintf(s_label[0], "Widescreen: %s", wide ? "On" : "Off");
   sprintf(s_label[1], "Music: %s", k_music[music]);
   sprintf(s_label[2], "Show FPS: %s", rm_option(RM_OPT_FPS) ? "On" : "Off");
-  s_row[0].label = tgr_addr32(s_label[0]);
-  s_row[1].label = tgr_addr32(s_label[1]);
+  s_row[0].label = s_label[0];
+  s_row[1].label = s_label[1];
   sprintf(s_label[3], "View Distance: %s", rm_option(RM_OPT_VIEWDIST) == RM_VIEW_UNLIMITED ? "Unlimited" : "Original");
   {
     int m = s_menus_next >= 0 ? s_menus_next : RM_MENUS_OWN;
@@ -306,9 +317,9 @@ void rm_options_frame(void)
 #endif
     s_row[4].icon = s_box[m];
   }
-  s_row[2].label = tgr_addr32(s_label[2]);
-  s_row[3].label = tgr_addr32(s_label[3]);
-  s_row[4].label = tgr_addr32(s_label[4]);
+  s_row[2].label = s_label[2];
+  s_row[3].label = s_label[3];
+  s_row[4].label = s_label[4];
   s_row[0].icon = wide ? s_wide : s_crt;
   s_row[1].icon = music_box(music);
   s_row[3].icon = rm_option(RM_OPT_VIEWDIST) == RM_VIEW_UNLIMITED ? s_course : s_coursecut;
@@ -329,7 +340,7 @@ void rm_options_frame(void)
     } else if (half_turn(s_turn_at) == s_turn_half) {
       old = s_turn_old;
     }
-    if (old != 0) {
+    if (old != NULL) {
       s_row[s_turn_row - RM_FIRST].icon = old;
     }
   }

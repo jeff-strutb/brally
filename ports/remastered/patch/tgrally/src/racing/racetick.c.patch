@@ -1,22 +1,22 @@
 --- a/src/racing/racetick.c
 +++ b/src/racing/racetick.c
-@@ -16,6 +16,7 @@
- #include "tgr/car.h"
- #include "tgr/pad.h"
+@@ -19,6 +19,7 @@
+ #include "tgr/mixer.h"
+ #include "tgr/airplane.h"
  #include "tgr/menu.h"
 +#include "tgr_touch.h"                 /* port: tap targets */
  #include "tgr/season.h"
  #include "tgr/vec.h"
  
-@@ -43,6 +44,7 @@
+@@ -38,6 +39,7 @@
  extern float D_80270794[];      /* countdown beep times (the state-2 timer runs down) */
  
  #include "tgr/track.h"
 +#include "tgr_view.h"
  
- typedef struct BrTimeLimit {    /* time allowed per difficulty and car class (0x1C bytes) */
-   float secs;
-@@ -202,6 +204,7 @@
+ 
+ typedef struct BrTip {          /* a demo caption (0x20 bytes) */
+@@ -160,6 +162,7 @@
  void BrIntroScreen(void);
  void BrTimeFormat(char *psz, float t);
  void BrResultsRun(void);
@@ -24,7 +24,7 @@
  void BrMainMenu(void);
  void BrMusicVolumeUp(void);
  void BrMusicVolumeDown(void);
-@@ -407,6 +410,9 @@
+@@ -366,6 +369,9 @@
    int kb8;
    int kbc;
  
@@ -34,7 +34,7 @@
    if (D_802707C8 == 0) {
      D_8028A884 = 1;
      RACE_BLANK();
-@@ -1136,6 +1142,7 @@
+@@ -1094,6 +1100,7 @@
    }
  
    /* each view */
@@ -42,7 +42,7 @@
    for (j = 0; j < D_8028AB0C; j++) {
      BrPerfMark(0, 0, 0, 0, 0xFF);
      D_8028AAF0 = &D_8031B760[D_8031B2C8[j].car];
-@@ -1323,6 +1330,7 @@
+@@ -1281,6 +1288,7 @@
      }
      BrViewOutline(D_8031B2C8[j].x, D_8031B2C8[j].y, D_8031B2C8[j].w, D_8031B2C8[j].h);
    }
@@ -50,7 +50,7 @@
    BrStub80217C8C();
    BrScissorSet(0, 0, D_8028AAB0, D_8028AAB4);
  #if TGR_REGION_JPN || TGR_REGION_EUR
-@@ -1432,16 +1440,21 @@
+@@ -1390,16 +1398,21 @@
        BrTextPrint("%ryPAUSED", x, D_8028AAB4 * 5 / 16);
        y = D_8028AAB4 * 5 / 11;
        BrTextSetFont(20);

@@ -114,11 +114,10 @@ static TextState save(void)
  * the bottom right), measured from the pictures as the game draws them.  A
  * button here is drawn the same way at the size asked, with round ends when
  * it is longer than it is high, as a picture (RGBA 5551, four texels a pixel
- * of the 320-wide screen) made once a size and colour in the arena's top
- * (below rmregion.c's names, far above rmoptions.c's icons) and drawn as the
+ * of the 320-wide screen) made once a size and colour in a buffer of their own
+ * and drawn as the
  * game draws its pictures (BrRomImageDraw). */
-#define RM_CAPS 0x807B0000u
-#define RM_CAPS_END 0x807F0000u           /* (rmregion.c's names) */
+#define RM_CAPS_BYTES 0x40000u            /* the caps' pictures' room */
 #define CAP_TEX 4
 #define NCAP 16
 
@@ -131,7 +130,8 @@ static const unsigned char k_face[3][3] = {
 typedef struct { int col, w, h; BrRomImage img; } Cap;
 static Cap s_cap[NCAP];
 static int s_ncap;
-static unsigned int s_capat = RM_CAPS;
+static unsigned char s_capbuf[RM_CAPS_BYTES] __attribute__((aligned(16)));
+static unsigned int s_capat;            /* the next free place in it */
 
 static unsigned char shade(int c, float k)
 {
@@ -193,21 +193,21 @@ static BrRomImage *cap_image(int col, int w, int h)
       return &s_cap[i].img;
     }
   }
-  if (s_ncap == NCAP || s_capat + n > RM_CAPS_END) {   /* (full: begin again) */
+  if (s_ncap == NCAP || s_capat + n > RM_CAPS_BYTES) {   /* (full: begin again) */
     s_ncap = 0;
-    s_capat = RM_CAPS;
+    s_capat = 0;
   }
   c = &s_cap[s_ncap++];
   c->col = col;
   c->w = w;
   c->h = h;
   memset(&c->img, 0, sizeof c->img);
-  c->img.data = s_capat;
+  c->img.file.data = s_capbuf + s_capat;
   c->img.w = (unsigned short)w;
   c->img.h = (unsigned short)h;
   c->img.fmt = 0;                       /* G_IM_FMT_RGBA */
   c->img.siz = 2;                       /* 16-bit */
-  cap_make(TGR_PTR(unsigned char *, s_capat), col, w, h);
+  cap_make(s_capbuf + s_capat, col, w, h);
   s_capat += n;
   return &c->img;
 }

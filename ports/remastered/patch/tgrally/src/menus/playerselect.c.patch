@@ -1,6 +1,6 @@
 --- a/src/menus/playerselect.c
 +++ b/src/menus/playerselect.c
-@@ -36,7 +36,7 @@
+@@ -35,7 +35,7 @@
      BrScissorSet(0, 0, D_8028AAB0, D_8028AAB4);
      BrTextHighlightOff();
      BrTextAlignCentre();

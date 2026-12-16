@@ -1,6 +1,6 @@
 --- a/src/menus/frontbuttons.c
 +++ b/src/menus/frontbuttons.c
-@@ -71,6 +71,8 @@
+@@ -62,40 +62,56 @@
  void guRotateF(float mf[4][4], float a, float x, float y, float z);
  void guMtxF2L(float mf[4][4], Mtx *m);
  void BrMenuRingDraw(void);
@@ -8,11 +8,10 @@
 +extern int rm_menu_no_back;               /* port: this menu takes no B (rmmainmenu.c) */
  void BrMenuBackdropDraw(void);
  void BrAnimUpdate(void *set);
- void BrMenuIconDraw(int, float, float, float, float);
-@@ -79,34 +81,48 @@
+ void BrMenuIconDraw(void *, float, float, float, float);
+ void BrPerfMeterDraw(void);
+ void BrFrameEnd(void);
  void BrScreenFlush3Layout1(void);
- void BrPadStickToButtons(int);
- void BrPadConsume(unsigned int *pad, unsigned int bits);
 +int rm_foot_prompt(int act, const char *word, int x, int ty);   /* Remastered: a control's prompt (rmprompt.c) */
 +int rm_foot_prompt_w(int act, const char *word);
 +float rm_options_turn(MenuItem **items, int row);
@@ -34,8 +33,8 @@
 +
    BrTextHighlightOff();
    BrTextAlignLeft();
--  BrRomImageDraw(&D_80271D70,100,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
--  BrRomImageDraw(&D_80271D84,0xa0,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
+-  BrRomImageDraw(&BrRomImgBtnA,100,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
+-  BrRomImageDraw(&BrRomImgBtnB,0xa0,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
 -  BrTextSetFont(0xb);
 -  BrTextPrint("%wwSelect",0x73,(D_8028AAB4 * 0x13) / 0x14 + -3);
 -  BrTextPrint("%wwGo Back",0xaf,(D_8028AAB4 * 0x13) / 0x14 + -3);
@@ -59,8 +58,8 @@
 +
    BrTextHighlightOff();
    BrTextAlignLeft();
--  BrRomImageDraw(&D_80271D70,0x66,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
--  BrRomImageDraw(&D_80271D84,0xb2,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
+-  BrRomImageDraw(&BrRomImgBtnA,0x66,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
+-  BrRomImageDraw(&BrRomImgBtnB,0xb2,0xd8,0xc,0xc,0,0,0,0xff,0,0,0,0xff,0);
 -  BrTextSetFont(0xb);
 -  BrTextPrint("%wwContinue",0x76,(D_8028AAB4 * 0x13) / 0x14 + -3);
 -  BrTextPrint("%wwExit",0xc1,(D_8028AAB4 * 0x13) / 0x14 + -3);
@@ -70,7 +69,7 @@
  }
  
  /* WHAT IT DOES: Set the front-end flag that the season and track-select
-@@ -251,6 +267,10 @@
+@@ -240,6 +256,10 @@
        guMtxF2L(D_8031AB10, mtx);
        gSPMatrix(D_8028A858++, mtx, G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
        BrMenuRingDraw();
@@ -81,7 +80,7 @@
        row = D_80316244;
        do {
          row = (row + n - 1) % n;
-@@ -285,7 +305,9 @@
+@@ -274,7 +294,9 @@
            BrMenuIconDraw(items[D_80316244]->icon, D_8028AAB0 / 2 - off * D_8028AAB0 / 6.0f,
                           (D_8028AAB4 * 6) / 16, 0.0f, D_80316228);
            D_8028A8A8 = 0;
@@ -89,10 +88,10 @@
 +        } else if (!rm_menu_icon_hook ||
 +                   !rm_menu_icon_hook(items[D_80316244], D_8028AAB0 / 2 - (int)(off * D_8028AAB0 / 6.0f),
 +                                      (D_8028AAB4 * 6) / 16, D_80316228)) {   /* Remastered: an icon of its own */
-           sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316244]->label));
+           sprintf(buf, "%%ww%s", items[D_80316244]->label);
            BrTextHighlightOff();
            BrTextAlignCentre();
-@@ -300,7 +322,10 @@
+@@ -289,7 +311,10 @@
                           D_8028AAB0 / 2 - ((off < 0.0f ? 5.0f : -5.0f) + off) * D_8028AAB0 / 6.0f,
                           (D_8028AAB4 * 6) / 16, 0.0f, D_80316228);
            D_8028A8A8 = 0;
@@ -101,10 +100,10 @@
 +                   !rm_menu_icon_hook(items[D_80316220],
 +                                      D_8028AAB0 / 2 - (int)(((off < 0.0f ? 5.0f : -5.0f) + off) * D_8028AAB0 / 6.0f),
 +                                      (D_8028AAB4 * 6) / 16, D_80316228)) {   /* Remastered: an icon of its own */
-           sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316220]->label));
+           sprintf(buf, "%%ww%s", items[D_80316220]->label);
            BrTextHighlightOff();
            BrTextAlignCentre();
-@@ -315,10 +340,12 @@
+@@ -304,10 +329,12 @@
            if (items[D_80316244]->flags & 0x10) {
              D_8028A8A8 = 1;
            }
@@ -113,19 +112,19 @@
 +                         D_80316228 + rm_options_turn(items, D_80316244));   /* Remastered: a choice turning */
            D_8028A8A8 = 0;
 -        } else {
--          sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316244]->label));
+-          sprintf(buf, "%%ww%s", items[D_80316244]->label);
 +        } else if (!rm_menu_icon_hook ||
 +                   !rm_menu_icon_hook(items[D_80316244], D_8028AAB0 / 2, (D_8028AAB4 * 6) / 16, D_80316228)) {
-+          sprintf(buf, "%%ww%s", TGR_PTR(const char *, items[D_80316244]->label));   /* (Remastered: above, an icon of its own) */
++          sprintf(buf, "%%ww%s", items[D_80316244]->label);   /* (Remastered: above, an icon of its own) */
            BrTextPrint(buf, D_8028AAB0 / 2, (D_8028AAB4 * 9) / 16);
          }
        label:
-@@ -408,7 +435,7 @@
+@@ -397,7 +424,7 @@
                goto choose;
              }
            }
--          if (*TGR_PTR(unsigned int *, D_8031B760[i].pad) & 0x20) {
-+          if ((*TGR_PTR(unsigned int *, D_8031B760[i].pad) & 0x20) && !rm_menu_no_back) {
-             BrPadConsume(TGR_PTR(unsigned int *, D_8031B760[i].pad), 0x20);
+-          if (D_8031B760[i].pad->pressed & 0x20) {
++          if ((D_8031B760[i].pad->pressed & 0x20) && !rm_menu_no_back) {
+             BrPadConsume(D_8031B760[i].pad, 0x20);
              D_8031622C = 0;
              BrFadeTo(0.0f, 0.2f);
