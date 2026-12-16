@@ -14,12 +14,9 @@ void BrEntRebaseModel(BrCarModel *m);
 extern unsigned char D_802F7F00[][0x8000];
 void BrEntSetRecord(BrCar *car, int slot);
 void BrEntRefreshColour(BrCar *car);
-typedef struct { char raw[0xdf88]; } BrCarModelBuf;
-extern BrCarModelBuf D_803C8000[];
 extern int D_8031B238[];
 extern unsigned char D_8028B904[][3];
 void BrCarResetFrames(BrCar *car);
-extern char D_803D5F88[];
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Repaint a car's artwork record in the car's own colour (its
@@ -74,7 +71,7 @@ void BrCarModelStream(BrStream *s, int slot, int car, int bufIdx)
 {
   D_8028AE0C[car].size = BrRomReadSize(D_8028AE0C[car].rom);
   BrStreamInit(&s->u, D_802F7F00[bufIdx]);
-  BrRomUnpack((unsigned char *)&D_803C8000[slot], D_8028AE0C[car].rom, &s->u);
+  BrRomUnpack(BrCarModels[slot].raw, D_8028AE0C[car].rom, &s->u);
   s->slot = slot;
   s->car = car;
 }
@@ -92,7 +89,7 @@ int BrEntIsFree(void *p)
 /* @implements 0x802203F0 tgr BrEntSetRecord */
 void BrEntSetRecord(BrCar *car, int slot)
 {
-  car->model = &D_803C8000[slot];
+  car->model = &BrCarModels[slot].hdr;
   BrEntRefreshColour(car);
 }
 
@@ -103,10 +100,10 @@ int BrEntLoadModel(BrStream *p)
 {
   if (p->u.left != 0) {
     /* the ROM leaves the stream in a2 for the unpack */
-    BrRomUnpack((unsigned char *)&D_803C8000[p->slot], D_8028AE0C[p->car].rom, &p->u);
+    BrRomUnpack(BrCarModels[p->slot].raw, D_8028AE0C[p->car].rom, &p->u);
     if (p->u.left == 0) {
       D_8031B238[p->slot] = p->car;
-      BrEntRebaseModel((BrCarModel *)&D_803C8000[p->slot]);
+      BrEntRebaseModel(&BrCarModels[p->slot].hdr);
     }
   }
   return p->u.left;

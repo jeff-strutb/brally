@@ -449,8 +449,8 @@ void BrHudArrowDraw(BrCar *car, BrVec3 *dir, short amount)
     }
     for (k = 0; k < 3; k++) {
       for (j = 0; j < 10; j++) {
-        if (j != 9 && BE32(car->model->dl[k][j]) != 0) {
-          for (c = gx_data_list(BEPTR(const GfxData *, car->model->dl[k][j]));
+        if (j != 9 && car->model->dl[k][j] != 0) {
+          for (c = gx_data_list(car->model->dl[k][j]);
                c->op != GX_END; c++) {
             if (c->op != GX_VTX) {
               continue;

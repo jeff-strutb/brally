@@ -25,13 +25,6 @@ void BrCarSetHeading(BrCar *car, float h);
 void BrCarSetAngVel(BrCar *car, float x, float y, float z);
 float BrAtan2(float y, float x);
 void BrCarCamPlaceBehind(BrCar *car, BrCarCam *cam, float t);
-typedef struct BrCarWheel {     /* a wheel's rigid body (rbquat.c's BrRbBody) */
-  char pad000[0x19C];
-  int x19c;                     /* 0x19C */
-  unsigned char x1a0;           /* 0x1A0 */
-  char pad1a1[0x1B4 - 0x1A1];
-  int x1b4;                     /* 0x1B4 */
-} BrCarWheel;
 
 /* -- end declarations -- */
 
@@ -89,10 +82,10 @@ void BrCarResetFrames(BrCar *car)
   car->xe28[0] = D_8028B330[kind].x30[0];
   car->xe30 = car->xe6c;
   car->xe28[1] = D_8028B330[kind].x30[1];
-  car->x324[0] = D_8028B330[kind].x38[0];
-  car->x324[1] = D_8028B330[kind].x38[1];
-  car->x324[2] = D_8028B330[kind].x38[2];
-  car->x324[3] = D_8028B330[kind].x38[3];
+  car->body.box[0] = D_8028B330[kind].x38[0];
+  car->body.box[1] = D_8028B330[kind].x38[1];
+  car->body.box[2] = D_8028B330[kind].x38[2];
+  car->body.box[3] = D_8028B330[kind].x38[3];
   car->xe34 = D_8028B330[kind].x48;
 }
 
@@ -102,7 +95,7 @@ void BrCarResetFrames(BrCar *car)
 void BrCarBindPad(BrCar *car)
 {
   car->pad = &D_8036A8E0[car - D_8031B760];
-  guMtxIdent(car->mtx);
+  guMtxIdent(&car->mtx);
 }
 
 /* WHAT IT DOES: Choose a car's kind (+0x205C) for the coming race from the
@@ -193,7 +186,7 @@ void BrCarReset(BrCar *car)
 /* @implements 0x80226248 tgr BrCarRespawn */
 void BrCarRespawn(BrCar *car)
 {
-  if (car->x340 < 0 || car->mtx0[3][2] < D_80025C38 - 10.0f) {
+  if (car->body.stuck < 0 || car->mtx0[3][2] < D_80025C38 - 10.0f) {
     BrCarPhysInit(car);
 #if TGR_REGION_EUR || TGR_REGION_JPN
     if (D_8026FF18 == 2 || D_8026FF18 == 4) {
@@ -211,23 +204,23 @@ void BrCarRespawn(BrCar *car)
     BrCarSetHeading(car, BrAtan2(car->xf64, car->xf68));
     BrCarSetVel(car, 0.0f, 0.0f, 0.0f);
     BrCarSetAngVel(car, 0.0f, 0.0f, 0.0f);
-    car->wheel[0]->x19c = 0;
-    car->wheel[0]->x1b4 = 0;
-    car->wheel[0]->x1a0 = 2;
-    car->wheel[1]->x19c = 0;
-    car->wheel[1]->x1b4 = 0;
-    car->wheel[1]->x1a0 = 2;
-    car->wheel[3]->x19c = 0;
-    car->wheel[3]->x1b4 = 0;
-    car->wheel[3]->x1a0 = 2;
-    car->wheel[2]->x19c = 0;
-    car->wheel[2]->x1b4 = 0;
-    car->wheel[2]->x1a0 = 2;
+    car->body.wheel[0]->hit = NULL;
+    car->body.wheel[0]->ground = 0;
+    car->body.wheel[0]->surface = 2;
+    car->body.wheel[1]->hit = NULL;
+    car->body.wheel[1]->ground = 0;
+    car->body.wheel[1]->surface = 2;
+    car->body.wheel[3]->hit = NULL;
+    car->body.wheel[3]->ground = 0;
+    car->body.wheel[3]->surface = 2;
+    car->body.wheel[2]->hit = NULL;
+    car->body.wheel[2]->ground = 0;
+    car->body.wheel[2]->surface = 2;
     car->xe70[0] = 0;
     car->xe70[1] = 0;
     car->xe70[2] = 0;
     car->xe70[3] = -180;
-    car->x340 = 0;
+    car->body.stuck = 0;
     car->colour[3] = 2;
     car->x2064 = 0.1f;
     BrCarCamPlaceBehind(car, &car->cams[1], 1.0f);
@@ -586,16 +579,16 @@ void BrCarSetPos(BrCar *car, float x, float y, float z)
   car->pos1d78.x = x;
   car->pos1d78.y = y;
   car->pos1d78.z = z;
-  car->st.pos.x = x;
-  car->st.pos.y = y;
-  car->st.pos.z = z;
-  car->stB.pos.x = x;
-  car->stB.pos.y = y;
-  car->stB.pos.z = z;
-  car->stA.pos.x = x;
-  car->stA.pos.y = y;
-  car->stA.pos.z = z;
-  BrQuatToMat(car->stMtx, &car->st);
+  car->body.st.pos.x = x;
+  car->body.st.pos.y = y;
+  car->body.st.pos.z = z;
+  car->body.stB.pos.x = x;
+  car->body.stB.pos.y = y;
+  car->body.stB.pos.z = z;
+  car->body.stA.pos.x = x;
+  car->body.stA.pos.y = y;
+  car->body.stA.pos.z = z;
+  BrQuatToMat(car->body.m, &car->body.st);
 }
 
 /* WHAT IT DOES: Turn a car to face heading a (radians, about z): the body
@@ -623,17 +616,17 @@ void BrCarSetHeading(BrCar *car, float a)
   car->mtx0[2][0] = 0.0f;
   car->mtx0[1][1] = s2;
   car->mtx0[2][2] = 1.0f;
-  car->st.q[0] = cosf(a * 0.5f);
-  car->st.q[2] = 0.0f;
-  car->st.q[1] = 0.0f;
-  car->stA.q[3] = car->stB.q[3] = car->st.q[3] = sinf(a * 0.5f);
-  car->stB.q[0] = car->st.q[0];
-  car->stB.q[1] = car->st.q[1];
-  car->stB.q[2] = car->st.q[2];
-  car->stA.q[0] = car->st.q[0];
-  car->stA.q[1] = car->st.q[1];
-  car->stA.q[2] = car->st.q[2];
-  BrQuatToMat(car->stMtx, &car->st);
+  car->body.st.q[0] = cosf(a * 0.5f);
+  car->body.st.q[2] = 0.0f;
+  car->body.st.q[1] = 0.0f;
+  car->body.stA.q[3] = car->body.stB.q[3] = car->body.st.q[3] = sinf(a * 0.5f);
+  car->body.stB.q[0] = car->body.st.q[0];
+  car->body.stB.q[1] = car->body.st.q[1];
+  car->body.stB.q[2] = car->body.st.q[2];
+  car->body.stA.q[0] = car->body.st.q[0];
+  car->body.stA.q[1] = car->body.st.q[1];
+  car->body.stA.q[2] = car->body.st.q[2];
+  BrQuatToMat(car->body.m, &car->body.st);
 }
 
 /* WHAT IT DOES: Turn a rotation matrix into a unit quaternion (w, x, y, z)
@@ -680,15 +673,15 @@ void BrCarSetVel(BrCar *car, float x, float y, float z)
   BrVec3 *v;
 
   v = &car->velfd8;
-  car->st.vel.x = x;
-  car->st.vel.y = y;
-  car->st.vel.z = z;
-  car->stB.vel.x = x;
-  car->stB.vel.y = y;
-  car->stB.vel.z = z;
-  car->stA.vel.x = x;
-  car->stA.vel.y = y;
-  car->stA.vel.z = z;
+  car->body.st.vel.x = x;
+  car->body.st.vel.y = y;
+  car->body.st.vel.z = z;
+  car->body.stB.vel.x = x;
+  car->body.stB.vel.y = y;
+  car->body.stB.vel.z = z;
+  car->body.stA.vel.x = x;
+  car->body.stA.vel.y = y;
+  car->body.stA.vel.z = z;
   v = &car->velfd8;
   v->x = x;
   v->y = y;
@@ -717,28 +710,28 @@ void BrCarRotate(BrCar *car, float az, float ay, float ax)
   q[1] = 0.0f;
   q[2] = 0.0f;
   q[3] = s;
-  BrQuatMul(car->st.q, car->st.q, q);
+  BrQuatMul(car->body.st.q, car->body.st.q, q);
   s = sinf(ay);
   q[0] = cosf(ay);
   q[1] = 0.0f;
   q[2] = s;
   q[3] = 0.0f;
-  BrQuatMul(car->st.q, car->st.q, q);
+  BrQuatMul(car->body.st.q, car->body.st.q, q);
   s = sinf(ax);
   q[0] = cosf(ax);
   q[1] = s;
   q[2] = 0.0f;
   q[3] = 0.0f;
-  BrQuatMul(car->st.q, car->st.q, q);
-  BrVec4Normalise(car->st.q);
-  car->stB.q[0] = car->st.q[0];
-  car->stB.q[1] = car->st.q[1];
-  car->stB.q[2] = car->st.q[2];
-  car->stB.q[3] = car->st.q[3];
-  car->stA.q[0] = car->st.q[0];
-  car->stA.q[1] = car->st.q[1];
-  car->stA.q[2] = car->st.q[2];
-  car->stA.q[3] = car->st.q[3];
+  BrQuatMul(car->body.st.q, car->body.st.q, q);
+  BrVec4Normalise(car->body.st.q);
+  car->body.stB.q[0] = car->body.st.q[0];
+  car->body.stB.q[1] = car->body.st.q[1];
+  car->body.stB.q[2] = car->body.st.q[2];
+  car->body.stB.q[3] = car->body.st.q[3];
+  car->body.stA.q[0] = car->body.st.q[0];
+  car->body.stA.q[1] = car->body.st.q[1];
+  car->body.stA.q[2] = car->body.st.q[2];
+  car->body.stA.q[3] = car->body.st.q[3];
 }
 
 /* WHAT IT DOES: Set a car's angular velocity in all three rigid-body
@@ -746,13 +739,13 @@ void BrCarRotate(BrCar *car, float az, float ay, float ax)
 /* @implements 0x80220358 tgr BrCarSetAngVel */
 void BrCarSetAngVel(BrCar *car, float x, float y, float z)
 {
-  car->st.angVel.x = x;
-  car->st.angVel.y = y;
-  car->st.angVel.z = z;
-  car->stB.angVel.x = x;
-  car->stB.angVel.y = y;
-  car->stB.angVel.z = z;
-  car->stA.angVel.x = x;
-  car->stA.angVel.y = y;
-  car->stA.angVel.z = z;
+  car->body.st.angVel.x = x;
+  car->body.st.angVel.y = y;
+  car->body.st.angVel.z = z;
+  car->body.stB.angVel.x = x;
+  car->body.stB.angVel.y = y;
+  car->body.stB.angVel.z = z;
+  car->body.stA.angVel.x = x;
+  car->body.stA.angVel.y = y;
+  car->body.stA.angVel.z = z;
 }

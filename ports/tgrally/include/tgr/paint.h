@@ -9,20 +9,12 @@
 #ifndef TGR_PAINT_H
 #define TGR_PAINT_H
 
-typedef struct BrPaintPart {    /* a texture the model draws with */
-    unsigned char *tex;         /* its texels, 4 bits a pixel */
-    unsigned short *pal;        /* its palette, RGBA5551 */
-    int x08;
-    unsigned short w;           /* texels across */
-    unsigned short h;           /* and down */
-} BrPaintPart;
+#include "tgr/car.h"
 
-typedef struct BrPaintModel {
-    BrPaintPart *parts;
-    unsigned char decal[10];    /* the part that holds each of the ten decals */
-    unsigned char paint[2];     /* the two parts that share the body paint's palette */
-    unsigned char **mask;       /* per decal slot: the pixels the paint keeps, 0 for all */
-} BrPaintModel;
+/* the model's parts and decal slots are the car model's (BrCarModel, built when
+ * its file is loaded) */
+typedef BrCarModelPart BrPaintPart;     /* a texture the model draws with: tex, pal, w, h */
+typedef BrCarModel BrPaintModel;        /* parts, decal[10], paint[2], mask[] */
 
 /* the paint shop's screen records: rectangles, the keyboard's keys, and the palette */
 typedef struct BrPaintRect { int x, y, w, h; } BrPaintRect;
@@ -47,6 +39,6 @@ typedef struct BrPaintSwatch {  /* a palette entry */
 extern BrGlyph D_8028D540[50];          /* the keyboard */
 extern BrPaintSwatch D_80369B98[16];    /* the palette: 0 the body colour, 1 the shadow (half scale) */
 
-extern BrPaintModel *D_8028AB08;        /* the model being painted: the current car's */
+extern BrCarModel *D_8028AB08;        /* the model being painted: the current car's */
 
 #endif

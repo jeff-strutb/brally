@@ -91,7 +91,6 @@ void BrTextSetFont(int size);
 void BrTextAlignCentre(void);
 void BrTextHighlightOff(void);
 void BrTextPrint(char *s, int x, int y);
-void BrTexLoad(int n, void *tbl);
 void BrTexRectFlipDraw(int tw, int th, int x, int y, int w, int h);
 void BrPaintCarView(void);
 void BrPaintReset(void);
@@ -171,7 +170,7 @@ void BrPaintShopScreen(void)
     n = D_8028DBBC;
     D_8031B760[n].kind = D_8031B760[0].kind;
     BrEntLoadRecord(&D_8031B760[n], n, D_8031B760[n].kind);
-    D_8028AB08 = (BrPaintModel *)D_8031B760[D_8028DBBC].model;
+    D_8028AB08 = D_8031B760[D_8028DBBC].model;
     {
       float *p = D_8031B760[D_8028DBBC].mtx0[3];
 

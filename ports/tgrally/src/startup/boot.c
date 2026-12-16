@@ -40,16 +40,12 @@ void BrFatal(char *msg);
 void BrEntRebaseModel(BrCarModel *m);
 void BrEntSetRecord(void *, int);
 void BrEntRefreshColour(void *);
-typedef struct { char raw[0xdf88]; } BrCarModelBuf;
-extern BrCarModelBuf D_803C8000[];
 extern int D_8031B238[];
 extern unsigned char D_8028B904[][3];
 void BrCarResetFrames(BrCar *car);
-extern char D_803D5F88[];
 
 int BrCarModelPresent(int param_1);
 extern int D_80272070;
-#define D_8031C5BC ((char *)D_8031B760[0].season)   /* player one's season */
 extern Gfx *D_8028A858;
 
 void BrAnimSetFlags(BrAnimSet *set, int on, int off);
@@ -96,6 +92,8 @@ extern int jpn_D_8028C844;
 #endif
 /* -- end declarations -- */
 
+BrCarModelSlot BrCarModels[4];          /* each car slot's model: the file as loaded and the header built from it */
+
 /* WHAT IT DOES: Correct one address inside data just loaded from ROM: if it
  * points into the old block [lo, hi) it is moved to the same offset from
  * the new base, otherwise it is left alone. */
@@ -138,27 +136,26 @@ void BrDlRebase(GfxData *dl, unsigned int lo, unsigned int hi, unsigned int base
  * paletted texture gets its first two palette entries rewritten, entry 0
  * to the colour and entry 1 to its half-bright shade.  Both keep the alpha
  * bit of a palette entry picked by the slot (entry 2k for the slot's first
- * part, 2k + 1 for its second), as the ROM does. */
+ * part, 2k + 1 for its second), as the ROM does.  (A palette is texture
+ * data, kept as the RSP reads it.) */
 /* @implements 0x8021D140 tgr BrEntPaintTexture */
 void BrEntPaintTexture(BrCarModel *m, unsigned int r, unsigned int g, int b)
 {
   int i;
-  BrCarModelPart *parts;
   BrCarModelPart *p;
   BrCarModelPart *p2;
   unsigned char *pal;
 
   for (i = 0; i < 12; i += 2) {
-    parts = BR_CARPARTS(m);
-    p = &parts[m->decalPart[i]];
-    pal = BEPTR(unsigned char *, p->b);
-    if (pal != 0 && (p->fmt & 0xf) == 1) {
+    p = &m->parts[m->decalPart[i]];
+    pal = (unsigned char *)p->pal;
+    if (pal != 0 && BR_PART_TYPE(p) == 1) {
       tgr_wr16(pal + 0, (tgr_rd16(pal + 2 * i) & 1) | (r << 11) | (g << 6) | (b << 1));
       tgr_wr16(pal + 2, (tgr_rd16(pal + 2 * i) & 1) | ((r & 0x1e) << 10) | ((g & 0x1e) << 5) | (b & 0x1e));
     }
-    p2 = &BR_CARPARTS(m)[m->decalPart[i + 1]];
-    pal = BEPTR(unsigned char *, p2->b);
-    if (pal != 0 && (p2->fmt & 0xf) == 1) {
+    p2 = &m->parts[m->decalPart[i + 1]];
+    pal = (unsigned char *)p2->pal;
+    if (pal != 0 && BR_PART_TYPE(p2) == 1) {
       tgr_wr16(pal + 0, (tgr_rd16(pal + 2 * (i + 1)) & 1) | (r << 11) | (g << 6) | (b << 1));
       tgr_wr16(pal + 2, (tgr_rd16(pal + 2 * (i + 1)) & 1) | ((r & 0x1e) << 10) | ((g & 0x1e) << 5) | (b & 0x1e));
     }
@@ -173,13 +170,13 @@ void BrEntPaintTexture(BrCarModel *m, unsigned int r, unsigned int g, int b)
 /* @implements 0x8021D2A0 tgr BrCarColourFromModel */
 void BrCarColourFromModel(BrCar *car, BrCarModel *m)
 {
-  BrCarModelPart *p = m->decalPart[2] + BR_CARPARTS(m);
-  unsigned char *pal = BEPTR(unsigned char *, p->b);
+  BrCarModelPart *p = &m->parts[m->decalPart[2]];
+  unsigned char *pal = (unsigned char *)p->pal;
   int r;
   int g;
   int b;
 
-  if (pal != 0 && (p->fmt & 0xf) == 1) {
+  if (pal != 0 && BR_PART_TYPE(p) == 1) {
     r = ((tgr_rd16(pal) >> 8) & 0xf8) | ((tgr_rd16(pal) >> 13) & 7);
     g = ((tgr_rd16(pal) >> 3) & 0xf8) | ((tgr_rd16(pal) >> 8) & 7);
     b = ((tgr_rd16(pal) << 2) & 0xf8) | ((tgr_rd16(pal) >> 3) & 7);
@@ -189,52 +186,98 @@ void BrCarColourFromModel(BrCar *car, BrCarModel *m)
   }
 }
 
-/* WHAT IT DOES: Fix up a car model just loaded into its slot: every part's
- * address and display list is moved from the loading area to the slot's own
- * copy.  The rebase helpers are called without prototypes (declared old
- * style), so the two block addresses go in as pointers with no conversion;
- * a conversion each would reserve two spill slots and grow the frame. */
+/* The model file is built for this address (slot 0 of the original's model
+ * buffers): every address in it is an offset from there. */
+#define BR_CARMODEL_BASE 0x803C8000u
+
+static float BrCarFileFloat(const unsigned char *p)
+{
+  union { unsigned int u; float f; } v;
+
+  v.u = tgr_rd32(p);
+  return v.f;
+}
+
+/* an address in the file, as a pointer into it (NULL for none) */
+static unsigned char *BrCarFilePtr(unsigned char *raw, unsigned int a)
+{
+  if (a < BR_CARMODEL_BASE || a >= BR_CARMODEL_BASE + BR_CARMODEL_FILE) {
+    return NULL;
+  }
+  return raw + (a - BR_CARMODEL_BASE);
+}
+
+/* WHAT IT DOES: Build a car model's native header from the file just loaded
+ * into its slot: the part records, the display-list pointers, the camera
+ * and wheel offsets, the decal slots and their masks are read once from the
+ * cartridge's byte order and addresses into host-order fields and real
+ * pointers.  The textures and palettes stay in the file as the drawer reads
+ * them; each display list is read into native commands and vertices
+ * (gx_mesh_*), its addresses being offsets from the file's load address. */
 /* @implements 0x8021D32C tgr BrEntRebaseModel */
 void BrEntRebaseModel(BrCarModel *m)
 {
+  BrCarModelSlot *s = (BrCarModelSlot *)m;
+  unsigned char *raw = s->raw;
+  unsigned char *rec;
+  unsigned char *tab;
   int i;
   int j;
-  unsigned int lo = tgr_addr32(D_803C8000);
-  unsigned int hi = tgr_addr32(D_803D5F88);
-  unsigned int base = tgr_addr32(m);
-  BrCarModelPart *parts;
 
+  m->polys = (int)tgr_rd32(raw);
+  m->nParts = (int)tgr_rd32(raw + 0x10);
+  if (m->nParts < 0 || m->nParts > BR_CARPART_MAX) {
+    BrFatal("Car model has too many parts");
+    m->nParts = 0;
+  }
+  m->parts = s->part;
+  rec = BrCarFilePtr(raw, tgr_rd32(raw + 0x14));
+  for (i = 0; i < m->nParts; i++, rec += 0x24) {
+    BrCarModelPart *p = &s->part[i];
+
+    p->tex = BrCarFilePtr(raw, tgr_rd32(rec + 0x00));
+    p->pal = (unsigned short *)BrCarFilePtr(raw, tgr_rd32(rec + 0x04));
+    p->w = tgr_rd16(rec + 0x0c);
+    p->h = tgr_rd16(rec + 0x0e);
+    p->ult = (short)tgr_rd16(rec + 0x10);
+    p->uls = (short)tgr_rd16(rec + 0x12);
+    p->lrt = (short)tgr_rd16(rec + 0x14);
+    p->lrs = (short)tgr_rd16(rec + 0x16);
+    p->bits = tgr_rd32(rec + 0x20);
+  }
   for (i = 0; i < 3; i++) {
     for (j = 0; j < 10; j++) {
-      BrDlRebaseWord(&m->dl[i][j], lo, hi, base);
-      BrDlRebase(BEPTR(GfxData *, m->dl[i][j]), lo, hi, base);
+      m->dl[i][j] = (const GfxData *)BrCarFilePtr(raw, tgr_rd32(raw + 0x18 + 4 * (10 * i + j)));
     }
     for (j = 0; j < 3; j++) {
-      if (BE32(m->dl2[i][j]) != 0) {
-        BrDlRebaseWord(&m->dl2[i][j], lo, hi, base);
-        BrDlRebase(BEPTR(GfxData *, m->dl2[i][j]), lo, hi, base);
-      }
+      m->dl2[i][j] = (const GfxData *)BrCarFilePtr(raw, tgr_rd32(raw + 0xbc + 4 * (3 * i + j)));
     }
   }
-  BrDlRebaseWord(&m->parts, lo, hi, base);
-  BrDlRebaseWord(&m->x90, lo, hi, base);
-  BrDlRebaseWord(&m->x94, lo, hi, base);
-  parts = BR_CARPARTS(m);
-  for (i = 0; i < BES32(m->nParts); i++) {
-    BrDlRebaseWord(&parts[i].a, lo, hi, base);
-    BrDlRebaseWord(&parts[i].b, lo, hi, base);
+  m->x90 = BrCarFilePtr(raw, tgr_rd32(raw + 0x90));
+  m->x94 = BrCarFilePtr(raw, tgr_rd32(raw + 0x94));
+  for (i = 0; i < 3; i++) {
+    m->cam[i] = BrCarFileFloat(raw + 0xb0 + 4 * i);
   }
-  BrDlRebaseWord(&m->x11c, lo, hi, base);
+  for (i = 0; i < 4; i++) {
+    for (j = 0; j < 3; j++) {
+      m->mount[i][j] = BrCarFileFloat(raw + 0xe0 + 12 * i + 4 * j);
+    }
+  }
   for (i = 0; i < 12; i++) {
-    BrDlRebaseWord(&BEPTR(be32_t *, m->x11c)[i], lo, hi, base);
+    m->decalPart[i] = raw[0x110 + i];
   }
-  gx_mesh_begin(m, (char *)m + sizeof(BrCarModelBuf));   /* the slot's model, read natively */
+  tab = BrCarFilePtr(raw, tgr_rd32(raw + 0x11c));
+  for (i = 0; i < 12; i++) {
+    m->mask[i] = tab != NULL ? BrCarFilePtr(raw, tgr_rd32(tab + 4 * i)) : NULL;
+  }
+  gx_mesh_base(BR_CARMODEL_BASE, raw, BR_CARMODEL_FILE);   /* the file's addresses are offsets from its load address */
+  gx_mesh_begin(raw, raw + BR_CARMODEL_FILE);   /* the slot's model, read natively */
   for (i = 0; i < 3; i++) {
     for (j = 0; j < 10; j++) {
-      gx_mesh_list(BEPTR(const GfxData *, m->dl[i][j]));
+      gx_mesh_list(m->dl[i][j]);
     }
     for (j = 0; j < 3; j++) {
-      gx_mesh_list(BEPTR(const GfxData *, m->dl2[i][j]));
+      gx_mesh_list(m->dl2[i][j]);
     }
   }
   gx_mesh_end();
@@ -248,11 +291,11 @@ void BrCarModelLoad(void *buf, int car)
 {
   char msg[80];
 
-  if ((D_8028AE0C[car].size = BrRomReadSize(D_8028AE0C[car].rom)) > sizeof(BrCarModelBuf)) {
-    sprintf(msg, "Car %d too big (%d vs. %d)", car, D_8028AE0C[car].size, sizeof(BrCarModelBuf));
+  if ((D_8028AE0C[car].size = BrRomReadSize(D_8028AE0C[car].rom)) > BR_CARMODEL_FILE) {
+    sprintf(msg, "Car %d too big (%d vs. %d)", car, D_8028AE0C[car].size, BR_CARMODEL_FILE);
     BrFatal(msg);
   } else {
-    tgr_print("Loading car %d (%d / %d)\n", car, D_8028AE0C[car].size, sizeof(BrCarModelBuf));
+    tgr_print("Loading car %d (%d / %d)\n", car, D_8028AE0C[car].size, BR_CARMODEL_FILE);
   }
   BrRomUnpack(buf, D_8028AE0C[car].rom, 0);
 }
@@ -264,11 +307,11 @@ void BrCarModelLoad(void *buf, int car)
 void BrCarModelInstall(int slot, int car, void *src)
 {
   if (src == 0) {
-    BrCarModelLoad(&D_803C8000[slot], car);
+    BrCarModelLoad(BrCarModels[slot].raw, car);
   } else {
-    memcpy(&D_803C8000[slot], src, D_8028AE0C[car].size);
+    memcpy(BrCarModels[slot].raw, src, D_8028AE0C[car].size);
   }
-  BrEntRebaseModel((BrCarModel *)&D_803C8000[slot]);
+  BrEntRebaseModel(&BrCarModels[slot].hdr);
   D_8031B238[slot] = car;
 }
 

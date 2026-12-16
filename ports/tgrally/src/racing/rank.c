@@ -10,13 +10,6 @@ typedef struct BrRankEntry {    /* one row of the ranking table */
 } BrRankEntry;
 void BrQsort(void *base, unsigned int num, unsigned int width, int (*comp)(void *, void *));
 extern int D_8028B7F0;                  /* entity count */
-struct BrCarWheel {              /* a wheel's rigid body */
-  char pad000[0x19C];
-  int x19c;                     /* 0x19C */
-  unsigned char x1a0;           /* 0x1A0 */
-  char pad1a1[0x1B4 - 0x1A1];
-  int x1b4;                     /* 0x1B4 */
-};
 #include "tgr/track.h"
 #define D_80025C70 tgr_track.path
 extern int D_8026FF08;                  /* players */
@@ -291,23 +284,23 @@ void BrCarSlotSwap(BrCar *me)
         } else {
           BrCarSetVel(car, car->mtx0[0][0] * 50.0f, car->mtx0[0][1] * 50.0f, 50.0f * car->mtx0[0][2]);
         }
-        car->wheel[0]->x19c = 0;
-        car->wheel[0]->x1b4 = 0;
-        car->wheel[0]->x1a0 = 2;
-        car->wheel[1]->x19c = 0;
-        car->wheel[1]->x1b4 = 0;
-        car->wheel[1]->x1a0 = 2;
-        car->wheel[3]->x19c = 0;
-        car->wheel[3]->x1b4 = 0;
-        car->wheel[3]->x1a0 = 2;
-        car->wheel[2]->x19c = 0;
-        car->wheel[2]->x1b4 = 0;
-        car->wheel[2]->x1a0 = 2;
+        car->body.wheel[0]->hit = NULL;
+        car->body.wheel[0]->ground = 0;
+        car->body.wheel[0]->surface = 2;
+        car->body.wheel[1]->hit = NULL;
+        car->body.wheel[1]->ground = 0;
+        car->body.wheel[1]->surface = 2;
+        car->body.wheel[3]->hit = NULL;
+        car->body.wheel[3]->ground = 0;
+        car->body.wheel[3]->surface = 2;
+        car->body.wheel[2]->hit = NULL;
+        car->body.wheel[2]->ground = 0;
+        car->body.wheel[2]->surface = 2;
         car->xe70[0] = 0;
         car->xe70[1] = 0;
         car->xe70[2] = 0;
         car->xe70[3] = -180;
-        car->x340 = 40;
+        car->body.stuck = 40;
         car->xdf0 = 0.0f;
       }
       me->ents[i] = &D_803239A0[list[i].ent];

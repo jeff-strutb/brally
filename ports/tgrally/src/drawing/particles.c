@@ -95,15 +95,6 @@ void BrCarSmokeEmit(BrCar *car)
 
 /* -- declarations: BrSkidStep -- */
 extern int D_8028B940;          /* the track */
-/* A wheel's ground contact as the spray and skid marks read it (0x208 bytes, four from
- * car+0x350). */
-typedef struct BrSprayWheel {
-    char pad000[0x1A0];
-    unsigned char surface;      /* 0x1A0  1-3 throw spray (3 onto the second list) */
-    char pad1a1[0x1B4 - 0x1A1];
-    int contact;                /* 0x1B4  non-zero on the ground */
-    char pad1b8[0x208 - 0x1B8];
-} BrSprayWheel;
 void BrVec3MulAddTo(BrVec3 *pOut, BrVec3 *pV, float s);
 void BrVec3SubFrom(BrVec3 *pA, BrVec3 *pB);
 void BrVec3ScaleBy(BrVec3 *pV, float s);
@@ -147,7 +138,7 @@ BrCar *car;
   int hold;
   int u3[1];
   int onSnow;
-  BrSprayWheel *w[4];
+  BrBody *w[4];
   int u4[1];
   float slip;
   int u5[1];
@@ -162,12 +153,12 @@ BrCar *car;
     onSnow = 1;
   }
   if (D_8028AA84 == 0 || D_8028B940 == 2 || D_8028B940 == 7) {
-    w[0] = (BrSprayWheel *)((char *)car + 0x968);
-    w[1] = (BrSprayWheel *)((char *)car + 0x558);
-    w[2] = (BrSprayWheel *)((char *)car + 0x350);
-    w[3] = (BrSprayWheel *)((char *)car + 0x760);
+    w[0] = &car->wheelBody[3];
+    w[1] = &car->wheelBody[1];
+    w[2] = &car->wheelBody[0];
+    w[3] = &car->wheelBody[2];
     fade = (1.0f - 50.0f / (car->xfe4[0] + 50.0f)) * 3.0f;
-    f = BrVec3Dot((BrVec3 *)car, &car->velfd8);
+    f = BrVec3Dot((BrVec3 *)car->mtx0[0], &car->velfd8);
     if (f < 0) {
       slip = -f;
     } else {
@@ -188,7 +179,7 @@ BrCar *car;
         hold = 1;
         car->skidEmit[k] = 0;
       }
-      if (w[k]->contact != 0) {
+      if (w[k]->ground != 0) {
         car->skidLife[k] = 3.0f;
         car->skidSurf[k] = w[k]->surface;
       } else if (car->skidLife[k] != 0.0f) {
@@ -295,7 +286,7 @@ extern char D_802A2978[];       /* the skid-mark texture */
 void BrSkidDraw(void)
 {
   int i;
-  char *car;
+  BrCar *car;
   int g;
   int v;
   BrSkidPt *pt;
@@ -320,13 +311,13 @@ void BrSkidDraw(void)
       gSPTexture(_g, 0xffff, 0xffff, 0, 0, 1);
     }
     for (i = 0; i < D_8028B7F0; i++) {
-      if ((car = (char *)D_803239A0[i].car) == 0) {
+      if ((car = D_803239A0[i].car) == 0) {
         continue;
       }
-      gSPMatrix(D_8028A858++, (Mtx *)(car + 0x1D88), 6);
+      gSPMatrix(D_8028A858++, &car->mtx, 6);
       for (g = 0; g < 4; g++) {
-        pt = (BrSkidPt *)(car + 0x19E8 + g * 0xD8);
-        gSPVertex(D_8028A858++, car + 0x1110 + g * 0x240, 0x20, 0);
+        pt = &car->skidPt[g][1];
+        gSPVertex(D_8028A858++, &car->skidVtx[g][4], 0x20, 0);
         for (v = 0; v < 28; v += 4) {
           if (pt[0].half[0] != 0 || pt[0].half[1] != 0 || pt[0].half[2] != 0
               || pt[1].half[0] != 0 || pt[1].half[1] != 0 || pt[1].half[2] != 0) {
@@ -373,8 +364,8 @@ void BrSkidAge(void)
   int j;
   int k;
   int kind;
-  BrSkidVtx *v0;
-  BrSkidVtx *v1;
+  Vtx *v0;
+  Vtx *v1;
   BrCar *car;
   short *h;
   int a;
@@ -397,9 +388,9 @@ void BrSkidAge(void)
     car->pos1d78.x -= dx * 0.007874016f;
     car->pos1d78.y -= dy * 0.007874016f;
     car->pos1d78.z -= dz * 0.007874016f;
-    guTranslate(car->mtx, car->pos1d78.x, car->pos1d78.y, car->pos1d78.z);
+    guTranslate(&car->mtx, car->pos1d78.x, car->pos1d78.y, car->pos1d78.z);
     guScale(&m, 0.007874016f, 0.007874016f, 0.007874016f);
-    guMtxCatL(&m, car->mtx, car->mtx);
+    guMtxCatL(&m, &car->mtx, &car->mtx);
     for (k = 0; k < 4; k++) {
       if (car->skidEmit[k] != 0) {
         v0 = &car->skidVtx[k][0];
@@ -564,25 +555,25 @@ BrCar *car;
   int unused[3];
   int i;
   float rate;
-  BrSprayWheel *w[4];
-  BrSprayWheel *wh;
+  BrBody *w[4];
+  BrBody *wh;
   int n;
   BrParticle *p;
   float keep;
   float speed;
 
-  if (car->sndImpact != 0 && (speed = car->xfe4[0]) > 40.0f) {
+  if (car->body.slide != 0 && (speed = car->xfe4[0]) > 40.0f) {
     rate = D_8028AAD8 * 0.5f + speed * 0.00066006603f;
     for (i = 0; i < 4; i++) {
-      car->sprayTime[i] += rate * ((float)(unsigned int)car->sndImpact * 0.03f);
+      car->sprayTime[i] += rate * ((float)(unsigned int)car->body.slide * 0.03f);
       if (car->sprayTime[i] > 0.75f) {
         car->sprayTime[i] = 0.0f;
-        w[0] = (BrSprayWheel *)((char *)car + 0x968);
-        w[1] = (BrSprayWheel *)((char *)car + 0x558);
-        w[2] = (BrSprayWheel *)((char *)car + 0x350);
-        w[3] = (BrSprayWheel *)((char *)car + 0x760);
+        w[0] = &car->wheelBody[3];
+        w[1] = &car->wheelBody[1];
+        w[2] = &car->wheelBody[0];
+        w[3] = &car->wheelBody[2];
         wh = w[i];
-        if (wh->contact == 0 || (wh->surface != 1 && wh->surface != 2 && wh->surface != (n = 3))
+        if (wh->ground == 0 || (wh->surface != 1 && wh->surface != 2 && wh->surface != (n = 3))
             || (n = D_8028C830) == 0) {
           continue;
         }

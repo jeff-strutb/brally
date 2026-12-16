@@ -3,27 +3,15 @@
  */
 #include "tgr/common.h"
 #include "tgr/gbi.h"
+#include "tgr/car.h"
 
 /* -- declarations -- */
 void BrFatal(char *msg);
-typedef struct BrTex {          /* a texture's load record (0x24 bytes): cartridge data, big-endian */
-  be32_t data;                  /* 0x00 */
-  be32_t tlut;                  /* 0x04  palette of a 4-bit texture */
-  char pad08[4];
-  be16_t w;                     /* 0x0C */
-  be16_t h;                     /* 0x0E */
-  be16_t ult;                   /* 0x10 */
-  be16_t uls;                   /* 0x12 */
-  be16_t lrt;                   /* 0x14 */
-  be16_t lrs;                   /* 0x16 */
-  char pad18[8];
-  be32_t bits;                  /* 0x20  mirrorS:1 mirrorT:1 clampS:1 clampT:1 type:4 rest:24, from the top */
-} BrTex;
-#define TEX_MIRRORS(t) ((BE32((t)->bits) >> 31) & 1)
-#define TEX_MIRRORT(t) ((BE32((t)->bits) >> 30) & 1)
-#define TEX_CLAMPS(t)  ((BE32((t)->bits) >> 29) & 1)
-#define TEX_CLAMPT(t)  ((BE32((t)->bits) >> 28) & 1)
-#define TEX_TYPE(t)    ((BE32((t)->bits) >> 24) & 0xF)   /* 1: 4-bit colour index, 4: 8-bit intensity, else 16-bit RGBA */
+#define TEX_MIRRORS(t) (((t)->bits >> 31) & 1)
+#define TEX_MIRRORT(t) (((t)->bits >> 30) & 1)
+#define TEX_CLAMPS(t)  (((t)->bits >> 29) & 1)
+#define TEX_CLAMPT(t)  (((t)->bits >> 28) & 1)
+#define TEX_TYPE(t)    BR_PART_TYPE(t)   /* 1: 4-bit colour index, 4: 8-bit intensity, else 16-bit RGBA */
 extern Gfx *D_8028A858;
 void BrTexSizeBits(unsigned int v, int *mask, int *bits);
 /* -- end declarations -- */
@@ -153,10 +141,10 @@ void BrTexSizeBits(unsigned int v, int *mask, int *bits)
  * use reloads it.  `pal' is set only for the palette texture: it is the
  * palette number, which a texture with a palette of its own does not read. */
 /* @implements 0x80217734 tgr BrTexLoad */
-void BrTexLoad(int n, BrTex *tbl)
+void BrTexLoad(int n, const BrCarModelPart *tbl)
 {
   static int tile = 0;          /* 0x8028AB18: the slot (never set; zero) */
-  BrTex *tx;
+  const BrCarModelPart *tx;
   int maskS;
   int maskT;
   int bitsS;
@@ -171,9 +159,9 @@ void BrTexLoad(int n, BrTex *tbl)
   void *palette = NULL;
 
   tx = &tbl[n];
-  w = BE16(tx->w);
+  w = tx->w;
   BrTexSizeBits(w, &maskS, &bitsS);
-  h = BE16(tx->h);
+  h = tx->h;
   BrTexSizeBits(h, &maskT, &bitsT);
   cms = TEX_CLAMPS(tx) ? GX_TX_CLAMP : GX_TX_WRAP;
   if (TEX_MIRRORS(tx)) {
@@ -185,7 +173,7 @@ void BrTexLoad(int n, BrTex *tbl)
   }
   if (TEX_TYPE(tx) == 1) {
     pal = 15;
-    palette = TGR_PTR(void *, BE32(tx->tlut));
+    palette = tx->pal;
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0x8000);
     fmt = 2;
     siz = 0;
@@ -200,9 +188,9 @@ void BrTexLoad(int n, BrTex *tbl)
     fmt = 0;
     siz = 2;
   }
-  gxBindTexture(D_8028A858++, tile, TGR_PTR(void *, BE32(tx->data)), fmt, siz, ((w * (4 << siz) + 63) >> 6) * 8, 1,
+  gxBindTexture(D_8028A858++, tile, tx->tex, fmt, siz, ((w * (4 << siz) + 63) >> 6) * 8, 1,
                 palette, pal, cms, cmt, bitsS, bitsT, 0, 0,
-                BES16(tx->uls) * 4 + 2, BES16(tx->ult) * 4 + 2,
-                ((BES16(tx->lrs) - BES16(tx->uls)) & 0x3FF) + 1, ((BES16(tx->lrt) - BES16(tx->ult)) & 0x3FF) + 1);
+                tx->uls * 4 + 2, tx->ult * 4 + 2,
+                ((tx->lrs - tx->uls) & 0x3FF) + 1, ((tx->lrt - tx->ult) & 0x3FF) + 1);
   gSPTexture(D_8028A858++, maskS, maskT, 0, tile, 1);
 }

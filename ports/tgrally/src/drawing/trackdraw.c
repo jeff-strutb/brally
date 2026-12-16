@@ -319,9 +319,9 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
       if (s1 < 0.5f) {
         s1 = 0.5f;
       }
-      model = (BrCarModel *)D_8031B760[i].model;
-      s0 = D_802AA004 / BEF(model->wheel[0][0]) / s0;
-      s1 = D_802AA008 / BEF(model->wheel[0][1]) / s1;
+      model = D_8031B760[i].model;
+      s0 = D_802AA004 / model->mount[0][0] / s0;
+      s1 = D_802AA008 / model->mount[0][1] / s1;
       BrVec3Normalise(&D_8035D1C0);
       a = D_8035D1C0.x * s0;
       b = -D_8035D1C0.y * s0;
@@ -364,7 +364,7 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
       if (D_8028AA60 == 0) {
         save = *gp;
         *gp = p;
-        BrScissorSet(((short *)D_8031B760[i].pad2050)[0], ((short *)D_8031B760[i].pad2050)[3], ((short *)D_8031B760[i].pad2050)[2] - ((short *)D_8031B760[i].pad2050)[0], ((short *)D_8031B760[i].pad2050)[1] - ((short *)D_8031B760[i].pad2050)[3]);
+        BrScissorSet(D_8031B760[i].rect[0], D_8031B760[i].rect[3], D_8031B760[i].rect[2] - D_8031B760[i].rect[0], D_8031B760[i].rect[1] - D_8031B760[i].rect[3]);
         dl = D_8028A858;
         D_8028A858 = save;
       }
@@ -685,30 +685,30 @@ full:
       v.x = car->mtx0[3][0];
       v.y = car->mtx0[3][1];
       v.z = car->mtx0[3][2] - car->x2048;
-      BrProjectExtent(&v, 8, (short *)car->pad2050, (short *)car->pad2050 + 2);
-      if (((short *)car->pad2050)[0] < D_8031B2C8[D_8028AAEC].x) {
-        ((short *)car->pad2050)[0] = D_8031B2C8[D_8028AAEC].x;
+      BrProjectExtent(&v, 8, car->rect, car->rect + 2);
+      if (car->rect[0] < D_8031B2C8[D_8028AAEC].x) {
+        car->rect[0] = D_8031B2C8[D_8028AAEC].x;
       }
-      if (((short *)car->pad2050)[2] < D_8031B2C8[D_8028AAEC].x) {
-        ((short *)car->pad2050)[2] = D_8031B2C8[D_8028AAEC].x;
+      if (car->rect[2] < D_8031B2C8[D_8028AAEC].x) {
+        car->rect[2] = D_8031B2C8[D_8028AAEC].x;
       }
-      if (((short *)car->pad2050)[1] < D_8031B2C8[D_8028AAEC].y) {
-        ((short *)car->pad2050)[1] = D_8031B2C8[D_8028AAEC].y;
+      if (car->rect[1] < D_8031B2C8[D_8028AAEC].y) {
+        car->rect[1] = D_8031B2C8[D_8028AAEC].y;
       }
-      if (((short *)car->pad2050)[3] < D_8031B2C8[D_8028AAEC].y) {
-        ((short *)car->pad2050)[3] = D_8031B2C8[D_8028AAEC].y;
+      if (car->rect[3] < D_8031B2C8[D_8028AAEC].y) {
+        car->rect[3] = D_8031B2C8[D_8028AAEC].y;
       }
-      if (D_8031B2C8[D_8028AAEC].w + D_8031B2C8[D_8028AAEC].x < ((short *)car->pad2050)[0]) {
-        ((short *)car->pad2050)[0] = D_8031B2C8[D_8028AAEC].w + D_8031B2C8[D_8028AAEC].x;
+      if (D_8031B2C8[D_8028AAEC].w + D_8031B2C8[D_8028AAEC].x < car->rect[0]) {
+        car->rect[0] = D_8031B2C8[D_8028AAEC].w + D_8031B2C8[D_8028AAEC].x;
       }
-      if (D_8031B2C8[D_8028AAEC].w + D_8031B2C8[D_8028AAEC].x < ((short *)car->pad2050)[2]) {
-        ((short *)car->pad2050)[2] = D_8031B2C8[D_8028AAEC].w + D_8031B2C8[D_8028AAEC].x;
+      if (D_8031B2C8[D_8028AAEC].w + D_8031B2C8[D_8028AAEC].x < car->rect[2]) {
+        car->rect[2] = D_8031B2C8[D_8028AAEC].w + D_8031B2C8[D_8028AAEC].x;
       }
-      if (D_8031B2C8[D_8028AAEC].h + D_8031B2C8[D_8028AAEC].y < ((short *)car->pad2050)[1]) {
-        ((short *)car->pad2050)[1] = D_8031B2C8[D_8028AAEC].h + D_8031B2C8[D_8028AAEC].y;
+      if (D_8031B2C8[D_8028AAEC].h + D_8031B2C8[D_8028AAEC].y < car->rect[1]) {
+        car->rect[1] = D_8031B2C8[D_8028AAEC].h + D_8031B2C8[D_8028AAEC].y;
       }
-      if (D_8031B2C8[D_8028AAEC].h + D_8031B2C8[D_8028AAEC].y < ((short *)car->pad2050)[3]) {
-        ((short *)car->pad2050)[3] = D_8031B2C8[D_8028AAEC].h + D_8031B2C8[D_8028AAEC].y;
+      if (D_8031B2C8[D_8028AAEC].h + D_8031B2C8[D_8028AAEC].y < car->rect[3]) {
+        car->rect[3] = D_8031B2C8[D_8028AAEC].h + D_8031B2C8[D_8028AAEC].y;
       }
     }
   }

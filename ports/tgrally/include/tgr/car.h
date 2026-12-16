@@ -116,8 +116,8 @@ typedef struct BrSkidPt {
  * the file's data (display lists, vertices, textures, palettes), which is as
  * the cartridge has it for the drawer (gbi.h).  See BrCarModelBuild. */
 typedef struct BrCarModelPart {     /* a texture's load record (0x24 bytes in the file) */
-    unsigned char *data;        /* 0x00  the texels, as the RSP reads them */
-    unsigned char *tlut;        /* 0x04  the palette (RGBA5551, as the RSP reads it) of a 4-bit texture */
+    unsigned char *tex;         /* 0x00  the texels, as the RSP reads them */
+    unsigned short *pal;        /* 0x04  the palette (RGBA5551, as the RSP reads it) of a 4-bit texture */
     unsigned short w;           /* 0x0C */
     unsigned short h;           /* 0x0E */
     short ult;                  /* 0x10 */
@@ -131,15 +131,22 @@ typedef struct BrCarModelPart {     /* a texture's load record (0x24 bytes in th
 
 #define BR_CARPART_MAX 256
 typedef struct BrCarModel {
+    int polys;                  /* the polygons it draws (the frame's count takes it) */
     int nParts;
     BrCarModelPart *parts;      /* its texture records */
     const GfxData *dl[3][10];   /* display lists by level of detail */
     float cam[3];               /* 0xB0  the chase camera's offsets along the car's x, x again and z axes */
     const GfxData *dl2[3][3];   /* wheel display lists (0 when the model has none) */
     float mount[4][3];          /* wheel mounts in the body's frame: [1] the rear wheels' x, y; [2] the front's */
-    unsigned char decalPart[12];/* six paint slots, two parts each; [2] carries the body paint */
+    union {
+        unsigned char decalPart[12];    /* six paint slots, two parts each */
+        struct {
+            unsigned char decal[10];    /* the part that holds each of the ten decals */
+            unsigned char paint[2];     /* the two parts that share the body paint's palette */
+        };
+    };
     const void *x90, *x94;
-    const void *x11c[12];
+    unsigned char *mask[12];  /* each decal slot's mask: the pixels it keeps (NULL for all) */
 } BrCarModel;
 
 /* a car slot's model: the header and the file it was built from */
@@ -150,6 +157,9 @@ typedef struct BrCarModelSlot {
     unsigned char raw[BR_CARMODEL_FILE];    /* the unpacked file (also the replay's scratch space) */
 } BrCarModelSlot;
 extern BrCarModelSlot BrCarModels[4];
+
+void BrTexLoad(int n, const BrCarModelPart *tbl);   /* bind one of a model's textures */
+int BrDecalPakTransfer(BrCarModel *m, unsigned char port, char op, char fromMenu, unsigned char *done);
 
 typedef struct BrCar {
     float mtx0[4][4];           /* 0x000  body matrix */

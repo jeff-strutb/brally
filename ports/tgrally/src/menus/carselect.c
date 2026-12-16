@@ -251,8 +251,6 @@ void BrTimeFormat(char *psz, float t)
 #include "tgr/pad.h"
 #include "tgr/menu.h"
 #include "tgr/season.h"
-typedef struct { char raw[0xdf88]; } BrCarModelBuf;
-extern BrCarModelBuf D_803C8000[];  /* each car's model buffer */
 extern BrStream D_8031B370[4];  /* the two players' model streams, two apiece */
 extern int D_802720C4;          /* tyres, suspension, decals, and their counts */
 extern int D_802720FC;
@@ -333,8 +331,6 @@ void BrFrontPromptSelect(void);
 void BrFrontPromptContinue(void);
 void BrFadeBarsDraw(void);
 void BrPerfMeterDraw(void);
-int BrDecalPakTransfer(BrCarModelBuf *m, unsigned char port, char op, char fromMenu,
-                       unsigned char *done);
 void BrPakMessage(int status, char op, char fromMenu);
 void BrCarColourFromModel(BrCar *car, void *m);
 void BrFrameEnd(void);
@@ -627,18 +623,18 @@ void BrCarSelect(void)
     if (D_80316248[p] != 0) {
       D_80316248[p] = 0;
       if (D_803162B0[p] == 0) {
-        BrCarColourFromModel(CAR(p), &D_803C8000[D_80316258[p]]);
+        BrCarColourFromModel(CAR(p), &BrCarModels[D_80316258[p]].hdr);
         if (D_8026FF08 == 2) {
           CAR(p)->colour[0] = D_8028B904[p][0];
           CAR(p)->colour[1] = D_8028B904[p][1];
           CAR(p)->colour[2] = D_8028B904[p][2];
         }
-        BrEntPaintTexture((BrCarModel *)&D_803C8000[D_80316258[p]], CAR(p)->colour[0] >> 3, CAR(p)->colour[1] >> 3,
+        BrEntPaintTexture(&BrCarModels[D_80316258[p]].hdr, CAR(p)->colour[0] >> 3, CAR(p)->colour[1] >> 3,
                           CAR(p)->colour[2] >> 3);
       } else if (D_803162B0[p] == 5) {
-        BrCarColourFromModel(CAR(p), &D_803C8000[D_80316258[p]]);
+        BrCarColourFromModel(CAR(p), &BrCarModels[D_80316258[p]].hdr);
       }
-      BrEntPaintTexture((BrCarModel *)&D_803C8000[D_80316258[p]], CAR(p)->colour[0] >> 3, CAR(p)->colour[1] >> 3,
+      BrEntPaintTexture(&BrCarModels[D_80316258[p]].hdr, CAR(p)->colour[0] >> 3, CAR(p)->colour[1] >> 3,
                         CAR(p)->colour[2] >> 3);
     }
   }
@@ -1089,7 +1085,7 @@ void BrCarSelect(void)
   if (D_803162B8 != 0) {
     if (D_803162C0 == 0) {
       if (D_803162C4 == 0) {
-        D_803162C0 = BrDecalPakTransfer(&D_803C8000[D_803162BC], D_803162BC, 9, 1, &D_803162C4);
+        D_803162C0 = BrDecalPakTransfer(&BrCarModels[D_803162BC].hdr, D_803162BC, 9, 1, &D_803162C4);
       }
     } else if (D_803162C0 == 999) {
       D_803162C4 = 1;
@@ -1109,7 +1105,7 @@ void BrCarSelect(void)
         D_80316280[D_803162BC] = D_80316278[D_803162BC];
         D_80316278[D_803162BC] = (D_80316278[D_803162BC] + 1) % D_802721EC;
         D_80316260[D_803162BC] = 1.0f;
-        BrCarColourFromModel(CAR(D_803162BC), &D_803C8000[D_803162BC]);
+        BrCarColourFromModel(CAR(D_803162BC), &BrCarModels[D_803162BC].hdr);
       }
     }
   }
@@ -1313,7 +1309,7 @@ void BrCarSelect(void)
                 }
               }
             }
-            BrEntPaintTexture(&D_803C8000[D_80316258[p]], CAR(p)->colour[0] >> 3, CAR(p)->colour[1] >> 3,
+            BrEntPaintTexture(&BrCarModels[D_80316258[p]].hdr, CAR(p)->colour[0] >> 3, CAR(p)->colour[1] >> 3,
                               CAR(p)->colour[2] >> 3);
           }
 #if TGR_REGION_JPN
