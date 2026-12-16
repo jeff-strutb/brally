@@ -1,66 +1,18 @@
 /* br_ffb.c -- what the wheel pushes back with.
  *
  * RESPONSIBILITY: reading what the player is doing -- and the other half of
- * that conversation, the force-feedback effect the wheel is asked to play.
- * The three setters here only REMEMBER a choice; the commit that sends it is
- * still in src/brally/core/slice3_45.c (it needs that file's DirectInput vtable cast
- * helpers).  The re-probe below is the wheel-detection pass.
- *
- * Moved here out of the address batches src/brally/core/slice3_45.c and
- * src/brally/core/slice6_77.c.
+ * that conversation, the shake the pad is asked to give.  The setter here
+ * only REMEMBERS a choice; the commit that sends it is BrFfbCommitDuration
+ * (br_dicmd.c).  The re-probe below is the wheel-detection pass.
  */
 #include "slice3_42.h"   /* br_globals: its objects */
 #include "slice2_25.h"   /* g_brB4E1D0/D4/E0, g_aBrB4DF30 and its stride  */
-#include "slice3_45.h"   /* BrFfbInit (0x100791D0), g_brFfb; pulls in
-                          * slice1_10.h for BrFfbShutdown (0x10079550)     */
-
-/* 0x10078E10 */
-/* WHAT IT DOES: chooses which way the next shake of a force-feedback wheel
- * will push. It is remembered rather than sent, taking effect the next time
- * the effect is committed, and it does nothing at all unless force feedback
- * is switched on and a suitable wheel is attached. */
-/* @implements 0x10078E10 d3d BrFfbSetDirection */
-void BrFfbSetDirection(int32_t dir)
-{
-    if ((*(int32_t *)&g_BrCtrlCfg.active) != 1 && (*(int32_t *)&g_BrCtrlCfg.active) != 2) {
-        return;
-    }
-    if ((*(int32_t *)&DAT_10b71540) == 0) {
-        return;
-    }
-    if ((*(int32_t *)&DAT_118eeed4) == 0) {
-        return;
-    }
-    if ((*(int *)&DAT_105ccb68[8]) != 0) {
-        return;
-    }
-    g_br0BD430[0] = dir;
-}
-
-/* 0x10078E50 */
-/* WHAT IT DOES: asks for the next shake of the wheel to be the long one --
- * a quarter of a second. Like the direction it is only remembered, and only
- * when force feedback is actually available. */
-/* @implements 0x10078E50 d3d BrFfbSetDurationLong */
-void BrFfbSetDurationLong(void)
-{
-    if ((*(int32_t *)&g_BrCtrlCfg.active) != 1 && (*(int32_t *)&g_BrCtrlCfg.active) != 2) {
-        return;
-    }
-    if ((*(int32_t *)&DAT_10b71540) == 0) {
-        return;
-    }
-    if ((*(int32_t *)&DAT_118eeed4) == 0) {
-        return;
-    }
-    if ((*(int *)&DAT_105ccb68[8]) != 0) {
-        return;
-    }
-    g_br0BD438 = 0x3D090;   /* 250000 us */
-}
+#include "slice1_10.h"   /* g_brFfb, BrFfbShutdown (0x10079550) */
 
 /* 0x10078E90 */
-/* WHAT IT DOES: the same, for the short shake -- an eighth of a second. */
+/* WHAT IT DOES: asks for the next shake of the wheel to be the short one --
+ * an eighth of a second.  It is only remembered, and only when force
+ * feedback is actually available. */
 /* @implements 0x10078E90 d3d BrFfbSetDurationShort */
 void BrFfbSetDurationShort(void)
 {

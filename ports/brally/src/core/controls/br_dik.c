@@ -1,6 +1,6 @@
 /* br_dik.c -- the per-frame keyboard poll and its edge detection.
  *
- * RESPONSIBILITY: reading what the player is doing -- pulling the DirectInput
+ * RESPONSIBILITY: reading what the player is doing -- pulling the host's
  * keyboard state in, turning it into "pressed just now" answers, and the
  * device-slot housekeeping around it.
  *
@@ -12,7 +12,7 @@
 #include "slice3_42.h"   /* br_globals: its objects */
 #include "slice3_39.h"
 #include "slice1_07.h"   /* BrDevSlot -- see the note in slice3_39.h */
-#include "slice6_72.h"   /* BrDInputDev / BR72_DIERR_NOTACQUIRED / Br72Env */
+#include "slice6_72.h"   /* Br72Env */
 
 /* WHAT IT DOES: reports which key was newly pressed this frame, taking the
  * first one it finds, or -1 if none were. This is how a "press any key"
@@ -52,46 +52,17 @@ void BrFn1003E070(void)
     BrInputLatchUpdate();
 }
 
-/* ==========================================================================
- * 0x100771B0
- * ========================================================================== */
-/* WHAT IT DOES: reads which keys are down right now. If the game has lost the
- * keyboard to another program in the meantime it quietly grabs it back and
- * reads again. When there is no keyboard device at all it reports what looks
- * like success and leaves the caller's buffer holding whatever was in it
- * before, so keys can appear stuck. */
-/* Orig is `mov eax,[0x118eeee8]` three times, not an env-struct field. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-
-/* WHAT IT DOES: read the whole keyboard state array in one go. Reports failure without touching the caller's buffer when there is no
- * device. */
+/* WHAT IT DOES: read the whole keyboard state array in one go.  Reports
+ * "no device" (1), leaving the caller's buffer alone, while nothing is using
+ * the keyboard. */
 /* @implements 0x10070490 glide BrDikGetDeviceState */
 int32_t BrDikGetDeviceState(uint8_t *pState)
 {
-    BrDInputDev *pDev;
-    int32_t      hr;
-    uint8_t     *p;
-
-    /* Load device first, then pState into esi so the NULL path still
-     * `push esi` / `pop esi` (orig does not shrink-wrap the save). */
-    pDev = g_pBrDik18ABDD0;
-    p = pState;
-    if (pDev == NULL) {
-        hr = 1;
-    } else {
-        hr = br_in_state(pDev, 0x100u, p);
-        if (hr < 0) {
-            if (hr == BR72_DIERR_NOTACQUIRED) {
-                pDev = g_pBrDik18ABDD0;
-                hr = br_in_acquire(pDev);
-                if (hr >= 0) {
-                    pDev = g_pBrDik18ABDD0;
-                    hr = br_in_state(pDev, 0x100u, p);
-                }
-            }
-        }
+    if (g_brFfb.keyUsers <= 0) {
+        return 1;
     }
-    return hr;
+    br_in_keys(pState);
+    return 0;
 }
 
 /* WHAT IT DOES: translates a typed key into the character it should produce,
@@ -122,7 +93,7 @@ uint8_t BrCharMapLookup(int32_t code)
 }
 #undef g_BrCharMap
 
-/* Storage in the same 0x118ABxxx input-globals block as the DirectInput
+/* Storage in the same 0x118ABxxx input-globals block as the
  * keyboard device pointer, reset by the routine below. */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */   /* 0x118ABD38 */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */       /* 0x118ABAD4 */
@@ -145,56 +116,10 @@ void BrSub100770C0(void)
         g_18ABD38[i] = 0;
 }
 
-/* WHAT IT DOES: if this slot still holds a device, and the current screen is
- * actually up, it asks that device to do one of two things. Which one is
- * picked by a global flag. The extra argument it is handed is never looked
- * at. */
-/* Original is 2-arg thiscall: `this` in ecx, one unread stack dword, `ret 4`.
- * BR_THISCALL1 (= __fastcall) would put that dword in edx; a struct is never
- * register-eligible, so it is forced back onto the stack.
- */
-typedef struct { uint32_t v; } BrSub10060750Arg;
-typedef struct {
-    uint32_t _00, _04, _08, f0C;
-} BrSub10060750Phase;
-/* 64-bit core: declared once, in br_globals.h or its struct's header */   /* 0x10AA2904 */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */        /* 0x10AA33E0 */
-
-/* WHAT IT DOES: take hold of the mouse, or let it go, as the game's screen
- * is live and a flag says (the game losing or regaining the focus). */
-/* @implements 0x10060750 d3d BrSub10060750 */
-void BR_THISCALL1 BrSub10060750(BrDevSlot *pSlot)
-{
-    void               *pIface = pSlot->pIface;     /* the mouse (br_in.h) */
-    uint32_t            live;
-    uint32_t            flag;
-
-
-    if (pIface != NULL) {
-        live = (*(BrSub10060750Phase * *)&g_brPAA29B8)->f0C;
-        if (live != 0) {
-            flag = g_BrAA33E0;
-            if (flag != 0) {
-                br_in_unacquire(pIface);
-            } else {
-                br_in_acquire(pIface);
-            }
-        }
-    }
-}
-
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* FUN_100724c0: prototype in br_funcs.h */
-/* BrDiAcquire: prototype in br_funcs.h */
-
 /* WHAT IT DOES: the joystick "press anything" scan for the control-binding
  * UI. Creates the joystick device on first use (marking the binding table
- * as the joystick page at 0x10B4E080 and calling the DirectInput init);
- * then polls it, reads a full DIJOYSTATE2, re-acquires on DIERR_NOTACQUIRED,
- * and reports the first pressed control: button i as *pOut=0x100 returning
+ * as the joystick page at 0x10B4E080 and bringing the pad up);
+ * then reads the pad's full state block, and reports the first pressed control: button i as *pOut=0x100 returning
  * i, or an axis pushed past +/-50 as *pOut=0x8000+0x100*dir returning 0.
  * Returns -1 when nothing is pressed, 1 when no device exists. */
 /* @implements 0x100704E0 glide BrJoyScanAny */
@@ -205,19 +130,15 @@ int BrJoyScanAny(int *param_1)
   int iVar1;
   unsigned char auStack_110 [272];
 
-  if ((*(int * *)&g_brFfb) == (int *)0x0) {
+  if (g_brFfb.joystick == 0) {
     (*(int *)&g_BrCtrlCfg.active) = 2;
     (*(int * *)&g_BrPadModeBytes) = &(*(int *)&g_BrCtrlCfg.profile[2].e[0][0]);
     BrFfbInit();
-    if ((*(int * *)&g_brFfb) == (int *)0x0) {
+    if (g_brFfb.joystick == 0) {
       return 1;
     }
   }
-  br_in_poll(*(void * *)&g_brFfb);
-  iVar1 = br_in_state(*(void * *)&g_brFfb, 0x110, auStack_110);
-  if ((iVar1 != 0) && (iVar1 == -0x7ff8ffe2)) {
-    BrDiAcquire();
-  }
+  br_in_pad(auStack_110, 0x110);
   /* A `for` here, not do-while: VC5 converts the known-true `for` into the
    * original's unrotated do-while with `test [esp+eax+0x30],cl` (the 0x80
    * shared between mask and bound in ecx); a source-spelled do-while gets

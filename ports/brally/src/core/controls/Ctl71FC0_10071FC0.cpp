@@ -1,28 +1,26 @@
 #include "slice1_10.h"   /* br_globals: its objects */
 #include "slice3_39.h"   /* br_globals: its objects */
-/* WHAT IT DOES: bring DirectInput up on the first caller only, showing a
- * message box and failing if it is unavailable. Later callers just raise the
- * use count. */
+/* WHAT IT DOES: bring the input record up on the first caller only. Later
+ * callers just raise the use count. */
 /* @implements 0x10071FC0 glide Ctl71FC0
  * @cpp_kind method
  * @cpp_symbol ?Activate@Ctl71FC0@@QAEHXZ
  *
- * Refcount-gated DirectInput installer. new T of 0x54 (ctor DECLARED, no
- * dtor). DirectInputCreateA is NOT dllimport (orig E8 to a JMP thunk);
- * MessageBoxA IS dllimport (orig FF 15). No NULL-return after new.
+ * Refcount-gated input installer. new T of 0x54 (ctor DECLARED, no
+ * dtor). No NULL-return after new.
  */
 #define _CRTIMP __declspec(dllimport)
 
 class DiDev {
 public:
     char  _[0x50];
-    void *pDev;          /* +0x50  the DirectInput device (Input59350, BrInDiRoot) */
+    int   mouse;         /* +0x50  the mouse is there (Input59350, BrInDiRoot) */
     DiDev();
     void Init(void *);
 };
 
-/* 0x54 bytes in the original: 0x50 of state and the device pointer */
-typedef char chk_sz[sizeof(DiDev) == 0x50 + sizeof(void *) ? 1 : -1];
+/* 0x54 bytes in the original: 0x50 of state and the mouse */
+typedef char chk_sz[sizeof(DiDev) == 0x54 ? 1 : -1];
 
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
@@ -31,7 +29,6 @@ typedef char chk_sz[sizeof(DiDev) == 0x50 + sizeof(void *) ? 1 : -1];
 /* 64-bit core: g_obj is defined once, in br_globals.c */
 
 /* GetStr: prototype in br_funcs.h */
-/* DirectInputCreateA: prototype in br_funcs.h */
 /* 64-bit core: MessageBoxA is declared by the platform headers */
 
 class Ctl71FC0 {
@@ -45,7 +42,6 @@ int Ctl71FC0::Activate()
 
     if (++g_BrDInputUsers != 1)
         return 1;
-    *(void **)&g_pBr18ABD70 = br_in_open();     /* the original's DirectInputCreateA */
     p = ((DiDev *)br_new_obj(sizeof(DiDev), (void *(*)(void *))FUN_100592f0));
     (*(DiDev * *)&g_pBrAA2E80) = p;
     p->Init((*(void * *)&g_brOwner5BC72C));

@@ -111,6 +111,8 @@ int host_pad_read(host_pad *p)
     p->pov = -1;
     return 0;
 }
+int host_pad_can_rumble(int i) { (void)i; return 0; }
+int host_pad_rumble(int i, int on) { (void)i; (void)on; return 0; }
 host_stream *host_stream_open(const char *path, int rate)
 {
     (void)path;

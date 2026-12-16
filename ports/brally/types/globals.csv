@@ -185,13 +185,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 ,g_br18AB120,int64_t,8,extern,0,ports/brally/include/slice4_50.h,388,4
 ,g_br18AB128,int32_t,4,extern,0,ports/brally/include/slice4_50.h,391,4
 ,g_br18AB130,int32_t,4,extern,0,ports/brally/include/slice4_50.h,394,4
-0x118EEE90,g_br18ABD78,int32_t,4,extern,0,ports/brally/src/core/controls/br_dicmd.c,582,1
-0x118EEE90,g_br18ABD78,int32_t,4,extern,0,ports/brally/include/slice3_45.h,582,1
-0x118EEE90,g_br18ABD78,int32_t,4,extern,0,ports/brally/src/core/controls/br_ffbdev.c,582,1
-0x118EEE90,g_br18ABD78,int32_t,4,extern,0,ports/brally/src/core/drawing/br_entcolour.c,582,1
-0x118EEE90,g_br18ABD78,int32_t,4,extern,0,ports/brally/src/core/driving/br_entheading.c,582,1
-0x118EEE90,g_br18ABD78,int32_t,4,extern,0,ports/brally/src/core/driving/br_entstate.c,582,1
-0x118EEE90,g_br18ABD78,int32_t,4,extern,0,ports/brally/src/core/scene/br_entpos.c,582,1
 ,g_br18ABDD8,int32_t,4,extern,0,ports/brally/src/core/controls/br_dicmd.c,562,1
 ,g_br18ABDD8,int32_t,4,extern,0,ports/brally/include/slice3_45.h,562,1
 ,g_br18ABDD8,int32_t,4,extern,0,ports/brally/src/core/controls/br_ffbdev.c,562,1
@@ -199,13 +192,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 ,g_br18ABDD8,int32_t,4,extern,0,ports/brally/src/core/driving/br_entheading.c,562,1
 ,g_br18ABDD8,int32_t,4,extern,0,ports/brally/src/core/driving/br_entstate.c,562,1
 ,g_br18ABDD8,int32_t,4,extern,0,ports/brally/src/core/scene/br_entpos.c,562,1
-0x118EEF10,g_br18ABDF8,int32_t,4,extern,0,ports/brally/src/core/controls/br_dicmd.c,580,1
-0x118EEF10,g_br18ABDF8,int32_t,4,extern,0,ports/brally/include/slice3_45.h,580,1
-0x118EEF10,g_br18ABDF8,int32_t,4,extern,0,ports/brally/src/core/controls/br_ffbdev.c,580,1
-0x118EEF10,g_br18ABDF8,int32_t,4,extern,0,ports/brally/src/core/drawing/br_entcolour.c,580,1
-0x118EEF10,g_br18ABDF8,int32_t,4,extern,0,ports/brally/src/core/driving/br_entheading.c,580,1
-0x118EEF10,g_br18ABDF8,int32_t,4,extern,0,ports/brally/src/core/driving/br_entstate.c,580,1
-0x118EEF10,g_br18ABDF8,int32_t,4,extern,0,ports/brally/src/core/scene/br_entpos.c,580,1
 ,g_br73,BrUi73Ctx,320,extern,0,ports/brally/include/slice6_73.h,457,13
 ,g_brAppStartHostDefault,const BrAppStartHost,40,static,1,ports/brally/src/core/startup/br_appstart.c,93,1
 ,g_brB3820,const uint8_t[256],256,extern,0,ports/brally/include/slice5_62.h,160,1
@@ -416,13 +402,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x10AC61E0,g_obj,DiDev *,4,,1,ports/brally/src/core/controls/Ctl71FC0_10071FC0.cpp,27,1
 0x10AC4098,g_obj_10AC4098,Obj *,4,,1,ports/brally/src/core/menus/Fn3DD20_1003DD20.cpp,58,1
 ,g_pBase,BrPhaseCtx *,4,static,1,ports/brally/src/core/menus/br_phasenav.c,90,1
-0x118EEE88,g_pBr18ABD70,BrDiObj *,4,extern,0,ports/brally/src/core/controls/br_dicmd.c,560,1
-0x118EEE88,g_pBr18ABD70,BrDiObj *,4,extern,0,ports/brally/include/slice3_45.h,560,1
-0x118EEE88,g_pBr18ABD70,BrDiObj *,4,extern,0,ports/brally/src/core/controls/br_ffbdev.c,560,1
-0x118EEE88,g_pBr18ABD70,BrDiObj *,4,extern,0,ports/brally/src/core/drawing/br_entcolour.c,560,1
-0x118EEE88,g_pBr18ABD70,BrDiObj *,4,extern,0,ports/brally/src/core/driving/br_entheading.c,560,1
-0x118EEE88,g_pBr18ABD70,BrDiObj *,4,extern,0,ports/brally/src/core/driving/br_entstate.c,560,1
-0x118EEE88,g_pBr18ABD70,BrDiObj *,4,extern,0,ports/brally/src/core/scene/br_entpos.c,560,1
 ,g_pBr18ABDD0,BrDiObj *,4,extern,0,ports/brally/src/core/controls/br_dicmd.c,561,1
 ,g_pBr18ABDD0,BrDiObj *,4,extern,0,ports/brally/include/slice3_45.h,561,1
 ,g_pBr18ABDD0,BrDiObj *,4,extern,0,ports/brally/src/core/controls/br_ffbdev.c,561,1
@@ -1146,8 +1125,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x10077CF8,BrIidIDirectDrawSurface3,const BrDxGuid,16,,1,ports/brally/src/core/startup/br_dxver.c,146,1
 0x10077D08,BrIidIDirectDrawSurface4,const BrDxGuid,16,extern,0,ports/brally/include/br_dxver.h,111,1
 0x10077D08,BrIidIDirectDrawSurface4,const BrDxGuid,16,,1,ports/brally/src/core/startup/br_dxver.c,150,1
-0x10078708,g_DeviceGuid,char[16],16,,1,ports/brally/src/core/controls/BrDInputDeviceCreate_10059350.cpp,68,1
-0x10078718,DAT_10078718,int,4,extern,0,ports/brally/src/core/controls/br_input.c,178,1
 0x10078828,DAT_10078828,int,4,extern,0,ports/brally/src/core/net/br_dplayjoin.c,102,1
 0x10078848,DAT_10078848,int,4,extern,0,ports/brally/src/core/net/br_dplayjoin.c,375,1
 0x10078858,DAT_10078858,int,4,extern,0,ports/brally/src/core/net/br_dplayjoin.c,103,1
@@ -2601,13 +2578,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x100BCC04,DAT_100bcc04,int,4,extern,0,ports/brally/src/core/drawing/br_hudentrants.c,20,1
 0x100BCC04,g_br100BCC04,int32_t,4,extern,0,ports/brally/src/core/controls/br_inputpoll.c,182,1
 0x100BCC08,g_brMouseDivTable,const int32_t[8],32,extern,0,ports/brally/src/core/controls/br_inputpoll.c,169,1
-0x100BCC38,g_br0BD430,int32_t[2],8,extern,0,ports/brally/src/core/controls/br_dicmd.c,594,1
-0x100BCC38,g_br0BD430,int32_t[2],8,extern,0,ports/brally/include/slice3_45.h,594,1
-0x100BCC38,g_br0BD430,int32_t[2],8,extern,0,ports/brally/src/core/controls/br_ffbdev.c,594,1
-0x100BCC38,g_br0BD430,int32_t[2],8,extern,0,ports/brally/src/core/drawing/br_entcolour.c,594,1
-0x100BCC38,g_br0BD430,int32_t[2],8,extern,0,ports/brally/src/core/driving/br_entheading.c,594,1
-0x100BCC38,g_br0BD430,int32_t[2],8,extern,0,ports/brally/src/core/driving/br_entstate.c,594,1
-0x100BCC38,g_br0BD430,int32_t[2],8,extern,0,ports/brally/src/core/scene/br_entpos.c,594,1
 0x100BCC40,g_br0BD438,int32_t,4,extern,0,ports/brally/src/core/controls/br_dicmd.c,595,1
 0x100BCC40,g_br0BD438,int32_t,4,extern,0,ports/brally/include/slice3_45.h,595,1
 0x100BCC40,g_br0BD438,int32_t,4,extern,0,ports/brally/src/core/controls/br_ffbdev.c,595,1
@@ -2636,27 +2606,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x100BD3EC,g_br0BD3EC,int32_t,4,extern,0,ports/brally/src/core/menus/br_uibounds.c,105,1
 0x100BD3EC,g_br0BD3EC,int32_t,4,extern,0,ports/brally/src/core/settings/br_setupcommit.c,105,1
 0x100BCC00,g_br0BD3F8,int32_t,4,extern,0,ports/brally/include/slice6_70.h,248,4
-0x100BCC2C,g_br0BD424,int32_t,,extern,0,ports/brally/src/core/controls/br_dicmd.c,591,1
-0x100BCC2C,g_br0BD424,int32_t,4,extern,0,ports/brally/include/slice3_45.h,591,1
-0x100BCC2C,g_br0BD424,int32_t,,extern,0,ports/brally/src/core/controls/br_ffbdev.c,591,1
-0x100BCC2C,g_br0BD424,int32_t,,extern,0,ports/brally/src/core/drawing/br_entcolour.c,591,1
-0x100BCC2C,g_br0BD424,int32_t,,extern,0,ports/brally/src/core/driving/br_entheading.c,591,1
-0x100BCC2C,g_br0BD424,int32_t,,extern,0,ports/brally/src/core/driving/br_entstate.c,591,1
-0x100BCC2C,g_br0BD424,int32_t,,extern,0,ports/brally/src/core/scene/br_entpos.c,591,1
-0x100BCC30,g_br0BD428,int32_t,4,extern,0,ports/brally/src/core/controls/br_dicmd.c,592,1
-0x100BCC30,g_br0BD428,int32_t,4,extern,0,ports/brally/include/slice3_45.h,592,1
-0x100BCC30,g_br0BD428,int32_t,4,extern,0,ports/brally/src/core/controls/br_ffbdev.c,592,1
-0x100BCC30,g_br0BD428,int32_t,4,extern,0,ports/brally/src/core/drawing/br_entcolour.c,592,1
-0x100BCC30,g_br0BD428,int32_t,4,extern,0,ports/brally/src/core/driving/br_entheading.c,592,1
-0x100BCC30,g_br0BD428,int32_t,4,extern,0,ports/brally/src/core/driving/br_entstate.c,592,1
-0x100BCC30,g_br0BD428,int32_t,4,extern,0,ports/brally/src/core/scene/br_entpos.c,592,1
-0x100BCC34,g_br0BD42C,int32_t,4,extern,0,ports/brally/src/core/controls/br_dicmd.c,593,1
-0x100BCC34,g_br0BD42C,int32_t,4,extern,0,ports/brally/include/slice3_45.h,593,1
-0x100BCC34,g_br0BD42C,int32_t,4,extern,0,ports/brally/src/core/controls/br_ffbdev.c,593,1
-0x100BCC34,g_br0BD42C,int32_t,4,extern,0,ports/brally/src/core/drawing/br_entcolour.c,593,1
-0x100BCC34,g_br0BD42C,int32_t,4,extern,0,ports/brally/src/core/driving/br_entheading.c,593,1
-0x100BCC34,g_br0BD42C,int32_t,4,extern,0,ports/brally/src/core/driving/br_entstate.c,593,1
-0x100BCC34,g_br0BD42C,int32_t,4,extern,0,ports/brally/src/core/scene/br_entpos.c,593,1
 0x100C129C,g_brCamCollided,int,4,extern,0,ports/brally/include/slice2_11.h,145,19
 0x102066C8,DAT_102066c8,char,1,extern,0,ports/brally/src/core/startup/br_objlife.c,121,1
 0x102066C8,g_2066C8,int,4,extern,0,ports/brally/src/core/racing/BrRaceStep_10019A70.cpp,206,1
@@ -7624,20 +7573,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x118AA0C8,g_brTexSlot18AA0C8,void (*)(void),4,,1,ports/brally/src/core/drawing/br_texinit.c,186,1
 0x118AA0CC,g_brTexSlot18AA0CC,void (*)(void),4,,1,ports/brally/src/core/drawing/br_texinit.c,188,1
 0x118AA0D0,g_brTexSlot18AA0D0,void (*)(void),4,,1,ports/brally/src/core/drawing/br_texinit.c,189,1
-0x118EEBD8,g_brDiSquarePeriod,BrDiPeriodic,16,extern,0,ports/brally/src/core/controls/br_dicmd.c,577,1
-0x118EEBD8,g_brDiSquarePeriod,BrDiPeriodic,16,extern,0,ports/brally/include/slice3_45.h,577,1
-0x118EEBD8,g_brDiSquarePeriod,BrDiPeriodic,16,extern,0,ports/brally/src/core/controls/br_ffbdev.c,577,1
-0x118EEBD8,g_brDiSquarePeriod,BrDiPeriodic,16,extern,0,ports/brally/src/core/drawing/br_entcolour.c,577,1
-0x118EEBD8,g_brDiSquarePeriod,BrDiPeriodic,16,extern,0,ports/brally/src/core/driving/br_entheading.c,577,1
-0x118EEBD8,g_brDiSquarePeriod,BrDiPeriodic,16,extern,0,ports/brally/src/core/driving/br_entstate.c,577,1
-0x118EEBD8,g_brDiSquarePeriod,BrDiPeriodic,16,extern,0,ports/brally/src/core/scene/br_entpos.c,577,1
-0x118EEF08,g_brDiSpringDir,int32_t[2],8,extern,0,ports/brally/src/core/controls/br_dicmd.c,575,1
-0x118EEF08,g_brDiSpringDir,int32_t[2],8,extern,0,ports/brally/include/slice3_45.h,575,1
-0x118EEF08,g_brDiSpringDir,int32_t[2],8,extern,0,ports/brally/src/core/controls/br_ffbdev.c,575,1
-0x118EEF08,g_brDiSpringDir,int32_t[2],8,extern,0,ports/brally/src/core/drawing/br_entcolour.c,575,1
-0x118EEF08,g_brDiSpringDir,int32_t[2],8,extern,0,ports/brally/src/core/driving/br_entheading.c,575,1
-0x118EEF08,g_brDiSpringDir,int32_t[2],8,extern,0,ports/brally/src/core/driving/br_entstate.c,575,1
-0x118EEF08,g_brDiSpringDir,int32_t[2],8,extern,0,ports/brally/src/core/scene/br_entpos.c,575,1
 0x118EC988,BrGbiRectG_18EC988,int,4,extern,0,ports/brally/src/core/drawing/br_dltexrect.c,65,1
 0x118EC988,DAT_118ec988,int,4,extern,0,ports/brally/src/core/drawing/br_dlshared.c,48,1
 0x118EC988,DAT_118ec988,int,4,extern,0,ports/brally/src/core/drawing/br_dlvtx_texgen.c,92,1
@@ -7741,13 +7676,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x118EE588,g_brRaceNFinished,int32_t,4,extern,0,ports/brally/include/br_race.h,226,5
 0x118EE590,DAT_118ee590,char,1,extern,0,ports/brally/src/core/drawing/br_glidestate.c,73,1
 0x118EE590,DAT_118ee590,char[],4,extern,0,ports/brally/src/core/drawing/br_log.c,142,1
-0x118EE998,g_brDiEffSpring,BrDiEffect,52,extern,0,ports/brally/src/core/controls/br_dicmd.c,573,1
-0x118EE998,g_brDiEffSpring,BrDiEffect,52,extern,0,ports/brally/include/slice3_45.h,573,1
-0x118EE998,g_brDiEffSpring,BrDiEffect,52,extern,0,ports/brally/src/core/controls/br_ffbdev.c,573,1
-0x118EE998,g_brDiEffSpring,BrDiEffect,52,extern,0,ports/brally/src/core/drawing/br_entcolour.c,573,1
-0x118EE998,g_brDiEffSpring,BrDiEffect,52,extern,0,ports/brally/src/core/driving/br_entheading.c,573,1
-0x118EE998,g_brDiEffSpring,BrDiEffect,52,extern,0,ports/brally/src/core/driving/br_entstate.c,573,1
-0x118EE998,g_brDiEffSpring,BrDiEffect,52,extern,0,ports/brally/src/core/scene/br_entpos.c,573,1
 0x118EE9CC,DAT_118ee9cc,int,4,extern,0,ports/brally/src/core/controls/br_input.c,179,1
 0x118EE9CC,g_brInKeyPrev,int32_t,4,extern,0,ports/brally/src/core/controls/br_inputpoll.c,154,1
 0x118EE9D0,DAT_118ee9d0,int,4,extern,0,ports/brally/src/core/controls/br_input.c,180,1
@@ -7769,13 +7697,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x118EEBF8,DAT_118eebf8,int,4,extern,0,ports/brally/src/core/controls/br_input.c,183,1
 0x118EEBF8,g_brInJoy,BrInJoy[],4,extern,0,ports/brally/src/core/controls/br_inputpoll.c,161,1
 0x118EEE18,g_br118EEE18,int32_t,4,extern,0,ports/brally/src/core/controls/br_inputpoll.c,189,1
-0x118EEE20,g_brDiSpringCond,BrDiCondition[2],48,extern,0,ports/brally/src/core/controls/br_dicmd.c,574,1
-0x118EEE20,g_brDiSpringCond,BrDiCondition[2],48,extern,0,ports/brally/include/slice3_45.h,574,1
-0x118EEE20,g_brDiSpringCond,BrDiCondition[2],48,extern,0,ports/brally/src/core/controls/br_ffbdev.c,574,1
-0x118EEE20,g_brDiSpringCond,BrDiCondition[2],48,extern,0,ports/brally/src/core/drawing/br_entcolour.c,574,1
-0x118EEE20,g_brDiSpringCond,BrDiCondition[2],48,extern,0,ports/brally/src/core/driving/br_entheading.c,574,1
-0x118EEE20,g_brDiSpringCond,BrDiCondition[2],48,extern,0,ports/brally/src/core/driving/br_entstate.c,574,1
-0x118EEE20,g_brDiSpringCond,BrDiCondition[2],48,extern,0,ports/brally/src/core/scene/br_entpos.c,574,1
 0x118EEE50,g_18ABD38,int[14],56,,1,ports/brally/src/core/controls/br_dik.c,127,1
 0x118EEE50,g_brInMouse,BrInMouse[],4,extern,0,ports/brally/src/core/controls/br_inputpoll.c,162,1
 0x118EEE88,DAT_118eee88,int *,4,extern,0,ports/brally/src/core/controls/br_input.c,184,1
@@ -7787,13 +7708,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x118EEE94,g_brInJoyPrev,int32_t,4,extern,0,ports/brally/src/core/controls/br_inputpoll.c,156,1
 0x118EEE98,g_18ABD80,int,4,,1,ports/brally/src/core/controls/br_dik.c,129,1
 0x118EEE98,g_brInMouseCur,int32_t,,extern,0,ports/brally/src/core/controls/br_inputpoll.c,159,1
-0x118EEEA0,g_brDiEffSquare,BrDiEffect,52,extern,0,ports/brally/src/core/controls/br_dicmd.c,576,1
-0x118EEEA0,g_brDiEffSquare,BrDiEffect,52,extern,0,ports/brally/include/slice3_45.h,576,1
-0x118EEEA0,g_brDiEffSquare,BrDiEffect,52,extern,0,ports/brally/src/core/controls/br_ffbdev.c,576,1
-0x118EEEA0,g_brDiEffSquare,BrDiEffect,52,extern,0,ports/brally/src/core/drawing/br_entcolour.c,576,1
-0x118EEEA0,g_brDiEffSquare,BrDiEffect,52,extern,0,ports/brally/src/core/driving/br_entheading.c,576,1
-0x118EEEA0,g_brDiEffSquare,BrDiEffect,52,extern,0,ports/brally/src/core/driving/br_entstate.c,576,1
-0x118EEEA0,g_brDiEffSquare,BrDiEffect,52,extern,0,ports/brally/src/core/scene/br_entpos.c,576,1
 0x118EEED4,DAT_118eeed4,int,4,extern,0,ports/brally/src/core/menus/BrExt_1004E830_100476E0.cpp,89,1
 0x118EEED4,DAT_118eeed4,uint32_t,4,extern,0,ports/brally/src/core/menus/br_menucb.c,172,1
 0x118EEED4,g_br18ABDBC,int32_t,4,extern,0,ports/brally/src/core/controls/br_dicmd.c,566,1
@@ -7818,9 +7732,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x118EEEE4,DAT_118eeee4,int,4,extern,0,ports/brally/src/core/driving/FUN_1005c8b0.cpp,191,1
 0x118EEEE4,g_br118EEEE4,int32_t,4,extern,0,ports/brally/src/core/controls/br_inputpoll.c,186,1
 0x118EEEE8,DAT_118eeee8,int *,4,extern,0,ports/brally/src/core/controls/br_inputpoll.c,829,1
-0x118EEEE8,g_pBrDik18ABDD0,BrDInputDev *,4,extern,0,ports/brally/src/core/controls/br_dik.c,63,1
-0x118EEEE8,g_pBrDik18ABDD0,int *,4,extern,0,ports/brally/src/core/controls/br_input.c,188,1
-0x118EEEE8,g_pBrDik18ABDD0,BrInDiDev *,4,extern,0,ports/brally/src/core/controls/br_inputpoll.c,163,1
 0x118EEEEC,DAT_118eeeec,int *,4,extern,0,ports/brally/src/core/controls/br_dik.c,196,1
 0x118EEEEC,DAT_118eeeec,int *,4,extern,0,ports/brally/src/core/controls/br_dishutdown.c,73,1
 0x118EEEEC,DAT_118eeeec,int *,4,extern,0,ports/brally/src/core/controls/br_input.c,791,1
@@ -7831,11 +7742,8 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x118EEEF8,g_18ABDE0_64,int64_t,8,extern,0,ports/brally/src/core/racing/br_replayon.c,8,1
 0x118EEF00,g_BrDInputUsers,int,4,extern,0,ports/brally/src/core/controls/br_dishutdown.c,29,1
 0x118EEF00,g_refcount,int,4,,1,ports/brally/src/core/controls/Ctl71FC0_10071FC0.cpp,23,1
-0x118EEF04,DAT_118eef04,int *,4,extern,0,ports/brally/src/core/controls/br_dishutdown.c,74,1
 0x118EEF04,g_brFfbEffectSpring,BrDiObj *,4,extern,0,ports/brally/src/core/controls/br_dicmd.c,54,1
-0x118EEF14,DAT_118eef14,int *,4,extern,0,ports/brally/src/core/controls/br_dishutdown.c,75,1
 0x118EEF14,g_brFfbEffectSquare,BrDiObj *,4,extern,0,ports/brally/src/core/controls/br_dicmd.c,55,1
-0x118EEF18,DAT_118eef18,int,4,extern,0,ports/brally/src/core/controls/br_dishutdown.c,76,1
 0x118EEF1C,g_brhInstance2,void *,4,extern,0,ports/brally/include/br_window.h,162,2
 0x118EEF1C,g_brhInstance2,void *,4,,1,ports/brally/src/core/startup/br_window.c,23,1
 0x118EEF1C,g_hinst,void *,4,,1,ports/brally/src/core/controls/Ctl71FC0_10071FC0.cpp,24,1
@@ -8168,7 +8076,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x10077C70,DAT_10077c70,float,,extern,0,ports/brally/include/br_globals.h,,1
 0x10077C74,DAT_10077c74,float,,extern,0,ports/brally/include/br_globals.h,,1
 0x10077C78,DAT_10077c78,float,,extern,0,ports/brally/include/br_globals.h,,1
-0x10078718,DAT_10078718,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x10078828,DAT_10078828,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x10078848,DAT_10078848,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x10078858,DAT_10078858,int,,extern,0,ports/brally/include/br_globals.h,,1
@@ -8588,16 +8495,12 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x100BCC00,g_br100BCC00,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCC04,DAT_100bcc04,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCC08,g_brMouseDivTable,const int32_t[8],,extern,0,ports/brally/include/br_globals.h,,1
-0x100BCC38,g_br0BD430,int32_t[2],,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCC40,g_br0BD438,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCDCC,g_BrCamDemo,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCDD0,g_ab0C12A0,unsigned char[],,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCBF0,g_br0BD3E8,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x100BD3EC,g_br0BD3EC,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCC00,g_br0BD3F8,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
-0x100BCC2C,g_br0BD424,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
-0x100BCC30,g_br0BD428,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
-0x100BCC34,g_br0BD42C,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x100C129C,g_brCamCollided,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x102066C8,g_2066C8,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x1021C768,g_brCdTrackLast,int,,extern,0,ports/brally/include/br_globals.h,,1
@@ -9727,7 +9630,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x118AA0C8,g_brTexSlot18AA0C8,void (*))(void),,extern,0,ports/brally/include/br_globals.h,,1
 0x118AA0CC,g_brTexSlot18AA0CC,void (*))(void),,extern,0,ports/brally/include/br_globals.h,,1
 0x118AA0D0,g_brTexSlot18AA0D0,void (*))(void),,extern,0,ports/brally/include/br_globals.h,,1
-0x118EEF08,g_brDiSpringDir,int32_t[2],,extern,0,ports/brally/include/br_globals.h,,1
 0x118EC988,BrGbiRectG_18EC988,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EC98C,DAT_118ec98c,uint32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EC990,g_br18A9878,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
@@ -9790,9 +9692,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x118EEEF4,g_brInputFrame,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EEEF8,g_18ABDE0_64,int64_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EEF00,g_BrDInputUsers,int,,extern,0,ports/brally/include/br_globals.h,,1
-0x118EEF04,DAT_118eef04,int *,,extern,0,ports/brally/include/br_globals.h,,1
-0x118EEF14,DAT_118eef14,int *,,extern,0,ports/brally/include/br_globals.h,,1
-0x118EEF18,DAT_118eef18,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EEF1C,g_brhInstance2,void *,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EF178,DAT_118ef178,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EF17C,DAT_118ef17c,int,,extern,0,ports/brally/include/br_globals.h,,1
@@ -9827,7 +9726,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x10B71B08,g_aBrCtlNameMouse,BrCfgRec[10],,extern,0,ports/brally/include/slice2_23.h,,1
 0x10B71C70,g_aBrCtlNameJoy,BrCfgRec[134],,extern,0,ports/brally/include/slice2_23.h,,1
 0x100AAD08,g_aBrUiSprite,const BrUiSprite[145],,extern,0,ports/brally/include/br_uispr.h,,1
-0x118EEEE8,g_pBrDik18ABDD0,BrDInputDev *,,extern,0,ports/brally/include/slice6_72.h,,1
 0x10273390,g_BrDrawDir0,BrVec3,,extern,0,ports/brally/include/br_vec.h,,1
 0x10273560,g_BrDrawDir1,BrVec3,,extern,0,ports/brally/include/br_vec.h,,1
 0x102E0C90,g_BrVisCarDelta,BrVec3,,extern,0,ports/brally/include/br_vec.h,,1
@@ -9884,10 +9782,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x10AC5C84,g_brPhaseAA292C,BrPhase_ *,,extern,0,ports/brally/include/br_phase.h,,1
 0x10AC5CCC,g_brPhaseAA2974,BrPhase_ *,,extern,0,ports/brally/include/br_phase.h,,1
 0x106E79F4,g_pfnStep,BrGameStepFn,,extern,0,ports/brally/include/br_gamestep.h,,1
-0x118EEBD8,g_brDiSquarePeriod,BrDiPeriodic,,extern,0,ports/brally/include/slice3_45.h,,1
-0x118EE998,g_brDiEffSpring,BrDiEffect,,extern,0,ports/brally/include/slice3_45.h,,1
-0x118EEE20,g_brDiSpringCond,BrDiCondition[2],,extern,0,ports/brally/include/slice3_45.h,,1
-0x118EEEA0,g_brDiEffSquare,BrDiEffect,,extern,0,ports/brally/include/slice3_45.h,,1
 0x10273570,g_BrDrawWorld,BrMat4,,extern,0,ports/brally/include/br_mat.h,,1
 0x10396EB8,DAT_10396eb8,BrMat4,,extern,0,ports/brally/include/br_mat.h,,1
 0x105CCD00,DAT_105ccd00,BrMat4,,extern,0,ports/brally/include/br_mat.h,,1
@@ -10275,7 +10169,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x10077C70,DAT_10077c70,float,,extern,0,ports/brally/include/br_globals.h,,1
 0x10077C74,DAT_10077c74,float,,extern,0,ports/brally/include/br_globals.h,,1
 0x10077C78,DAT_10077c78,float,,extern,0,ports/brally/include/br_globals.h,,1
-0x10078718,DAT_10078718,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x10078828,DAT_10078828,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x10078848,DAT_10078848,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x10078858,DAT_10078858,int,,extern,0,ports/brally/include/br_globals.h,,1
@@ -10695,16 +10588,12 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x100BCC00,g_br100BCC00,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCC04,DAT_100bcc04,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCC08,g_brMouseDivTable,const int32_t[8],,extern,0,ports/brally/include/br_globals.h,,1
-0x100BCC38,g_br0BD430,int32_t[2],,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCC40,g_br0BD438,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCDCC,g_BrCamDemo,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCDD0,g_ab0C12A0,unsigned char[],,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCBF0,g_br0BD3E8,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x100BD3EC,g_br0BD3EC,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x100BCC00,g_br0BD3F8,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
-0x100BCC2C,g_br0BD424,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
-0x100BCC30,g_br0BD428,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
-0x100BCC34,g_br0BD42C,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x100C129C,g_brCamCollided,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x102066C8,g_2066C8,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x1021C768,g_brCdTrackLast,int,,extern,0,ports/brally/include/br_globals.h,,1
@@ -11834,7 +11723,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x118AA0C8,g_brTexSlot18AA0C8,void (*))(void),,extern,0,ports/brally/include/br_globals.h,,1
 0x118AA0CC,g_brTexSlot18AA0CC,void (*))(void),,extern,0,ports/brally/include/br_globals.h,,1
 0x118AA0D0,g_brTexSlot18AA0D0,void (*))(void),,extern,0,ports/brally/include/br_globals.h,,1
-0x118EEF08,g_brDiSpringDir,int32_t[2],,extern,0,ports/brally/include/br_globals.h,,1
 0x118EC988,BrGbiRectG_18EC988,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EC98C,DAT_118ec98c,uint32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EC990,g_br18A9878,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
@@ -11897,9 +11785,6 @@ va,name,type,size32,storage,defines,decl_file,line,tus
 0x118EEEF4,g_brInputFrame,int32_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EEEF8,g_18ABDE0_64,int64_t,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EEF00,g_BrDInputUsers,int,,extern,0,ports/brally/include/br_globals.h,,1
-0x118EEF04,DAT_118eef04,int *,,extern,0,ports/brally/include/br_globals.h,,1
-0x118EEF14,DAT_118eef14,int *,,extern,0,ports/brally/include/br_globals.h,,1
-0x118EEF18,DAT_118eef18,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EEF1C,g_brhInstance2,void *,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EF178,DAT_118ef178,int,,extern,0,ports/brally/include/br_globals.h,,1
 0x118EF17C,DAT_118ef17c,int,,extern,0,ports/brally/include/br_globals.h,,1

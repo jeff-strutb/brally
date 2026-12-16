@@ -135,6 +135,10 @@ typedef struct host_pad {
     int      pov;
 } host_pad;
 int host_pad_read(host_pad *p);
+/* the i-th controller's rumble: whether it has a motor, and its heavy one on
+ * or off (held until changed); 1 when it was done */
+int host_pad_can_rumble(int i);
+int host_pad_rumble(int i, int on);
 
 /* ---- network: IPv4 UDP ---------------------------------------------------------- */
 typedef struct host_addr {

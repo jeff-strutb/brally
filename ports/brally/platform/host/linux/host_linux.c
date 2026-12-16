@@ -652,3 +652,5 @@ void host_stream_close(host_stream *s)
 
 /* ---- game controllers: SDL's gamepads (host/sdl/sdl_pads.c) ------------------------ */
 int host_pad_read(host_pad *o) { return sdl_pads_read(0, o); }
+int host_pad_can_rumble(int i) { return sdl_pads_can_rumble(i); }
+int host_pad_rumble(int i, int on) { return sdl_pads_rumble(i, on); }

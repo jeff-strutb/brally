@@ -176,8 +176,8 @@ int FUN_100703d0(void)
   int iVar1;
   int *puVar2;
   
-  g_brFfb.pEffectSpring = (BrDiObj *)(intptr_t)((*(int *)&g_brFfb.pEffectSpring) + 1);
-  if ((((intptr_t)(g_brFfb.pEffectSpring))) == 1) {
+  g_brFfb.keyUsers = g_brFfb.keyUsers + 1;
+  if (g_brFfb.keyUsers == 1) {
     (*(int *)&g_brInKeyCur) = 1;
     (*(int *)&g_brInKeyPrev) = 0;
     puVar2 = &(*(int *)&g_brInKeys);
@@ -193,15 +193,6 @@ int FUN_100703d0(void)
     (*(int *)&g_brInJoyPrev) = 0;
     DAT_118eebd0 = 1;
     BrSub100770C0();
-    /* the keyboard (the original then told DirectInput its state block and
-       the game window's hold on it; br_in knows both) */
-    iVar1 = br_in_create(&DAT_10078718, (void **)&g_pBrDik18ABDD0);
-    if (iVar1 < 0) {
-      return 0;
-    }
-    if ((*(int * *)&g_pBrDik18ABDD0) != (int *)0x0) {
-      br_in_acquire((*(void * *)&g_pBrDik18ABDD0));
-    }
   }
   return 1;
 }
@@ -303,10 +294,7 @@ int BrWmArmed(void)
     return pHook != 0 && pHook->f68 != 0;
 }
 
-/* 0x100597C0 is a 2-arg thiscall: `this` in ecx is the device pointer held
- * at 0x10AC61E0, plus one unread stack dword (`ret 4`). */
 #include "br_match.h"
-extern void BR_THISCALL1 BrSub10060750(BrObj2C *pDev);
 
 /* WHAT IT DOES: the game window gained (on) or lost the player's attention:
  * the menu system's pause state and layout refresh, then the focus handlers
@@ -316,8 +304,6 @@ void BrOnFocus(int on)
     BrOnActivateApp(on);
     if (BrWmArmed()) {
         (*(int32_t *)&g_BrAA33E0) = (on == 0);
-        if (g_pBrAA2E80 != 0)
-            BrSub10060750(g_pBrAA2E80);
     }
     BrOnActivate((uintptr_t)(on ? 1 : 0));
 }
@@ -452,23 +438,19 @@ int BrInputLatchUpdate(void)
 }
 
 
-/* 0x10AC61E0 -- the DirectInput record 0x10059350.cpp builds; its device
- * pointer sits at +0x50.  Only the two vtable slots used here are named. */
-struct BrDIPollDev;
-
-typedef struct BrDIPollDev BrDIPollDev;  /* a device (br_in.h) */
-
+/* 0x10AC61E0 -- the input record 0x10059350.cpp builds; whether the mouse is
+ * there sits at +0x50. */
 typedef struct BrDIPollRec {
     char          pad00[0x50];
-    BrDIPollDev  *pDev;                                 /* +0x50 */
+    int32_t       mouse;                                /* +0x50 */
 } BrDIPollRec;
 
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 
-/* WHAT IT DOES: read the four action buttons straight off the DirectInput
- * device and report which one has just been pressed.  Clears the four
- * current-state words, asks the device for its 16-byte state block,
- * re-acquires it if it has been lost, sets a word for each button whose
+/* WHAT IT DOES: read the four action buttons straight off the mouse
+ * and report which one has just been pressed.  Clears the four
+ * current-state words, asks for the mouse's 16-byte state block,
+ * sets a word for each button whose
  * high bit is down, lets 0x10059060 turn those into new-press flags, and
  * returns the index of the first button that flagged.  -1 when none did,
  * and also when there is no device at all. */
@@ -481,28 +463,18 @@ int BrInputPollPressed(void)
      * local; four `= 0` stores make VC5 keep 0 in esi for the whole body),
      * and the first-press scan walks an address compared SIGNED (`jl`). */
     struct {
-        int32_t       lX, lY, lZ;         /* LONG: 32-bit in DIMOUSESTATE */
+        int32_t       lX, lY, lZ;         /* 32-bit */
         unsigned char rgbButtons[4];      /* +0x0C */
     } st;
-    BrDIPollDev *pDev;
-    int hr;
     int i;
     int *p;
 
-    if ((*(BrDIPollRec * *)&g_pBrAA2E80) == 0 || (*(BrDIPollRec * *)&g_pBrAA2E80)->pDev == 0)
+    if ((*(BrDIPollRec * *)&g_pBrAA2E80) == 0 || (*(BrDIPollRec * *)&g_pBrAA2E80)->mouse == 0)
         return -1;
 
     memset(&BrGlNavEdge6720, 0, 16);
 
-    /* Re-read the device: the clear may alias it as far as the compiler
-     * knows, so this is a second load, not the tested one. */
-    pDev = (*(BrDIPollRec * *)&g_pBrAA2E80)->pDev;
-    hr = br_in_state(pDev, 0x10, &st);
-    /* 0x8007001E only -- any other failure is left alone. */
-    if (hr != 0 && hr == 0x8007001E) {
-        pDev = (*(BrDIPollRec * *)&g_pBrAA2E80)->pDev;
-        br_in_acquire(pDev);
-    }
+    br_in_mouse((uint8_t *)&st);
 
     if (st.rgbButtons[0] & 0x80)
         ((int *)&BrGlNavEdge6720)[0] = 1;
@@ -527,26 +499,10 @@ int BrInputPollPressed(void)
 
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 
-/* WHAT IT DOES: take hold of the joystick again -- what has to happen after
- * the game regains focus before it can read the device again. Reports whether it succeeded, and false if there is no
- * device. */
-/* @implements 0x100706B0 glide BrDiAcquire */
-int BrDiAcquire(void)
-
-{
-  int iVar1;
-  
-  if ((*(int * *)&g_brFfb) != (int *)0x0) {
-    iVar1 = br_in_acquire((*(void * *)&g_brFfb));
-    return (iVar1 >= 0);
-  }
-  return 0;
-}
-
 /* Hand-matched from disassembly: 0x100592F0
  * fastcall: pointer in ecx, ten fields zeroed in source order, returns this. */
 
-/* WHAT IT DOES: the constructor of the 0x54-byte DirectInput object that
+/* WHAT IT DOES: the constructor of the 0x54-byte input record that
  * Ctl71FC0::Activate (0x10071FC0) news on first use: zeroes +0x2C..+0x50
  * (the +0x50 store first) and leaves the first 0x2C bytes as they are.  A
  * C++ constructor, written as __fastcall (this in ecx). */

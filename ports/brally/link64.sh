@@ -110,7 +110,7 @@ case "$HOST" in
          LIBS="$TL/sdl3/lib/libSDL3.a $SL/libFLAC.a $SL/libogg.a";;
   lib)   SRCS="$SRCS $OSHOST";;                  # the app's own
   macos) SRCS="$SRCS $OSHOST $P/host/macos/host_macos.m"
-         LIBS="-framework Cocoa -framework Metal -framework QuartzCore -framework ImageIO -framework AudioToolbox -framework GameController";;
+         LIBS="-framework Cocoa -framework Metal -framework QuartzCore -framework ImageIO -framework AudioToolbox -framework GameController -framework CoreHaptics";;
 esac
 OBJS=""
 for s in $SRCS; do

@@ -320,15 +320,12 @@ int BR_THISCALL1 BrUiNavCtlHit_10047A60(BrUiCtl_ *pCtl)
 /* ====================================================================== *
  * 0x10059410 -- the GLIDE mouse poller (939 B).  thiscall on the nav
  * record (this in ecx, one never-read stack arg, callee-pops), reached
- * through the fastcall shim.  DirectInput device at this+0x50: Acquire /
- * GetDeviceState(0x10) with the DIERR_INPUTLOST (0x8007001E) reacquire
- * loop, the device pointer re-read from the record at every use.  Then
+ * through the fastcall shim.  The mouse at this+0x50 is read (0x10 bytes);
+ * then
  * axis accumulate+clamp, button bits & 0x80, the timeout/page-flip
  * bookkeeping, per-button edge machines, and the common tail hook
  * (g_..5DD8 = this; 0x10059060).
  * ====================================================================== */
-
-typedef struct BrDInDev_ BrDInDev_;   /* a device (br_in.h) */
 
 typedef struct BrGlNavRec {
     int32_t   x, y, z;            /* +0x00 +0x04 +0x08 */
@@ -339,7 +336,7 @@ typedef struct BrGlNavRec {
     int32_t   aHeld[4];           /* +0x2C */
     int32_t   aClick[4];          /* +0x3C */
     int32_t   iIdle4C;            /* +0x4C */
-    BrDInDev_ *pDev;              /* +0x50 */
+    int32_t   mouse;              /* +0x50 the mouse is there */
 } BrGlNavRec;
 
 /* 64-bit core: declared once, in br_globals.h or its struct's header */     /* 0x10AC5B9C  poll disable          */
@@ -440,7 +437,6 @@ void __fastcall BrGlNavPoll(BrGlNavRec *pNav, int _unused)
 {
     uint8_t aState[0x10];
     int32_t t;
-    BrDInDev_ *pDev;
     (void)_unused;
 
     if (BrGlNavOff5B9C != 0)
@@ -452,21 +448,10 @@ void __fastcall BrGlNavPoll(BrGlNavRec *pNav, int _unused)
     if ((g_BrAA3398[6]) > 0x78)
         (g_BrAA3398[4]) = 1;
 
-    if (pNav->pDev == 0)
+    if (pNav->mouse == 0)
         return;
 
-    pDev = pNav->pDev;
-    br_in_acquire(pDev);
-    pDev = pNav->pDev;
-    while (br_in_state(pDev, 0x10, aState) ==
-           (int32_t)0x8007001E) {
-        pDev = pNav->pDev;
-        if (br_in_acquire(pDev) < 0)
-            break;
-        pDev = pNav->pDev;
-        br_in_acquire(pDev);
-        pDev = pNav->pDev;
-    }
+    br_in_mouse(aState);
 
     pNav->x += *(int32_t *)&aState[0];
     pNav->y += *(int32_t *)&aState[4];

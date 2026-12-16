@@ -1,28 +1,19 @@
-/* br_dishutdown.c -- controls: giving DirectInput back to Windows.
+/* br_dishutdown.c -- controls: letting go of the input devices.
  *
  * RESPONSIBILITY: reading what the player is doing -- specifically the last
  * step of it. The bring-up side of this pair lives in
- * src/brally/core/cpp/0x10059350.cpp (Input59350::CreateDevice), which creates the
- * device off the same IDirectInput root this file releases.
+ * src/brally/core/cpp/0x10059350.cpp (Input59350::CreateDevice), which marks
+ * the mouse as there on the input record this file frees.
  *
- * The root object is reference-counted by the game, not just by COM: several
- * subsystems ask for DirectInput and the last one to leave is the one that
- * actually tears it down. Only IUnknown::Release (vtable +0x08) is called
- * here, so the interface is declared with just that slot.
+ * The input record is reference-counted by the game: several subsystems ask
+ * for it and the last one to leave is the one that actually tears it down.
  */
 #include "slice1_10.h"   /* br_globals: its objects */
 #include "slice3_39.h"   /* br_globals: its objects */
 #include "br_match.h"
 
-
-typedef struct BrDI BrDI;              /* the input system (br_in.h) */
-
-/* 0x118EEF00 -- how many subsystems still hold DirectInput open. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 0x118EEE88 -- the IDirectInput root; named g_pDInput in 0x10059350.cpp. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 0x10AC61E0 -- the input record built on top of that root. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
+/* 0x118EEF00 -- how many subsystems still hold the input record. */
+/* 0x10AC61E0 -- the input record. */
 
 /* 0x10059320, a thiscall with no stack argument: the input record's own
  * teardown, matched in src/brally/core/cpp/0x10059320.cpp as BrNavRelease_10059320. */
@@ -32,64 +23,42 @@ typedef struct BrDI BrDI;              /* the input system (br_in.h) */
  * defined, and the call is a plain cdecl one. */
 /* BrOperatorDelete: prototype in br_funcs.h */
 
-/* WHAT IT DOES: drop one user's claim on DirectInput and, when that was the
- * last one, shut it down: destroy and free the input record built on the
- * root, then Release the IDirectInput root itself and clear both pointers.
+/* WHAT IT DOES: drop one user's claim on the input record and, when that was
+ * the last one, destroy and free it and clear the pointer.
  * Always reports success, including when it did nothing. */
 /* @implements 0x100720A0 glide BrDInputShutdown */
 int BrDInputShutdown(void)
 {
     void *pRec;
 
-    if (--g_BrDInputUsers == 0 && (*(BrDI * *)&g_pBr18ABD70) != 0) {
+    if (--g_BrDInputUsers == 0) {
         pRec = (*(void * *)&g_pBrAA2E80);
         if (pRec != 0) {
             BrNavRelease_10059320(pRec);
             BrOperatorDelete(pRec);
         }
-        /* The vtable MUST be captured into a local before the null-out:
-         * that is what lets VC5 schedule the store INTO the call setup,
-         * between `push eax` and `call [ecx+8]`, the way the original has
-         * it. Writing the call as one `g_pDInput->lpVtbl->Release(...)`
-         * expression keeps the store in source order and costs 8 bytes. */
         (*(void * *)&g_pBrAA2E80) = 0;
-        (*(void * *)&g_pBr18ABD70) = 0;       /* the input system, let go of */
     }
     return 1;
 }
 
 
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
 
-/* WHAT IT DOES: the same reference-counted release for the joystick/force-
- * feedback devices -- frees both interfaces when the last user goes, and
- * ignores an unmatched call. */
+/* WHAT IT DOES: the same reference-counted release for the joystick -- lets
+ * the pad go and stops its rumble when the last user goes, and ignores an
+ * unmatched call. */
 /* @implements 0x10072840 glide BrExt_10079550 */
 void BrExt_10079550(void)
 
 {
-  DAT_118eef18 = DAT_118eef18 + -1;
-  if (DAT_118eef18 < 0) {
-    DAT_118eef18 = 0;
+  g_brFfb.initCount = g_brFfb.initCount + -1;
+  if (g_brFfb.initCount < 0) {
+    g_brFfb.initCount = 0;
     return;
   }
-  if (DAT_118eef18 == 0) {
-    if (DAT_118eef14 != (int *)0x0) {
-      br_in_release(DAT_118eef14);
-      DAT_118eef14 = (int *)0x0;
-    }
-    if (DAT_118eef04 != (int *)0x0) {
-      br_in_release(DAT_118eef04);
-      DAT_118eef04 = (int *)0x0;
-    }
-    if ((*(int * *)&g_brFfb) != (int *)0x0) {
-      br_in_unacquire((*(int * *)&g_brFfb));
-      br_in_release((*(int * *)&g_brFfb));
-      (*(int * *)&g_brFfb) = (int *)0x0;
-    }
+  if (g_brFfb.initCount == 0) {
+    br_in_rumble(0);
+    g_brFfb.joystick = 0;
   }
   return;
 }

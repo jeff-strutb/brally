@@ -7,10 +7,8 @@
  *        0x10076420 0x100764C0 0x10076700 0x100767A0 0x10076820 0x100769A0
  *        0x10076A00 0x10076A40 0x10076B20
  *
- *   2. DirectInput: binding queries, property helpers, force-feedback
- *        0x100773D0 0x10078420 0x100786E0 0x10078BC0 0x10078C30 0x10078C80
- *        0x10078E10 0x10078E50 0x10078E90 0x10078ED0 0x10078F20 0x100790B0
- *        0x100790E0 0x10079390 0x100791D0
+ *   2. Input: binding queries
+ *        0x10078420 0x100786E0
  *
  *   3. One packed-dword global store
  *        0x10077090
@@ -51,7 +49,7 @@ extern "C" {  /* BR_CLINK_BEGIN: every original function has C linkage */
 #include "br_vec.h"
 #include "br_mat.h"
 #include "slice1_09.h"   /* BrVec4, BrVec4Normalise (0x100741B0)            */
-#include "slice1_10.h"   /* BrDiObj, BrFfb -- the force-feedback globals    */
+#include "slice1_10.h"   /* BrFfb -- the force-feedback globals             */
 #include "slice2_19.h"   /* BrCarGfx, BrCarGfxSetColour (0x100350EE)        */
 #include "slice3_44.h"   /* BrRbState, BrRbBuildMatrix, BrMat4SetLastColumn */
 
@@ -315,87 +313,7 @@ void BrSet680598(uint32_t v);
 /* BrExt_10008B80: prototype in br_funcs.h */
 
 /* ====================================================================== */
-/* 3. DirectInput: COM shapes                                              */
-/* ====================================================================== */
-
-/* slice1_10.h already declares BrDiObj (`{ const BrDiVtbl *pVtbl; }`) and its
- * BrDiVtbl, truncated at slot 8 because that is all BrFfbShutdown needs. The
- * three vtables below are the SAME three interfaces seen further down. They
- * are deliberately given different names rather than redefining BrDiVtbl --
- * the two headers must be includable together. Access them by casting
- * `pObj->pVtbl`, which is what this translation unit does.
- *
- * As in slice1_10.h, what is preserved is the vtable SLOT INDEX, not the byte
- * offset; each comment gives the original x86 offset. */
-
-typedef struct BrDiEffect    BrDiEffect;
-typedef struct BrDiPropDword BrDiPropDword;
-typedef struct BrDiPropRange BrDiPropRange;
-
-/* The EnumDevices callback shape. Returns 0 (DIENUM_STOP) in every path the
- * original takes. */
-typedef int32_t (BR_STDCALL *BrDiEnumDevicesCb)(const void *pDevInst, void *pvRef);
-
-/* IDirectInputA -- the object at 0x118ABD70. */
-
-/* IDirectInputDevice2A. Slot 18 (+0x48, CreateEffect) is what pins the "2". */
-
-/* IDirectInputEffect -- the objects at 0x118ABDEC and 0x118ABDFC. */
-
-/* DIPROPDWORD / DIPROPRANGE, flattened (the DIPROPHEADER is inlined -- the
- * original builds these as one run of dwords on the stack). */
-struct BrDiPropDword {
-    uint32_t dwSize;        /* always 0x14 */
-    uint32_t dwHeaderSize;  /* always 0x10 */
-    uint32_t dwObj;
-    uint32_t dwHow;
-    uint32_t dwData;
-};
-struct BrDiPropRange {
-    uint32_t dwSize;        /* always 0x18 */
-    uint32_t dwHeaderSize;  /* always 0x10 */
-    uint32_t dwObj;
-    uint32_t dwHow;
-    int32_t  lMin;
-    int32_t  lMax;
-};
-
-/* DIEFFECT, dwSize 0x34 on x86 (13 dwords). */
-struct BrDiEffect {
-    uint32_t  dwSize;
-    uint32_t  dwFlags;
-    uint32_t  dwDuration;
-    uint32_t  dwSamplePeriod;
-    uint32_t  dwGain;
-    uint32_t  dwTriggerButton;
-    uint32_t  dwTriggerRepeatInterval;
-    uint32_t  cAxes;
-    uint32_t *rgdwAxes;
-    int32_t  *rglDirection;
-    void     *lpEnvelope;
-    uint32_t  cbTypeSpecificParams;
-    void     *lpvTypeSpecificParams;
-};
-
-/* DICONDITION (0x18) and DIPERIODIC (0x10). */
-typedef struct BrDiCondition {
-    int32_t  lOffset;
-    int32_t  lPositiveCoefficient;
-    int32_t  lNegativeCoefficient;
-    uint32_t dwPositiveSaturation;
-    uint32_t dwNegativeSaturation;
-    int32_t  lDeadBand;
-} BrDiCondition;
-
-typedef struct BrDiPeriodic {
-    uint32_t dwMagnitude;
-    int32_t  lOffset;
-    uint32_t dwPhase;
-    uint32_t dwPeriod;
-} BrDiPeriodic;
-
-/* ====================================================================== */
-/* 4. DirectInput: the polled input snapshot                               */
+/* 4. The polled input snapshot                                            */
 /* ====================================================================== */
 
 /* One binding. The original reads `word ptr [entry]` and masks 0xFF00, so on
@@ -501,239 +419,7 @@ extern BrInputState g_brInput;
  * "cur" ones. Keeping them consistent is the caller's problem. */
 /* BrInputJustPressed: prototype in br_funcs.h */
 
-/* ====================================================================== */
-/* 5. DirectInput: devices and force feedback                              */
-/* ====================================================================== */
 
-/* The force-feedback globals slice1_10.h already names. Defined by this
- * translation unit; slice1_10.c only takes a pointer to one. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-
-/* The IDirectInput root (0x118ABD70) and the keyboard device (0x118ABDD0)
- * with its own nested-init counter (0x118ABDD8). */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-extern BrDiObj *g_pBr18ABDD0;
-extern int32_t  g_br18ABDD8;
-
-/* 1 while the force-feedback device holds EXCLUSIVE cooperative level; every
- * FFB entry point below is gated on it. 0x118ABDBC. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-
-/* The two DIEFFECT descriptors and their type-specific payloads.
- *   g_brDiEffSpring   0x118AB880, GUID_Spring, two DICONDITIONs at 0x118ABD08
- *   g_brDiEffSquare   0x118ABD88, GUID_Square, one DIPERIODIC at 0x118ABAC0
- * g_brDiSpringDir is the spring's rglDirection; NOTHING in the module ever
- * writes it. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */    /* 0x118AB880 */
-/* 64-bit core: declared once, in br_globals.h or its struct's header *//* 0x118ABD08 */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */ /* 0x118ABDF0 -- never initialised */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */    /* 0x118ABD88 */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */ /* 0x118ABAC0 */
-
-/* 1 while the spring effect is stopped. 0x118ABDF8. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* The spring coefficient currently loaded into the device. 0x118ABD78. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-
-/* Tuning constants in .data, with their shipped values.
- *   g_br0BD424 = 10000   scale numerator for the ramp
- *   g_br0BD428 =  2000   the ramp's lower bound numerator
- *   g_br0BD42C = 10000   the ramp's upper bound numerator (recomputed)
- *   g_br0BD430 = -1, 0   the SQUARE effect's rglDirection
- *   g_br0BD438 = 125000  the SQUARE effect's duration, microseconds
- */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */   /* 0x100BD424 */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */   /* 0x100BD428 */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */   /* 0x100BD42C */
-/* 64-bit core: declared once, in br_globals.h or its struct's header *//* 0x100BD430 */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */   /* 0x100BD438 */
-
-/* XSLICE 0x10B4E1D0 -- slice2_25.h. Non-zero enables force feedback; the two
- * values that select a wheel are 1 and 2. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* XSLICE 0x10B4E1E0 -- slice2_25.h. 0 selects the NON-exclusive fallback. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* XSLICE 0x106909E0 -- slice2_11.h. Non-zero disables force feedback. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-/* XSLICE 0x10680584 -- slice2_25.h. The HWND handed to SetCooperativeLevel. */
-/* 64-bit core: declared once, in br_globals.h or its struct's header */
-
-/* DEVIATION: the original hands its failure strings to KERNEL32!
- * OutputDebugStringA. This port routes them through this hook, which is NULL
- * (a no-op) by default. Set it to see the original's diagnostics. */
-extern void (*g_pBrDbgPrint)(const char *pMsg);
-
-/* 0x100773D0  __cdecl, no arguments. Acquire the force-feedback device.
- * Returns 1 when the device exists and Acquire returned >= 0, else 0.
- * Returns 0 -- not an error code -- when there is no device at all. */
-/* BrDiAcquire: prototype in br_funcs.h */
-
-/* 0x10078BC0  __cdecl. Release the KEYBOARD device when the last user leaves.
- * The exact shape of slice1_10.h's BrFfbShutdown, over different globals:
- *
- *   g_br18ABDD8--;  if (< 0) { = 0; return; }   <- clamp, NO teardown
- *   if (!= 0) return;
- *   Unacquire, then re-read the global, then Release, then NULL it
- *
- * GOTCHA (same two as BrFfbShutdown, verified independently here): the
- * underflow clamp RETURNS rather than falling through, so a stray extra
- * shutdown is swallowed; and the device pointer is re-read between Unacquire
- * and Release WITHOUT a second NULL test. Both reproduced. */
-/* BrDiKeyboardShutdown: prototype in br_funcs.h */
-
-/* 0x10078C30  __cdecl. Build a DIPROPRANGE on the stack (dwSize 0x18,
- * dwHeaderSize 0x10) and hand it to IDirectInputDevice::SetProperty.
- *
- * `prop` is a MAKEDIPROP integer, not a pointer: the callers pass 4
- * (DIPROP_RANGE), 5 (DIPROP_DEADZONE) and 9 (DIPROP_AUTOCENTER). */
-/* BrDiSetPropRange: prototype in br_funcs.h */
-
-/* 0x10078C80  __cdecl. The DIPROPDWORD twin of the above (dwSize 0x14). */
-/* BrDiSetPropDword: prototype in br_funcs.h */
-
-/* 0x10078E10 / 0x10078E50 / 0x10078E90 / 0x10078ED0 / 0x10078F20 /
- * 0x100790B0 all open with the same four-part guard:
- *
- *   (g_brB4E1D0 == 1 || g_brB4E1D0 == 2) && g_brB4E1E0 && g_br18ABDBC
- *   && !g_brFlag6909E0
- *
- * GOTCHA: g_brB4E1D0 == 3 (or any other non-zero) fails the guard even though
- * BrFfbInit treats every non-zero value as "enabled". The two disagree. */
-
-/* 0x10078E10  set the square effect's direction, g_br0BD430[0]. */
-/* BrFfbSetDirection: prototype in br_funcs.h */
-
-/* 0x10078E50  set the square effect's pending duration to 250000 us. */
-/* BrFfbSetDurationLong: prototype in br_funcs.h */
-
-/* 0x10078E90  set it to 125000 us -- the value the .data initialiser has. */
-/* BrFfbSetDurationShort: prototype in br_funcs.h */
-
-/* 0x10078ED0  copy the pending duration into the square DIEFFECT and
- * re-submit it with DIEP_DURATION|DIEP_DIRECTION|DIEP_START (0x20000041),
- * i.e. restart the effect. No-op when the effect does not exist. */
-/* BrFfbCommitDuration: prototype in br_funcs.h */
-
-/* 0x10078F20  __cdecl. The per-frame force-feedback ramp.
- *
- *   scaled = ((decay + 8) * g_br0BD424 * 1000) / 10000    -> g_br0BD42C
- *
- *   if (!enable) {                       (arg2 == 0)
- *       if (already stopped) return;
- *       Stop the spring effect; mark stopped; return;
- *   }
- *   if (was stopped) {
- *       Start the spring effect (1 iteration);
- *       BrFfbSetDurationLong();          <- note: 250000, not 125000
- *       reload scaled/g_br0BD424 from the globals; clear the stopped flag;
- *   }
- *   step  = g_br0BD424 * 1000 / 10000          == g_br0BD424 / 10
- *   if (up)  { g_br18ABD78 -= step; clamp UP   to g_br0BD428 * g_br0BD424 / 10000 }
- *   else     { g_br18ABD78 += step; clamp DOWN to scaled  * g_br0BD424 / 10000 }
- *   if (g_br18ABD78 changed) BrFfbSetSpringCoeff(g_br18ABD78);
- *
- * GOTCHA: `up != 0` DECREMENTS. The sense of arg1 is inverted relative to the
- * direction the coefficient moves.
- *
- * GOTCHA: the two bounds are not a min/max pair around one value -- the
- * decrementing branch clamps to a bound derived from g_br0BD428 and the
- * incrementing branch to one derived from the freshly computed g_br0BD42C.
- * If g_br0BD428 > g_br0BD42C the two clamps cross.
- *
- * GOTCHA: every division here is the compiler's magic-multiply for /10000 on
- * a value that was already truncated to 32 bits. The port does the multiply
- * in uint32_t and the divide in int32_t so the wrap matches. */
-/* BrFfbUpdateSpring: prototype in br_funcs.h */
-
-/* 0x100790B0  __cdecl. Write `coeff` into the FIRST DICONDITION's positive
- * and negative coefficients (0x118ABD0C and 0x118ABD10) and re-submit the
- * spring DIEFFECT with DIEP_TYPESPECIFICPARAMS (0x100).
- *
- * GOTCHA: the second DICONDITION (the second axis) is left at whatever
- * BrFfbSetup put there. The two axes drift apart as soon as this runs.
- *
- * GOTCHA: no guard at all -- unlike its five neighbours this one does not
- * test g_brB4E1D0 / g_brB4E1E0 / g_br18ABDBC / g_brFlag6909E0. It only tests
- * the effect pointer. */
-/* BrFfbSetSpringCoeff: prototype in br_funcs.h */
-
-/* 0x100790E0  __stdcall (`ret 8`), the IDirectInput::EnumDevices callback.
- *
- *   copy 16 bytes from pDevInst + 4                    (the device GUID)
- *   g_pBr18ABD70->CreateDevice(guid, &tmp, NULL)
- *   tmp->QueryInterface(IID_IDirectInputDevice2A, &g_brFfb.pDevice)
- *   tmp->Release()
- *   g_brFfb.pDevice->SetCooperativeLevel(g_brP680584, (uint32_t)pvRef)
- *   g_brFfb.pDevice->SetDataFormat(c_dfDIJoystick2)
- *
- * Returns 0 (DIENUM_STOP) on EVERY path, success included -- it takes the
- * first force-feedback device it is offered and never looks at the rest.
- *
- * GOTCHA: `pvRef` is not a pointer. BrFfbInit passes the integers 5
- * (DISCL_EXCLUSIVE|DISCL_FOREGROUND) and 6 (DISCL_NONEXCLUSIVE|
- * DISCL_FOREGROUND) straight through as the cooperative level.
- *
- * GOTCHA: the CreateDevice out-pointer in the original is the callback's own
- * argument slot -- it overwrites `pDevInst` on the stack. Harmless (the slot
- * is dead and the callee pops), but it is why the disassembly reads
- * [esp+0x18] for something that was an inbound argument.
- *
- * GOTCHA: when QueryInterface fails the original prints and returns WITHOUT
- * NULLing g_brFfb.pDevice. Only the two later failures clean up. */
-/* BrFfbEnumDevice: prototype in br_funcs.h */
-
-/* 0x10079390  __cdecl. Fill in both DIEFFECT descriptors and create both
- * effects. Called only by BrFfbInit, with (1000, 8000).
- *
- *   spring conditions = { {0, a, a, 10000, 10000, 0},
- *                         {0, b, b, 10000, 10000, 0} }
- *   spring DIEFFECT   = infinite duration, gain 10000, no trigger, 2 axes
- *                       (offsets 0 and 4), DIEFF_OBJECTOFFSETS|DIEFF_CARTESIAN
- *   -> CreateEffect(GUID_Spring); on success g_br18ABD78 = a and the effect
- *      is marked STOPPED (g_br18ABDF8 = 1)
- *   square periodic   = { 10000, 0, 0, 250000 }
- *   square DIEFFECT   = duration g_br0BD438, gain 10000, 2 axes, direction
- *                       &g_br0BD430
- *   -> CreateEffect(GUID_Square)
- *
- * GOTCHA IN THE ORIGINAL, DEVIATED FROM HERE: both DIEFFECTs' rgdwAxes point
- * at a two-dword buffer that is a LOCAL of this function. It dangles the
- * moment 0x10079390 returns, and BrFfbSetSpringCoeff / BrFfbCommitDuration
- * hand the same descriptors back to SetParameters later. This port stores the
- * axes in a file-scope array instead -- see the DEVIATION in the .c.
- *
- * GOTCHA: the spring's rglDirection points at 0x118ABDF0, which nothing in
- * the module ever writes. It is whatever the loader left there (zero). */
-/* BrFfbSetup: prototype in br_funcs.h */
-
-/* 0x100791D0  __cdecl, no arguments. The sibling initialiser of slice1_10.h's
- * BrFfbShutdown (0x10079550).
- *
- *   if (g_brB4E1D0 == 0) return 0;
- *   if (++g_brFfb.initCount != 1) return g_brB4E1D0;
- *   ... enumerate, acquire, set ranges and dead zones ...
- *   return g_brB4E1D0;
- *
- * GOTCHA: the two early exits return DIFFERENT values -- 0 when force
- * feedback is disabled, g_brB4E1D0 when it is already initialised. Callers
- * that treat the result as a plain success flag see "disabled" and "already
- * up" as different answers.
- *
- * GOTCHA: this is the asymmetry slice1_10.h note 2 describes from the other
- * side. The counter is incremented ONLY past the g_brB4E1D0 test; the
- * shutdown always decrements. The clamp in BrFfbShutdown is what stops the
- * counter running negative on a machine with force feedback off.
- *
- * GOTCHA: when g_brB4E1E0 is set the exclusive path is tried first, and it
- * falls back to the non-exclusive enumeration if EITHER EnumDevices fails or
- * no device was produced. The fallback re-enumerates -- it does not reuse the
- * device the first pass may have half-built.
- *
- * GOTCHA: the four SetProperty calls are checked with two different failure
- * labels, and BOTH labels Unacquire, Release and NULL the device -- but the
- * counter stays raised. That is exactly the state slice1_10.h describes as
- * "a raised count and a NULL device". */
-/* BrFfbInit: prototype in br_funcs.h */
 
 
 
@@ -795,28 +481,5 @@ extern void (*g_pBrDbgPrint)(const char *pMsg);
 
 
 
-/* BR_GLOBALS_BEGIN: generated by ports/brally/tools/unify.py */
-#ifdef __cplusplus
-extern "C" {
-#endif
-#pragma push_macro("g_brDiEffSpring")
-#undef g_brDiEffSpring
-extern BrDiEffect g_brDiEffSpring;  /* 0x118EE998 */
-#pragma pop_macro("g_brDiEffSpring")
-#pragma push_macro("g_brDiSquarePeriod")
-#undef g_brDiSquarePeriod
-extern BrDiPeriodic g_brDiSquarePeriod;  /* 0x118EEBD8 */
-#pragma pop_macro("g_brDiSquarePeriod")
-#pragma push_macro("g_brDiSpringCond")
-#undef g_brDiSpringCond
-extern BrDiCondition g_brDiSpringCond[2];  /* 0x118EEE20 */
-#pragma pop_macro("g_brDiSpringCond")
-#pragma push_macro("g_brDiEffSquare")
-#undef g_brDiEffSquare
-extern BrDiEffect g_brDiEffSquare;  /* 0x118EEEA0 */
-#pragma pop_macro("g_brDiEffSquare")
-#ifdef __cplusplus
-}
-#endif
-/* BR_GLOBALS_END */
+
 #endif /* SLICE3_45_H */

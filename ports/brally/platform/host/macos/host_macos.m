@@ -19,6 +19,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <Metal/Metal.h>
 #import <AudioToolbox/AudioToolbox.h>
+#import <CoreHaptics/CoreHaptics.h>
 #import <GameController/GameController.h>
 #include <sys/stat.h>
 
@@ -654,6 +655,66 @@ int host_pad_read(host_pad *o)
         if (u || r || d || l) {
             static const int ang[3][3] = { { 22500, 27000, 31500 }, { 18000, -1, 0 }, { 13500, 9000, 4500 } };
             o->pov = ang[r - l + 1][u - d + 1];
+        }
+        return 1;
+    }
+}
+
+/* The rumble: CoreHaptics on the first controller that has haptics, one
+ * continuous full-strength event held (30 s, past any the game asks for) until
+ * stopped. */
+static GCController *haptic_pad(void)
+{
+    for (GCController *k in GCController.controllers)
+        if (k.extendedGamepad && k.haptics)
+            return k;
+    return nil;
+}
+
+int host_pad_can_rumble(int i)
+{
+    @autoreleasepool {
+        return i == 0 && haptic_pad() != nil;
+    }
+}
+
+int host_pad_rumble(int i, int on)
+{
+    static CHHapticEngine *eng;
+    static id<CHHapticPatternPlayer> play;
+    static GCController *eng_pad;
+    @autoreleasepool {
+        GCController *c = haptic_pad();
+        NSError *err = nil;
+        if (i != 0 || !c)
+            return 0;
+        if (!on) {
+            if (play)
+                [play stopAtTime:CHHapticTimeImmediate error:&err];
+            play = nil;
+            return 1;
+        }
+        if (play)
+            return 1;
+        if (!eng || eng_pad != c) {
+            eng = [c.haptics createEngineWithLocality:GCHapticsLocalityDefault];
+            eng_pad = c;
+            if (!eng || ![eng startAndReturnError:&err]) {
+                eng = nil;
+                return 0;
+            }
+        }
+        CHHapticEventParameter *strength = [[CHHapticEventParameter alloc]
+            initWithParameterID:CHHapticEventParameterIDHapticIntensity value:1.0f];
+        CHHapticEvent *ev = [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous
+                                                          parameters:@[strength]
+                                                        relativeTime:0
+                                                            duration:30.0];
+        CHHapticPattern *pat = [[CHHapticPattern alloc] initWithEvents:@[ev] parameters:@[] error:&err];
+        play = pat ? [eng createPlayerWithPattern:pat error:&err] : nil;
+        if (!play || ![play startAtTime:CHHapticTimeImmediate error:&err]) {
+            play = nil;
+            return 0;
         }
         return 1;
     }

@@ -1393,14 +1393,6 @@ extern float DAT_10077c74;  /* 0x10077C74 */
 #undef DAT_10077c78
 extern float DAT_10077c78;  /* 0x10077C78 */
 #pragma pop_macro("DAT_10077c78")
-#pragma push_macro("g_DeviceGuid")
-#undef g_DeviceGuid
-extern char g_DeviceGuid[16];  /* 0x10078708 */
-#pragma pop_macro("g_DeviceGuid")
-#pragma push_macro("DAT_10078718")
-#undef DAT_10078718
-extern int DAT_10078718;  /* 0x10078718 */
-#pragma pop_macro("DAT_10078718")
 #pragma push_macro("DAT_10078828")
 #undef DAT_10078828
 extern int DAT_10078828;  /* 0x10078828 */
@@ -3094,22 +3086,6 @@ extern int DAT_100bcc04;  /* 0x100BCC04 */
 #undef g_brMouseDivTable
 extern int32_t g_brMouseDivTable[8];  /* 0x100BCC08 */
 #pragma pop_macro("g_brMouseDivTable")
-#pragma push_macro("g_br0BD424")
-#undef g_br0BD424
-extern int32_t g_br0BD424;  /* 0x100BCC2C */
-#pragma pop_macro("g_br0BD424")
-#pragma push_macro("g_br0BD428")
-#undef g_br0BD428
-extern int32_t g_br0BD428;  /* 0x100BCC30 */
-#pragma pop_macro("g_br0BD428")
-#pragma push_macro("g_br0BD42C")
-#undef g_br0BD42C
-extern int32_t g_br0BD42C;  /* 0x100BCC34 */
-#pragma pop_macro("g_br0BD42C")
-#pragma push_macro("g_br0BD430")
-#undef g_br0BD430
-extern int32_t g_br0BD430[2];  /* 0x100BCC38 */
-#pragma pop_macro("g_br0BD430")
 #pragma push_macro("g_br0BD438")
 #undef g_br0BD438
 extern int32_t g_br0BD438;  /* 0x100BCC40 */
@@ -7179,10 +7155,6 @@ extern int g_18ABD38[14];  /* 0x118EEE50 */
 #undef g_br118EEE8C
 extern int32_t g_br118EEE8C;  /* 0x118EEE8C */
 #pragma pop_macro("g_br118EEE8C")
-#pragma push_macro("g_br18ABD78")
-#undef g_br18ABD78
-extern int32_t g_br18ABD78;  /* 0x118EEE90 */
-#pragma pop_macro("g_br18ABD78")
 #pragma push_macro("g_brInJoyPrev")
 #undef g_brInJoyPrev
 extern int32_t g_brInJoyPrev;  /* 0x118EEE94 */
@@ -7219,26 +7191,6 @@ extern int64_t g_18ABDE0_64;  /* 0x118EEEF8 */
 #undef g_BrDInputUsers
 extern int g_BrDInputUsers;  /* 0x118EEF00 */
 #pragma pop_macro("g_BrDInputUsers")
-#pragma push_macro("DAT_118eef04")
-#undef DAT_118eef04
-extern int *DAT_118eef04;  /* 0x118EEF04 */
-#pragma pop_macro("DAT_118eef04")
-#pragma push_macro("g_brDiSpringDir")
-#undef g_brDiSpringDir
-extern int32_t g_brDiSpringDir[2];  /* 0x118EEF08 */
-#pragma pop_macro("g_brDiSpringDir")
-#pragma push_macro("g_br18ABDF8")
-#undef g_br18ABDF8
-extern int32_t g_br18ABDF8;  /* 0x118EEF10 */
-#pragma pop_macro("g_br18ABDF8")
-#pragma push_macro("DAT_118eef14")
-#undef DAT_118eef14
-extern int *DAT_118eef14;  /* 0x118EEF14 */
-#pragma pop_macro("DAT_118eef14")
-#pragma push_macro("DAT_118eef18")
-#undef DAT_118eef18
-extern int DAT_118eef18;  /* 0x118EEF18 */
-#pragma pop_macro("DAT_118eef18")
 #pragma push_macro("g_brhInstance2")
 #undef g_brhInstance2
 extern void *g_brhInstance2;  /* 0x118EEF1C */

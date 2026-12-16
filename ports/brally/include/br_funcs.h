@@ -39,7 +39,6 @@ struct BrDPlayCtx;
 struct BrDPlayObj;
 union BrDPlaySysMsg;
 struct BrDepthRef;
-struct BrDiObj;
 struct BrDlClipSt;
 struct BrDlCmd;
 struct BrDlLvIn;
@@ -967,22 +966,10 @@ int BrDelta_100713A0(void);
 #undef BrDevRecMatch
 int BrDevRecMatch(unsigned int);
 #pragma pop_macro("BrDevRecMatch")
-#pragma push_macro("BrDiAcquire")
-#undef BrDiAcquire
-int BrDiAcquire(void);
-#pragma pop_macro("BrDiAcquire")
 #pragma push_macro("BrDiKeyboardShutdown")
 #undef BrDiKeyboardShutdown
 void BrDiKeyboardShutdown(void);
 #pragma pop_macro("BrDiKeyboardShutdown")
-#pragma push_macro("BrDiSetPropDword")
-#undef BrDiSetPropDword
-long BrDiSetPropDword(struct BrDiObj *, unsigned int, unsigned int, unsigned int, unsigned int);
-#pragma pop_macro("BrDiSetPropDword")
-#pragma push_macro("BrDiSetPropRange")
-#undef BrDiSetPropRange
-long BrDiSetPropRange(struct BrDiObj *, unsigned int, unsigned int, unsigned int, int, int);
-#pragma pop_macro("BrDiSetPropRange")
 #pragma push_macro("BrDikGetDeviceState")
 #undef BrDikGetDeviceState
 int BrDikGetDeviceState(unsigned char *);
@@ -1413,10 +1400,6 @@ void BrFadeTick(void);
 #undef BrFfbCommitDuration
 void BrFfbCommitDuration(void);
 #pragma pop_macro("BrFfbCommitDuration")
-#pragma push_macro("BrFfbEnumDevice")
-#undef BrFfbEnumDevice
-int BrFfbEnumDevice(const void *, void *);
-#pragma pop_macro("BrFfbEnumDevice")
 #pragma push_macro("BrFfbInit")
 #undef BrFfbInit
 int BrFfbInit(void);
@@ -1425,30 +1408,10 @@ int BrFfbInit(void);
 #undef BrFfbReprobe
 void BrFfbReprobe(void);
 #pragma pop_macro("BrFfbReprobe")
-#pragma push_macro("BrFfbSetDirection")
-#undef BrFfbSetDirection
-void BrFfbSetDirection(int);
-#pragma pop_macro("BrFfbSetDirection")
-#pragma push_macro("BrFfbSetDurationLong")
-#undef BrFfbSetDurationLong
-void BrFfbSetDurationLong(void);
-#pragma pop_macro("BrFfbSetDurationLong")
 #pragma push_macro("BrFfbSetDurationShort")
 #undef BrFfbSetDurationShort
 void BrFfbSetDurationShort(void);
 #pragma pop_macro("BrFfbSetDurationShort")
-#pragma push_macro("BrFfbSetSpringCoeff")
-#undef BrFfbSetSpringCoeff
-void BrFfbSetSpringCoeff(int);
-#pragma pop_macro("BrFfbSetSpringCoeff")
-#pragma push_macro("BrFfbSetup")
-#undef BrFfbSetup
-void BrFfbSetup(int, int);
-#pragma pop_macro("BrFfbSetup")
-#pragma push_macro("BrFfbUpdateSpring")
-#undef BrFfbUpdateSpring
-void BrFfbUpdateSpring(int, int, int);
-#pragma pop_macro("BrFfbUpdateSpring")
 #pragma push_macro("BrFileCountMatching")
 #undef BrFileCountMatching
 int BrFileCountMatching(const char *);

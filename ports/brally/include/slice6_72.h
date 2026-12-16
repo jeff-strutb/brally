@@ -642,10 +642,6 @@ void BrExt_1005A6E0(BrPhase_ *pPhase);
 #ifdef __cplusplus
 extern "C" {
 #endif
-#pragma push_macro("g_pBrDik18ABDD0")
-#undef g_pBrDik18ABDD0
-extern BrDInputDev *g_pBrDik18ABDD0;  /* 0x118EEEE8 */
-#pragma pop_macro("g_pBrDik18ABDD0")
 #ifdef __cplusplus
 }
 #endif

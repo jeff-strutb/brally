@@ -111,21 +111,14 @@
  * tree already uses for these addresses.
  * ------------------------------------------------------------------ */
 
-/* IDirectInputDevice2A: slot 7 (+0x1C) Acquire, slot 9 (+0x24)
- * GetDeviceState(cbData, lpvData), slot 25 (+0x64) Poll. */
-/* BrInDiDev: br_coretypes.h */
-struct BrInDiDev;                  /* a device (br_in.h) */
-
-#define BR_DIERR_NOTACQUIRED  ((int32_t)0x8007001E)
-
-/* The DirectInput root record (0x10AC61E0 points at it); the mouse device
+/* The input record (0x10AC61E0 points at it); whether the mouse is there
  * sits at +0x50. */
 typedef struct BrInDiRoot {
     uint8_t    pad00[0x50];
-    BrInDiDev *pMouse;                                          /* +0x50 */
+    int32_t    mouse;                                           /* +0x50 */
 } BrInDiRoot;
 
-/* DIJOYSTATE2 (0x110 bytes) and DIMOUSESTATE (0x10 bytes). */
+/* The pad's block (0x110 bytes) and the mouse's (0x10 bytes). */
 /* BrInJoy: br_coretypes.h */
 typedef struct BrInMouseState {
     int32_t lX, lY, lZ;                /* +0x00 +0x04 +0x08 */
@@ -181,7 +174,6 @@ typedef struct BrInMouse {
 
 /* BrInputJustPressed: prototype in br_funcs.h */
 /* BrInputIsDown: prototype in br_funcs.h */
-/* BrDiAcquire: prototype in br_funcs.h */
 /* BrSub10004F50: prototype in br_funcs.h */
 /* BrCdTrackPrev: prototype in br_funcs.h */
 /* BrCdTrackNext: prototype in br_funcs.h */
@@ -199,7 +191,7 @@ typedef struct BrInMouse {
 
 /* WHAT IT DOES: the once-a-frame read of everything the player can touch.
  * It pulls the keyboard, the joystick (when one is configured) and the mouse
- * in through DirectInput, keeping this frame's and last frame's readings in
+ * in from the host, keeping this frame's and last frame's readings in
  * paired buffers so "just pressed" can be told from "held"; scales the
  * accumulated mouse movement by the sensitivity setting and clamps it; and
  * then walks the action bindings, turning each one that is active into a bit
@@ -227,7 +219,6 @@ uint32_t BrInputPoll(int32_t *pAxis0, int32_t *pAxis1)
 {
     char           buf[256];
     uint32_t       flags;
-    int32_t        hr;
     uint16_t       w;
     int32_t        g;
     int32_t        div;
@@ -237,57 +228,30 @@ uint32_t BrInputPoll(int32_t *pAxis0, int32_t *pAxis1)
     uint32_t       dt;
     int32_t        df;
 
-    if ((((intptr_t)(g_brFfb.pEffectSquare))) < 0x7FFF)
-        (*(int32_t *)&g_brFfb.pEffectSquare)++;
+    if (g_brFfb.frames < 0x7FFF)
+        g_brFfb.frames++;
     flags = 0;
 
     /* ---- keyboard --------------------------------------------------- */
     g_brInKeyPrev = g_brInKeyCur;
     g_brInKeyCur = (g_brInKeyCur - 1) & 1;
-    hr = br_in_state((*(void **)&g_pBrDik18ABDD0), 0x100u,
-                                                g_brInKeys[g_brInKeyCur]);
-    if (hr < 0) {
-        if (hr == BR_DIERR_NOTACQUIRED) {
-            hr = br_in_acquire((*(void **)&g_pBrDik18ABDD0));
-            if (hr < 0) {
-                (*(int32_t *)&g_BrX18ABAD0) = 0;
-                return 0;
-            }
-            hr = br_in_state((*(void **)&g_pBrDik18ABDD0), 0x100u,
-                                                        g_brInKeys[g_brInKeyCur]);
-            if (hr < 0) {
-                (*(int32_t *)&g_BrX18ABAD0) = 0;
-                return 0;
-            }
-        } else {
-            (*(int32_t *)&g_BrX18ABAD0) = 0;
-            return 0;
-        }
-    }
+    br_in_keys(g_brInKeys[g_brInKeyCur]);
     g_brInKeys[g_brInKeyCur][0] = 0;
 
     /* ---- joystick --------------------------------------------------- */
     if ((*(int32_t *)&g_BrCtrlCfg.active) == 1 || (*(int32_t *)&g_BrCtrlCfg.active) == 2) {
         g_brInJoyPrev = (*(int32_t *)&DAT_118eebd0);
         (*(int32_t *)&DAT_118eebd0) = ((*(int32_t *)&DAT_118eebd0) - 1) & 1;
-        br_in_poll((*(void **)&g_brFfb));
-        hr = br_in_state((*(void **)&g_brFfb), 0x110u,
-                                                  &g_brInJoy[(*(int32_t *)&DAT_118eebd0)]);
-        if (hr != 0) {
-            if (hr == BR_DIERR_NOTACQUIRED)
-                BrDiAcquire();
-            memset(g_brInJoy[(*(int32_t *)&DAT_118eebd0)].rgbButtons, 0, 0x80);
-        }
+        br_in_pad((uint8_t *)&g_brInJoy[(*(int32_t *)&DAT_118eebd0)], 0x110u);
     }
 
     /* ---- mouse ------------------------------------------------------ */
     g_brInMousePrev = (*(int32_t *)&g_18ABD80);
     (*(int32_t *)&g_18ABD80) = ((*(int32_t *)&g_18ABD80) - 1) & 1;
-    if ((*(BrInDiRoot * *)&g_pBrAA2E80) != 0 && (*(BrInDiRoot * *)&g_pBrAA2E80)->pMouse != 0) {
+    if ((*(BrInDiRoot * *)&g_pBrAA2E80) != 0 && (*(BrInDiRoot * *)&g_pBrAA2E80)->mouse != 0) {
         BrInMouseState ms;
-        hr = br_in_state((*(BrInDiRoot * *)&g_pBrAA2E80)->pMouse,
-                                                          0x10u, &ms);
-        if (hr == 0) {
+        br_in_mouse((uint8_t *)&ms);
+        {
             int32_t *pPrevAx = &(*(BrInMouse (*)[])&g_18ABD38)[g_brInMousePrev].ax;
             cur = (*(int32_t *)&g_18ABD80);
             (*(BrInMouse (*)[])&g_18ABD38)[cur].ax = ms.lX + *pPrevAx;
@@ -327,10 +291,6 @@ uint32_t BrInputPoll(int32_t *pAxis0, int32_t *pAxis1)
             (*(BrInMouse (*)[])&g_18ABD38)[cur].buttons[1] = ms.rgbButtons[1];
             (*(BrInMouse (*)[])&g_18ABD38)[cur].buttons[2] = ms.rgbButtons[2];
             (*(BrInMouse (*)[])&g_18ABD38)[cur].buttons[3] = ms.rgbButtons[3];
-        } else {
-            if (hr == BR_DIERR_NOTACQUIRED)
-                br_in_acquire((*(BrInDiRoot * *)&g_pBrAA2E80)->pMouse);
-            memset((*(BrInMouse (*)[])&g_18ABD38)[(*(int32_t *)&g_18ABD80)].buttons, 0, 4);
         }
     } else {
         memset(&(*(BrInMouse (*)[])&g_18ABD38)[(*(int32_t *)&g_18ABD80)], 0, sizeof(BrInMouse));
@@ -374,9 +334,9 @@ uint32_t BrInputPoll(int32_t *pAxis0, int32_t *pAxis1)
         (g_brInKeys[g_brInKeyCur][0x58] & 0x80) != 0)
         BrCdTrackNext();
 
-    if (br_os_key_pressed(0x46) && (((intptr_t)(g_brFfb.pEffectSquare))) > 15)
+    if (br_os_key_pressed(0x46) && g_brFfb.frames > 15)
         g_BrFpsGuard = (g_BrFpsGuard == 0);
-    if (br_os_key_pressed(0x50) && (((intptr_t)(g_brFfb.pEffectSquare))) > 15)
+    if (br_os_key_pressed(0x50) && g_brFfb.frames > 15)
         (*(int32_t *)&DAT_118eeee0) = ((*(int32_t *)&DAT_118eeee0) == 0);
 
     /* ---- the non-race screens ------------------------------------------ */
@@ -621,11 +581,11 @@ uint32_t BrInputPoll(int32_t *pAxis0, int32_t *pAxis1)
 
     /* ---- benchmark: time 440 frames, print the rate, leave ------------ */
     if ((*(int32_t *)&g_demoFlag) != 0) {
-        if ((((intptr_t)(g_brFfb.pEffectSquare))) == 1) {
+        if (g_brFfb.frames == 1) {
             g_br118EEE18 = BrSub10075020();
             g_br118EEE8C = BrGetFlag_AB4F0();
         }
-        if ((((intptr_t)(g_brFfb.pEffectSquare))) == 0x1B9) {
+        if (g_brFfb.frames == 0x1B9) {
             now = BrSub10075020();
             dt = now - g_br118EEE18;
             g_br118EEE18 = now;
@@ -635,11 +595,11 @@ uint32_t BrInputPoll(int32_t *pAxis0, int32_t *pAxis1)
             BrLogPrint(buf);
         }
         br_os_key_pressed(0x1B);
-        if ((((intptr_t)(g_brFfb.pEffectSquare))) == 1) {
+        if (g_brFfb.frames == 1) {
             g_BrFpsGuard = 1;
             flags = 0x400;
         } else {
-            flags = ((((intptr_t)(g_brFfb.pEffectSquare))) < 60) ? 0 : 4;
+            flags = (g_brFfb.frames < 60) ? 0 : 4;
         }
     }
     (*(int32_t *)&g_BrX18ABAD0) = flags;
@@ -819,22 +779,16 @@ uint8_t BrInputJustPressed(int32_t action)
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 
-/* WHAT IT DOES: drop one user of the keyboard system and release the
- * DirectInput device when the last one goes. Clamps its own counter at zero,
- * so an unmatched release is ignored rather than driving the count negative. */
+/* WHAT IT DOES: drop one user of the keyboard system.  Clamps its own
+ * counter at zero, so an unmatched release is ignored rather than driving the
+ * count negative. */
 /* @implements 0x10071EB0 glide BrDiKeyboardShutdown */
 void BrDiKeyboardShutdown(void)
 
 {
-  g_brFfb.pEffectSpring = (BrDiObj *)(intptr_t)((*(int *)&g_brFfb.pEffectSpring) + -1);
-  if ((((intptr_t)(g_brFfb.pEffectSpring))) < 0) {
-    g_brFfb.pEffectSpring = (BrDiObj *)(intptr_t)(0);
-    return;
-  }
-  if (((((intptr_t)(g_brFfb.pEffectSpring))) == 0) && ((*(int * *)&(*(BrInDiDev * *)&g_pBrDik18ABDD0)) != (int *)0x0)) {
-    br_in_unacquire((*(void * *)&g_pBrDik18ABDD0));
-    br_in_release((*(void * *)&g_pBrDik18ABDD0));
-    (*(int * *)&(*(BrInDiDev * *)&g_pBrDik18ABDD0)) = (int *)0x0;
+  g_brFfb.keyUsers = g_brFfb.keyUsers + -1;
+  if (g_brFfb.keyUsers < 0) {
+    g_brFfb.keyUsers = 0;
   }
   return;
 }

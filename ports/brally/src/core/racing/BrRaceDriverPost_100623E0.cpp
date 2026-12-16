@@ -71,12 +71,6 @@ void Driver_623E0::m_100623E0()
         return;
 
     if ((*(unsigned char *)&((BrDriverCar *)((*(Car_623E0 * *)&((BrDriver *)(this))->pCar)))->aBody[0].f01FC) != 0) {
-        /* radians -> degrees with the original's own float, 0x42652EE0 --
-         * one ULP under what 57.29578f rounds to (0x42652EE1). */
-        if ((int)(BrAtan2((*(float (*)[2])&((BrDriverCar *)((*(Car_623E0 * *)&((BrDriver *)(this))->pCar)))->aBody[0].f01EC)[0], (*(float (*)[2])&((BrDriverCar *)((*(Car_623E0 * *)&((BrDriver *)(this))->pCar)))->aBody[0].f01EC)[1]) * 57.2957763671875f) <= 180)
-            BrFfbSetDirection(-1);
-        else
-            BrFfbSetDirection(1);
         {
             unsigned char n = (*(unsigned char *)&((BrDriverCar *)((*(Car_623E0 * *)&((BrDriver *)(this))->pCar)))->aBody[0].f01FC);
             if (n >= 10)

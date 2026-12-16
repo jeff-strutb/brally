@@ -1269,11 +1269,6 @@ Lb887:  /* 0x1001b887 */
             }
         }
         if (g_brRaceRules.mode == 6) FUN_10006460();        /* 0x1001c4e3 */
-        {                                         /* 0x1001c4f1 force-feedback spring */
-            int flag = (*(int *)&g_aBrRaceCar[0].aBody[0].rb.child[0]->f1B4 == 0 &&
-                        *(int *)&g_aBrRaceCar[0].aBody[0].rb.child[1]->f1B4 == 0) ? 0 : 1;
-            BrFfbUpdateSpring((unsigned char)g_aBrRaceCar[0].aBody[0].f0209, flag, g_aBrRaceCar[0].fE90);
-        }
         if ((*(int *)&DAT_100b51e4[1036]) != 0 && (*(int *)&g_BrX06909B4) == 0) FUN_1006bdd0();   /* 0x1001c52a */
         if (DAT_105ccb68[8] != 0) BrReplaySeek();        /* 0x1001c543 */
         else               BrReplayAdvance();

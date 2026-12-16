@@ -549,7 +549,6 @@ typedef struct BrInJoy {
     uint8_t  pad[0x110 - 0xB0];        /* +0xB0 velocities.. */
 } BrInJoy;
 
-typedef struct BrInDiDev     BrInDiDev;
 
 typedef char br06_assert_pendlist[
     (offsetof(BrPendList, count) == BR_PENDLIST_MAX * sizeof(int32_t)) ? 1 : -1];
