@@ -1,22 +1,14 @@
 /* sfxsrc.c -- short sound-effect triggers
  */
 #include "tgr/common.h"
-#include "tgr/mixer.h"
 #include "tgr/car.h"
+#include "tgr/sfx.h"
+#include "tgr/mixer.h"
 
 /* -- declarations -- */
 void BrSfxSrcTrigger(int param_1);
 void BrSfxVoiceStart(short v, const signed char *start, unsigned int len, unsigned int loop);
 extern int D_8028B7EC;
-typedef struct BrSfxSrc {       /* a car sound sample, 0x18 bytes */
-  TgrAddr data;          /* unsigned char * -- 0x00  where it was unpacked */
-  int rom;                      /* 0x04  its packed file */
-  int x8;
-  unsigned int size;            /* 0x0C  unpacked size */
-  unsigned int loop;            /* 0x10  loop start (-1 in the table: the end) */
-  unsigned int loopLen;         /* 0x14  bytes copied past the end for the loop (-1: all) */
-} BrSfxSrc;
-extern BrSfxSrc D_8028BC04[16];
 int BrRomReadSize(int rom);
 unsigned int BrRomUnpack(void *dst, int rom, unsigned int *out);
 void BrFatal(char *msg);
@@ -206,8 +198,8 @@ skip:
       BrSfxVoicePlay(3, TGR_PTR(const signed char *, D_8028BC04[D_8028B7A0.f84].data), D_8028BC04[D_8028B7A0.f84].size,
                      D_8028BC04[D_8028B7A0.f84].loop);
     }
-    if ((D_8031B2C8[0].car + D_8031B760)->xf48 == 0
-        && (D_8028AB0C == 1 || (D_8031B2C8[1].car + D_8031B760)->xf48 == 0)) {
+    if (D_8031B760[D_8031B2C8[0].car].xf48 == 0
+        && (D_8028AB0C == 1 || D_8031B760[D_8031B2C8[1].car].xf48 == 0)) {
       D_802A4920[3].rate = tgr_f2ull((double)(ratio * (1.0f / 11000.0f)) * 4294967296.0);
       if (D_802A4920[3].baseVol == 0) {
         D_802A4920[3].baseVol = ((int)((float)((int)(vol * gainA) << 16) + gainB * vol) >> 1) & 0x7FFF7FFF;

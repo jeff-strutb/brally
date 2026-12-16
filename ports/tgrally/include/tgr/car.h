@@ -1,6 +1,11 @@
-/* car.h -- the car record (0x2090 bytes), four of them at 0x8031B760.
- * Only the fields a matched function touches are named; the rest is padding
- * sized by offset.
+/* car.h -- the car record, four of them (D_8031B760), and what hangs off it:
+ * its rigid bodies, the force lists, the camera, the model.
+ *
+ * One definition for what each file of the decomp declared a part of: the
+ * physics (a rigid body with four wheels), the collision response, the AI,
+ * the sound and the drawing all read this record.  The fields keep the order
+ * the game lays them out in; an address the game keeps is a pointer.  A
+ * field named xNNN is known only by its place in the original's record.
  */
 #ifndef TGR_CAR_H
 #define TGR_CAR_H
@@ -8,18 +13,79 @@
 #include "tgr/gbi.h"
 #include "tgr/season.h"
 #include "tgr/vec.h"
+#include "tgr/coll.h"
 #include "tgr/pad.h"
 #include "tgr/entity.h"
 
-/* A rigid-body state (0x44 bytes): the car keeps three (current, and two
+struct BrCar;
+struct BrPathSeg;
+
+/* A rigid-body state (0x44 bytes): a body keeps three (current, and two
  * copies the integrator steps between). */
 typedef struct BrRbState {
     BrVec3 pos;                 /* 0x00 */
     BrVec3 vel;                 /* 0x0C */
     float q[4];                 /* 0x18  orientation */
     BrVec3 angVel;              /* 0x28 */
-    char pad34[0x10];
+    float qdot[4];              /* 0x34  orientation rate */
 } BrRbState;
+
+/* A force applied to a body (0x20 bytes on the N64), kept on a list.  The
+ * spring and tyre passes use a node's force as three load slots. */
+typedef struct BrRbForce {
+    struct BrRbForce *next;
+    int frame;                  /* 0x04  0: world axes, 1: body axes */
+    float f[3];                 /* 0x08 */
+    float at[3];                /* 0x14  where, in body axes */
+} BrRbForce;
+
+/* A rigid body (0x208 bytes on the N64): the car is one, with its four
+ * wheels attached (wheel[]); each wheel is another, whose position in the
+ * body's frame is st.pos.  The tail after the depth is the car body's own:
+ * its collision box, the last hard hit, the one-shot sounds. */
+typedef struct BrBody {
+    int x0;                     /* 0x00 */
+    struct BrBody *wheel[4];    /* 0x04  the car body's wheels */
+    int x14;                    /* 0x14 */
+    BrRbForce *forces;          /* 0x18  its force list */
+    int shape;                  /* 0x1C  0, 1: a box; 2: fixed (does not rotate; a wheel) */
+    float w, h, d;              /* 0x20  box size */
+    float mass;                 /* 0x2C */
+    float I[3][3];              /* 0x30  inertia tensor */
+    float Iinv[3][3];           /* 0x54  its inverse (diagonal) */
+    BrRbState st;               /* 0x78  the state (a wheel's pos: where it hangs off the body, z the depth
+                                 *       held to [-0.4, 0]) */
+    float m[4][4];              /* 0xBC  its orientation as a matrix (a wheel's row 3: where it is) */
+    float force[3];             /* 0xFC  accumulated this step */
+    float torque[3];            /* 0x108 */
+    BrRbState stA;              /* 0x114  saved state */
+    BrRbState stB;              /* 0x158  the state being stepped */
+    BrCollPlane *hit;             /* 0x19C  on a wheel: the ground plane under it */
+    unsigned char surface;      /* 0x1A0  on a wheel: what it is on */
+    float plane[4];             /* 0x1A4  that plane's normal and constant */
+    int ground;                 /* 0x1B4  on a wheel: frames on the ground (to 100); 0 when off it */
+    float spring;               /* 0x1B8  spring load per unit of compression squared */
+    float damper;               /* 0x1BC  load per unit of upward speed */
+    float steer;                /* 0x1C0  on a wheel: steering angle, radians */
+    float spin;                 /* 0x1C4  on a wheel: spin rate */
+    float inertia;              /* 0x1C8  on a wheel */
+    float drive;                /* 0x1CC  on a wheel: drive torque */
+    float brake;                /* 0x1D0  on a wheel: brake torque */
+    float angle;                /* 0x1D4  on a wheel: display angle, degrees; on the car: the visual roll */
+    float depth;                /* 0x1D8  on a wheel: minus the ground probe's answer */
+    float box[4];               /* 0x1DC  the car's collision box: length, width, height, z offset */
+    BrVec3 hitN;                /* 0x1EC  the last hard contact's plane normal (where the HUD arrow points) */
+    int stuck;                  /* 0x1F8  frames left before it counts as stuck; negative: off the track */
+    unsigned char hitSize;      /* 0x1FC  how hard it hit (0 when under 10); a HUD arrow is pending while set */
+    unsigned char tyres;        /* 0x1FD  the tyre compound, 1-3 */
+    unsigned char sndHitA;      /* 0x1FE  pending one-shot sounds: loudness, 0 none */
+    unsigned char hitPeak;      /* 0x1FF  the hardest hit since it was cleared, 128-255 (the second sound) */
+    unsigned char idle;         /* 0x200  frames with no contact (to 40) */
+    unsigned char hitAge;       /* 0x201  frames since the last car-to-car hit */
+    unsigned char x202;         /* 0x202 */
+    unsigned char landed;       /* 0x203  0x80: a wheel has just landed (the third sound) */
+    unsigned char slide;        /* 0x204  0x80 while sliding */
+} BrBody;
 
 /* A car's camera: its matrix and field of view (0x44 bytes). */
 typedef struct BrCarCam {
@@ -27,72 +93,73 @@ typedef struct BrCarCam {
     float fov;                  /* 0x40  radians */
 } BrCarCam;
 
-/* A car kind's handling numbers (0x4C bytes each), a table at 0x8028B330. */
+/* A car kind's handling numbers (0x4C bytes each), a table at 0x8028B330
+ * (cartridge data, lifted as it stands). */
 typedef struct BrCarKindParams {
     float x00[7];               /* gear ratios, copied whole to the car at 0xDF8 */
     float x1c[5];               /* to 0xE14.. */
     int x30[2];                 /* to 0xE28.. */
-    float x38[4];               /* to 0x324.. */
+    float x38[4];               /* to the body's box */
     int x48;                    /* to 0xE34 */
 } BrCarKindParams;
 extern BrCarKindParams D_8028B330[];
 
-/* A body of the car (0x208 bytes): the car itself is one, at 0x1C0 (its
- * fields named on BrCar), and each wheel another. */
-typedef struct BrCarBody {
-    char pad000[0x74];
-    float pos[3];               /* 0x74  where it hangs off the car body */
-    char pad080[0x128 - 0x80];
-    unsigned char surface;      /* 0x128  the surface under it (read when x13c is set) */
-    char pad129[0x13C - 0x129];
-    int x13c;                   /* 0x13C */
-    char pad140[0x148 - 0x140];
-    float steer;                /* 0x148  radians */
-    char pad14c[0x15C - 0x14C];
-    float spin;                 /* 0x15C  degrees */
-    char pad160[0x208 - 0x160];
-} BrCarBody;
-
-/* A skid-mark vertex (a Vtx) and point (0x18 bytes): a point's half-width is
- * drawn while non-zero. */
-typedef Vtx BrSkidVtx;
+/* A skid-mark vertex (a Vtx, 16 bytes) and point (0x18 bytes): a point's
+ * half-width is drawn while non-zero. */
 typedef struct BrSkidPt {
     short pos[3];
     short half[3];              /* 0x06 */
     char pad0c[0x18 - 0x0C];
 } BrSkidPt;
 
+/* A loaded car model: the native header built when its file is loaded, over
+ * the file's data (display lists, vertices, textures, palettes), which is as
+ * the cartridge has it for the drawer (gbi.h).  See BrCarModelBuild. */
+typedef struct BrCarModelPart {     /* a texture's load record (0x24 bytes in the file) */
+    unsigned char *data;        /* 0x00  the texels, as the RSP reads them */
+    unsigned char *tlut;        /* 0x04  the palette (RGBA5551, as the RSP reads it) of a 4-bit texture */
+    unsigned short w;           /* 0x0C */
+    unsigned short h;           /* 0x0E */
+    short ult;                  /* 0x10 */
+    short uls;                  /* 0x12 */
+    short lrt;                  /* 0x14 */
+    short lrs;                  /* 0x16 */
+    unsigned int bits;          /* 0x20  mirrorS:1 mirrorT:1 clampS:1 clampT:1 type:4 rest:24, from the top;
+                                 *       type 1: a palette texture, 4: 8-bit intensity, else 16-bit RGBA */
+} BrCarModelPart;
+#define BR_PART_TYPE(p)         (((p)->bits >> 24) & 0xF)
+
+#define BR_CARPART_MAX 256
+typedef struct BrCarModel {
+    int nParts;
+    BrCarModelPart *parts;      /* its texture records */
+    const GfxData *dl[3][10];   /* display lists by level of detail */
+    float cam[3];               /* 0xB0  the chase camera's offsets along the car's x, x again and z axes */
+    const GfxData *dl2[3][3];   /* wheel display lists (0 when the model has none) */
+    float mount[4][3];          /* wheel mounts in the body's frame: [1] the rear wheels' x, y; [2] the front's */
+    unsigned char decalPart[12];/* six paint slots, two parts each; [2] carries the body paint */
+    const void *x90, *x94;
+    const void *x11c[12];
+} BrCarModel;
+
+/* a car slot's model: the header and the file it was built from */
+#define BR_CARMODEL_FILE 0xdf88
+typedef struct BrCarModelSlot {
+    BrCarModel hdr;
+    BrCarModelPart part[BR_CARPART_MAX];
+    unsigned char raw[BR_CARMODEL_FILE];    /* the unpacked file (also the replay's scratch space) */
+} BrCarModelSlot;
+extern BrCarModelSlot BrCarModels[4];
+
 typedef struct BrCar {
     float mtx0[4][4];           /* 0x000  body matrix */
     float wheelMtx[4][4][4];    /* 0x040  one per wheel: the body's rotation, the wheel's position */
     int slot;                   /* 0x140  index in the car array */
     short sndHits;              /* 0x144  impact sounds in a row (to 16) */
-    char pad146[0x14C - 0x146];
-    struct BrCarWheel *wheel[4]; /* 0x14C  the wheels' rigid bodies */
-    char pad15c[0x1C0 - 0x15C];
-    BrRbState st;               /* 0x1C0  the body's state */
-    float stMtx[4][4];          /* 0x204  st's orientation as a matrix */
-    char pad244[0x25C - 0x244];
-    BrRbState stA;              /* 0x25C */
-    BrRbState stB;              /* 0x2A0 */
-    char pad2e4[0x31C - 0x2E4];
-    float spin;                 /* 0x31C  the body's roll angle, degrees */
-    char pad320[0x324 - 0x320];
-    float x324[4];              /* 0x324  from the kind table */
-    BrVec3 x334;                /* 0x334  where the HUD arrow points */
-    int x340;                   /* 0x340  negative: the car is off the track */
-    unsigned char x344;         /* 0x344  a pending HUD arrow (0 = none) */
-    unsigned char x345;         /* 0x345 */
-    unsigned char sndHitA;      /* 0x346  pending one-shot sounds: loudness, 0 none */
-    unsigned char sndHitB;      /* 0x347 */
-    char pad348;
-    unsigned char hitAge;       /* 0x349  frames since the last car-to-car hit */
-    unsigned char x34a;         /* 0x34A */
-    unsigned char sndHitC;      /* 0x34B */
-    unsigned char sndImpact;    /* 0x34C  the surface impact level */
-    char pad34d[0x3C8 - 0x34D];
-    BrCarBody wheels[4];        /* 0x3C8  the wheels' bodies (wheel[] points at them) */
-    char padbe8[0xDF0 - 0xBE8];
+    BrBody body;                /* 0x148  the car's rigid body */
+    BrBody wheelBody[4];        /* 0x350  the wheels' bodies (body.wheel[] points at them: 0, 2, 1, 3) */
+    BrRbForce force[16];        /* 0xB70  the force nodes the body and wheels link */
+    char padd70[0xDF0 - 0xD70];
     float xdf0;                 /* 0xDF0 */
     float xdf4;                 /* 0xDF4  scales the exhaust smoke (0.001 per unit) */
     float xdf8[7];              /* 0xDF8  gear ratios, from the kind table */
@@ -107,18 +174,23 @@ typedef struct BrCar {
     float xe38;                 /* 0xE38 */
     float xe3c;                 /* 0xE3C */
     int xe40;                   /* 0xE40 */
-    char pade44[0xE58 - 0xE44];
+    float gripR;                /* 0xE44  the rear axle's grip load (wheels 2 and 3) */
+    unsigned char slipR;        /* 0xE48  and whether it slid */
+    float gripF;                /* 0xE4C  the front axle's (wheels 0 and 1) */
+    unsigned char slipF;        /* 0xE50 */
+    signed char steerDir;       /* 0xE51  which way the wheel last slewed (-1, 0, 1) */
+    int first;                  /* 0xE54  1 until the first physics step has run */
     int xe58;                   /* 0xE58 */
-    BrSeason *season;           /* 0xE5C  the player's season, NULL for others */
+    BrSeason *season;           /* 0xE5C  the player's season, 0 for others */
     int xe60;                   /* 0xE60  from the season (or the ghost's header) */
     int xe64;                   /* 0xE64 */
     int xe68;                   /* 0xE68 */
     int xe6c;                   /* 0xE6C */
     int xe70[4];                /* 0xE70 */
-    struct BrRaceEnt *ents[20]; /* 0xE80  the entities by distance from the car, nearest first */
-    struct BrRaceEnt *link;     /* 0xED0  the entity it is simulating, NULL when it has none */
+    BrRaceEnt *ents[20];        /* 0xE80  the entities by distance from the car, nearest first */
+    BrRaceEnt *link;            /* 0xED0  the entity it is simulating, NULL when it has none */
     int xed4;                   /* 0xED4  a countdown, one per frame */
-    void (*xed8)(struct BrCar *); /* 0xED8  the car's control function (camera step, AI) */
+    void (*xed8)(struct BrCar *);   /* 0xED8  the car's control function (camera step, AI) */
     BrVec3 aim;                 /* 0xEDC  the AI's smoothed aim point */
     BrVec3 linePos;             /* 0xEE8  the nearest point on the racing line */
     BrVec3 lineDir;             /* 0xEF4  the line's direction there */
@@ -169,12 +241,12 @@ typedef struct BrCar {
     float skidClock[4];         /* 0x1080  lays a mark point past 0.75 */
     int skidEmit[4];            /* 0x1090  a point was laid this frame */
     BrVec3 skidAt[4];           /* 0x10A0  where the last point went */
-    BrSkidVtx skidVtx[4][36];   /* 0x10D0  each wheel's trail, newest first */
+    Vtx skidVtx[4][36];         /* 0x10D0  each wheel's trail, newest first */
     BrSkidPt skidPt[4][9];      /* 0x19D0 */
     short skidKind[4][9];       /* 0x1D30  each point's surface */
     BrVec3 pos1d78;             /* 0x1D78  another position copy */
     char pad1d84[0x1D88 - 0x1D84];
-    float mtx[4][4];            /* 0x1D88  an Mtx */
+    Mtx mtx;                    /* 0x1D88  the car's drawing matrix */
     char pad1dc8[0x1DCC - 0x1DC8];
     float heading;              /* 0x1DCC  of the camera, radians */
     char pad1dd0[0x1DD4 - 0x1DD0];
@@ -183,10 +255,9 @@ typedef struct BrCar {
     float x1ddc;                /* 0x1DDC  speed while free-flying */
     float x1de0;                /* 0x1DE0 */
     float fog;                  /* 0x1DE4  fog amount at the car */
-    struct BrCarCam *cam;       /* 0x1DE8  the camera in use */
-    struct BrCarCam *cam2;      /* 0x1DEC  the camera it switches back to */
-    BrCarCam cams[4];           /* 0x1DF0 */
-    char pad1f00[0x1F44 - 0x1F00];
+    BrCarCam *cam;              /* 0x1DE8  the camera in use */
+    BrCarCam *cam2;             /* 0x1DEC  the camera it switches back to */
+    BrCarCam cams[5];           /* 0x1DF0  (the fifth is not used) */
     BrCarCam cam4;              /* 0x1F44 */
     float camSpeed;             /* 0x1F88  the chase camera's smoothed speed */
     float camSpin;              /* 0x1F8C  and spin */
@@ -202,7 +273,7 @@ typedef struct BrCar {
     int x2044;                  /* 0x2044 */
     float x2048;                /* 0x2048  lifts the spray particles (half of it) */
     int x204c;                  /* 0x204C */
-    char pad2050[0x2058 - 0x2050];
+    short rect[4];              /* 0x2050  the view's rectangle: x0, y1, x1, y0 */
     int x2058;                  /* 0x2058  the kind it was given (copied to kind) */
     int kind;                   /* 0x205C */
     unsigned char colour[4];    /* 0x2060  body colour r, g, b and a fourth byte */
@@ -211,12 +282,10 @@ typedef struct BrCar {
     int wrongWay;               /* 0x206C  frames spent facing backwards */
     unsigned char cellX;        /* 0x2070  the 32-unit track grid cell it is in (0..63) */
     unsigned char cellY;        /* 0x2071 */
-    char pad2072[0x2074 - 0x2072];
-    struct BrPadRec *pad;       /* 0x2074  the slot's pad record */
-    struct BrCarModel *model;   /* 0x2078  the slot's model buffer */
+    BrPadRec *pad;       /* 0x2074  the slot's pad record */
+    BrCarModel *model;          /* 0x2078  the slot's model */
     short dent[8];              /* 0x207C  how far each side of the body has been pushed in */
     short dentWobble;           /* 0x208C  cycles -4..3, offsets the dent's vertex sample */
-    char pad208e[0x2090 - 0x208E];
 } BrCar;
 
 extern BrCar D_8031B760[4];
@@ -225,31 +294,8 @@ extern BrCar D_8031B760[4];
 void BrCarCamStep(BrCar *car);
 void BrCtlAi(BrCar *car);
 
-/* A car's loaded model (the head of its model buffer): cartridge data, kept
- * big-endian as loaded; its addresses are original ones (BEPTR). */
-typedef struct BrCarModelPart {   /* a texture's load record (BrTex, 0x24 bytes) */
-    be32_t a;                   /* 0x00  texture */
-    be32_t b;                   /* 0x04  palette (RGBA5551) for a paletted texture */
-    char pad08[0x18];
-    unsigned char fmt;          /* 0x20  low nibble 1: paletted */
-    char pad21[3];
-} BrCarModelPart;
-typedef struct BrCarModel {
-    char pad00[0x10];
-    be32_t nParts;              /* 0x10 */
-    be32_t parts;               /* 0x14  BrCarModelPart[nParts] */
-    be32_t dl[3][10];           /* 0x18  display lists */
-    be32_t x90;
-    be32_t x94;
-    char pad98[0xbc - 0x98];
-    be32_t dl2[3][3];           /* 0xBC  wheel display lists (0 when the model has none) */
-    bef_t wheel[4][3];          /* 0xE0  wheel positions in the body's frame */
-    unsigned char decalPart[12]; /* 0x110  six paint slots, two parts each; [2] carries the body paint */
-    be32_t x11c;                /* 0x11C  be32_t[12] */
-} BrCarModel;
-#define BR_CARPARTS(m)   BEPTR(BrCarModelPart *, (m)->parts)
-
-/* A car's model file (0x60 bytes each), a table at 0x8028AE0C. */
+/* A car's model file (0x60 bytes each), a table at 0x8028AE0C: cartridge
+ * data, lifted as it stands (its name an address in the N64's layout). */
 typedef struct BrCarModelRec {
     TgrAddr name;               /* 0x00  the car's name (char *) */
     int x04[4];                 /* 0x04 */

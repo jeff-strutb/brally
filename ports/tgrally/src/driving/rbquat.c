@@ -2,66 +2,11 @@
  */
 #include "tgr/common.h"
 #include "tgr/vec.h"
+#include "tgr/car.h"
 
 /* -- declarations -- */
 void BrStub80258078(int);
-typedef struct BrRbQuat { float w, x, y, z; } BrRbQuat;
-typedef struct BrRb {           /* a rigid body's integrated state */
-  char pad00[0xc];
-  BrVec3 pos;                   /* 0x0C */
-  BrRbQuat q;                   /* 0x18  orientation */
-  BrVec3 omega;                 /* 0x28  angular velocity */
-  BrRbQuat qdot;                /* 0x34  orientation rate */
-} BrRb;
-typedef struct BrPose {         /* position and orientation */
-  BrVec3 pos;                   /* 0x00 */
-  char pad0c[0xc];
-  BrRbQuat q;                   /* 0x18 */
-} BrPose;
-typedef struct BrRbRates {      /* what a rigid body integrates from */
-  char pad00[0xfc];
-  float vel[3];                 /* 0xFC  linear */
-  float spin[3];                /* 0x108 angular */
-} BrRbRates;
-typedef struct BrRbParams {     /* set together by BrRbSetParams */
-  int x0;
-  int kind;                     /* 0x04 */
-  float x8;
-  float xc;
-  float x10;
-  float x14;
-  float x18;
-  float x1c;
-} BrRbParams;
-typedef struct BrRbBody {       /* a rigid body's shape and mass properties */
-  int x0[6];
-  int x18;
-  int shape;                    /* 0x1C  0, 1: box; 2: fixed (no inverse inertia) */
-  float w, h, d;                /* 0x20  box size */
-  float mass;                   /* 0x2C */
-  float I[3][3];                /* 0x30  inertia tensor */
-  float Iinv[3][3];             /* 0x54  its inverse (diagonal) */
-  char pad78[0x19C - 0x78];
-  int x19c;                     /* 0x19C */
-  char pad1a0[0x1B4 - 0x1A0];
-  int x1b4;                     /* 0x1B4 */
-  char pad1b8[0x1C0 - 0x1B8];
-  float x1c0;                   /* 0x1C0 */
-  float x1c4;                   /* 0x1C4 */
-  float x1c8;                   /* 0x1C8 */
-  float x1cc;
-  float x1d0;
-  float x1d4;
-  float x1d8;
-} BrRbBody;
 void BrStub80258070(int);
-typedef struct BrRbState {      /* a full rigid-body state (0x44 bytes) */
-  float pos[3];                 /* 0x00 */
-  float vel[3];                 /* 0x0C */
-  float q[4];                   /* 0x18  orientation */
-  float omega[3];               /* 0x28  angular velocity */
-  float qdot[4];                /* 0x34  orientation rate */
-} BrRbState;
 float sqrtf(float x);
 /* -- end declarations -- */
 
@@ -125,9 +70,9 @@ void BrRbQuatDerivative(BrRbState *b)
 {
   float h[3];
 
-  h[0] = b->omega[0] * 0.5f;
-  h[1] = b->omega[1] * 0.5f;
-  h[2] = b->omega[2] * 0.5f;
+  h[0] = b->angVel.x * 0.5f;
+  h[1] = b->angVel.y * 0.5f;
+  h[2] = b->angVel.z * 0.5f;
   b->qdot[0] = -h[0] * b->q[1] - h[1] * b->q[2] - h[2] * b->q[3];
   b->qdot[1] = b->q[0] * h[0] + h[1] * b->q[3] - h[2] * b->q[2];
   b->qdot[2] = b->q[0] * h[1] + h[2] * b->q[1] - h[0] * b->q[3];
@@ -138,29 +83,29 @@ void BrRbQuatDerivative(BrRbState *b)
 /* WHAT IT DOES: Advance a rigid body by one time step: position by velocity
  * and orientation by its rate, both scaled by dt. */
 /* @implements 0x80258324 tgr BrRbIntegrate */
-void BrRbIntegrate(BrRb *b, BrRbRates *r, float dt)
+void BrRbIntegrate(BrRbState *b, BrBody *r, float dt)
 {
   float dv[3];
   float dw[3];
 
-  dv[0] = r->vel[0] * dt;
-  dv[1] = r->vel[1] * dt;
-  dv[2] = r->vel[2] * dt;
-  dw[0] = r->spin[0] * dt;
-  dw[1] = r->spin[1] * dt;
-  dw[2] = r->spin[2] * dt;
-  b->pos.x = dv[0] + b->pos.x;
-  b->pos.y = dv[1] + b->pos.y;
-  b->pos.z = dv[2] + b->pos.z;
-  b->omega.x = dw[0] + b->omega.x;
-  b->omega.y = dw[1] + b->omega.y;
-  b->omega.z = dw[2] + b->omega.z;
+  dv[0] = r->force[0] * dt;
+  dv[1] = r->force[1] * dt;
+  dv[2] = r->force[2] * dt;
+  dw[0] = r->torque[0] * dt;
+  dw[1] = r->torque[1] * dt;
+  dw[2] = r->torque[2] * dt;
+  b->vel.x = dv[0] + b->vel.x;
+  b->vel.y = dv[1] + b->vel.y;
+  b->vel.z = dv[2] + b->vel.z;
+  b->angVel.x = dw[0] + b->angVel.x;
+  b->angVel.y = dw[1] + b->angVel.y;
+  b->angVel.z = dw[2] + b->angVel.z;
 }
 
 
 /* WHAT IT DOES: Build the 3x3 rotation matrix of a unit quaternion. */
 /* @implements 0x802583DC tgr BrQuatToMat */
-void BrQuatToMat(float m[4][4], BrPose *p)
+void BrQuatToMat(float m[4][4], BrRbState *p)
 {
   float ww;
   float xx;
@@ -173,16 +118,16 @@ void BrQuatToMat(float m[4][4], BrPose *p)
   float yz2;
   float wx2;
 
-  ww = p->q.w * p->q.w;
-  xx = p->q.x * p->q.x;
-  yy = p->q.y * p->q.y;
-  zz = p->q.z * p->q.z;
-  xy2 = p->q.y * (p->q.x * 2.0f);
-  wz2 = p->q.z * (p->q.w * 2.0f);
-  xz2 = p->q.z * (p->q.x * 2.0f);
-  wy2 = p->q.y * (p->q.w * 2.0f);
-  yz2 = p->q.z * (p->q.y * 2.0f);
-  wx2 = p->q.x * (p->q.w * 2.0f);
+  ww = p->q[0] * p->q[0];
+  xx = p->q[1] * p->q[1];
+  yy = p->q[2] * p->q[2];
+  zz = p->q[3] * p->q[3];
+  xy2 = p->q[2] * (p->q[1] * 2.0f);
+  wz2 = p->q[3] * (p->q[0] * 2.0f);
+  xz2 = p->q[3] * (p->q[1] * 2.0f);
+  wy2 = p->q[2] * (p->q[0] * 2.0f);
+  yz2 = p->q[3] * (p->q[2] * 2.0f);
+  wx2 = p->q[1] * (p->q[0] * 2.0f);
   m[0][0] = ww + xx - yy - zz;
   m[0][1] = xy2 + wz2;
   m[0][2] = xz2 - wy2;
@@ -212,15 +157,15 @@ void BrRbStateStep(BrRbState *out, BrRbState *in, float dt)
   float dp[3];
   float dq[4];
 
-  dp[0] = in->vel[0] * dt;
-  dp[1] = in->vel[1] * dt;
-  dp[2] = in->vel[2] * dt;
-  out->pos[0] = in->pos[0] + dp[0];
-  out->pos[1] = in->pos[1] + dp[1];
-  out->pos[2] = in->pos[2] + dp[2];
-  out->vel[0] = in->vel[0];
-  out->vel[1] = in->vel[1];
-  out->vel[2] = in->vel[2];
+  dp[0] = in->vel.x * dt;
+  dp[1] = in->vel.y * dt;
+  dp[2] = in->vel.z * dt;
+  out->pos.x = in->pos.x + dp[0];
+  out->pos.y = in->pos.y + dp[1];
+  out->pos.z = in->pos.z + dp[2];
+  out->vel.x = in->vel.x;
+  out->vel.y = in->vel.y;
+  out->vel.z = in->vel.z;
   dq[0] = in->qdot[0] * dt;
   dq[1] = in->qdot[1] * dt;
   dq[2] = in->qdot[2] * dt;
@@ -230,9 +175,9 @@ void BrRbStateStep(BrRbState *out, BrRbState *in, float dt)
   out->q[2] = in->q[2] + dq[2];
   out->q[3] = in->q[3] + dq[3];
   BrVec4Normalise(out->q);
-  out->omega[0] = in->omega[0];
-  out->omega[1] = in->omega[1];
-  out->omega[2] = in->omega[2];
+  out->angVel.x = in->angVel.x;
+  out->angVel.y = in->angVel.y;
+  out->angVel.z = in->angVel.z;
   out->qdot[0] = in->qdot[0];
   out->qdot[1] = in->qdot[1];
   out->qdot[2] = in->qdot[2];
@@ -242,15 +187,15 @@ void BrRbStateStep(BrRbState *out, BrRbState *in, float dt)
 /* WHAT IT DOES: Fill in a block of seven rigid-body parameters: six floats
  * and an int. */
 /* @implements 0x80258680 tgr BrRbSetParams */
-void BrRbSetParams(BrRbParams *p, float a, float b, float c, float d, float e, float f, int kind)
+void BrRbSetParams(BrRbForce *p, float a, float b, float c, float d, float e, float f, int kind)
 {
-  p->kind = kind;
-  p->x8 = a;
-  p->xc = b;
-  p->x10 = c;
-  p->x14 = d;
-  p->x18 = e;
-  p->x1c = f;
+  p->frame = kind;
+  p->f[0] = a;
+  p->f[1] = b;
+  p->f[2] = c;
+  p->at[0] = d;
+  p->at[1] = e;
+  p->at[2] = f;
 }
 
 
@@ -265,7 +210,7 @@ void BrRbSetParams(BrRbParams *p, float a, float b, float c, float d, float e, f
  * side's load before d*d and gives the ROM's f14/f16; k = 1/12 then
  * k *= mass orders the constant and mass loads as the ROM does. */
 /* @implements 0x80258C24 tgr BrRbBodyInit */
-void BrRbBodyInit(BrRbBody *b)
+void BrRbBodyInit(BrBody *b)
 {
   int i;
   int j;
@@ -274,19 +219,19 @@ void BrRbBodyInit(BrRbBody *b)
   BrVec3 s;
   BrVec3 *p;
 
-  b->x0[0] = 0;
-  b->x0[1] = 0;
-  b->x0[2] = 0;
-  b->x0[3] = 0;
-  b->x0[4] = 0;
-  b->x0[5] = 0;
-  b->x1b4 = 0;
-  b->x19c = 0;
-  b->x1c4 = 0.0f;
-  b->x1c0 = 0.174f;
-  b->x1cc = 0.0f;
-  b->x1d0 = 0.0f;
-  b->x1c8 = 0.5f;
+  b->x0 = 0;
+  b->wheel[0] = 0;
+  b->wheel[1] = 0;
+  b->wheel[2] = 0;
+  b->wheel[3] = 0;
+  b->x14 = 0;
+  b->ground = 0;
+  b->hit = 0;
+  b->spin = 0.0f;
+  b->steer = 0.174f;
+  b->drive = 0.0f;
+  b->brake = 0.0f;
+  b->inertia = 0.5f;
   for (i = 0; i < 3; i++) {
     for (j = 0; j < 3; j++) {
       if (i == j) {
@@ -310,7 +255,7 @@ void BrRbBodyInit(BrRbBody *b)
     b->I[1][1] = (d + s.x) * k;
     b->I[2][2] = (s.z + s.x) * k;
     p = &s;
-    BrStub80258070(tgr_addr32(b->I));
+    BrStub80258070(0);
     break;
   }
   if (b->shape != 2) {
@@ -318,6 +263,6 @@ void BrRbBodyInit(BrRbBody *b)
     b->Iinv[1][1] = 1.0f / b->I[1][1];
     b->Iinv[2][2] = 1.0f / b->I[2][2];
   }
-  b->x1d4 = 0.0f;
-  b->x1d8 = 0.0f;
+  b->angle = 0.0f;
+  b->depth = 0.0f;
 }

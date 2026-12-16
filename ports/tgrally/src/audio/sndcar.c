@@ -2,20 +2,13 @@
  * the one-shot knocks and the surface loop
  */
 #include "tgr/common.h"
-#include "tgr/mixer.h"
 #include "tgr/car.h"
+#include "tgr/sfx.h"
+#include "tgr/mixer.h"
 
 /* -- declarations -- */
 typedef struct BrViewRec { int x; int y; int w; int h; int car; } BrViewRec;
 #include "tgr/track.h"
-typedef struct BrSurfSnd {      /* a surface loop (0x18 bytes) */
-  int start;
-  int x4;
-  int x8;
-  int len;                      /* 0x0C */
-  int loop;                     /* 0x10 */
-  int x14;
-} BrSurfSnd;
 extern int D_802A49B0;                  /* the engine channel's override rate */
 extern BrViewRec D_8031B2C8[2];         /* the views and the car each follows */
 extern BrCar D_8031B760[];
@@ -23,8 +16,7 @@ extern int D_8026FF08;                  /* human players */
 extern int D_8026FF10;                  /* set: silence the channels */
 extern int D_8028AB0C;                  /* views on screen */
 extern unsigned int D_8028C800;         /* the weather */
-#define D_80025C60 tgr_track.objs          /* the track's objects */
-extern BrSurfSnd D_8028BC04[];          /* the surface loops */
+#define D_80025C60 tgr_track.objs          /* the track's objects (cartridge data) */
 extern short D_802A4BEC[2];             /* the rumble pulse per player: on, */
 extern short D_802A4BF0[2];
 extern short D_802A4BF4[2];
@@ -126,13 +118,13 @@ void BrSndCarStep(BrCar *car)
   }
   ch = &D_802A4920[k];
   prev = car->xf38;
-  if (ch[1].rate == 0 || (car->sndImpact == 0 && car->xf38 >= 4 && car->xf38 < 8)) {
+  if (ch[1].rate == 0 || (car->body.slide == 0 && car->xf38 >= 4 && car->xf38 < 8)) {
     car->xf38 = 0;
     car->xf3c = 0;
     car->xf40 = 0;
   }
-  m = car->sndHitA;
-  if (car->xf3c < car->sndHitA || (car->sndHitA != 0 && car->xf40 < 100)) {
+  m = car->body.sndHitA;
+  if (car->xf3c < car->body.sndHitA || (car->body.sndHitA != 0 && car->xf40 < 100)) {
     car->xf3c = m;
     car->xf38 = 1;
     car->xf40 = 100;
@@ -145,9 +137,9 @@ void BrSndCarStep(BrCar *car)
       D_802A4BEC[car->slot] = 1;
     }
   }
-  car->sndHitA = 0;
-  m = car->sndHitB;
-  if (car->xf3c < car->sndHitB || (car->sndHitB != 0 && car->xf40 < 90)) {
+  car->body.sndHitA = 0;
+  m = car->body.hitPeak;
+  if (car->xf3c < car->body.hitPeak || (car->body.hitPeak != 0 && car->xf40 < 90)) {
     car->xf3c = m;
     car->xf38 = 2;
     car->xf40 = 90;
@@ -160,9 +152,9 @@ void BrSndCarStep(BrCar *car)
       D_802A4BEC[car->slot] = 1;
     }
   }
-  car->sndHitB = 0;
-  m = car->sndHitC;
-  if (car->xf3c < car->sndHitC || (car->sndHitC != 0 && car->xf40 < 80)) {
+  car->body.hitPeak = 0;
+  m = car->body.landed;
+  if (car->xf3c < car->body.landed || (car->body.landed != 0 && car->xf40 < 80)) {
     car->xf3c = m;
     car->xf38 = 3;
     car->xf40 = 80;
@@ -175,16 +167,16 @@ void BrSndCarStep(BrCar *car)
       D_802A4BEC[car->slot] = 1;
     }
   }
-  car->sndHitC = 0;
+  car->body.landed = 0;
   if (!(car->xf38 != 0 && (car->xf38 < 4 || car->xf38 > 7) && (car->xf38 < 8 || car->xf38 > 12))) {
-    car->x34a = 0;
+    car->body.x202 = 0;
     ground = -1;
-    if (car->wheels[1].x13c != 0) {
-      ground = car->wheels[1].surface;
+    if (car->wheelBody[1].ground != 0) {
+      ground = car->wheelBody[1].surface;
     }
-    m = car->sndImpact;
-    if (car->xf3c < car->sndImpact || (car->sndImpact != 0 && car->xf40 < 40) ||
-        (car->sndImpact != 0 && car->xf40 == 40 && prev >= 4 && prev < 8)) {
+    m = car->body.slide;
+    if (car->xf3c < car->body.slide || (car->body.slide != 0 && car->xf40 < 40) ||
+        (car->body.slide != 0 && car->xf40 == 40 && prev >= 4 && prev < 8)) {
       car->xf3c = m;
       if (D_8028C800 == 3) {
         switch (ground) {
@@ -213,7 +205,7 @@ void BrSndCarStep(BrCar *car)
             D_802A4BEC[car->slot] = 1;
           }
           car->xf38 = 7;
-          m = car->sndImpact;
+          m = car->body.slide;
           break;
         case 1:
           if (car->slot < D_8026FF08 && D_802A4BEC[car->slot] == 0) {
@@ -225,7 +217,7 @@ void BrSndCarStep(BrCar *car)
             D_802A4BEC[car->slot] = 1;
           }
           car->xf38 = 5;
-          m = car->sndImpact;
+          m = car->body.slide;
           break;
         case 2:
           if (car->slot < D_8026FF08 && D_802A4BEC[car->slot] == 0) {
@@ -237,11 +229,11 @@ void BrSndCarStep(BrCar *car)
             D_802A4BEC[car->slot] = 1;
           }
           car->xf38 = 4;
-          m = car->sndImpact;
+          m = car->body.slide;
           break;
         case 4:
           car->xf38 = 12;
-          m = car->sndImpact;
+          m = car->body.slide;
           break;
         }
         car->xf3c = m >> 1;
@@ -311,7 +303,7 @@ void BrSndCarStep(BrCar *car)
       f = 0;
     }
     if (car->xf38 != prev && k == 0) {
-      BrSfxVoicePlay(k + 1, TGR_PTR(const signed char *, D_8028BC04[car->xf38].start), D_8028BC04[car->xf38].len,
+      BrSfxVoicePlay(k + 1, TGR_PTR(const signed char *, D_8028BC04[car->xf38].data), D_8028BC04[car->xf38].size,
                      D_8028BC04[car->xf38].loop);
     }
     if (remote == 0 && ch == &D_802A4920[0]) {

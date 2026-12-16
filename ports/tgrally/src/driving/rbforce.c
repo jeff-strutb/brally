@@ -1,59 +1,17 @@
 /* rbforce.c -- forces acting on the rigid-body car model
  */
 #include "tgr/common.h"
+#include "tgr/car.h"
 
 /* -- declarations -- */
-typedef struct BrRbBody {       /* a rigid body with up to four attached */
-  int x0;
-  TgrAddr sub[4];      /* struct BrRbBody * -- 0x04 */
-  char pad14[0x18 - 0x14];
-  TgrAddr forces;     /* struct BrRbForce * -- 0x18  applied forces, linked */
-  int kind;                     /* 0x1C  2: does not rotate */
-  char pad20[0x2c - 0x20];
-  float mass;                   /* 0x2C */
-  char pad30[0x54 - 0x30];
-  float Iinv[3][3];             /* 0x54  inverse inertia */
-  float f78[3];                 /* 0x78  (an attachment point, on attached bodies) */
-  float vel[3];                 /* 0x84 */
-  char pad90[0xa0 - 0x90];
-  float angVel[3];              /* 0xA0 */
-  float padac[4];
-  float m[4][4];                /* 0xBC  orientation */
-  float force[3];               /* 0xFC  accumulated this step */
-  float torque[3];              /* 0x108 */
-  char pad114[0x19c - 0x114];
-  int x19c;                     /* 0x19C  on a wheel: its contact record */
-  unsigned char surface;        /* 0x1A0  on a wheel: the surface under it */
-  char pad1a1[0x1a4 - 0x1a1];
-  float n[3];                   /* 0x1A4  on a wheel: the ground normal */
-  char pad1b0[0x1b4 - 0x1b0];
-  int x1b4;                     /* 0x1B4  on a wheel: it is on the ground */
-  char pad1b8[0x1c0 - 0x1b8];
-  float steer;                  /* 0x1C0  on a wheel: steering angle */
-  float spin;                   /* 0x1C4  on a wheel: spin rate */
-  float inertia;                /* 0x1C8  on a wheel */
-  float drive;                  /* 0x1CC  on a wheel: drive torque */
-  float brake;                  /* 0x1D0  on a wheel: brake torque */
-  float angle;                  /* 0x1D4  on a wheel: display angle, degrees; on the car: the visual roll */
-  char pad1d8[0x1fd - 0x1d8];
-  unsigned char tyres;          /* 0x1FD  on the car: the tyre compound, 1-3 */
-  char pad1fe[0x204 - 0x1fe];
-  unsigned char slide;          /* 0x204  on the car: 0x80 while sliding */
-} BrRbBody;
-void BrRbAddWheelForces(BrRbBody *b, BrRbBody *w);
-void BrRbSolveAccel(BrRbBody *b);
+void BrRbAddWheelForces(BrBody *b, BrBody *w);
+void BrRbSolveAccel(BrBody *b);
 void BrMat4RotateVec(float out[3], float m[4][4], float v[3]);   /* v into the body frame */
 void BrMat4RotateVecT(float out[3], float m[4][4], float v[3]);   /* and back out */
 void BrMat3MulVec(float out[3], float m[3][3], float v[3]);
 typedef struct { float v[3]; } BrRbVec;
-typedef struct BrRbForce {      /* a force applied to a body */
-  TgrAddr next;       /* struct BrRbForce * -- 0x00 */
-  int frame;                    /* 0x04  0: world axes, 1: body axes */
-  float f[3];                   /* 0x08 */
-  float at[3];                  /* 0x14  where, in body axes */
-} BrRbForce;
-void BrRbAddForces(BrRbBody *b);
-void BrRbAddForce(BrRbBody *b, BrRbForce *a);
+void BrRbAddForces(BrBody *b);
+void BrRbAddForce(BrBody *b, BrRbForce *a);
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Turn a body's accumulated force and torque into
@@ -61,7 +19,7 @@ void BrRbAddForce(BrRbBody *b, BrRbForce *a);
  * torque taken into the body frame, through the inverse inertia and back
  * out. */
 /* @implements 0x80258950 tgr BrRbAccel */
-void BrRbAccel(BrRbBody *b)
+void BrRbAccel(BrBody *b)
 {
   float bodyT[3];
   float acc[3];
@@ -69,7 +27,7 @@ void BrRbAccel(BrRbBody *b)
   b->force[0] *= 1.0f / b->mass;
   b->force[1] *= 1.0f / b->mass;
   b->force[2] *= 1.0f / b->mass;
-  if (b->kind != 2) {
+  if (b->shape != 2) {
     BrMat4RotateVec(bodyT, b->m, b->torque);
     BrMat3MulVec(acc, (float (*)[3])b->Iinv, bodyT);
     BrMat4RotateVecT(b->torque, b->m, acc);
@@ -84,7 +42,7 @@ void BrRbAccel(BrRbBody *b)
  * is spelled `x = x + y` and every cross-product term `r * f` (a search of
  * all 4096 orders: only this one is byte-exact). */
 /* @implements 0x802589F4 tgr BrRbAddForce */
-void BrRbAddForce(BrRbBody *b, BrRbForce *a)
+void BrRbAddForce(BrBody *b, BrRbForce *a)
 {
   float r[3];
   float f[3];
@@ -103,7 +61,7 @@ void BrRbAddForce(BrRbBody *b, BrRbForce *a)
   b->force[0] = b->force[0] + f[0];
   b->force[1] = b->force[1] + f[1];
   b->force[2] = b->force[2] + f[2];
-  if (b->kind != 2) {
+  if (b->shape != 2) {
     BrMat4RotateVecT(r, b->m, a->at);
     t[0] = r[1] * f[2] - r[2] * f[1];
     t[1] = r[2] * f[0] - r[0] * f[2];
@@ -121,11 +79,11 @@ void BrRbAddForce(BrRbBody *b, BrRbForce *a)
 /* WHAT IT DOES: Apply every force attached to a rigid body for this step:
  * walks the body's list of force records and adds each one in turn. */
 /* @implements 0x80258BDC tgr BrRbApplyForces */
-void BrRbApplyForces(BrRbBody *param_1)
+void BrRbApplyForces(BrBody *param_1)
 {
   BrRbForce *piVar1;
   
-  for (piVar1 = TGR_PTR(BrRbForce *, param_1->forces); piVar1 != 0; piVar1 = TGR_PTR(BrRbForce *, piVar1->next)) {
+  for (piVar1 = param_1->forces; piVar1 != 0; piVar1 = piVar1->next) {
     BrRbAddForce(param_1,piVar1);
   }
 }
@@ -165,22 +123,22 @@ int BrStub8025D35C(int arg0)
  * spin crossed with it is added to the linear velocity, and the sum is
  * turned back by the body's rotation. */
 /* @implements 0x80259A18 tgr BrRbVelAtFlatPoint */
-void BrRbVelAtFlatPoint(float out[3], BrRbBody *b, BrRbBody *at)
+void BrRbVelAtFlatPoint(float out[3], BrBody *b, BrBody *at)
 {
   float p[3];
   float c[3];
   float r[3];
 
-  p[0] = at->f78[0];
-  p[1] = at->f78[1];
+  p[0] = at->st.pos.x;
+  p[1] = at->st.pos.y;
   p[2] = 0.0f;
   BrMat4RotateVecT(r, b->m, p);
-  out[0] = b->vel[0];
-  out[1] = b->vel[1];
-  out[2] = b->vel[2];
-  c[0] = b->angVel[1] * r[2] - b->angVel[2] * r[1];
-  c[1] = b->angVel[2] * r[0] - b->angVel[0] * r[2];
-  c[2] = b->angVel[0] * r[1] - b->angVel[1] * r[0];
+  out[0] = b->st.vel.x;
+  out[1] = b->st.vel.y;
+  out[2] = b->st.vel.z;
+  c[0] = b->st.angVel.y * r[2] - b->st.angVel.z * r[1];
+  c[1] = b->st.angVel.z * r[0] - b->st.angVel.x * r[2];
+  c[2] = b->st.angVel.x * r[1] - b->st.angVel.y * r[0];
   p[0] = out[0] + c[0];
   p[1] = out[1] + c[1];
   p[2] = out[2] + c[2];
@@ -193,22 +151,22 @@ void BrRbVelAtFlatPoint(float out[3], BrRbBody *b, BrRbBody *at)
  * BrRbVelAtBodyPoint.
  */
 /* @implements 0x80259B1C tgr BrRbVelAtBodyPoint */
-void BrRbVelAtBodyPoint(float out[3], BrRbBody *b, BrRbBody *at)
+void BrRbVelAtBodyPoint(float out[3], BrBody *b, BrBody *at)
 {
   float p[3];
   float c[3];
   float r[3];
 
-  p[0] = at->f78[0];
-  p[1] = at->f78[1];
-  p[2] = at->f78[2];
+  p[0] = at->st.pos.x;
+  p[1] = at->st.pos.y;
+  p[2] = at->st.pos.z;
   BrMat4RotateVecT(r, b->m, p);
-  out[0] = b->vel[0];
-  out[1] = b->vel[1];
-  out[2] = b->vel[2];
-  c[0] = b->angVel[1] * r[2] - b->angVel[2] * r[1];
-  c[1] = b->angVel[2] * r[0] - b->angVel[0] * r[2];
-  c[2] = b->angVel[0] * r[1] - b->angVel[1] * r[0];
+  out[0] = b->st.vel.x;
+  out[1] = b->st.vel.y;
+  out[2] = b->st.vel.z;
+  c[0] = b->st.angVel.y * r[2] - b->st.angVel.z * r[1];
+  c[1] = b->st.angVel.z * r[0] - b->st.angVel.x * r[2];
+  c[2] = b->st.angVel.x * r[1] - b->st.angVel.y * r[0];
   out[0] = out[0] + c[0];
   out[1] = out[1] + c[1];
   out[2] = out[2] + c[2];
@@ -216,7 +174,7 @@ void BrRbVelAtBodyPoint(float out[3], BrRbBody *b, BrRbBody *at)
 
 /* WHAT IT DOES: The velocity of a body at a point given in its own axes. */
 /* @implements 0x80259C18 tgr BrRbVelAtPoint */
-void BrRbVelAtPoint(float out[3], BrRbBody *b, float *pt)
+void BrRbVelAtPoint(float out[3], BrBody *b, float *pt)
 {
   float p[3];
   float c[3];
@@ -226,12 +184,12 @@ void BrRbVelAtPoint(float out[3], BrRbBody *b, float *pt)
   p[1] = pt[1];
   p[2] = pt[2];
   BrMat4RotateVecT(r, b->m, p);
-  out[0] = b->vel[0];
-  out[1] = b->vel[1];
-  out[2] = b->vel[2];
-  c[0] = b->angVel[1] * r[2] - b->angVel[2] * r[1];
-  c[1] = b->angVel[2] * r[0] - b->angVel[0] * r[2];
-  c[2] = b->angVel[0] * r[1] - b->angVel[1] * r[0];
+  out[0] = b->st.vel.x;
+  out[1] = b->st.vel.y;
+  out[2] = b->st.vel.z;
+  c[0] = b->st.angVel.y * r[2] - b->st.angVel.z * r[1];
+  c[1] = b->st.angVel.z * r[0] - b->st.angVel.x * r[2];
+  c[2] = b->st.angVel.x * r[1] - b->st.angVel.y * r[0];
   out[0] = out[0] + c[0];
   out[1] = out[1] + c[1];
   out[2] = out[2] + c[2];
@@ -268,7 +226,7 @@ float cosf(float x);
  * three different constants to the compiler: int 0, 0.0f and 0.f (the
  * sign-flip reset and the rear axle's pt[2]). */
 /* @implements 0x80259D14 tgr BrCarAxleGrip */
-void BrCarAxleGrip(BrRbBody *b, float dt, float *gripF, float *gripR, unsigned char *slipFp,
+void BrCarAxleGrip(BrBody *b, float dt, float *gripF, float *gripR, unsigned char *slipFp,
                    unsigned char *slipRp)
 {
   float tmpB[3];
@@ -279,7 +237,7 @@ void BrCarAxleGrip(BrRbBody *b, float dt, float *gripF, float *gripR, unsigned c
   float w[3];
   int u0[4];                    /* unused: the frame has them */
   double k;
-  int n;
+  BrCollPlane *n;
   float grip;
   int idx;
   float sv[3];
@@ -307,27 +265,27 @@ void BrCarAxleGrip(BrRbBody *b, float dt, float *gripF, float *gripR, unsigned c
 #endif
   ran = 0;
   side = 0.0f;
-  n = TGR_PTR(struct BrRbBody *, b->sub[0])->x19c;
+  n = b->wheel[0]->hit;
   if (n == 0) {
-    TGR_PTR(struct BrRbBody *, b->sub[0])->x1b4 = 0;
+    b->wheel[0]->ground = 0;
   }
-  n = TGR_PTR(struct BrRbBody *, b->sub[1])->x19c;
+  n = b->wheel[1]->hit;
   if (n == 0) {
-    TGR_PTR(struct BrRbBody *, b->sub[1])->x1b4 = 0;
+    b->wheel[1]->ground = 0;
   }
-  n = TGR_PTR(struct BrRbBody *, b->sub[2])->x19c;
+  n = b->wheel[2]->hit;
   if (n == 0) {
-    TGR_PTR(struct BrRbBody *, b->sub[2])->x1b4 = 0;
+    b->wheel[2]->ground = 0;
   }
-  n = TGR_PTR(struct BrRbBody *, b->sub[3])->x19c;
+  n = b->wheel[3]->hit;
   if (n == 0) {
-    TGR_PTR(struct BrRbBody *, b->sub[3])->x1b4 = 0;
+    b->wheel[3]->ground = 0;
   }
   k = 2.0;
-  slipF = -ABS(TGR_PTR(struct BrRbBody *, b->sub[2])->brake) * SIGNF(TGR_PTR(struct BrRbBody *, b->sub[2])->spin) * k;
-  slipF /= TGR_PTR(struct BrRbBody *, b->sub[2])->inertia;
-  slipR = -ABS(TGR_PTR(struct BrRbBody *, b->sub[0])->brake) * SIGNF(TGR_PTR(struct BrRbBody *, b->sub[0])->spin) * k;
-  slipR /= TGR_PTR(struct BrRbBody *, b->sub[0])->inertia;
+  slipF = -ABS(b->wheel[2]->brake) * SIGNF(b->wheel[2]->spin) * k;
+  slipF /= b->wheel[2]->inertia;
+  slipR = -ABS(b->wheel[0]->brake) * SIGNF(b->wheel[0]->spin) * k;
+  slipR /= b->wheel[0]->inertia;
   m4 = b->mass / 4;
   slipF /= m4;
   slipR /= m4;
@@ -340,20 +298,20 @@ void BrCarAxleGrip(BrRbBody *b, float dt, float *gripF, float *gripR, unsigned c
     slipR = SIGN(slipR) * 1.5f;
   }
   pt[1] = pt[2] = 0.0f;
-  pt[0] = TGR_PTR(struct BrRbBody *, b->sub[0])->f78[0];
+  pt[0] = b->wheel[0]->st.pos.x;
   BrRbVelAtPoint(tmpA, b, pt);
   BrMat4RotateVec(vA, b->m, tmpA);
-  sA = TGR_PTR(struct BrRbBody *, b->sub[0])->surface;
-  sB = TGR_PTR(struct BrRbBody *, b->sub[1])->surface;
-  sC = TGR_PTR(struct BrRbBody *, b->sub[2])->surface;
-  sD = TGR_PTR(struct BrRbBody *, b->sub[3])->surface;
+  sA = b->wheel[0]->surface;
+  sB = b->wheel[1]->surface;
+  sC = b->wheel[2]->surface;
+  sD = b->wheel[3]->surface;
   row = D_8028C800 - 1;
   if (row >= 3 || row < 0) {
     row = 0;
   }
   b->slide = 0;
   row <<= 3;
-  if ((TGR_PTR(struct BrRbBody *, b->sub[0])->x1b4 != 0 || TGR_PTR(struct BrRbBody *, b->sub[1])->x1b4 != 0) && (TGR_PTR(struct BrRbBody *, b->sub[2])->x1b4 != 0 || TGR_PTR(struct BrRbBody *, b->sub[3])->x1b4 != 0)) {
+  if ((b->wheel[0]->ground != 0 || b->wheel[1]->ground != 0) && (b->wheel[2]->ground != 0 || b->wheel[3]->ground != 0)) {
     idx = ((sA + sB + 1) >> 1) + row;
     s = ABS(vA[1]) * b->mass / dt + ABS(*gripF);
     ran = 1;
@@ -379,7 +337,7 @@ void BrCarAxleGrip(BrRbBody *b, float dt, float *gripF, float *gripR, unsigned c
       g = lo;
     }
     g = lo / g * 20.0f * grip;
-    if (TGR_PTR(struct BrRbBody *, b->sub[2])->steer == 0) {
+    if (b->wheel[2]->steer == 0) {
       g = 1.5 * g;
     }
     if (ABS(g) > 1.0f) {
@@ -388,7 +346,7 @@ void BrCarAxleGrip(BrRbBody *b, float dt, float *gripF, float *gripR, unsigned c
     if (s < hold) {
       side = vA[1] = 0.0f;
     } else {
-      sp = sqrtf(b->vel[0] * b->vel[0] + b->vel[1] * b->vel[1] + b->vel[2] * b->vel[2]);
+      sp = sqrtf(b->st.vel.x * b->st.vel.x + b->st.vel.y * b->st.vel.y + b->st.vel.z * b->st.vel.z);
       if (sp < 27.0f) {
         t = (27.0f - sp) * 0.1f / 27.0f;
         if (g < t) {
@@ -422,18 +380,18 @@ void BrCarAxleGrip(BrRbBody *b, float dt, float *gripF, float *gripR, unsigned c
   } else {
     *slipFp = 0;
   }
-  pt[0] = TGR_PTR(struct BrRbBody *, b->sub[2])->f78[0];
+  pt[0] = b->wheel[2]->st.pos.x;
   BrRbVelAtPoint(tmpB, b, pt);
   BrMat4RotateVec(vB, b->m, tmpB);
-  if ((TGR_PTR(struct BrRbBody *, b->sub[2])->x1b4 != 0 || TGR_PTR(struct BrRbBody *, b->sub[3])->x1b4 != 0) && (TGR_PTR(struct BrRbBody *, b->sub[0])->x1b4 != 0 || TGR_PTR(struct BrRbBody *, b->sub[1])->x1b4 != 0)) {
+  if ((b->wheel[2]->ground != 0 || b->wheel[3]->ground != 0) && (b->wheel[0]->ground != 0 || b->wheel[1]->ground != 0)) {
     float d;
     float save[3];
     float lat[3];
     int u3[8];
 
     ran = 1;
-    pt[0] = cosf(TGR_PTR(struct BrRbBody *, b->sub[2])->steer);
-    pt[1] = sinf(TGR_PTR(struct BrRbBody *, b->sub[2])->steer);
+    pt[0] = cosf(b->wheel[2]->steer);
+    pt[1] = sinf(b->wheel[2]->steer);
     pt[2] = 0.f;
     d = pt[0] * vB[0] + pt[1] * vB[1] + pt[2] * vB[2];
     save[0] = vB[0];
@@ -467,13 +425,13 @@ void BrCarAxleGrip(BrRbBody *b, float dt, float *gripF, float *gripR, unsigned c
         g = lo;
       }
       g = lo / g * 20.0f * grip;
-      if (TGR_PTR(struct BrRbBody *, b->sub[2])->steer == 0.0f) {
+      if (b->wheel[2]->steer == 0.0f) {
         g = g * 1.5;
       }
       if (ABS(g) > 1.0f) {
         g = 1.0f;
       }
-      sp = sqrtf(b->vel[0] * b->vel[0] + b->vel[1] * b->vel[1] + b->vel[2] * b->vel[2]);
+      sp = sqrtf(b->st.vel.x * b->st.vel.x + b->st.vel.y * b->st.vel.y + b->st.vel.z * b->st.vel.z);
       if (sp < 27.0f) {
         t = (27.0f - sp) * 0.1f / 27.0f;
         if (g < t) {
@@ -491,15 +449,15 @@ void BrCarAxleGrip(BrRbBody *b, float dt, float *gripF, float *gripR, unsigned c
   }
   if (ran != 0) {
     sv[0] = (vB[0] + vA[0]) / 2;
-    sv[2] = (vA[1] - vB[1]) / (TGR_PTR(struct BrRbBody *, b->sub[0])->f78[0] - TGR_PTR(struct BrRbBody *, b->sub[2])->f78[0]);
-    sv[1] = vA[1] - TGR_PTR(struct BrRbBody *, b->sub[0])->f78[0] * sv[2];
-    BrMat4RotateVec(w, b->m, b->angVel);
+    sv[2] = (vA[1] - vB[1]) / (b->wheel[0]->st.pos.x - b->wheel[2]->st.pos.x);
+    sv[1] = vA[1] - b->wheel[0]->st.pos.x * sv[2];
+    BrMat4RotateVec(w, b->m, &b->st.angVel.x);
     w[2] = sv[2];
-    BrMat4RotateVecT(b->angVel, b->m, w);
-    BrMat4RotateVec(w, b->m, b->vel);
+    BrMat4RotateVecT(&b->st.angVel.x, b->m, w);
+    BrMat4RotateVec(w, b->m, &b->st.vel.x);
     w[0] = sv[0];
     w[1] = sv[1];
-    BrMat4RotateVecT(b->vel, b->m, w);
+    BrMat4RotateVecT(&b->st.vel.x, b->m, w);
   }
   if (ABS(side) > 0.5f) {
     side = SIGNB(side) * 0.5;
@@ -534,7 +492,7 @@ void BrCarAxleGrip(BrRbBody *b, float dt, float *gripF, float *gripR, unsigned c
  * the spin reaction, and the sums are written with the accumulated value
  * first (fwd[i] + c[i]); IDO's operand swap then gives the ROM's order. */
 /* @implements 0x8025AC9C tgr BrWheelTyre */
-void BrWheelTyre(BrRbBody *b, BrRbBody *w, float *pA, unsigned char *pB, float dt)
+void BrWheelTyre(BrBody *b, BrBody *w, float *pA, unsigned char *pB, float dt)
 {
   float a[3];
   float c[3];
@@ -547,7 +505,7 @@ void BrWheelTyre(BrRbBody *b, BrRbBody *w, float *pA, unsigned char *pB, float d
   float sn;
   float cs;
   float load;
-  int contact;
+  BrCollPlane *contact;
   float q;
   int u1[2];
   float tq;
@@ -555,20 +513,20 @@ void BrWheelTyre(BrRbBody *b, BrRbBody *w, float *pA, unsigned char *pB, float d
   float axis[3] = { 0.0f, 1.0f, 0.0f };
   int u2[2];
 
-  contact = w->x19c;
+  contact = w->hit;
   if (contact == 0) {
     return;
   }
-  if (w->n[2] < 0.7) {
+  if (w->plane[2] < 0.7) {
     return;
   }
   BrMat4RotateVecT(a, b->m, axis);
-  c[0] = a[1] * w->n[2] - a[2] * w->n[1];
-  c[1] = a[2] * w->n[0] - a[0] * w->n[2];
-  c[2] = a[0] * w->n[1] - a[1] * w->n[0];
-  d[0] = w->n[1] * c[2] - w->n[2] * c[1];
-  d[1] = w->n[2] * c[0] - w->n[0] * c[2];
-  d[2] = w->n[0] * c[1] - w->n[1] * c[0];
+  c[0] = a[1] * w->plane[2] - a[2] * w->plane[1];
+  c[1] = a[2] * w->plane[0] - a[0] * w->plane[2];
+  c[2] = a[0] * w->plane[1] - a[1] * w->plane[0];
+  d[0] = w->plane[1] * c[2] - w->plane[2] * c[1];
+  d[1] = w->plane[2] * c[0] - w->plane[0] * c[2];
+  d[2] = w->plane[0] * c[1] - w->plane[1] * c[0];
   cs = cosf(w->steer);
   sn = sinf(w->steer);
   fwd[0] = c[0] * cs;
@@ -589,15 +547,15 @@ void BrWheelTyre(BrRbBody *b, BrRbBody *w, float *pA, unsigned char *pB, float d
   side[0] = side[0] + c[0];
   side[1] = side[1] + c[1];
   side[2] = side[2] + c[2];
-  if (TGR_PTR(struct BrRbBody *, b->sub[0])->x1b4 != 0 && TGR_PTR(struct BrRbBody *, b->sub[2])->x1b4 != 0 && TGR_PTR(struct BrRbBody *, b->sub[1])->x1b4 != 0 && TGR_PTR(struct BrRbBody *, b->sub[3])->x1b4 != 0) {
+  if (b->wheel[0]->ground != 0 && b->wheel[2]->ground != 0 && b->wheel[1]->ground != 0 && b->wheel[3]->ground != 0) {
     BrRbVelAtBodyPoint(v, b, w);
     dot = v[0] * fwd[0] + v[1] * fwd[1] + v[2] * fwd[2];
-    h = w->f78[2] - -0.97;
+    h = w->st.pos.z - -0.97;
     h *= 0;
     a[1] = 0.0f;
     a[0] = 0.0f;
     a[2] = (b->mass + 4.0f * w->mass) * 2.9430003f + h;
-    load = (a[0] * w->n[0] + a[1] * w->n[1] + a[2] * w->n[2]) * 3.5f;
+    load = (a[0] * w->plane[0] + a[1] * w->plane[1] + a[2] * w->plane[2]) * 3.5f;
     tq = w->drive;
     q = tq / w->inertia;
     *pA = *pA + q / 2;
@@ -612,9 +570,9 @@ void BrWheelTyre(BrRbBody *b, BrRbBody *w, float *pA, unsigned char *pB, float d
     e[1] = -q * fwd[1];
     e[2] = -q * fwd[2];
     BrMat4RotateVec(a, b->m, e);
-    TGR_PTR(struct BrRbForce *, w->forces)->f[0] = TGR_PTR(struct BrRbForce *, w->forces)->f[0] + a[0];
-    TGR_PTR(struct BrRbForce *, w->forces)->f[1] = TGR_PTR(struct BrRbForce *, w->forces)->f[1] + a[1];
-    TGR_PTR(struct BrRbForce *, w->forces)->f[2] = TGR_PTR(struct BrRbForce *, w->forces)->f[2] + a[2];
+    w->forces->f[0] = w->forces->f[0] + a[0];
+    w->forces->f[1] = w->forces->f[1] + a[1];
+    w->forces->f[2] = w->forces->f[2] + a[2];
     h = tq - w->inertia * q;
     w->spin = w->spin + h * dt;
     w->spin = w->spin - (w->spin * w->inertia + dot) * 0.4;
@@ -645,7 +603,7 @@ void BrWheelTyre(BrRbBody *b, BrRbBody *w, float *pA, unsigned char *pB, float d
  * through the inverse inertia, and both come back to the world frame.  The
  * PC twin is BrRbSolveAccel (br_rbaccum.c). */
 /* @implements 0x8025980C tgr BrRbSolveAccel */
-void BrRbSolveAccel(BrRbBody *b)
+void BrRbSolveAccel(BrBody *b)
 {
   float t[3];
   float spare[3];                 /* declared and unused: it only holds a stack slot */
@@ -656,10 +614,10 @@ void BrRbSolveAccel(BrRbBody *b)
   b->force[0] = t[0];
   b->force[1] = t[1];
   b->force[2] = t[2];
-  t[0] = (b->force[0] + TGR_PTR(struct BrRbBody *, b->sub[0])->force[0] + TGR_PTR(struct BrRbBody *, b->sub[1])->force[0] + TGR_PTR(struct BrRbBody *, b->sub[2])->force[0] +
-          TGR_PTR(struct BrRbBody *, b->sub[3])->force[0]) / b->mass;
-  t[1] = (b->force[1] + TGR_PTR(struct BrRbBody *, b->sub[0])->force[1] + TGR_PTR(struct BrRbBody *, b->sub[1])->force[1] + TGR_PTR(struct BrRbBody *, b->sub[2])->force[1] +
-          TGR_PTR(struct BrRbBody *, b->sub[3])->force[1]) / b->mass;
+  t[0] = (b->force[0] + b->wheel[0]->force[0] + b->wheel[1]->force[0] + b->wheel[2]->force[0] +
+          b->wheel[3]->force[0]) / b->mass;
+  t[1] = (b->force[1] + b->wheel[0]->force[1] + b->wheel[1]->force[1] + b->wheel[2]->force[1] +
+          b->wheel[3]->force[1]) / b->mass;
   t[2] = b->force[2] / b->mass;
   BrMat4RotateVecT(b->force, b->m, t);
   BrMat4RotateVec(u, b->m, b->torque);
@@ -676,14 +634,14 @@ void BrRbSolveAccel(BrRbBody *b)
  * twice and its second pass starts from the float free list the first pass
  * left. */
 /* @implements 0x802594BC tgr BrRbAddForces */
-void BrRbAddForces(BrRbBody *b)
+void BrRbAddForces(BrBody *b)
 {
   BrRbForce *a;
   float f[3];
   float r[3];
   float t[3];
 
-  for (a = TGR_PTR(struct BrRbForce *, b->forces); a != 0; a = TGR_PTR(struct BrRbForce *, a->next)) {
+  for (a = b->forces; a != 0; a = a->next) {
     switch (a->frame) {
     case 0:
       f[0] = a->f[0];
@@ -697,7 +655,7 @@ void BrRbAddForces(BrRbBody *b)
     b->force[0] = b->force[0] + f[0];
     b->force[1] = b->force[1] + f[1];
     b->force[2] = b->force[2] + f[2];
-    if (b->kind != 2) {
+    if (b->shape != 2) {
       BrMat4RotateVecT(r, b->m, a->at);
       t[0] = r[1] * f[2] - f[1] * r[2];
       t[1] = r[2] * f[0] - f[2] * r[0];
@@ -719,7 +677,7 @@ void BrRbAddForces(BrRbBody *b)
  * twice and the second pass starts from the float free list the first left,
  * so these operand orders name every float temporary from the first copy. */
 /* @implements 0x80259634 tgr BrRbAddWheelForces */
-void BrRbAddWheelForces(BrRbBody *b, BrRbBody *w)
+void BrRbAddWheelForces(BrBody *b, BrBody *w)
 {
   BrRbForce *a;
   float g[3];
@@ -729,7 +687,7 @@ void BrRbAddWheelForces(BrRbBody *b, BrRbBody *w)
   float r[3];
   float t[3];
 
-  for (a = TGR_PTR(struct BrRbForce *, w->forces); a != 0; a = TGR_PTR(struct BrRbForce *, a->next)) {
+  for (a = w->forces; a != 0; a = a->next) {
     if (a->frame == 0) {
       BrMat4RotateVec(f, b->m, a->f);
     }
@@ -745,7 +703,7 @@ void BrRbAddWheelForces(BrRbBody *b, BrRbBody *w)
     w->force[0] = w->force[0] + f[0];
     w->force[1] = w->force[1] + f[1];
     w->force[2] = w->force[2] + f[2];
-    if (0 != w->x1b4) {
+    if (0 != w->ground) {
       p[0] = w->m[3][0];
       p[1] = w->m[3][1];
       p[2] = w->m[3][2];
@@ -763,27 +721,27 @@ void BrRbAddWheelForces(BrRbBody *b, BrRbBody *w)
 /* WHAT IT DOES: Clear the force and torque accumulators of a car body and
  * of each of its four wheel bodies before the forces are summed again. */
 /* @implements 0x8025993C tgr BrRbForcesClear */
-void BrRbForcesClear(BrRbBody *b)
+void BrRbForcesClear(BrBody *b)
 {
   b->force[2] = b->force[1] = b->force[0] = 0.0f;
   b->torque[2] = b->torque[1] = b->torque[0] = 0.0f;
-  TGR_PTR(struct BrRbBody *, b->sub[0])->force[0] = 0.0f;
-  TGR_PTR(struct BrRbBody *, b->sub[0])->force[1] = 0.0f;
-  TGR_PTR(struct BrRbBody *, b->sub[0])->force[2] = 0.0f;
-  TGR_PTR(struct BrRbBody *, b->sub[1])->force[0] = 0.0f;
-  TGR_PTR(struct BrRbBody *, b->sub[1])->force[1] = 0.0f;
-  TGR_PTR(struct BrRbBody *, b->sub[1])->force[2] = 0.0f;
-  TGR_PTR(struct BrRbBody *, b->sub[2])->force[0] = 0.0f;
-  TGR_PTR(struct BrRbBody *, b->sub[2])->force[1] = 0.0f;
-  TGR_PTR(struct BrRbBody *, b->sub[2])->force[2] = 0.0f;
-  TGR_PTR(struct BrRbBody *, b->sub[3])->force[0] = 0.0f;
-  TGR_PTR(struct BrRbBody *, b->sub[3])->force[1] = 0.0f;
-  TGR_PTR(struct BrRbBody *, b->sub[3])->force[2] = 0.0f;
+  b->wheel[0]->force[0] = 0.0f;
+  b->wheel[0]->force[1] = 0.0f;
+  b->wheel[0]->force[2] = 0.0f;
+  b->wheel[1]->force[0] = 0.0f;
+  b->wheel[1]->force[1] = 0.0f;
+  b->wheel[1]->force[2] = 0.0f;
+  b->wheel[2]->force[0] = 0.0f;
+  b->wheel[2]->force[1] = 0.0f;
+  b->wheel[2]->force[2] = 0.0f;
+  b->wheel[3]->force[0] = 0.0f;
+  b->wheel[3]->force[1] = 0.0f;
+  b->wheel[3]->force[2] = 0.0f;
   BrRbAddForces(b);
-  BrRbAddWheelForces(b, TGR_PTR(struct BrRbBody *, b->sub[0]));
-  BrRbAddWheelForces(b, TGR_PTR(struct BrRbBody *, b->sub[1]));
-  BrRbAddWheelForces(b, TGR_PTR(struct BrRbBody *, b->sub[2]));
-  BrRbAddWheelForces(b, TGR_PTR(struct BrRbBody *, b->sub[3]));
+  BrRbAddWheelForces(b, b->wheel[0]);
+  BrRbAddWheelForces(b, b->wheel[1]);
+  BrRbAddWheelForces(b, b->wheel[2]);
+  BrRbAddWheelForces(b, b->wheel[3]);
   BrRbSolveAccel(b);
 }
 

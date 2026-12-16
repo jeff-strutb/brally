@@ -21,8 +21,6 @@ void BrVec3Scale(BrVec3 *out, BrVec3 *v, float s);
 void BrVec3ScaleBy(BrVec3 *v, float s);
 void BrVec3Lerp(BrVec3 *out, BrVec3 *a, BrVec3 *b, float t);
 extern int D_8028AB0C;                  /* the close camera mode */
-extern BrCollPlane D_80379F80[][150];    /* each grid cell's collision planes */
-extern unsigned short D_8037EA88[];     /* and how many */
 extern int D_8028B710;                  /* the camera was pushed out of a wall */
 short BrCollGridCellAcquire(float, float);
 void BrVec3MulAdd(BrVec3 *pOut, BrVec3 *pA, BrVec3 *pB, float s);
@@ -42,12 +40,6 @@ void BrVec3Negate(BrVec3 *out, BrVec3 *v);
 void BrVec3Normalise(BrVec3 *v);
 void BrVec3DivBy(BrVec3 *v, float d);
 float cosf(float x);
-typedef struct BrCamView {      /* the lens offsets in a car's model buffer */
-  char pad00[0xB0];
-  bef_t xb0;                    /* 0xB0 */
-  bef_t xb4;                    /* 0xB4 */
-  bef_t xb8;                    /* 0xB8 */
-} BrCamView;                    /* (cartridge data: big-endian) */
 /* -- end declarations -- */
 
 /* WHAT IT DOES: Update the camera placement for one car: an out-of-line
@@ -71,7 +63,7 @@ void BrCarCamClearCut(BrCar *car)
 /* WHAT IT DOES: Does nothing with its argument. The race still calls it
  * once per car when a race starts; its body was compiled out. */
 /* @implements 0x8022BA98 tgr BrStub8022BA98 */
-void BrStub8022BA98(BrCarCam *cam)
+void BrStub8022BA98(int arg0)
 {
 }
 
@@ -210,8 +202,8 @@ void BrCamChaseStep(BrCar *car)
   prev.x = car->cams[1].mtx[3][0];
   prev.y = car->cams[1].mtx[3][1];
   prev.z = car->cams[1].mtx[3][2];
-  speed = BrVec3Length(&car->st.angVel);
-  len2 = BrVec3Length(&car->st.vel);
+  speed = BrVec3Length(&car->body.st.angVel);
+  len2 = BrVec3Length(&car->body.st.vel);
   spin = len2 * 0.3f;
   if (speed > 2.5f) {
     speed = speed - 2.5f;
@@ -288,9 +280,9 @@ void BrCamChaseStep(BrCar *car)
   if (car->xf4c != 0) {
     memcpy(&car->cams[0], car, sizeof(BrCarCam));
   } else {
-    car->cams[0].mtx[3][0] = BEF(((BrCamView *)car->model)->xb8) * ((BrVec3 *)car->mtx0[2])->x + (((BrVec3 *)car->mtx0[3])->x + ((BrVec3 *)car->mtx0[0])->x * BEF(((BrCamView *)car->model)->xb0));
-    car->cams[0].mtx[3][1] = BEF(((BrCamView *)car->model)->xb8) * ((BrVec3 *)car->mtx0[2])->y + (((BrVec3 *)car->mtx0[3])->y + ((BrVec3 *)car->mtx0[0])->y * BEF(((BrCamView *)car->model)->xb0));
-    car->cams[0].mtx[3][2] = BEF(((BrCamView *)car->model)->xb8) * ((BrVec3 *)car->mtx0[2])->z + (((BrVec3 *)car->mtx0[3])->z + ((BrVec3 *)car->mtx0[0])->z * BEF(((BrCamView *)car->model)->xb0));
+    car->cams[0].mtx[3][0] = car->model->cam[2] * ((BrVec3 *)car->mtx0[2])->x + (((BrVec3 *)car->mtx0[3])->x + ((BrVec3 *)car->mtx0[0])->x * car->model->cam[0]);
+    car->cams[0].mtx[3][1] = car->model->cam[2] * ((BrVec3 *)car->mtx0[2])->y + (((BrVec3 *)car->mtx0[3])->y + ((BrVec3 *)car->mtx0[0])->y * car->model->cam[0]);
+    car->cams[0].mtx[3][2] = car->model->cam[2] * ((BrVec3 *)car->mtx0[2])->z + (((BrVec3 *)car->mtx0[3])->z + ((BrVec3 *)car->mtx0[0])->z * car->model->cam[0]);
     BrVec3MulAddTo((BrVec3 *)&car->cams[0], (BrVec3 *)car, -20.0f);
     BrVec3Negate((BrVec3 *)&car->cams[0], (BrVec3 *)&car->cams[0]);
     BrVec3Normalise((BrVec3 *)&car->cams[0]);
@@ -329,9 +321,9 @@ void BrCamChaseStep(BrCar *car)
   car->cams[1].fov = D_8028AAC0;
   car->cams[0].fov = D_8028AAC0;
   car->cam4.fov = D_8028AAC0;
-  car->cam4.mtx[3][0] = BEF(((BrCamView *)car->model)->xb8) * ((BrVec3 *)car->mtx0[2])->x + (((BrVec3 *)car->mtx0[3])->x + ((BrVec3 *)car->mtx0[0])->x * BEF(((BrCamView *)car->model)->xb4) * 2.0f);
-  car->cam4.mtx[3][1] = BEF(((BrCamView *)car->model)->xb8) * ((BrVec3 *)car->mtx0[2])->y + (((BrVec3 *)car->mtx0[3])->y + ((BrVec3 *)car->mtx0[0])->y * BEF(((BrCamView *)car->model)->xb4) * 2.0f);
-  car->cam4.mtx[3][2] = BEF(((BrCamView *)car->model)->xb8) * ((BrVec3 *)car->mtx0[2])->z + (((BrVec3 *)car->mtx0[3])->z + ((BrVec3 *)car->mtx0[0])->z * BEF(((BrCamView *)car->model)->xb4) * 2.0f);
+  car->cam4.mtx[3][0] = car->model->cam[2] * ((BrVec3 *)car->mtx0[2])->x + (((BrVec3 *)car->mtx0[3])->x + ((BrVec3 *)car->mtx0[0])->x * car->model->cam[1] * 2.0f);
+  car->cam4.mtx[3][1] = car->model->cam[2] * ((BrVec3 *)car->mtx0[2])->y + (((BrVec3 *)car->mtx0[3])->y + ((BrVec3 *)car->mtx0[0])->y * car->model->cam[1] * 2.0f);
+  car->cam4.mtx[3][2] = car->model->cam[2] * ((BrVec3 *)car->mtx0[2])->z + (((BrVec3 *)car->mtx0[3])->z + ((BrVec3 *)car->mtx0[0])->z * car->model->cam[1] * 2.0f);
   car->cam4.mtx[0][0] = -car->mtx0[0][0];
   car->cam4.mtx[0][1] = -car->mtx0[0][1];
   car->cam4.mtx[0][2] = -car->mtx0[0][2];
@@ -529,7 +521,7 @@ void BrCarCamTargetStep(BrCar *car)
     car->camTarget.x = car->mtx0[3][0];
     car->camTarget.y = car->mtx0[3][1];
     car->camTarget.z = car->mtx0[3][2] + 0.66f;
-    spin = BrVec3Length(&car->st.angVel);
+    spin = BrVec3Length(&car->body.st.angVel);
     if (D_8026FF18 != 5) {
       want = 0.0f;
       if (spin < 3.5f) {

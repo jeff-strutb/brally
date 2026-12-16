@@ -2,14 +2,11 @@
  */
 #include "tgr/common.h"
 #include "tgr/car.h"
-#include "tgr/pad.h"
 
 /* -- declarations -- */
 extern int D_8026FF18;
 extern float D_8028AAD8;
 #include "tgr/track.h"
-extern BrCollPlane D_80379F80[][150];   /* each grid cell's collision planes */
-extern unsigned short D_8037EA88[];     /* and how many */
 extern BrVec3 D_8028B318;               /* the default normals */
 extern BrVec3 D_8028B324;
 short BrCollGridCellAcquire(float, float);
@@ -31,13 +28,6 @@ void BrWrongWayCheck(BrCar *car);
 void BrVec3Sub(BrVec3 *out, BrVec3 *a, BrVec3 *b);
 void BrVec3ScaleBy(BrVec3 *v, float s);
 float BrAtan2(float x, float y);
-typedef struct BrCarWheel {     /* a wheel's rigid body */
-  char pad000[0x1C0];
-  float x1c0;                   /* 0x1C0 */
-  char pad1c4[0x1CC - 0x1C4];
-  float x1cc;                   /* 0x1CC */
-  float x1d0;                   /* 0x1D0 */
-} BrCarWheel;
 typedef struct BrViewRect { int x; int y; int w; int h; int car; } BrViewRect;
 extern BrViewRect D_8031B2C8[2];        /* the players' views */
 extern int D_8028AB0C;                  /* number of views */
@@ -113,11 +103,11 @@ int BrCarTrackLocate(BrCar *car)
   }
   dist = car->xfa8 - D_80025C70->pt[0].dist * car->xf7c;
   if (check &&
-      !BrSeg2SideTest(BRF(&(car->xf5c)->pt[car->xf60].left.x), BRF(&(car->xf5c)->pt[car->xf60].right.x),
+      !BrSeg2SideTest(BRF(&car->xf5c->pt[car->xf60].left.x), BRF(&car->xf5c->pt[car->xf60].right.x),
                       &car->posPrev.x, car->mtx0[3]) &&
-      !BrSeg2SideTest(BRF(&(car->xf5c)->pt[car->xf60 + 1].left.x), BRF(&(car->xf5c)->pt[car->xf60 + 1].right.x),
+      !BrSeg2SideTest(BRF(&car->xf5c->pt[car->xf60 + 1].left.x), BRF(&car->xf5c->pt[car->xf60 + 1].right.x),
                       &car->posPrev.x, car->mtx0[3]) &&
-      BrVec3Dist((BrVec3 *)car->mtx0[3], BRV(&(car->xf5c)->pt[car->xf60].pos)) < 64.0f) {
+      BrVec3Dist((BrVec3 *)car->mtx0[3], BRV(&car->xf5c->pt[car->xf60].pos)) < 64.0f) {
     seg = car->xf5c;
     j = car->xf60;
   } else {
@@ -336,27 +326,27 @@ int BrGroundRay(BrVec3 *pPosOut, BrVec3 *pNormOut, BrVec3 *pEye, unsigned short 
         pNearIds[0] = (short)tgr_track.tris[pP->tri].surface + 1;
         if (dist < 5.0f) {
           ci = (short)tgr_track.triTrigger[pP->tri];
-          if ((short)tgr_track.triggers[ci] != 0) {
+          if (tgr_track.triggers[ci] != 0) {
             do {
               if (farCount < 32) {
                 pFarIds[farCount++] = pFarIds[0];
               }
               pFarIds[0] = tgr_track.triggers[ci];
               ci++;
-            } while ((short)tgr_track.triggers[ci] != 0);
+            } while (tgr_track.triggers[ci] != 0);
           }
         }
       } else if (nearCount < 32) {
         pNearIds[nearCount++] = (short)tgr_track.tris[pP->tri].surface + 1;
         if (dist < 5.0f) {
           ci = (short)tgr_track.triTrigger[pP->tri];
-          if ((short)tgr_track.triggers[ci] != 0) {
+          if (tgr_track.triggers[ci] != 0) {
             do {
               if (farCount < 32) {
                 pFarIds[farCount++] = tgr_track.triggers[ci];
               }
               ci++;
-            } while ((short)tgr_track.triggers[ci] != 0);
+            } while (tgr_track.triggers[ci] != 0);
           }
         }
       }
@@ -391,7 +381,7 @@ int BrGroundRay(BrVec3 *pPosOut, BrVec3 *pNormOut, BrVec3 *pEye, unsigned short 
     }
   } else {
     ci = (short)tgr_track.triTrigger[farFaceIdx];
-    while ((short)tgr_track.triggers[ci] != 0) {
+    while (tgr_track.triggers[ci] != 0) {
       if (farCount < 32) {
         pFarIds[farCount++] = tgr_track.triggers[ci];
       } else {
@@ -449,9 +439,9 @@ void BrCarGridCell(BrCar *car)
 void BrCarEntTick(BrRaceEnt *e)
 {
   if (D_8026FF10 == 0 && e->car != 0) {
-    if (e->car->x344 != 0) {
-      BrHudArrowDraw(e->car, &e->car->x334, e->car->x344);
-      e->car->x344 = 0;
+    if (e->car->body.hitSize != 0) {
+      BrHudArrowDraw(e->car, &e->car->body.hitN, e->car->body.hitSize);
+      e->car->body.hitSize = 0;
     }
     BrCarTickClocks(e->car);
     BrCarTickMessages(e->car);
@@ -509,48 +499,48 @@ void BrCarPhysTick(BrCar *car)
   } else {
     car->xfd4 = BrGroundRay((BrVec3 *)car->mtx0[3], (BrVec3 *)car->mtx0[2], (BrVec3 *)car->mtx0[3], car->x1fc0, &car->x2000,
                              car->x2004, &car->x2044, (float *)&car->x2048, &car->x204c);
-    car->wheel[0]->x1c0 = car->wheel[1]->x1c0 = 0.0f;
+    car->body.wheel[0]->steer = car->body.wheel[1]->steer = 0.0f;
     BrCarDriveInput(car);
-    car->wheel[2]->x1c0 = car->wheel[3]->x1c0 = car->xdf0;
-    car->wheel[0]->x1cc = 0.0f;
-    car->wheel[1]->x1cc = 0.0f;
-    car->wheel[2]->x1cc = 0.0f;
-    car->wheel[3]->x1cc = 0.0f;
-    car->wheel[0]->x1d0 = 0.0f;
-    car->wheel[1]->x1d0 = 0.0f;
-    car->wheel[2]->x1d0 = 0.0f;
-    car->wheel[3]->x1d0 = 0.0f;
+    car->body.wheel[2]->steer = car->body.wheel[3]->steer = car->xdf0;
+    car->body.wheel[0]->drive = 0.0f;
+    car->body.wheel[1]->drive = 0.0f;
+    car->body.wheel[2]->drive = 0.0f;
+    car->body.wheel[3]->drive = 0.0f;
+    car->body.wheel[0]->brake = 0.0f;
+    car->body.wheel[1]->brake = 0.0f;
+    car->body.wheel[2]->brake = 0.0f;
+    car->body.wheel[3]->brake = 0.0f;
     if (car->xe38 > 0.0f) {
       if ((car->pad->pressed & 0x20000) && car->xe40 == 1) {
         car->xe38 = -car->xe38;
       }
       if (car->xe28[1] != 0) {
-        car->wheel[0]->x1cc = -car->xe38 * 2;
-        car->wheel[1]->x1cc = -car->xe38 * 2;
-        car->wheel[2]->x1cc = -car->xe38 * 0;
-        car->wheel[3]->x1cc = -car->xe38 * 0;
+        car->body.wheel[0]->drive = -car->xe38 * 2;
+        car->body.wheel[1]->drive = -car->xe38 * 2;
+        car->body.wheel[2]->drive = -car->xe38 * 0;
+        car->body.wheel[3]->drive = -car->xe38 * 0;
       } else {
-        car->wheel[0]->x1cc = -car->xe38;
-        car->wheel[1]->x1cc = -car->xe38;
-        car->wheel[2]->x1cc = -car->xe38;
-        car->wheel[3]->x1cc = -car->xe38;
+        car->body.wheel[0]->drive = -car->xe38;
+        car->body.wheel[1]->drive = -car->xe38;
+        car->body.wheel[2]->drive = -car->xe38;
+        car->body.wheel[3]->drive = -car->xe38;
       }
     }
     if (car->xe3c < 0.0f) {
-      car->wheel[0]->x1d0 = -car->xe3c;
-      car->wheel[1]->x1d0 = -car->xe3c;
-      car->wheel[0]->x1cc = 0.0f;
-      car->wheel[1]->x1cc = 0.0f;
-      if ((car->wheel[2]->x1cc < 0.0f ? -car->wheel[2]->x1cc : car->wheel[2]->x1cc) < 0.0001f) {
-        car->wheel[2]->x1d0 = -car->xe3c;
-        car->wheel[3]->x1d0 = -car->xe3c;
+      car->body.wheel[0]->brake = -car->xe3c;
+      car->body.wheel[1]->brake = -car->xe3c;
+      car->body.wheel[0]->drive = 0.0f;
+      car->body.wheel[1]->drive = 0.0f;
+      if ((car->body.wheel[2]->drive < 0.0f ? -car->body.wheel[2]->drive : car->body.wheel[2]->drive) < 0.0001f) {
+        car->body.wheel[2]->brake = -car->xe3c;
+        car->body.wheel[3]->brake = -car->xe3c;
       }
     }
     BrCarPhysStep(car);
   }
   BrCarBuildMatrices(car);
-  if (car->wheels[1].x13c != 0) {
-    car->xfe4[0] = sqrtf(car->st.vel.z * car->st.vel.z + (car->st.vel.x * car->st.vel.x + car->st.vel.y * car->st.vel.y)) * 2.24f;
+  if (car->wheelBody[1].ground != 0) {
+    car->xfe4[0] = sqrtf(car->body.st.vel.z * car->body.st.vel.z + (car->body.st.vel.x * car->body.st.vel.x + car->body.st.vel.y * car->body.st.vel.y)) * 2.24f;
   }
   for (i = 0; i < D_8028AB0C; i++) {
     if (car->slot == D_8031B2C8[i].car) {

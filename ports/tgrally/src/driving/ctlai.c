@@ -3,33 +3,9 @@
 #include "tgr/common.h"
 #include "tgr/vec.h"
 #include "tgr/car.h"
-#include "tgr/pad.h"
 
 /* -- declarations -- */
 void BrCtlAiBody(BrCar *car);
-typedef struct BrAiNode {       /* 0x10 bytes */
-  short x0[3];
-  char pad6[6];
-  unsigned char xc;
-  unsigned char xd;
-  unsigned char xe;
-  unsigned char xf;
-} BrAiNode;
-typedef struct BrAiCar {        /* the AI's view of a car record */
-  char pad000[0x140];
-  int slot;                     /* 0x140 */
-  char pad144[0x1020 - 0x144];
-  float x1020[4];               /* 0x1020 */
-  char pad1030[0x1060 - 0x1030];
-  float lane[4];                /* 0x1060 */
-  int x1070[4];                 /* 0x1070 */
-  float x1080[4];               /* 0x1080 */
-  int x1090[4];                 /* 0x1090 */
-  char pad10a0[0x10d0 - 0x10a0];
-  BrAiNode node[0x90];          /* 0x10D0 */
-  short x19d0[0x90][3];         /* 0x19D0 */
-  short x1d30[36];              /* 0x1D30 */
-} BrAiCar;
 #include "tgr/track.h"
 extern BrVec3 D_8031B750;               /* the point found by BrPathWalk */
 extern BrPathSeg *D_8028B824;           /* and its segment */
@@ -67,7 +43,7 @@ void BrCarCamInit(BrCar *car);
 void BrVec3Direction(BrVec3 *pOut, BrVec3 *pFrom, BrVec3 *pTo);
 float cosf(float x);
 float sinf(float x);
-void BrAiLaneSetup(BrAiCar *);
+void BrAiLaneSetup(BrCar *);
 void BrVec3Sub(BrVec3 *pOut, BrVec3 *pA, BrVec3 *pB);
 void BrVec3Midpoint(BrVec3 *pOut, BrVec3 *pA, BrVec3 *pB);
 float BrVec3Dot(BrVec3 *pA, BrVec3 *pB);
@@ -96,9 +72,8 @@ extern BrVec3 D_8031B490[8];            /* copied-out centres */
 extern BrVec3 D_8031B4F0[8];            /* copied-out left edges */
 extern BrVec3 D_8031B730;               /* aim point */
 extern BrVec3 D_8031B740;               /* half-depth look-ahead point */
-void BrAiInputClear(short *);
-typedef struct BrMenuPick { char pad00[4]; unsigned char b4; unsigned char b5; } BrMenuPick;
-#define D_8031C5BC TGR_PTR(BrMenuPick *, *TGR_PTR(TgrAddr *, TGR_AT(8031C5BC)))   /* car 0\'s season (a member of D_8031B760) */          /* player one's season: its two option bytes */
+void BrAiInputClear(BrCar *);
+#define D_8031C5BC (D_8031B760[0].season)   /* player one's season */
 extern float D_8028B9F0[][4][2];        /* the AI's pace, by options and entrant */
 extern BrVec3 D_8028BAB0;               /* (0, 0, 1) */
 extern float D_8028AAD8;                /* seconds this frame */
@@ -171,7 +146,7 @@ void BrCarGridStart(BrCar *car)
     car->xfa4 = BrTracks[D_8028B940].award[car->xe34][k][6];
     car->xf5c = tgr_track.path;
     car->xf60 = 0;
-    BrVec3Direction((BrVec3 *)&car->xf64, &tgr_track.path->pt[0].pos, &tgr_track.path->pt[1].pos);
+    BrVec3Direction((BrVec3 *)&car->xf64, BRV(&tgr_track.path->pt[0].pos), BRV(&tgr_track.path->pt[1].pos));
   } else {
     car->xf68 = 0.0f;
     car->xf6c = 0.0f;
@@ -501,14 +476,14 @@ void BrCarLineFit(BrCar *car)
   float t2;
   float t3;
 
-  len = (car->xf5c)->pt[car->xf60].dist - (car->xf5c)->pt[car->xf60 + 1].dist;
-  BrVec3Sub(&a, BRV(&(car->xf5c)->pt[car->xf60].left), BRV(&(car->xf5c)->pt[car->xf60].pos));
-  BrVec3Sub(&b, BRV(&(car->xf5c)->pt[car->xf60 + 1].left), BRV(&(car->xf5c)->pt[car->xf60 + 1].pos));
+  len = car->xf5c->pt[car->xf60].dist - car->xf5c->pt[car->xf60 + 1].dist;
+  BrVec3Sub(&a, BRV(&car->xf5c->pt[car->xf60].left), BRV(&car->xf5c->pt[car->xf60].pos));
+  BrVec3Sub(&b, BRV(&car->xf5c->pt[car->xf60 + 1].left), BRV(&car->xf5c->pt[car->xf60 + 1].pos));
   BrVec3Midpoint(&b, &a, &b);
   a.x = -b.y;
   a.y = b.x;
   a.z = 0.0f;
-  BrVec3Midpoint(&b, BRV(&(car->xf5c)->pt[car->xf60].pos), BRV(&(car->xf5c)->pt[car->xf60 + 1].pos));
+  BrVec3Midpoint(&b, BRV(&car->xf5c->pt[car->xf60].pos), BRV(&car->xf5c->pt[car->xf60 + 1].pos));
   BrVec3Sub(&b, (BrVec3 *)car->mtx0[3], &b);
   if (BrVec3Dot(&a, &b) < 0.0f) {
     seg1 = car->xf5c;
@@ -638,7 +613,7 @@ void BrCtlAiBody(BrCar *car)
     i = car->xf60;
     t = BrVec3Length(&car->velfd8) * 3.0f + 20.0f;
     {
-      BrVec3 *p = BRV(&(car->xf5c)->pt[car->xf60].pos);   /* cartridge data */
+      BrVec3 *p = BRV(&car->xf5c->pt[car->xf60].pos);   /* cartridge data */
 
       target.x = p->x;
       target.y = p->y;
@@ -684,15 +659,15 @@ void BrCtlAiBody(BrCar *car)
     car->x1ddc = BrVec3Dot((BrVec3 *)car->mtx0[0], &aimDir);
     car->pad->pressed |= 0x10000;
 
-    BrVec3Direction(&car->lineDir, BRV(&(car->xf5c)->pt[car->xf60].pos),
-                    BRV(&(car->xf5c)->pt[car->xf60 + 1].pos));
-    BrVec3Sub(&car->lineSide, BRV(&(car->xf5c)->pt[car->xf60].left),
-              BRV(&(car->xf5c)->pt[car->xf60].right));
+    BrVec3Direction(&car->lineDir, BRV(&car->xf5c->pt[car->xf60].pos),
+                    BRV(&car->xf5c->pt[car->xf60 + 1].pos));
+    BrVec3Sub(&car->lineSide, BRV(&car->xf5c->pt[car->xf60].left),
+              BRV(&car->xf5c->pt[car->xf60].right));
     BrVec3Cross(&car->lineUp, &car->lineDir, &car->lineSide);
     BrVec3Normalise(&car->lineUp);
     BrVec3Cross(&car->lineSide, &car->lineUp, &car->lineDir);
     BrVec3Normalise(&car->lineSide);
-    BrVec3Sub(&car->lineRel, (BrVec3 *)car->mtx0[3], BRV(&(car->xf5c)->pt[car->xf60].pos));
+    BrVec3Sub(&car->lineRel, (BrVec3 *)car->mtx0[3], BRV(&car->xf5c->pt[car->xf60].pos));
     BrVec3MulAddTo(&car->lineRel, &car->velfd8, 0.4f);
     offset = BrVec3Dot(&car->lineSide, &car->lineRel);
     mag = 0.0f;
@@ -704,7 +679,7 @@ void BrCtlAiBody(BrCar *car)
     } else {
       absOffset = offset;
     }
-    BrVec3Sub(&edge, BRV(&(car->xf5c)->pt[car->xf60].left), BRV(&(car->xf5c)->pt[car->xf60].pos));
+    BrVec3Sub(&edge, BRV(&car->xf5c->pt[car->xf60].left), BRV(&car->xf5c->pt[car->xf60].pos));
     halfWidth = BrVec3Dot(&car->lineSide, &edge);
     if (halfWidth > 5.0f) {
       limit = halfWidth - 3.0f;
@@ -967,19 +942,19 @@ void BrCtlAiBody(BrCar *car)
         if (k > 0.4f) {
           k = 0.4f;
         }
-        rel[0] = BrVec3Dot(&car->st.vel, &car->lineDir);
-        rel[1] = BrVec3Dot(&car->st.vel, &car->lineSide);
-        rel[2] = BrVec3Dot(&car->st.vel, &car->lineUp);
+        rel[0] = BrVec3Dot(&car->body.st.vel, &car->lineDir);
+        rel[1] = BrVec3Dot(&car->body.st.vel, &car->lineSide);
+        rel[2] = BrVec3Dot(&car->body.st.vel, &car->lineUp);
         rel[1] = -(offset * k);
-        BrVec3Scale(&car->st.vel, &car->lineDir, rel[0]);
-        BrVec3MulAddTo(&car->st.vel, &car->lineSide, rel[1]);
-        BrVec3MulAddTo(&car->st.vel, &car->lineUp, rel[2]);
+        BrVec3Scale(&car->body.st.vel, &car->lineDir, rel[0]);
+        BrVec3MulAddTo(&car->body.st.vel, &car->lineSide, rel[1]);
+        BrVec3MulAddTo(&car->body.st.vel, &car->lineUp, rel[2]);
       }
       if (D_8026FF18 == 0) {
 #if TGR_REGION_EUR
-        BrVec3ScaleBy(&car->st.vel, D_8028B9F0[D_8031C5BC->b4][D_8031C5BC->b5][car->link->group] * 0.9988f);
+        BrVec3ScaleBy(&car->body.st.vel, D_8028B9F0[D_8031C5BC->round][D_8031C5BC->race][car->link->group] * 0.9988f);
 #else
-        BrVec3ScaleBy(&car->st.vel, D_8028B9F0[D_8031C5BC->b4][D_8031C5BC->b5][car->link->group]);
+        BrVec3ScaleBy(&car->body.st.vel, D_8028B9F0[D_8031C5BC->round][D_8031C5BC->race][car->link->group]);
 #endif
       } else if (D_8026FF18 == 1) {
         w = D_8028C800 - 1;
@@ -987,17 +962,17 @@ void BrCtlAiBody(BrCar *car)
           w = 0;
         }
         if (w == 2) {
-          BrVec3ScaleBy(&car->st.vel, 0.99f);
+          BrVec3ScaleBy(&car->body.st.vel, 0.99f);
         } else {
-          BrVec3ScaleBy(&car->st.vel, 0.999f);
+          BrVec3ScaleBy(&car->body.st.vel, 0.999f);
         }
       }
     }
   }
   BrPerfMark(0, 0, 0x82, 0, 0xFF);
-  len = BrVec3Length(&car->st.angVel);
-  if (len > 1.0f && car->wheels[0].x13c != 0) {
-    BrVec3ScaleBy(&car->st.angVel, 1.0f / len);
+  len = BrVec3Length(&car->body.st.angVel);
+  if (len > 1.0f && car->wheelBody[0].ground != 0) {
+    BrVec3ScaleBy(&car->body.st.angVel, 1.0f / len);
   }
   BrCarPhysTick(car);
   BrCarRespawn(car);
@@ -1027,53 +1002,49 @@ void BrStub80228E44(int arg0)
  * arrays share one counter loop, and the node loop steps the row pointer
  * before the counter. */
 /* @implements 0x802288D4 tgr BrAiLaneSetup */
-void BrAiLaneSetup(BrAiCar *a)
+void BrAiLaneSetup(BrCar *a)
 {
   int i;
   int k;
-  BrAiNode *n;
-  short (*p)[3];
+  Vtx *n;
 
-  a->lane[0] = a->slot * 0.137f;
-  a->lane[1] = a->lane[0] + 0.034f;
-  a->lane[2] = a->lane[1] + 0.034f;
-  a->lane[3] = a->lane[2] + 0.034f;
+  a->skidLife[0] = a->slot * 0.137f;
+  a->skidLife[1] = a->skidLife[0] + 0.034f;
+  a->skidLife[2] = a->skidLife[1] + 0.034f;
+  a->skidLife[3] = a->skidLife[2] + 0.034f;
   for (k = 0; k < 4; k++) {
-    a->x1070[k] = 2;
-    a->x1090[k] = 0;
-    a->lane[k] = 0.0f;
-    a->x1020[k] = 0.15f * k;
-    a->x1080[k] = 0.0f;
+    a->skidSurf[k] = 2;
+    a->skidEmit[k] = 0;
+    a->skidLife[k] = 0.0f;
+    a->sprayTime[k] = 0.15f * k;
+    a->skidClock[k] = 0.0f;
   }
-  for (p = a->x19d0, n = a->node, i = 0; i < 0x90; p++, i++, n++) {
-    (*p)[0] = (*p)[1] = (*p)[2] = 0;
-    n->x0[0] = 0;
-    n->x0[1] = 0;
-    n->x0[2] = 0;
-    n->xc = 0;
-    if (i & 1) {
-      n->xd = 0;
-    } else {
-      n->xd = 0;
-    }
-    n->xe = 0;
-    n->xf = 0xff;
+  memset(a->skidPt, 0, sizeof(a->skidPt));
+  for (n = &a->skidVtx[0][0], i = 0; i < 0x90; i++, n++) {
+    n->ob[0] = 0;
+    n->ob[1] = 0;
+    n->ob[2] = 0;
+    n->cn[0] = 0;
+    n->cn[1] = 0;
+    n->cn[2] = 0;
+    n->cn[3] = 0xff;
   }
   for (i = 0; i < 36; i++) {
-    a->x1d30[i] = 2;
+    (&a->skidKind[0][0])[i] = 2;
   }
 }
 
-/* WHAT IT DOES: Clear a computer driver's steering and pedal outputs. */
+/* WHAT IT DOES: Clear the car's body dents (and the wobble that offsets
+ * where they are sampled). */
 /* @implements 0x80228A3C tgr BrAiInputClear */
-void BrAiInputClear(short *car)
+void BrAiInputClear(BrCar *car)
 {
   int i;
 
   for (i = 0; i < 8; i++) {
-    car[0x103e + i] = 0;
+    car->dent[i] = 0;
   }
-  car[0x1046] = 0;
+  car->dentWobble = 0;
 }
 
 

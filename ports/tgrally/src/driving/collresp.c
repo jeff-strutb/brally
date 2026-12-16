@@ -2,81 +2,42 @@
  */
 #include "tgr/common.h"
 #include "tgr/car.h"
-#include "tgr/track.h"
 
 /* -- declarations -- */
-typedef struct BrCrNode {       /* a contact-list node */
-  int plane;      /* the plane's place in the cache D_80379F80 (cells of 150 planes) */
-  TgrAddr next;  /* struct BrCrNode * */
-} BrCrNode;
 extern BrCrNode *D_802A4A20;          /* the contact list */
 extern BrCrNode *D_802A4A24;          /* next free node */
-typedef struct BrTipBody {
-  int x0;
-  TgrAddr child[4];   /* struct BrTipBody * -- 0x004 */
-  char pad14[0x2c - 0x14];
-  float mass;                   /* 0x02C */
-  char pad30[0x54 - 0x30];
-  float Iinv[3][3];             /* 0x054  inverse inertia */
-  float f78[3];                 /* 0x078  wheel point */
-  char pad84[0xbc - 0x84];
-  float m[4][4];                /* 0x0BC */
-  char padfc[0x114 - 0xfc];
-  float state[0x28 / 4];        /* 0x114  saved rigid-body state */
-  float angVel[3];              /* 0x13C */
-  char pad148[0x158 - 0x148];
-  float cur[0x44 / 4];          /* 0x158  the state being stepped */
-  char pad19c[0x1a4 - 0x19c];
-  float n[3];                   /* 0x1A4  ground plane normal */
-  float d;                      /* 0x1B0 */
-  int f1B4;                     /* 0x1B4  contact count */
-  char pad1b8[0x1dc - 0x1b8];
-  float f1DC;                   /* 0x1DC */
-  float f1E0;                   /* 0x1E0 */
-  float f1E4;                   /* 0x1E4 */
-  float f1E8;                   /* 0x1E8 */
-  float hitN[3];                /* 0x1EC  the last hard contact's plane normal */
-  int stuck;                    /* 0x1F8  frames left before it counts as stuck */
-  unsigned char hitSize;        /* 0x1FC  how hard it was (0 when under 10) */
-  char pad1fd[2];
-  unsigned char hitPeak;        /* 0x1FF  the hardest since it was cleared, 128-255 */
-  unsigned char idle;           /* 0x200  frames with no contact (to 40) */
-} BrTipBody;
-void BrQuatToMat(float m[4][4], void *st);
+void BrQuatToMat(float m[4][4], BrRbState *st);
 void BrMat3MulVecRows(float out[3], float m[4][4], float v[3]);
-void BrRbVelAtPoint(float out[3], BrTipBody *b, float *pt);
+void BrRbVelAtPoint(float out[3], BrBody *b, float *pt);
 void BrMat4RotateVecT(float out[3], float m[4][4], float v[3]);
-void BrRbQuatDerivative(void *st);
+void BrRbQuatDerivative(BrRbState *st);
 
 extern int D_802A4A28;
-extern void *D_802A4A2C;
+extern float *D_802A4A2C;
 extern float D_8037EAA8[4];           /* the shared contact plane: normal and w */
 extern float D_8037EAC8[3];           /* the push-out it gives */
-extern BrCrNode D_80379940[];         /* the contact-list nodes */
 void BrPerfMark(int a, int r, int g, int b, int al);
 void BrMat4InvertScaled(float m[4][4], float out[4][4], float s[3]);
-int BrCollRespBroadPhase(BrTipBody *b, float m[4][4]);
+int BrCollRespBroadPhase(BrBody *b, float m[4][4]);
 void BrCarCarCollide(void);
-void BrRbStateStep(void *out, void *in, float dt);
-int BrCrRespWalk(BrTipBody *b, float m[4][4]);
-int BrCollRespTipKick(BrTipBody *b);
+void BrRbStateStep(BrRbState *out, BrRbState *in, float dt);
+int BrCrRespWalk(BrBody *b, float m[4][4]);
+int BrCollRespTipKick(BrBody *b);
 
-extern BrCollPlane D_80379F80[][150];   /* each grid cell's collision planes */
-extern unsigned short D_8037EA88[];   /* and how many */
 extern int D_802A4A30;                /* walk the cell backwards (flips every frame) */
 short BrCollGridCellAcquire(float x, float y);
 int BrTriCubeTest(float *tri, float *norm);
-void BrCrListPush(void *plane);
+void BrCrListPush(BrCollPlane *plane);
 
 extern int D_8026FF18;                /* the game mode; 4 arms the contact-kick path */
 extern int D_8026FF1C;                /* which demo */
 void BrVec3NormaliseF(float v[3]);
-int BrCrContactKick(BrTipBody *b, float *pN, int dampFlag, int spinFlag);
+int BrCrContactKick(BrBody *b, float *pN, int dampFlag, int spinFlag);
 extern double D_802AB7E8;              /* 1.05 */
 extern float D_802AB7F0;               /* 0.9 */
 extern float D_802AB7F4;               /* 0.9 */
 void BrMat4RotateVec(float out[3], float m[4][4], float v[3]);
-int BrCrImpulseSolve(BrTipBody *b, float *pN, float *pDir, int flag, float rest);
+int BrCrImpulseSolve(BrBody *b, float *pN, float *pDir, int flag, float rest);
 void BrMat3MulVec(float out[3], float m[3][3], float v[3]);
 void BrMat3Transpose(float t[3][3], float c[3][3], float m[4][4]);
 void BrMat3Skew(float out[3][3], float v[3]);
@@ -87,13 +48,14 @@ extern float D_802AB7F8;               /* 1e-4 */
 extern float D_802AB7FC;               /* 0.9 */
 extern float D_802AB800;               /* 0.2 */
 extern float D_802AB804;               /* 1.05 */
-void BrCrPlaneResolve(BrTipBody *b, float *pA, float planeD, float *pEdgeN, float *v);
+void BrCollTriResolve(BrBody *b, float *pA, float planeD, float *pEdgeN, float *v);
 
 extern unsigned short D_8037EA80[4];   /* the grid cache: each slot's cell */
 extern unsigned int D_8037EA90[4];     /* when each slot was last used */
 extern unsigned int D_8037EAA0;        /* the use clock */
 typedef struct BrCrVtx { float x, y, z; } BrCrVtx;
 extern BrCrVtx D_802A4B70;             /* a zero vector */
+#include "tgr/track.h"
 unsigned int BrGridCellRangeAt(float x, float y);
 unsigned short BrU16QueuePop(unsigned short *q);
 
@@ -134,20 +96,20 @@ short BrCrTriContainsPoint(BrCollPlane *pT, float *pP)
   int i;
   float u;
 
-  a0 = ABS((&pT->n.x)[0]);
+  a0 = ABS(pT->n.x);
   a1 = 0.0f;
-  a1 = ABS((&pT->n.x)[1]);
+  a1 = ABS(pT->n.y);
   if (a1 < a0) {
-    a0 = ABS((&pT->n.x)[0]);
-    a1 = ABS((&pT->n.x)[2]);
+    a0 = ABS(pT->n.x);
+    a1 = ABS(pT->n.z);
     if (a1 < a0) {
       c = 0;
     } else {
       c = 2;
     }
   } else {
-    a0 = ABS((&pT->n.x)[1]);
-    a1 = ABS((&pT->n.x)[2]);
+    a0 = ABS(pT->n.y);
+    a1 = ABS(pT->n.z);
     if (a1 < a0) {
       c = 1;
     } else {
@@ -181,8 +143,8 @@ short BrCrTriContainsPoint(BrCollPlane *pT, float *pP)
 }
 
 /* WHAT IT DOES: Signed distance of a point from a plane: n . p + d. */
-/* @implements 0x8025B704 tgr BrCrPlaneDist */
-float BrCrPlaneDist(float n[3], float d, float p[3])
+/* @implements 0x8025B704 tgr BrCollTriDist */
+float BrCollTriDist(float n[3], float d, float p[3])
 {
   return n[0] * p[0] + n[1] * p[1] + n[2] * p[2] + d;
 }
@@ -194,7 +156,7 @@ float BrCrPlaneDist(float n[3], float d, float p[3])
  * asked; and with spinFlag keep only the spin about the contact normal.
  * Returns 0 when the body was moving away.  The PC twin is BrCrContactKick. */
 /* @implements 0x8025B73C tgr BrCrContactKick */
-int BrCrContactKick(BrTipBody *b, float *pN, int dampFlag, int spinFlag)
+int BrCrContactKick(BrBody *b, float *pN, int dampFlag, int spinFlag)
 {
   float t[3];
   float v[3];
@@ -202,16 +164,16 @@ int BrCrContactKick(BrTipBody *b, float *pN, int dampFlag, int spinFlag)
   float d;
   float k;                       /* the hit size, then the damping */
 
-  d = pN[0] * b->cur[3] + pN[1] * b->cur[4] + pN[2] * b->cur[5];
+  d = pN[0] * b->stB.vel.x + pN[1] * b->stB.vel.y + pN[2] * b->stB.vel.z;
   if (d >= 0.0f) {
     return 0;
   }
   t[0] = pN[0] * (d * D_802AB7E8);
   t[1] = pN[1] * (d * D_802AB7E8);
   t[2] = pN[2] * (d * D_802AB7E8);
-  b->cur[3] = b->cur[3] - t[0];
-  b->cur[4] = b->cur[4] - t[1];
-  b->cur[5] = b->cur[5] - t[2];
+  b->stB.vel.x = b->stB.vel.x - t[0];
+  b->stB.vel.y = b->stB.vel.y - t[1];
+  b->stB.vel.z = b->stB.vel.z - t[2];
   if (b->idle < 10) {
     k = D_802AB7F0;
   } else {
@@ -223,21 +185,21 @@ int BrCrContactKick(BrTipBody *b, float *pN, int dampFlag, int spinFlag)
     if (b->hitSize < 10) {
       b->hitSize = 0;
     } else {
-      b->hitN[0] = D_8037EAA8[0];
-      b->hitN[1] = D_8037EAA8[1];
-      b->hitN[2] = D_8037EAA8[2];
+      b->hitN.x = D_8037EAA8[0];
+      b->hitN.y = D_8037EAA8[1];
+      b->hitN.z = D_8037EAA8[2];
     }
     b->hitPeak = b->hitPeak < (unsigned char)tgr_f2u(k * 127.0f / 27.0f + 128.0f)
         ? (unsigned char)tgr_f2u(k * 127.0f / 27.0f + 128.0f) : b->hitPeak;
     k = D_802AB7F4;
-    b->cur[3] = b->cur[3] * k;
-    b->cur[4] = b->cur[4] * k;
-    b->cur[5] = b->cur[5] * k;
+    b->stB.vel.x = b->stB.vel.x * k;
+    b->stB.vel.y = b->stB.vel.y * k;
+    b->stB.vel.z = b->stB.vel.z * k;
   }
   if (dampFlag) {
-    b->cur[3] = b->cur[3] * k;
-    b->cur[4] = b->cur[4] * k;
-    b->cur[5] = b->cur[5] * k;
+    b->stB.vel.x = b->stB.vel.x * k;
+    b->stB.vel.y = b->stB.vel.y * k;
+    b->stB.vel.z = b->stB.vel.z * k;
   }
   if (spinFlag == 0) {
     return 1;
@@ -255,11 +217,11 @@ int BrCrContactKick(BrTipBody *b, float *pN, int dampFlag, int spinFlag)
   M[0][1] = pN[1];
   M[0][2] = pN[2];
   BrMat4RotateVecT(t, M, pN);
-  BrMat4RotateVecT(v, M, &b->cur[10]);
+  BrMat4RotateVecT(v, M, &b->stB.angVel.x);
   v[0] *= t[0];
   v[1] *= t[1];
   v[2] *= t[2];
-  BrMat4RotateVec(&b->cur[10], M, v);
+  BrMat4RotateVec(&b->stB.angVel.x, M, v);
   return 1;
 }
 
@@ -281,7 +243,7 @@ int BrCrContactKick(BrTipBody *b, float *pN, int dampFlag, int spinFlag)
  * the unused spare[2] beside it the frame stays 0x1B8.  tt[2] is read before the differences
  * (dd = tt[2], dead) so it is the first tt web and takes f12. */
 /* @implements 0x8025BBB8 tgr BrCrImpulseSolve */
-int BrCrImpulseSolve(BrTipBody *b, float *pN, float *pDir, int flag, float rest)
+int BrCrImpulseSolve(BrBody *b, float *pN, float *pDir, int flag, float rest)
 {
   float Rt[3][3];
   float R[3][3];
@@ -311,12 +273,12 @@ int BrCrImpulseSolve(BrTipBody *b, float *pN, float *pDir, int flag, float rest)
   vc[2] = pN[2];
   BrMat3Transpose(Rt, R, b->m);
   BrMat3MulVec(nb, Rt, vc);
-  vc[0] = b->cur[11] * nb[2] - b->cur[12] * nb[1];
-  vc[1] = b->cur[12] * nb[0] - b->cur[10] * nb[2];
-  vc[2] = b->cur[10] * nb[1] - b->cur[11] * nb[0];
-  vc[0] = vc[0] + b->cur[3];
-  vc[1] = vc[1] + b->cur[4];
-  vc[2] = vc[2] + b->cur[5];
+  vc[0] = b->stB.angVel.y * nb[2] - b->stB.angVel.z * nb[1];
+  vc[1] = b->stB.angVel.z * nb[0] - b->stB.angVel.x * nb[2];
+  vc[2] = b->stB.angVel.x * nb[1] - b->stB.angVel.y * nb[0];
+  vc[0] = vc[0] + b->stB.vel.x;
+  vc[1] = vc[1] + b->stB.vel.y;
+  vc[2] = vc[2] + b->stB.vel.z;
   if (pDir[0] * vc[0] + pDir[1] * vc[1] + pDir[2] * vc[2] >= 0.0f) {
     return 0;
   }
@@ -350,9 +312,9 @@ int BrCrImpulseSolve(BrTipBody *b, float *pN, float *pDir, int flag, float rest)
   if (b->hitSize < 10) {
     b->hitSize = 0;
   } else {
-    b->hitN[0] = D_8037EAA8[0];
-    b->hitN[1] = D_8037EAA8[1];
-    b->hitN[2] = D_8037EAA8[2];
+    b->hitN.x = D_8037EAA8[0];
+    b->hitN.y = D_8037EAA8[1];
+    b->hitN.z = D_8037EAA8[2];
   }
   if (b->idle > 10 && rest < D_802AB7F8) {
     b->hitPeak = b->hitPeak < (unsigned char)tgr_f2u(127.0f * dd / 27.0f + 128.0f)
@@ -397,12 +359,12 @@ int BrCrImpulseSolve(BrTipBody *b, float *pN, float *pDir, int flag, float rest)
   dw[0] = dw[0] * r;
   dw[1] = dw[1] * r;
   dw[2] = dw[2] * r;
-  b->cur[3] = b->cur[3] - jm[0];
-  b->cur[4] = b->cur[4] - jm[1];
-  b->cur[5] = b->cur[5] - jm[2];
-  b->cur[10] = b->cur[10] - dw[0];
-  b->cur[11] = b->cur[11] - dw[1];
-  b->cur[12] = b->cur[12] - dw[2];
+  b->stB.vel.x = b->stB.vel.x - jm[0];
+  b->stB.vel.y = b->stB.vel.y - jm[1];
+  b->stB.vel.z = b->stB.vel.z - jm[2];
+  b->stB.angVel.x = b->stB.angVel.x - dw[0];
+  b->stB.angVel.y = b->stB.angVel.y - dw[1];
+  b->stB.angVel.z = b->stB.angVel.z - dw[2];
   return 1;
 }
 
@@ -410,12 +372,12 @@ int BrCrImpulseSolve(BrTipBody *b, float *pN, float *pDir, int flag, float rest)
  * taking the next node from the pool.  The PC twin (br_collresp.c) is the
  * same source. */
 /* @implements 0x8025C24C tgr BrCrListPush */
-void BrCrListPush(void *plane)
+void BrCrListPush(BrCollPlane *plane)
 {
   BrCrNode *n = D_802A4A24++;
 
-  n->plane = (int)((BrCollPlane *)plane - &D_80379F80[0][0]);
-  n->next = tgr_addr32(D_802A4A20);
+  n->plane = plane;
+  n->next = D_802A4A20;
   D_802A4A20 = n;
 }
 
@@ -430,7 +392,7 @@ void BrCrListPrintCount(void)
   n = D_802A4A20;
   if (n != 0) {
     count = 0;
-    for (; n != 0; n = TGR_PTR(struct BrCrNode *, n->next)) {
+    for (; n != 0; n = n->next) {
       count++;
     }
     tgr_print("----%d-------------------------------\n", count);
@@ -445,7 +407,7 @@ void BrCrListPrintCount(void)
  * macro, but here each arm is written out line by line (a one-line macro
  * expansion schedules the edge loads differently). */
 /* @implements 0x8025D060 tgr BrCollRespBroadPhase */
-int BrCollRespBroadPhase(BrTipBody *b, float m[4][4])
+int BrCollRespBroadPhase(BrBody *b, float m[4][4])
 {
   float v[9];
   float nrm[3];
@@ -463,9 +425,9 @@ int BrCollRespBroadPhase(BrTipBody *b, float m[4][4])
   if (D_802A4A30 != 0) {
     pP = &D_80379F80[cell][count - 1];
     for (i = count - 1; i >= 0; i--, pP--) {
-      BrMat3MulVecRows(&v[0], m, (&pP->v[0]->x));
-      BrMat3MulVecRows(&v[3], m, (&pP->v[1]->x));
-      BrMat3MulVecRows(&v[6], m, (&pP->v[2]->x));
+      BrMat3MulVecRows(&v[0], m, &pP->v[0]->x);
+      BrMat3MulVecRows(&v[3], m, &pP->v[1]->x);
+      BrMat3MulVecRows(&v[6], m, &pP->v[2]->x);
       e1[0] = v[3] - v[0];
       e1[1] = v[4] - v[1];
       e1[2] = v[5] - v[2];
@@ -483,9 +445,9 @@ int BrCollRespBroadPhase(BrTipBody *b, float m[4][4])
   } else {
     pP = D_80379F80[cell];
     for (i = 0; i < count; i++, pP++) {
-      BrMat3MulVecRows(&v[0], m, (&pP->v[0]->x));
-      BrMat3MulVecRows(&v[3], m, (&pP->v[1]->x));
-      BrMat3MulVecRows(&v[6], m, (&pP->v[2]->x));
+      BrMat3MulVecRows(&v[0], m, &pP->v[0]->x);
+      BrMat3MulVecRows(&v[3], m, &pP->v[1]->x);
+      BrMat3MulVecRows(&v[6], m, &pP->v[2]->x);
       e1[0] = v[3] - v[0];
       e1[1] = v[4] - v[1];
       e1[2] = v[5] - v[2];
@@ -516,57 +478,57 @@ int BrCollRespBroadPhase(BrTipBody *b, float m[4][4])
  * The three "-- Stand" traces print on the way.  One float, t, carries the
  * wheel distance and then the two dot products (its frame slot shows it). */
 /* @implements 0x8025D368 tgr BrCollRespTipKick */
-int BrCollRespTipKick(BrTipBody *b)
+int BrCollRespTipKick(BrBody *b)
 {
   int count;
-  BrTipBody *pW;
+  BrBody *pW;
   float *pN;                    /* unused: holds its frame slot */
   float p[3];
   float w[3];
   float t;
   float best;
 
-  BrQuatToMat(b->m, b->state);
+  BrQuatToMat(b->m, &b->stA);
   best = 100.0f;
   count = 0;
-  if (TGR_PTR(struct BrTipBody *, b->child[0])->f1B4 != 0) {
+  if (b->wheel[0]->ground != 0) {
     count++;
-    pW = TGR_PTR(struct BrTipBody *, b->child[0]);
-    p[0] = SIGN(TGR_PTR(struct BrTipBody *, b->child[0])->f78[0]) * (b->f1DC * 0.5f);
-    p[1] = SIGN(pW->f78[1]) * (b->f1E0 * 0.5f);
-    p[2] = -b->f1E4 * 0.5f + b->f1E8;
+    pW = b->wheel[0];
+    p[0] = SIGN(b->wheel[0]->st.pos.x) * (b->box[0] * 0.5f);
+    p[1] = SIGN(pW->st.pos.y) * (b->box[1] * 0.5f);
+    p[2] = -b->box[2] * 0.5f + b->box[3];
     BrMat3MulVecRows(w, b->m, p);
-    t = ABS(BrCrPlaneDist(pW->n, pW->d, w));
+    t = ABS(BrCollTriDist(pW->plane, pW->plane[3], w));
     best = MIN(best, t);
   }
-  if (TGR_PTR(struct BrTipBody *, b->child[1])->f1B4 != 0) {
+  if (b->wheel[1]->ground != 0) {
     count++;
-    pW = TGR_PTR(struct BrTipBody *, b->child[1]);
-    p[0] = SIGN(TGR_PTR(struct BrTipBody *, b->child[1])->f78[0]) * (b->f1DC * 0.5f);
-    p[1] = SIGN(pW->f78[1]) * (b->f1E0 * 0.5f);
-    p[2] = -b->f1E4 * 0.5f + b->f1E8;
+    pW = b->wheel[1];
+    p[0] = SIGN(b->wheel[1]->st.pos.x) * (b->box[0] * 0.5f);
+    p[1] = SIGN(pW->st.pos.y) * (b->box[1] * 0.5f);
+    p[2] = -b->box[2] * 0.5f + b->box[3];
     BrMat3MulVecRows(w, b->m, p);
-    t = ABS(BrCrPlaneDist(pW->n, pW->d, w));
+    t = ABS(BrCollTriDist(pW->plane, pW->plane[3], w));
     best = MIN(best, t);
   }
-  if (TGR_PTR(struct BrTipBody *, b->child[2])->f1B4 != 0) {
+  if (b->wheel[2]->ground != 0) {
     count++;
-    pW = TGR_PTR(struct BrTipBody *, b->child[2]);
-    p[0] = SIGN(TGR_PTR(struct BrTipBody *, b->child[2])->f78[0]) * (b->f1DC * 0.5f);
-    p[1] = SIGN(pW->f78[1]) * (b->f1E0 * 0.5f);
-    p[2] = -b->f1E4 * 0.5f + b->f1E8;
+    pW = b->wheel[2];
+    p[0] = SIGN(b->wheel[2]->st.pos.x) * (b->box[0] * 0.5f);
+    p[1] = SIGN(pW->st.pos.y) * (b->box[1] * 0.5f);
+    p[2] = -b->box[2] * 0.5f + b->box[3];
     BrMat3MulVecRows(w, b->m, p);
-    t = ABS(BrCrPlaneDist(pW->n, pW->d, w));
+    t = ABS(BrCollTriDist(pW->plane, pW->plane[3], w));
     best = MIN(best, t);
   }
-  if (TGR_PTR(struct BrTipBody *, b->child[3])->f1B4 != 0) {
+  if (b->wheel[3]->ground != 0) {
     count++;
-    pW = TGR_PTR(struct BrTipBody *, b->child[3]);
-    p[0] = SIGN(TGR_PTR(struct BrTipBody *, b->child[3])->f78[0]) * (b->f1DC * 0.5f);
-    p[1] = SIGN(pW->f78[1]) * (b->f1E0 * 0.5f);
-    p[2] = -b->f1E4 * 0.5f + b->f1E8;
+    pW = b->wheel[3];
+    p[0] = SIGN(b->wheel[3]->st.pos.x) * (b->box[0] * 0.5f);
+    p[1] = SIGN(pW->st.pos.y) * (b->box[1] * 0.5f);
+    p[2] = -b->box[2] * 0.5f + b->box[3];
     BrMat3MulVecRows(w, b->m, p);
-    t = ABS(BrCrPlaneDist(pW->n, pW->d, w));
+    t = ABS(BrCollTriDist(pW->plane, pW->plane[3], w));
     best = MIN(best, t);
   }
   if (count > 2 || count < 1)
@@ -575,11 +537,11 @@ int BrCollRespTipKick(BrTipBody *b)
   if (best > 0.6)
     return 0;
   BrRbVelAtPoint(w, b, p);
-  t = w[0] * pW->n[0] + w[1] * pW->n[1] + w[2] * pW->n[2];
+  t = w[0] * pW->plane[0] + w[1] * pW->plane[1] + w[2] * pW->plane[2];
   tgr_print("-- Stand Vel = %f\n", t);
   if (ABS(t) > 0.1f)
     return 0;
-  t = b->m[0][0] * b->n[0] + b->m[0][1] * b->n[1] + b->m[0][2] * b->n[2];
+  t = b->m[0][0] * b->plane[0] + b->m[0][1] * b->plane[1] + b->m[0][2] * b->plane[2];
   if (t > 0.0f) {
     p[1] = 0.1f;
     p[0] = 0.0f;
@@ -591,13 +553,13 @@ int BrCollRespTipKick(BrTipBody *b)
   }
   tgr_print("-- Stand Point = %f\n", t);
   BrMat4RotateVecT(w, b->m, p);
-  b->angVel[0] = b->angVel[0] + w[0];
-  b->angVel[1] = b->angVel[1] + w[1];
-  b->angVel[2] = b->angVel[2] + w[2];
-  b->angVel[0] = b->angVel[0] + w[0];
-  b->angVel[1] = b->angVel[1] + w[1];
-  b->angVel[2] = b->angVel[2] + w[2];
-  BrRbQuatDerivative(b->state);
+  b->stA.angVel.x = b->stA.angVel.x + w[0];
+  b->stA.angVel.y = b->stA.angVel.y + w[1];
+  b->stA.angVel.z = b->stA.angVel.z + w[2];
+  b->stA.angVel.x = b->stA.angVel.x + w[0];
+  b->stA.angVel.y = b->stA.angVel.y + w[1];
+  b->stA.angVel.z = b->stA.angVel.z + w[2];
+  BrRbQuatDerivative(&b->stA);
   return 1;
 }
 
@@ -607,9 +569,9 @@ int BrCollRespTipKick(BrTipBody *b)
  * given (mode other than 2) or, for the box-face case, after picking the
  * box face the triangle's centroid lies most flush against (sign from the
  * centroid's x) and scaling the face by the body's extents.  The PC twin is
- * BrCrPlaneResolve. */
-/* @implements 0x8025DCB8 tgr BrCrPlaneResolve */
-void BrCrPlaneResolve(BrTipBody *b, float *pA, float planeD, float *pEdgeN, float *v)
+ * BrCollTriResolve. */
+/* @implements 0x8025DCB8 tgr BrCollTriResolve */
+void BrCollTriResolve(BrBody *b, float *pA, float planeD, float *pEdgeN, float *v)
 {
   int pad0;                     /* pad0, u: declared, never used; */
   float c[3];
@@ -659,9 +621,9 @@ void BrCrPlaneResolve(BrTipBody *b, float *pA, float planeD, float *pEdgeN, floa
       D_8037EAA8[2] = sgn * 0.5f;
     }
     s = (pA[0] * D_8037EAA8[0] + pA[1] * D_8037EAA8[1] + pA[2] * D_8037EAA8[2]) - planeD;
-    D_8037EAA8[0] = D_8037EAA8[0] * b->f1DC;
-    D_8037EAA8[0] = D_8037EAA8[0] * b->f1E0;
-    D_8037EAA8[3] = D_8037EAA8[3] * b->f1E4;
+    D_8037EAA8[0] = D_8037EAA8[0] * b->box[0];
+    D_8037EAA8[0] = D_8037EAA8[0] * b->box[1];
+    D_8037EAA8[3] = D_8037EAA8[3] * b->box[2];
     D_8037EAC8[0] = pA[0] * -s;
     D_8037EAC8[1] = pA[1] * -s;
     D_8037EAC8[2] = pA[2] * -s;
@@ -686,7 +648,7 @@ void BrCrPlaneResolve(BrTipBody *b, float *pA, float planeD, float *pEdgeN, floa
  * Japan computes the plane offset before the flag and counter stores, so
  * the axis test reloads the normal. */
 /* @implements 0x8025DFCC tgr BrCrRespWalk */
-int BrCrRespWalk(BrTipBody *b, float m[4][4])
+int BrCrRespWalk(BrBody *b, float m[4][4])
 {
   BrCrNode *node;
   float v[9];
@@ -709,11 +671,11 @@ int BrCrRespWalk(BrTipBody *b, float m[4][4])
 
   ret = 0;
   cnt = 0;
-  for (node = D_802A4A20; node != 0; node = TGR_PTR(struct BrCrNode *, node->next)) {
-    pP = &D_80379F80[0][0] + node->plane;
-    BrMat3MulVecRows(&v[0], m, (&pP->v[0]->x));
-    BrMat3MulVecRows(&v[3], m, (&pP->v[1]->x));
-    BrMat3MulVecRows(&v[6], m, (&pP->v[2]->x));
+  for (node = D_802A4A20; node != 0; node = node->next) {
+    pP = node->plane;
+    BrMat3MulVecRows(&v[0], m, &pP->v[0]->x);
+    BrMat3MulVecRows(&v[3], m, &pP->v[1]->x);
+    BrMat3MulVecRows(&v[6], m, &pP->v[2]->x);
     e1[0] = v[3] - v[0];
     e1[1] = v[4] - v[1];
     e1[2] = v[5] - v[2];
@@ -767,11 +729,11 @@ int BrCrRespWalk(BrTipBody *b, float m[4][4])
     sign[1] = sgn * 0.5f;
     sgn = e1[2] < 0 ? -1 : 1;
     sign[2] = sgn * 0.5f;
-    D_8037EAA8[0] = sign[0] * b->f1DC;
-    D_8037EAA8[1] = sign[1] * b->f1E0;
-    D_8037EAA8[2] = sign[2] * b->f1E4 + b->f1E8;
-    D_802A4A2C = pP;
-    BrCrPlaneResolve(b, nrm, planeD, sign, v);
+    D_8037EAA8[0] = sign[0] * b->box[0];
+    D_8037EAA8[1] = sign[1] * b->box[1];
+    D_8037EAA8[2] = sign[2] * b->box[2] + b->box[3];
+    D_802A4A2C = (float *)pP;
+    BrCollTriResolve(b, nrm, planeD, sign, v);
     if (b->m[2][2] > 0.5f) {
       flag = 0;
     }
@@ -785,20 +747,20 @@ int BrCrRespWalk(BrTipBody *b, float m[4][4])
     }
     if (r != 0) {
       ret = 1;
-      dp[0] = b->cur[0] - b->state[0];
-      dp[1] = b->cur[1] - b->state[1];
-      dp[2] = b->cur[2] - b->state[2];
-      d = ((dp[0] * (&pP->n.x)[0] + dp[1] * (&pP->n.x)[1]) + dp[2] * (&pP->n.x)[2]) * 1.1;
-      dp[0] = (&pP->n.x)[0] * d;
-      dp[1] = (&pP->n.x)[1] * d;
-      dp[2] = (&pP->n.x)[2] * d;
-      b->cur[0] = b->cur[0] - dp[0];
-      b->cur[1] = b->cur[1] - dp[1];
-      b->cur[2] = b->cur[2] - dp[2];
-      b->cur[6] = b->state[6];
-      b->cur[7] = b->state[7]; b->cur[8] = b->state[8];
-      BrRbQuatDerivative(b->cur);
-      BrQuatToMat(b->m, b->cur);
+      dp[0] = b->stB.pos.x - b->stA.pos.x;
+      dp[1] = b->stB.pos.y - b->stA.pos.y;
+      dp[2] = b->stB.pos.z - b->stA.pos.z;
+      d = ((dp[0] * pP->n.x + dp[1] * pP->n.y) + dp[2] * pP->n.z) * 1.1;
+      dp[0] = pP->n.x * d;
+      dp[1] = pP->n.y * d;
+      dp[2] = pP->n.z * d;
+      b->stB.pos.x = b->stB.pos.x - dp[0];
+      b->stB.pos.y = b->stB.pos.y - dp[1];
+      b->stB.pos.z = b->stB.pos.z - dp[2];
+      b->stB.q[0] = b->stA.q[0];
+      b->stB.q[1] = b->stA.q[1]; b->stB.q[2] = b->stA.q[2];
+      BrRbQuatDerivative(&b->stB);
+      BrQuatToMat(b->m, &b->stB);
     }
   }
   if (cnt == 0) {
@@ -820,7 +782,7 @@ int BrCrRespWalk(BrTipBody *b, float m[4][4])
  * The PC twin is BrCarPhysAdvance.  The substep is t / 4 (IDO propagates
  * t's literal into it but does not fold the division). */
 /* @implements 0x8025E55C tgr BrCarPhysAdvance */
-void BrCarPhysAdvance(BrTipBody *b)
+void BrCarPhysAdvance(BrBody *b)
 {
   float m[4][4];
   float s[3];
@@ -845,34 +807,34 @@ void BrCarPhysAdvance(BrTipBody *b)
   BrMat4InvertScaled(b->m, m, s);
   BrCollRespBroadPhase(b, m);
   BrPerfMark(0, 0x80, 0x80, 0, 0xff);
-  s[0] = 1.0f / b->f1DC;
+  s[0] = 1.0f / b->box[0];
 #if TGR_REGION_EUR
   t = 0.04f;                    /* 1/25 s: the PAL physics step */
 #else
   t = 0.033333335f;
 #endif
-  s[1] = 1.0f / b->f1E0;
-  s[2] = 1.0f / b->f1E4;
+  s[1] = 1.0f / b->box[1];
+  s[2] = 1.0f / b->box[2];
   dt = t / 4;
   while (t > 0.002f) {
     if (BrCollRespTipKick(b) != 0) {
       tgr_print("Standing on it's F'in Nose damnit\n");
     }
     BrCarCarCollide();
-    BrRbStateStep(b->cur, b->state, dt);
-    BrQuatToMat(b->m, b->cur);
+    BrRbStateStep(&b->stB, &b->stA, dt);
+    BrQuatToMat(b->m, &b->stB);
     BrMat4InvertScaled(b->m, m, s);
-    m[3][2] -= b->f1E8;
+    m[3][2] -= b->box[3];
     if (BrCrRespWalk(b, m) != 0) {
-      BrRbQuatDerivative(b->cur);
-      BrQuatToMat(b->m, b->cur);
+      BrRbQuatDerivative(&b->stB);
+      BrQuatToMat(b->m, &b->stB);
     }
-    memcpy(b->state, b->cur, 0x44);
+    b->stA = b->stB;
     t -= dt;
   }
-  BrQuatToMat(b->m, b->cur);
+  BrQuatToMat(b->m, &b->stB);
   BrPerfMark(0, 0x80, 0x80, 0, 0xff);
-  memcpy(b->state, b->cur, 0x44);
+  b->stA = b->stB;
   if (b->m[2][2] < 0.5f) {
     if (b->stuck < 0) {
       b->stuck = -1;
@@ -899,6 +861,7 @@ void BrCarPhysAdvance(BrTipBody *b)
 /* @implements 0x8025F18C tgr BrCollGridCellAcquire */
 short BrCollGridCellAcquire(float x, float y)
 {
+  const BrTrackTri *t0;
   BrVec3 *v0, *v1, *v2;
   int victim;
   unsigned int best;
@@ -934,12 +897,13 @@ short BrCollGridCellAcquire(float x, float y)
   cur[0] = packed;
   if (packed != 0) {
     while ((tri = BrU16QueuePop(cur)) != 0) {
-      p->v[0] = &tgr_track.verts[tgr_track.tris[tri].v[0]];
-      p->v[1] = &tgr_track.verts[tgr_track.tris[tri].v[1]];
-      p->v[2] = &tgr_track.verts[tgr_track.tris[tri].v[2]];
+      t0 = &tgr_track.tris[tri];
+      p->v[0] = &tgr_track.verts[t0->v[0]];
+      p->v[1] = &tgr_track.verts[t0->v[1]];
+      p->v[2] = &tgr_track.verts[t0->v[2]];
       p->kind = tgr_track.surf[tri] & 7;
       p->tri = tri;
-      v0 = p->v[0];                                  /* the corners */
+      v0 = p->v[0];               /* the corners natively */
       v1 = p->v[1];
       v2 = p->v[2];
       a[0] = v1->x - v0->x;
@@ -1089,11 +1053,11 @@ void BrCarCarCollide(void)
 
   for (i = 0; i < D_8028B7F0; i++) {
     if (D_803239A0[i].car != 0 && D_803239A0[i].car->colour[3] != 2) {
-      D_803239A0[i].car->hitAge++;
-      pa = &D_803239A0[i].car->st;
+      D_803239A0[i].car->body.hitAge++;
+      pa = &D_803239A0[i].car->body.st;
       for (j = i + 1; j < D_8028B7F0; j++) {
         if (D_803239A0[j].car != 0 && D_803239A0[j].car->colour[3] != 2) {
-          pb = &D_803239A0[j].car->st;
+          pb = &D_803239A0[j].car->body.st;
           d.x = pa->pos.x - pb->pos.x;
           d.y = pa->pos.y - pb->pos.y;
           d.z = pa->pos.z - pb->pos.z;
@@ -1101,8 +1065,8 @@ void BrCarCarCollide(void)
             float ext[3] = { 2.5f, 1.0f, 1.0f };
             float x;
 
-            BrMat3FromMat4T(mB, D_803239A0[j].car->stMtx);
-            BrMat3FromMat4(mA, D_803239A0[i].car->stMtx);
+            BrMat3FromMat4T(mB, D_803239A0[j].car->body.m);
+            BrMat3FromMat4(mA, D_803239A0[i].car->body.m);
             BrMat3Mul(mR, mB, mA);
             dd[0] = pa->pos.x - pb->pos.x;
             dd[1] = pa->pos.y - pb->pos.y;
@@ -1128,48 +1092,48 @@ void BrCarCarCollide(void)
             if (x > 27.0f) {
               x = 27.0f;
             }
-            if (D_803239A0[i].car->hitAge > 40) {
-              D_803239A0[j].car->sndHitA = D_803239A0[i].car->sndHitA = tgr_f2u(127.0f * x / 27.0f + 128.0f);
+            if (D_803239A0[i].car->body.hitAge > 40) {
+              D_803239A0[j].car->body.sndHitA = D_803239A0[i].car->body.sndHitA = tgr_f2u(127.0f * x / 27.0f + 128.0f);
             }
-            D_803239A0[i].car->hitAge = 0;
+            D_803239A0[i].car->body.hitAge = 0;
             sd[0] = d.x * -1.0f;
             sd[1] = d.y * -1.0f;
             sd[2] = d.z * -1.0f;
             t[0] = sd[0] * 2.5f;
             t[1] = sd[1] * 2.5f;
             t[2] = sd[2] * 2.5f;
-            BrMat4RotateVec(dd, D_803239A0[i].car->stMtx, t);
+            BrMat4RotateVec(dd, D_803239A0[i].car->body.m, t);
             pa->vel.x = pa->vel.x - imp[0];
             pa->vel.y = pa->vel.y - imp[1];
             pa->vel.z = pa->vel.z - imp[2];
-            memcpy(&D_803239A0[i].car->stB, &D_803239A0[i].car->st, sizeof(BrRbState));
-            BrCrImpulseSolve((BrTipBody *)((char *)D_803239A0[i].car + 0x148), dd, &d.x, 0, 0.45f);
-            memcpy(&D_803239A0[i].car->st, &D_803239A0[i].car->stB, sizeof(BrRbState));
-            D_803239A0[i].car->stB.vel.x = D_803239A0[i].car->stB.vel.x + imp[0];
-            D_803239A0[i].car->stB.vel.y = D_803239A0[i].car->stB.vel.y + imp[1];
-            D_803239A0[i].car->stB.vel.z = D_803239A0[i].car->stB.vel.z + imp[2];
-            D_803239A0[i].car->stA.vel.x = D_803239A0[i].car->stB.vel.x;
-            D_803239A0[i].car->stA.vel.y = D_803239A0[i].car->stB.vel.y;
-            D_803239A0[i].car->stA.vel.z = D_803239A0[i].car->stB.vel.z;
+            memcpy(&D_803239A0[i].car->body.stB, &D_803239A0[i].car->body.st, sizeof(BrRbState));
+            BrCrImpulseSolve(&D_803239A0[i].car->body, dd, &d.x, 0, 0.45f);
+            memcpy(&D_803239A0[i].car->body.st, &D_803239A0[i].car->body.stB, sizeof(BrRbState));
+            D_803239A0[i].car->body.stB.vel.x = D_803239A0[i].car->body.stB.vel.x + imp[0];
+            D_803239A0[i].car->body.stB.vel.y = D_803239A0[i].car->body.stB.vel.y + imp[1];
+            D_803239A0[i].car->body.stB.vel.z = D_803239A0[i].car->body.stB.vel.z + imp[2];
+            D_803239A0[i].car->body.stA.vel.x = D_803239A0[i].car->body.stB.vel.x;
+            D_803239A0[i].car->body.stA.vel.y = D_803239A0[i].car->body.stB.vel.y;
+            D_803239A0[i].car->body.stA.vel.z = D_803239A0[i].car->body.stB.vel.z;
             pa->vel.x = imp[0] + pa->vel.x;
             pa->vel.y = imp[1] + pa->vel.y;
             pa->vel.z = imp[2] + pa->vel.z;
             t[0] = d.x * 2.5f;
             t[1] = d.y * 2.5f;
             t[2] = d.z * 2.5f;
-            BrMat4RotateVec(dd, D_803239A0[j].car->stMtx, t);
+            BrMat4RotateVec(dd, D_803239A0[j].car->body.m, t);
             pb->vel.x = pb->vel.x - imp[0];
             pb->vel.y = pb->vel.y - imp[1];
             pb->vel.z = pb->vel.z - imp[2];
-            memcpy(&D_803239A0[j].car->stB, &D_803239A0[j].car->st, sizeof(BrRbState));
-            BrCrImpulseSolve((BrTipBody *)((char *)D_803239A0[j].car + 0x148), dd, sd, 0, 0.45f);
-            memcpy(&D_803239A0[j].car->st, &D_803239A0[j].car->stB, sizeof(BrRbState));
-            D_803239A0[j].car->stB.vel.x = D_803239A0[j].car->stB.vel.x + imp[0];
-            D_803239A0[j].car->stB.vel.y = D_803239A0[j].car->stB.vel.y + imp[1];
-            D_803239A0[j].car->stB.vel.z = D_803239A0[j].car->stB.vel.z + imp[2];
-            D_803239A0[j].car->stA.vel.x = D_803239A0[j].car->stB.vel.x;
-            D_803239A0[j].car->stA.vel.y = D_803239A0[j].car->stB.vel.y;
-            D_803239A0[j].car->stA.vel.z = D_803239A0[j].car->stB.vel.z;
+            memcpy(&D_803239A0[j].car->body.stB, &D_803239A0[j].car->body.st, sizeof(BrRbState));
+            BrCrImpulseSolve(&D_803239A0[j].car->body, dd, sd, 0, 0.45f);
+            memcpy(&D_803239A0[j].car->body.st, &D_803239A0[j].car->body.stB, sizeof(BrRbState));
+            D_803239A0[j].car->body.stB.vel.x = D_803239A0[j].car->body.stB.vel.x + imp[0];
+            D_803239A0[j].car->body.stB.vel.y = D_803239A0[j].car->body.stB.vel.y + imp[1];
+            D_803239A0[j].car->body.stB.vel.z = D_803239A0[j].car->body.stB.vel.z + imp[2];
+            D_803239A0[j].car->body.stA.vel.x = D_803239A0[j].car->body.stB.vel.x;
+            D_803239A0[j].car->body.stA.vel.y = D_803239A0[j].car->body.stB.vel.y;
+            D_803239A0[j].car->body.stA.vel.z = D_803239A0[j].car->body.stB.vel.z;
             pb->vel.x = imp[0] + pb->vel.x;
             pb->vel.y = imp[1] + pb->vel.y;
             pb->vel.z = imp[2] + pb->vel.z;
