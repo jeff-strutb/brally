@@ -15,11 +15,16 @@
 #        OUT     build directory (default build/tgrally/HOST-RENDER, -eur or -jpn added)
 #        TGR_REGION usa (default) | eur | jpn: the cartridge it is built from
 #        TGR_ROM your cartridge's ROM (default reference/tgrally/Top Gear Rally (USA).z64):
-#                its data is built into the executable (tools/assets.py); the game
-#                needs no ROM once built
-#        ROMDATA embed (default) | file: the executable carries none of the
-#                cartridge's data and reads romdata.bin at start-up
-#                (os/romdata.c; what the release builder ships)
+#                its data is converted once, when the game is built (tools/assets.py
+#                takes it from the ROM, the game's own --convert makes it native: os/pack.c);
+#                the game needs no ROM once built
+#        ROMDATA embed (default) | file.  embed: link the game, run it with --convert
+#                (on this machine: a target that cannot run here needs file), and
+#                link it again with the converted data (tgrdata.bin) inside.  file:
+#                the executable carries no data and reads tgrdata.bin at start-up
+#                (os/pack.c); what the release builder ships, and the builder
+#                makes tgrdata.bin with --convert when it builds the player's copy.
+#                With HOST=lib the app links and converts (ports/remastered).
 set -e
 cd "$(dirname "$0")/../.."
 HOST=${HOST:-null}
@@ -46,14 +51,26 @@ if grep -q '^FAIL' $OUT/compile.txt; then
   echo "link: core TUs failed to compile; not linking" >&2
   exit 1
 fi
+# can the game this builds run here (to convert its data, ROMDATA=embed)?
+HOSTOS=$(uname -s); HOSTARCH=$(uname -m)
+case "$HOSTOS" in MINGW*|MSYS*|CYGWIN*) HOSTOS=Windows;; esac
+case "$HOSTARCH" in aarch64) HOSTARCH=arm64;; amd64) HOSTARCH=x86_64;; esac
+case "$TGR_TARGET" in *mingw*|*windows*) TOS=Windows;; *linux*) TOS=Linux;; *apple*|*darwin*) TOS=Darwin;; *) TOS=;; esac
+TARCH=${TGR_TARGET%%-*}; case "$TARCH" in aarch64) TARCH=arm64;; amd64) TARCH=x86_64;; esac
+CANRUN=
+if [ "$TOS" = "$HOSTOS" ] && { [ "$TOS" = Darwin ] || [ "$TARCH" = "$HOSTARCH" ]; }; then CANRUN=1; fi
+if [ "${ROMDATA:-embed}" = embed ] && [ "$HOST" != lib ] && [ -z "$CANRUN" ]; then
+  echo "link: ROMDATA=embed converts the game's data by running the game, which cannot run here ($TGR_TARGET): build" >&2
+  echo "      with ROMDATA=file and make the data on the target: tgrally --convert OUT (TGR_ROMDATA names the cartridge's data)" >&2
+  exit 2
+fi
 $CC -c $PFLAGS -fno-builtin -w $OUT/gen/tgr_syms.c -o $OUT/plat/tgr_syms.o
 $CC -c $OUT/gen/objects.s -o $OUT/plat/objects.o
 ROMDATA=${ROMDATA:-embed}
 if [ "$ROMDATA" = embed ]; then
+  # the cartridge's data as the conversion reads it ($OUT/assets/romdata.bin): never linked in
   ${PYTHON:-.venv/bin/python} ports/tgrally/tools/assets.py $OUT/assets
-  [ $OUT/plat/romdata.o -nt $OUT/assets/romdata.S ] || $CC -c $OUT/assets/romdata.S -o $OUT/plat/romdata.o
-  BLOB=$OUT/plat/romdata.o
-  PFLAGS="$PFLAGS -DTGR_ROMDATA_EMBED"
+  BLOB=
 else
   BLOB=
 fi
@@ -71,7 +88,7 @@ case "$TGR_TARGET" in
                      OSLIBS="-static-libgcc -lpthread -ldl -lm -lrt"; ZLIB=$SL/libz.a;;
   *)                 OSHOST=$H/posix/host_posix.c; EXE=; LD=$CC; OSLIBS=; ZLIB=-lz;;
 esac
-SRCS="$SRCS $OSHOST"
+SRCS="$SRCS $OSHOST $P/os/pack.c $P/os/packos.c $P/os/conv_stubs.c"
 case "$RENDER" in
   null)  SRCS="$SRCS $P/render/null/rdr_null.c";;
   soft)  SRCS="$SRCS $P/render/soft/rdr_soft.c";;
@@ -133,7 +150,9 @@ for s in $SRCS; do
   o=$OUT/plat/$(echo "$s" | sed 's#/#__#g').o
   case "$s" in */render/metal/*) XF=-fobjc-arc;; *) XF=;; esac   # the Metal renderer is ARC
   [ "$HOST" = lib ] && [ "$s" = $P/os/main.c ] && XF=-Dmain=tgr_main   # the app owns main()
-  if [ "$s" = "$OSHOST" ] || [ "$s" = "$H/windows/host_windows.c" ] || [ "$s" = "$H/linux/host_linux.c" ] ||
+  if [ "$s" = $P/os/packos.c ]; then
+    $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall -I$P/os -c "$s" -o "$o"   # (the system's headers: os/packos.c)
+  elif [ "$s" = "$OSHOST" ] || [ "$s" = "$H/windows/host_windows.c" ] || [ "$s" = "$H/linux/host_linux.c" ] ||
      [ "$s" = "$H/sdl/sdl_pads.c" ] || [ "$s" = ports/brally/platform/render/gl/gl_ctx.c ]; then
     # the OS layer sees the real system headers, not the game's
     $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall -I$H $HOSTFLAGS -c "$s" -o "$o"
@@ -161,4 +180,30 @@ if [ "$HOST" = lib ]; then
   exit 0
 fi
 $LD ${LDFLAGS_TGR} -o $OUT/tgrally$EXE $CORE $OUT/plat/tgr_syms.o $OUT/plat/objects.o $BLOB $OBJS $LIBS $VKLIBS $D3DLIBS $GLLIBS $OSLIBS
+if [ "$ROMDATA" = embed ]; then
+  # the game converts the cartridge's data (once, here), then is linked with the result inside
+  rm -f $OUT/tgrdata.bin
+  TGR_ROMDATA=$(pwd)/$OUT/assets/romdata.bin $OUT/tgrally$EXE --convert $OUT/tgrdata.bin
+  cat > $OUT/plat/tgrdata.S <<EOF
+/* the game's converted data, built in (link.sh) */
+#ifdef __APPLE__
+#define SYM(x) _##x
+    .section __DATA,__const
+#else
+#define SYM(x) x
+    .section .rodata
+#endif
+    .globl SYM(tgr_pack_blob)
+    .globl SYM(tgr_pack_blob_end)
+    .p2align 4
+SYM(tgr_pack_blob):
+    .incbin "$(pwd)/$OUT/tgrdata.bin"
+SYM(tgr_pack_blob_end):
+EOF
+  $CC -c $OUT/plat/tgrdata.S -o $OUT/plat/tgrdata.o
+  PACKO=$OUT/plat/$(echo "$P/os/pack.c" | sed 's#/#__#g').o
+  $CC -c $PFLAGS -DTGR_PACK_EMBED $P/os/pack.c -o $OUT/plat/pack_embed.o
+  OBJS=$(echo "$OBJS" | sed "s#$PACKO#$OUT/plat/pack_embed.o#")
+  $LD ${LDFLAGS_TGR} -o $OUT/tgrally$EXE $CORE $OUT/plat/tgr_syms.o $OUT/plat/objects.o $OUT/plat/tgrdata.o $OBJS $LIBS $VKLIBS $D3DLIBS $GLLIBS $OSLIBS
+fi
 echo "linked $OUT/tgrally$EXE (host $HOST, renderer $RENDER)"

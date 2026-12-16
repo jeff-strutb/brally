@@ -1,12 +1,11 @@
-/* romdata.c: where the cartridge's data is (plat.h, tgr_romdata).
- *
- *   ROMDATA=embed  (link.sh's default) tools/assets.py assembled it into the
- *                  executable as tgr_romdata_blob
- *   ROMDATA=file   (a release) the release builder wrote it beside the game
- *                  as romdata.bin: in the app's Resources on macOS, beside the
- *                  exe on Windows (host_resource_dir); TGR_ROMDATA names
- *                  another file. Read once, whole, at start-up.
- */
+/* romdata.c: the cartridge's raw data, for the conversion alone (plat.h,
+ * tgr_romdata): the game in play reads the pack instead (os/pack.c) and never
+ * this.  tgr --convert reads romdata.bin from the resource folder
+ * (host_resource_dir: the app's Resources on macOS, beside the exe on
+ * Windows), or the file TGR_ROMDATA names, whole, as the builder wrote it
+ * (tools/assets.py writes it for a development build).
+ * (TGR_ROMDATA_EMBED, the data built into the executable, is no longer set by
+ * link.sh.) */
 #include <stdio.h>
 #include <stdlib.h>
 #include "host.h"

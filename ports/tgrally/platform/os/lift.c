@@ -12,13 +12,16 @@
  * address the data holds in a pointer, in a variable or table or in a
  * field, becomes the native pointer to what it names, or the native
  * function when it is a code address: those that point into a gap lift
- * what they point at with the pointee's layout.  Nothing is copied into
- * the game's arena. */
+ * what they point at with the pointee's layout (into the pack's arena).
+ * Only the conversion runs this (tgr --convert, os/pack.c): the pack it
+ * writes holds the objects as they are left, and the game in play copies
+ * them in. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "tgr_syms.h"
 #include "plat.h"
+#include "pack.h"
 
 #define DATA_VA   TGR_DATA_VA          /* the region's image (gen/tgr_region.h) */
 #define DATA_ROM  TGR_DATA_ROM
@@ -244,7 +247,7 @@ static void *typed_at(uint32_t a, const TgrPt *p, uint32_t pt)
         return NULL;
     t.addr = a;
     t.size = p->size;
-    t.nat = (uint8_t *)calloc(1, p->asize);
+    t.nat = (uint8_t *)tgr_pack_alloc(p->asize);   /* (in the pack's arena: the objects point into it) */
     s_typed = (Typed *)realloc(s_typed, (size_t)(s_ntyped + 1) * sizeof *s_typed);
     s_typed[s_ntyped++] = t;                 /* (before its pointers: they may lead back to it) */
     lift_runs(a, t.nat, p->run0, p->nruns);

@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "plat.h"
+#include "pack.h"
+#include "packrt.h"
 #include "tgr_core.h"
 
 #if TGR_REGION_EUR
@@ -51,10 +53,17 @@ void tgr_video_show(void *fb)
 }
 
 /* ---- the cartridge ---------------------------------------------------------- */
+/* Only a conversion reads the cartridge (tgr --convert, os/pack.c); the game
+ * in play has its data converted already (pack.h) and the raw data is not
+ * there. */
 void tgr_rom_read(uint32_t off, void *dst, uint32_t n)
 {
-    uint64_t lo = TGR_ROMDATA_BASE, hi = lo + (uint64_t)(tgr_romdata_end - tgr_romdata);
-    uint64_t base = off & 0x0FFFFFFF, a = base, b = a + n;
+    uint64_t lo = TGR_ROMDATA_BASE, hi, base = off & 0x0FFFFFFF, a = base, b = a + n;
+    if (!tgr_romdata) {
+        fprintf(stderr, "tgr: the cartridge's data is read only by --convert (ROM %08X, %u bytes)\n", off, n);
+        abort();
+    }
+    hi = lo + (uint64_t)(tgr_romdata_end - tgr_romdata);
     memset(dst, 0, n);
     if (a < lo)
         a = lo;
@@ -78,16 +87,29 @@ void tgr_print(const char *fmt, ...)
 
 /* ---- libm: sins / coss through libultra's table (in the ROM's data) ---------- */
 /* the quarter wave, 0x400 entries (an unnamed table in the cartridge's .data),
- * read once as the host's integers */
+ * converted into the pack (a startup file of its own: the last number of the
+ * kind) and copied here at start-up as the host's integers */
+#define TGR_PK_SIN TGR_PK(TGR_PK_STARTUP, 0xFFFFFF)
 static int16_t s_sin[0x400];
+
+void tgr_conv_sin(void)
+{
+    uint8_t raw[2 * 0x400];
+    int16_t *t;
+    int i;
+    tgr_rom_read(TGR_DATA_ROM + (TGR_AT(802A4C10) - TGR_DATA_VA), raw, sizeof raw);
+    tgr_pack_begin(TGR_PK_SIN);
+    t = (int16_t *)tgr_pack_alloc(sizeof s_sin);
+    for (i = 0; i < 0x400; i++)
+        t[i] = (int16_t)tgr_rd16(raw + 2 * i);
+    tgr_pack_end(t);
+}
 
 void tgr_sin_init(void)
 {
-    uint8_t raw[2 * 0x400];
-    int i;
-    tgr_rom_read(TGR_DATA_ROM + (TGR_AT(802A4C10) - TGR_DATA_VA), raw, sizeof raw);
-    for (i = 0; i < 0x400; i++)
-        s_sin[i] = (int16_t)tgr_rd16(raw + 2 * i);
+    const int16_t *t = (const int16_t *)tgr_pack_root(TGR_PK_SIN);
+    if (t)
+        memcpy(s_sin, t, sizeof s_sin);
 }
 
 int16_t sins(uint16_t x)
