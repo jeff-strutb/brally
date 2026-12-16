@@ -1,6 +1,7 @@
 /* credits.c -- the credits sequence
  */
 #include "tgr/common.h"
+#include "tgr/load.h"
 #include "tgr/mixer.h"
 #include "tgr/gbi.h"
 #include "tgr/pad.h"

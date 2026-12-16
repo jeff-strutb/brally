@@ -45,4 +45,7 @@ extern MenuItem *BrMenuTracks[16];   /* the track menu: the tracks, their mirror
 /* the six seasons' names: [round][0] the title, [round][1] its subtitle */
 extern const char *const BrRoundNames[6][2];
 
+/* the car-select screen's car names, by car */
+extern const char *const BrCarNames[13];
+
 #endif

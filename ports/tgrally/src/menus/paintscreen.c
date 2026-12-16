@@ -27,22 +27,6 @@ typedef struct BrPaintSwatch {  /* a palette entry (0x14) */
   unsigned int x, y, w, h;
   unsigned char r, g, b;
 } BrPaintSwatch;
-typedef struct BrPaintPart {    /* a model part (0x24) */
-  be32_t tex;  /* unsigned char * */
-  be32_t tlut;         /* unsigned short * -- 0x04 */
-  char pad08[4];
-  be16_t w;             /* 0x0C */
-  be16_t h;             /* 0x0E */
-  char pad10[0x24 - 0x10];
-} BrPaintPart;
-typedef struct BrPaintModel {   /* the car model being painted */
-  char pad00[0x14];
-  be32_t parts;           /* BrPaintPart * -- 0x14 */
-  char pad18[0x110 - 0x18];
-  unsigned char decal[10];      /* 0x110  the parts holding the ten decals */
-  unsigned char paint[2];       /* 0x11A */
-  be32_t mask;         /* unsigned char ** -- 0x11C */
-} BrPaintModel;
 extern BrCar D_8031B760[];
 extern int D_80271FA8;                  /* the player's controller */
 extern int D_8028B7F4;

@@ -386,11 +386,11 @@ void BrTrackSelectScreen(void)
               D_8028C800 + 0x29);
 #else
       sprintf(D_80315F98, "Race %d: %s/%s", D_8031B760[0].season->race + 1, label,
-              TGR_PTR(const char *, BrMenuWeather[D_8028C800]->label));
+              BrMenuWeather[D_8028C800]->label);
 #endif
       (*pp)->label = D_80315F98;
     }
-    i = BrMenu(TGR_PTR(char *, D_8028B944[D_8031B760[0].season->round].x0), D_80315F88, D_80271D1C, &D_80315F8C,
+    i = BrMenu(BrRoundNames[D_8031B760[0].season->round][0], D_80315F88, BrMenuTracks, &D_80315F8C,
                BrTrackSelectable, 0, 0, 0, 0, 0x78, 0x82);
     if (D_80315EE0) {
       (*pp)->flags &= ~2;

@@ -3,6 +3,8 @@
 #include "tgr/common.h"
 #include "tgr/load.h"
 #include "tgr/car.h"
+#include "tgr/image.h"
+#include "tgr/paint.h"
 #include "tgr/pad.h"
 #include "tgr/gbi.h"
 
@@ -16,27 +18,6 @@ extern unsigned char D_8028DB8C;           /* texture height */
 extern unsigned char *D_8028DB80;
 extern unsigned char D_8028DBB4;
 extern unsigned char D_8028DBDC;
-extern BrCarModel *D_8028AB08;
-typedef struct BrPaintState {   /* 0x8028D110 */
-  char pad00[0x1c];
-  int x;                        /* 0x1C  cursor */
-  int y;                        /* 0x20 */
-} BrPaintState;
-typedef struct BrPaintBrush {   /* 0x8028D290 */
-  char pad00[0x1c];
-  int x;                        /* 0x1C */
-  int y;                        /* 0x20 */
-  int w;                        /* 0x24 */
-  int h;                        /* 0x28 */
-  unsigned char flash;          /* 0x2C  the key cursor was just moved */
-} BrPaintBrush;
-typedef struct BrPaintBox {
-  int pad[7];
-  int x;                        /* 0x1C */
-  int y;                        /* 0x20 */
-  int w;                        /* 0x24  may be negative (mirrored) */
-  int h;                        /* 0x28 */
-} BrPaintBox;
 int BrPaintCursorInRect(int *r);
 extern unsigned char D_8028DBBC;
 extern unsigned char D_8028DBC4;
@@ -141,17 +122,18 @@ extern float D_802AB264;
 void BrImageDrawRect(BrImage *img, int x, int y, int w, int h, unsigned char r, unsigned char g, unsigned char b);
 void BrTextAlignCentre(void);
 extern unsigned char D_8028DBB8;       /* the chosen decal style */
-typedef struct { TgrAddr n[4]; } BrPaintNames;   /* char * */
-extern BrPaintNames D_8028DCF4;        /* the four style names */
-extern BrPaintNames D_8028DD04;        /* and their names */
 extern unsigned char D_8028DBA4;        /* the key under the cursor */
 extern char D_80369EA8[];               /* the typed text */
 void BrImageDrawTinted(BrImage *img, unsigned char r, unsigned char g, unsigned char b);
-typedef struct { TgrAddr n[2]; } BrPaintNames2;   /* char * */
-extern BrPaintNames2 D_8028DCE4;       /* "ROUND BRUSH", "SQUARE BRUSH" */
+#if !TGR_REGION_JPN
+/* the style names the tool screens print under their boxes */
+static const char *const BrPaintBrushNames[2] = { "ROUND BRUSH", "SQUARE BRUSH" };
+static const char *const BrPaintRectNames[4] = { "FILLED RECTANGLE", "OUTLINED RECTANGLE", "FILLED ROUND RECTANGLE", "OUTLINED ROUND RECTANGLE" };
+static const char *const BrPaintOvalNames[4] = { "FILLED OVAL", "OUTLINED OVAL", "FILLED CIRCLE", "OUTLINED CIRCLE" };
+#endif
 extern unsigned char *D_8028DB84;         /* a scratch copy of the decal */
 typedef struct { int y, xl, xr, dy; } BrFillSeg;
-int BrPaintCursorInBox(BrPaintBox *);               /* defined below */
+int BrPaintCursorInBox(BrImage *);               /* defined below */
 int BrPaintCursorInBrush(int *);
 /* -- end declarations -- */
 
@@ -190,7 +172,7 @@ unsigned char BrPaintGet(int x, int y)
 void BrPaintDecalApply(void)
 {
   if (D_8028DBDC != 0) {
-    memcpy(BEPTR(void *, BR_CARPARTS(D_8028AB08)[D_8028AB08->decalPart[D_8028DB74]].a), (char *)D_8028DB80, 0x800);
+    memcpy(D_8028AB08->parts[D_8028AB08->decal[D_8028DB74]].tex, (char *)D_8028DB80, 0x800);
     D_8028DBB4--;
     D_8028DBDC = 0;
   }
@@ -696,15 +678,15 @@ void BrPaintKeyboard(void)
   D_8028DBD8 = 0;
   D_8028DBC8 = 0;
   BrImageDrawTinted(&BrImg_D260, 0xe0, 0xe0, 0xe0);
-  if (BrImg_D290.flash != 0) {
-    BrImg_D290.flash = 0;
+  if (BrImg_D290.kind != 0) {
+    BrImg_D290.kind = 0;
     if (D_8028DBB0 > 0) {
       D_8028DBB0--;
     }
     if (D_8028DBB0 == 0) {
-      BrImageDrawTinted((BrImage *)&BrImg_D290, 0x20, 200, 0xff);
+      BrImageDrawTinted(&BrImg_D290, 0x20, 200, 0xff);
     } else {
-      BrImageDrawTinted((BrImage *)&BrImg_D290, 0xff, 0xeb, 0);
+      BrImageDrawTinted(&BrImg_D290, 0xff, 0xeb, 0);
     }
   }
   BR_IMAGE_DRAW(&BrImg_D230);
@@ -712,11 +694,11 @@ void BrPaintKeyboard(void)
   y = BrImg_D230.y + BrImg_D230.h + 32;
   BrImageDrawRect(&BrImg_D260, x, y, 200, 48, 0xe0, 0xe0, 0xe0);
   BrFillFrame(x, y, 200, 48, 2, 0xff, 0xff, 0xff);
-  if (BrPaintCursorInBox((int *)&BrImg_D260) != 0) {
+  if (BrPaintCursorInBox(&BrImg_D260) != 0) {
     for (i = 0; i < 50; i++) {
       if (BrPaintCursorInBrush(&D_8028D540[i].x0) != 0) {
         D_8028DBA4 = i;
-        BrImg_D290.flash = 1;
+        BrImg_D290.kind = 1;
         BrImg_D290.x = D_8028D540[i].x0;
         BrImg_D290.y = D_8028D540[i].x4;
       }
@@ -832,9 +814,9 @@ void BrPaintStickMove(void)
  * width may be negative (a mirrored decal): x from its left edge to left +
  * |width|, y from its top to top + height. */
 /* @implements 0x8024D374 tgr BrPaintCursorInBox */
-int BrPaintCursorInBox(BrPaintBox *b)
+int BrPaintCursorInBox(BrImage *b)
 {
-  if (b->x <= BrImg_D110.x && BrImg_D110.x <= b->x + (b->w > 0 ? b->w : -b->w) && b->y <= BrImg_D110.y && BrImg_D110.y <= b->y + b->h) {
+  if (b->x <= BrImg_D110.x && BrImg_D110.x <= b->x + (b->drawW > 0 ? b->drawW : -b->drawW) && b->y <= BrImg_D110.y && BrImg_D110.y <= b->y + b->drawH) {
     return 1;
   }
   return 0;
@@ -882,9 +864,9 @@ void BrPaintPaletteLoad(void)
   int i;
 
   for (i = 0; i < 16; i++) {
-    D_80369B98[i].r = ((tgr_rd16(&D_8028DB90[i]) >> 8) & 0xf8) | ((tgr_rd16(&D_8028DB90[i]) >> 13) & 7);
-    D_80369B98[i].g = ((tgr_rd16(&D_8028DB90[i]) >> 3) & 0xf8) | ((tgr_rd16(&D_8028DB90[i]) >> 8) & 7);
-    D_80369B98[i].b = ((tgr_rd16(&D_8028DB90[i]) << 2) & 0xf8) | ((tgr_rd16(&D_8028DB90[i]) >> 3) & 7);
+    D_80369B98[i].r = ((*&D_8028DB90[i] >> 8) & 0xf8) | ((*&D_8028DB90[i] >> 13) & 7);
+    D_80369B98[i].g = ((*&D_8028DB90[i] >> 3) & 0xf8) | ((*&D_8028DB90[i] >> 8) & 7);
+    D_80369B98[i].b = ((*&D_8028DB90[i] << 2) & 0xf8) | ((*&D_8028DB90[i] >> 3) & 7);
   }
 }
 
@@ -935,11 +917,11 @@ void BrPaintBrushSelect(void)
   int y;
   int bx;
 #if !TGR_REGION_JPN
-  BrPaintNames2 names;
+  const char *const *names;
 #endif
 
 #if !TGR_REGION_JPN
-  names = D_8028DCE4;
+  names = BrPaintBrushNames;
 #endif
   y = 322 - BrImg_D0B0.w;
   bx = 349 - BrImg_D0E0.w;
@@ -968,7 +950,7 @@ void BrPaintBrushSelect(void)
   BrTextSetFont(11);
   BrTextSetColours(0xff, 0xff, 0xff, 0xff, 0xf5, 0);
 #if !TGR_REGION_JPN
-  BrTextPrint(TGR_PTR(char *, names.n[D_8028DBB8]), 159, 138);
+  BrTextPrint((char *)names[D_8028DBB8], 159, 138);
 #endif
   BrImageDrawAt(&BrImg_D0B0, 216, y);
   BrImageDrawAt(&BrImg_D0E0, bx, y);
@@ -1126,10 +1108,10 @@ void BrPaintTextStamp(int sx, int sy)
           if (px >= 0 && px < D_8028DB88 && row + sy >= 0 && row + sy < D_8028DB8C) {
             o = (u >> 1) + row * ((unsigned int)BrImg_D2C0.w >> 1);
             if (u & 1) {
-              if ((TGR_PTR(unsigned char *, BrImg_D2C0.data)[o] & 0xf) == 0xf) {
+              if ((BrImg_D2C0.data[o] & 0xf) == 0xf) {
                 BrPaintPlot(px + 1, row + sy - 1, D_8028DB5C);
               }
-            } else if (TGR_PTR(unsigned char *, BrImg_D2C0.data)[o] >> 4 == 0xf) {
+            } else if (BrImg_D2C0.data[o] >> 4 == 0xf) {
               BrPaintPlot(px + 1, row + sy - 1, D_8028DB5C);
             }
           }
@@ -1142,10 +1124,10 @@ void BrPaintTextStamp(int sx, int sy)
         if (px >= 0 && px < D_8028DB88 && row + sy >= 0 && row + sy < D_8028DB8C) {
           o = (u >> 1) + row * ((unsigned int)BrImg_D2C0.w >> 1);
           if (u & 1) {
-            if ((TGR_PTR(unsigned char *, BrImg_D2C0.data)[o] & 0xf) == 0xf) {
+            if ((BrImg_D2C0.data[o] & 0xf) == 0xf) {
               BrPaintPlot(px, row + sy, D_8028DB58);
             }
-          } else if (TGR_PTR(unsigned char *, BrImg_D2C0.data)[o] >> 4 == 0xf) {
+          } else if (BrImg_D2C0.data[o] >> 4 == 0xf) {
             BrPaintPlot(px, row + sy, D_8028DB58);
           }
         }
@@ -1175,11 +1157,11 @@ void BrPaintStyleSelect(void)
   int y;
   int bx;
 #if !TGR_REGION_JPN
-  BrPaintNames names;
+  const char *const *names;
 #endif
 
 #if !TGR_REGION_JPN
-  names = D_8028DCF4;
+  names = BrPaintRectNames;
 #endif
   y = 323 - BrImg_D0B0.w;
   bx = 353 - BrImg_D0E0.w;
@@ -1206,7 +1188,7 @@ void BrPaintStyleSelect(void)
   BrTextSetFont(11);
   BrTextSetColours(0xff, 0xff, 0xff, 0xff, 0xf5, 0);
 #if !TGR_REGION_JPN
-  BrTextPrint(TGR_PTR(char *, names.n[D_8028DBB8]), 159, 140);
+  BrTextPrint((char *)names[D_8028DBB8], 159, 140);
 #endif
   BrTextSetFont(10);
   BrTextAlignLeft();
@@ -1708,11 +1690,11 @@ void BrPaintOvalStyleSelect(void)
   int y;
   int bx;
 #if !TGR_REGION_JPN
-  BrPaintNames names;
+  const char *const *names;
 #endif
 
 #if !TGR_REGION_JPN
-  names = D_8028DD04;
+  names = BrPaintOvalNames;
 #endif
   y = 323 - BrImg_D0B0.w;
   bx = 352 - BrImg_D0E0.w;
@@ -1748,7 +1730,7 @@ void BrPaintOvalStyleSelect(void)
   BrTextSetFont(11);
   BrTextSetColours(0xff, 0xff, 0xff, 0xff, 0xf5, 0);
 #if !TGR_REGION_JPN
-  BrTextPrint(TGR_PTR(char *, names.n[D_8028DBB8]), 159, 139);
+  BrTextPrint((char *)names[D_8028DBB8], 159, 139);
 #endif
   BrTextSetFont(10);
   BrTextAlignLeft();
@@ -2334,10 +2316,10 @@ void BrPaintMirrorSide(void)
       break;
     }
     D_8028DB6C = D_8028DB68;
-    D_8028DCA4 = BEPTR(unsigned char *, BR_CARPARTS(D_8028AB08)[D_8028AB08->decalPart[D_8028DB6C]].a);
+    D_8028DCA4 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB6C]].tex;
     D_8028DB68 = D_80369DAB;
-    D_8028DB78 = BEPTR(unsigned char *, BR_CARPARTS(D_8028AB08)[D_8028AB08->decalPart[D_8028DB68]].a);
-    D_8028DB7C = BEPTR(unsigned char *, BEPTR(be32_t *, D_8028AB08->x11c)[D_8028DB68]);
+    D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].tex;
+    D_8028DB7C = D_8028AB08->mask[D_8028DB68];
     D_8028DB08 = BrImgsDecal[D_8028DB68];
     BrPaintDecalCommit();
     for (y = 0; y < D_8028DB8C; y++) {

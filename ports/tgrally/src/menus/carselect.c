@@ -51,10 +51,10 @@ void BrCarStatBarDraw(int x, int y, int w, int h, float frac)
 int BrCarSelectable(int n)
 {
 #if TGR_REGION_JPN
-  return (D_80272070 == 0 || n < 9 || n == 9) && (BR_AT(BrSeason *, D_8031B760[0].season)->unlocked & (1 << n)) &&
+  return (D_80272070 == 0 || n < 9 || n == 9) && (D_8031B760[0].season->unlocked & (1 << n)) &&
          BrCarModelPresent(n);
 #else
-  return (D_80272070 == 0 || n < 9) && (BR_AT(BrSeason *, D_8031B760[0].season)->unlocked & (1 << n)) &&
+  return (D_80272070 == 0 || n < 9) && (D_8031B760[0].season->unlocked & (1 << n)) &&
          BrCarModelPresent(n);
 #endif
 }
@@ -943,7 +943,7 @@ void BrCarSelect(void)
     if (D_8026FF08 == 2) {
       BrTextSetFont(17);
       if (D_803162B0[0] == 0) {
-        sprintf(buf, "%%ry%%i%s", BR_AT(char *, D_8028AE0C[CAR(0)->x2058].name));
+        sprintf(buf, "%%ry%%i%s", BrCarNames[CAR(0)->x2058]);
       } else if (D_803162B0[0] == 6) {
         sprintf(buf, "%%ryREADY!");
       } else {
@@ -951,7 +951,7 @@ void BrCarSelect(void)
       }
       BrTextPrint(buf, D_8028AAB0 / 2, D_8028AAB4 / 4);
       if (D_803162B0[1] == 0) {
-        sprintf(buf, "%%ry%%i%s", BR_AT(char *, D_8028AE0C[CAR(1)->x2058].name));
+        sprintf(buf, "%%ry%%i%s", BrCarNames[CAR(1)->x2058]);
       } else if (D_803162B0[1] == 6) {
         sprintf(buf, "%%ryREADY!");
       } else {
@@ -1026,11 +1026,11 @@ void BrCarSelect(void)
     } else {
       BrTextSetFont(20);
       if (D_80272070 != 0) {
-        sprintf(buf, "%%ry%%i%s", BR_AT(char *, D_8028AE0C[CAR(0)->x2058].name));
+        sprintf(buf, "%%ry%%i%s", BrCarNames[CAR(0)->x2058]);
         BrTextPrint(buf, D_8028AAB0 / 2, D_8028AAB4 * 22 / 64);
       } else {
         if (D_803162B0[0] == 0) {
-          sprintf(buf, "%%ry%%i%s", BR_AT(char *, D_8028AE0C[CAR(0)->x2058].name));
+          sprintf(buf, "%%ry%%i%s", BrCarNames[CAR(0)->x2058]);
         } else if (D_803162B0[0] == 6) {
           sprintf(buf, "%%ryLET'S GO!");
         } else {

@@ -3,6 +3,7 @@
  * and .data)
  */
 #include "tgr/common.h"
+#include "tgr/paint.h"
 #include "tgr/pad.h"
 #include "tgr/gbi.h"
 

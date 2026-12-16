@@ -4,6 +4,7 @@
  * the other paint-shop functions'.
  */
 #include "tgr/common.h"
+#include "tgr/paint.h"
 #include "tgr/pad.h"
 
 /* -- declarations -- */
@@ -14,19 +15,6 @@ typedef struct BrMixSwatch {    /* a palette entry, as the mixer reads it (0x14)
 } BrMixSwatch;
 extern BrMixSwatch D_80369B98[16];      /* the palette: 0 the body colour, 1 the shadow (half scale) */
 extern unsigned char D_80369DA8[3];     /* the colour before the mixer opened */
-typedef struct BrMixPart {      /* a model part (0x24) */
-  be32_t x0;  /* void * */
-  be32_t tlut;         /* unsigned short * -- 0x04 */
-  char pad08[0x24 - 8];
-} BrMixPart;
-typedef struct BrMixModel {
-  char pad00[0x14];
-  be32_t parts;             /* BrMixPart * -- 0x14 */
-  char pad18[0x11a - 0x18];
-  unsigned char bodyPart;       /* 0x11A */
-  unsigned char shadePart;      /* 0x11B */
-} BrMixModel;
-extern BrMixModel *D_8028AB08;          /* the current car's model */
 extern unsigned short *D_8028DB90;      /* the decal palette, RGBA5551 */
 extern unsigned char D_8028DB58;        /* the chosen palette colour */
 extern unsigned char D_8028DBB4;        /* the paint shop's step */
@@ -175,9 +163,9 @@ void BrPaintColourMix(void)
     }
   }
   if (step != 0) {
-    tgr_wr16(&D_8028DB90[D_8028DB58], ((D_80369B98[D_8028DB58].c[0] & 0xf8) << 8) | ((D_80369B98[D_8028DB58].c[1] & 0xf8) << 3) | ((D_80369B98[D_8028DB58].c[2] & 0xf8) >> 2) | (tgr_rd16(&D_8028DB90[D_8028DB58]) & 1));
+    D_8028DB90[D_8028DB58] = ((D_80369B98[D_8028DB58].c[0] & 0xf8) << 8) | ((D_80369B98[D_8028DB58].c[1] & 0xf8) << 3) | ((D_80369B98[D_8028DB58].c[2] & 0xf8) >> 2) | (D_8028DB90[D_8028DB58] & 1);
     if (D_8028DB58 == 0) {
-      tgr_wr16(&D_8028DB90[1], (((D_80369B98[0].c[0] >> 1) & 0xf8) << 8) | (((D_80369B98[0].c[1] >> 1) & 0xf8) << 3) | (((D_80369B98[0].c[2] >> 1) & 0xf8) >> 2) | (tgr_rd16(&D_8028DB90[1]) & 1));
+      D_8028DB90[1] = (((D_80369B98[0].c[0] >> 1) & 0xf8) << 8) | (((D_80369B98[0].c[1] >> 1) & 0xf8) << 3) | (((D_80369B98[0].c[2] >> 1) & 0xf8) >> 2) | (D_8028DB90[1] & 1);
       for (i = 0; i < 3; i++) {
         if (D_80369B98[0].c[i] == 0xff) {
           D_80369B98[1].c[i] = 0x7f;
@@ -186,7 +174,7 @@ void BrPaintColourMix(void)
         }
       }
     } else if (D_8028DB58 == 1) {
-      tgr_wr16(&D_8028DB90[0], (((D_80369B98[1].c[0] << 1) & 0xf8) << 8) | (((D_80369B98[1].c[1] << 1) & 0xf8) << 3) | (((D_80369B98[1].c[2] << 1) & 0xf8) >> 2) | (tgr_rd16(&D_8028DB90[0]) & 1));
+      D_8028DB90[0] = (((D_80369B98[1].c[0] << 1) & 0xf8) << 8) | (((D_80369B98[1].c[1] << 1) & 0xf8) << 3) | (((D_80369B98[1].c[2] << 1) & 0xf8) >> 2) | (D_8028DB90[0] & 1);
       for (i = 0; i < 3; i++) {
         if (D_80369B98[1].c[i] == 0x7f) {
           D_80369B98[0].c[i] = 0xff;
@@ -196,10 +184,10 @@ void BrPaintColourMix(void)
       }
     }
     if (D_8028DB58 == 0 || D_8028DB58 == 1) {
-      BEPTR(unsigned short *, BEPTR(BrMixPart *, D_8028AB08->parts)[D_8028AB08->bodyPart].tlut)[0] = D_8028DB90[0];   /* a raw copy between palettes */
-      BEPTR(unsigned short *, BEPTR(BrMixPart *, D_8028AB08->parts)[D_8028AB08->bodyPart].tlut)[1] = D_8028DB90[1];   /* a raw copy between palettes */
-      BEPTR(unsigned short *, BEPTR(BrMixPart *, D_8028AB08->parts)[D_8028AB08->shadePart].tlut)[0] = D_8028DB90[0];   /* a raw copy between palettes */
-      BEPTR(unsigned short *, BEPTR(BrMixPart *, D_8028AB08->parts)[D_8028AB08->shadePart].tlut)[0] = D_8028DB90[0];   /* a raw copy between palettes */
+      D_8028AB08->parts[D_8028AB08->paint[0]].pal[0] = D_8028DB90[0];   /* a raw copy between palettes */
+      D_8028AB08->parts[D_8028AB08->paint[0]].pal[1] = D_8028DB90[1];   /* a raw copy between palettes */
+      D_8028AB08->parts[D_8028AB08->paint[1]].pal[0] = D_8028DB90[0];   /* a raw copy between palettes */
+      D_8028AB08->parts[D_8028AB08->paint[1]].pal[0] = D_8028DB90[0];   /* a raw copy between palettes */
     }
   }
   if (D_8036A8E0[D_8028DBBC].pressed & 0x10) {
@@ -209,12 +197,12 @@ void BrPaintColourMix(void)
     D_8028DBB4++;
   } else if (D_8036A8E0[D_8028DBBC].pressed & 0x20) {
     BrPadConsume(&D_8036A8E0[D_8028DBBC], 0x20);
-    tgr_wr16(&D_8028DB90[D_8028DB58], ((D_80369DA8[0] & 0xf8) << 8) | ((D_80369DA8[1] & 0xf8) << 3) | ((D_80369DA8[2] & 0xf8) >> 2) | (tgr_rd16(&D_8028DB90[D_8028DB58]) & 1));
+    D_8028DB90[D_8028DB58] = ((D_80369DA8[0] & 0xf8) << 8) | ((D_80369DA8[1] & 0xf8) << 3) | ((D_80369DA8[2] & 0xf8) >> 2) | (D_8028DB90[D_8028DB58] & 1);
     for (i = 0; i < 3; i++) {
       D_80369B98[D_8028DB58].c[i] = D_80369DA8[i];
     }
     if (D_8028DB58 == 0) {
-      tgr_wr16(&D_8028DB90[1], (((D_80369DA8[0] >> 1) & 0xf8) << 8) | (((D_80369DA8[1] >> 1) & 0xf8) << 3) | (((D_80369DA8[2] >> 1) & 0xf8) >> 2) | (tgr_rd16(&D_8028DB90[1]) & 1));
+      D_8028DB90[1] = (((D_80369DA8[0] >> 1) & 0xf8) << 8) | (((D_80369DA8[1] >> 1) & 0xf8) << 3) | (((D_80369DA8[2] >> 1) & 0xf8) >> 2) | (D_8028DB90[1] & 1);
       for (i = 0; i < 3; i++) {
         if (D_80369B98[0].c[i] == 0xff) {
           D_80369B98[1].c[i] = 0x7f;
@@ -223,7 +211,7 @@ void BrPaintColourMix(void)
         }
       }
     } else if (D_8028DB58 == 1) {
-      tgr_wr16(&D_8028DB90[0], (((D_80369DA8[0] << 1) & 0xf8) << 8) | (((D_80369DA8[1] << 1) & 0xf8) << 3) | (((D_80369DA8[2] << 1) & 0xf8) >> 2) | (tgr_rd16(&D_8028DB90[0]) & 1));
+      D_8028DB90[0] = (((D_80369DA8[0] << 1) & 0xf8) << 8) | (((D_80369DA8[1] << 1) & 0xf8) << 3) | (((D_80369DA8[2] << 1) & 0xf8) >> 2) | (D_8028DB90[0] & 1);
       for (i = 0; i < 3; i++) {
         if (D_80369B98[1].c[i] == 0x7f) {
           D_80369B98[0].c[i] = 0xff;
@@ -233,10 +221,10 @@ void BrPaintColourMix(void)
       }
     }
     if (D_8028DB58 == 0 || D_8028DB58 == 1) {
-      BEPTR(unsigned short *, BEPTR(BrMixPart *, D_8028AB08->parts)[D_8028AB08->bodyPart].tlut)[0] = D_8028DB90[0];   /* a raw copy between palettes */
-      BEPTR(unsigned short *, BEPTR(BrMixPart *, D_8028AB08->parts)[D_8028AB08->bodyPart].tlut)[1] = D_8028DB90[1];   /* a raw copy between palettes */
-      BEPTR(unsigned short *, BEPTR(BrMixPart *, D_8028AB08->parts)[D_8028AB08->shadePart].tlut)[0] = D_8028DB90[0];   /* a raw copy between palettes */
-      BEPTR(unsigned short *, BEPTR(BrMixPart *, D_8028AB08->parts)[D_8028AB08->shadePart].tlut)[0] = D_8028DB90[0];   /* a raw copy between palettes */
+      D_8028AB08->parts[D_8028AB08->paint[0]].pal[0] = D_8028DB90[0];   /* a raw copy between palettes */
+      D_8028AB08->parts[D_8028AB08->paint[0]].pal[1] = D_8028DB90[1];   /* a raw copy between palettes */
+      D_8028AB08->parts[D_8028AB08->paint[1]].pal[0] = D_8028DB90[0];   /* a raw copy between palettes */
+      D_8028AB08->parts[D_8028AB08->paint[1]].pal[0] = D_8028DB90[0];   /* a raw copy between palettes */
     }
     D_8028DCE0 = 0;
     D_8028DBD4 = 0;

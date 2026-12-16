@@ -4,6 +4,8 @@
  * other paint-shop functions'.
  */
 #include "tgr/common.h"
+#include "tgr/image.h"
+#include "tgr/paint.h"
 #include "tgr/pad.h"
 
 /* -- declarations -- */

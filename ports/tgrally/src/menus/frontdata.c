@@ -306,3 +306,27 @@ const char *const BrRoundNames[6][2] = {
   { "Fifth Season", "Professional" },
   { "Sixth Season", "Expert" },
 };
+
+/* the car-select screen's name for each car (the cartridge's car records
+ * hold these as addresses) */
+const char *const BrCarNames[13] = {
+  "TYPE-CE", "TYPE-ES", "TYPE-NS",
+#if TGR_REGION_JPN
+  "TYPE-PJ",
+#else
+  "TYPE-RS",
+#endif
+  "TYPE-SP", "TYPE-PS",
+#if TGR_REGION_JPN
+  "TYPE-TR",
+#else
+  "TYPE-M3",
+#endif
+  "TYPE-IP", "TYPE-LD",
+#if TGR_REGION_JPN
+  "TYPE-MN",
+#else
+  "Helmet",
+#endif
+  "Milk Truck", "CUPRA", "Beach Ball",
+};

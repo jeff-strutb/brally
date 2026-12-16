@@ -39,7 +39,7 @@ extern Gfx *D_8028A858;
 
 void BrIfaceMemReset(void);
 void BrAllocPaintShopGfxMem(BrImage *img);
-unsigned int BrIfaceMemAlloc(int size);
+void *BrIfaceMemAlloc(int size);
 void BrImageDrawTinted(BrImage *img, unsigned char r, unsigned char g, unsigned char b);
 void BrImageDrawAt(BrImage *img, int x, int y);
 void BrMenuCameraSet(float w, float h);
@@ -270,7 +270,7 @@ void BrLoadSaveScreen(void)
     BrAllocPaintShopGfxMem(&BrImg_CB70);
     BrAllocPaintShopGfxMem(&BrImg_D0B0);
     BrAllocPaintShopGfxMem(&BrImg_D0E0);
-    D_80272500 = TGR_PTR(unsigned char *, BrIfaceMemAlloc(0x3A00));
+    D_80272500 = BrIfaceMemAlloc(0x3A00);
     jpn_D_80316D38 = 0;
     D_80272550 = 0;
     if (D_802724F4 == 0) {
@@ -1604,7 +1604,7 @@ void BrLoadSaveScreen(void)
     BrAllocPaintShopGfxMem(&BrImg_CB70);
     BrAllocPaintShopGfxMem(&BrImg_D0B0);
     BrAllocPaintShopGfxMem(&BrImg_D0E0);
-    D_80272500 = TGR_PTR(unsigned char *, BrIfaceMemAlloc(0x3A00));
+    D_80272500 = BrIfaceMemAlloc(0x3A00);
     if (D_802724F4 == 0) {
       D_80272550 = 0;
     } else if ((mode = D_802724F4) == 1) {
