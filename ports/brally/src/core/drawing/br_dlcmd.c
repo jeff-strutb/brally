@@ -813,7 +813,7 @@ unsigned char *BrDlCmdTri2Flat(unsigned char *p)
 /* grFogColorValue: prototype in br_funcs.h */
 const uint8_t *BrDlCmdFogColour(const uint8_t *p)
 {
-    br_gfx_fog_color(*(const int *)(const void *)(p + 4));
+    g_brGfx.fog_color = *(const int *)(const void *)(p + 4);
     return p + 8;
 }
 
@@ -837,7 +837,7 @@ const uint8_t *br_dl_prim(const uint8_t *p)
   BrGbiRectG_5D17B4 = (float)(w1 >> 0x10 & 0xff);
   BrGbiRectG_5CE2D0 = (float)(w1 >> 8 & 0xff);
   BrGlPrimA = (float)(w1 & 0xff);
-  br_gfx_constant((int)w1);
+  g_brGfx.constant = (int)w1;
   return p + 8;
 }
 

@@ -58,7 +58,7 @@ void FUN_10023aa0(void)
       br_gfx_fog_linear(&DAT_105d1718,-40.0f,220.0f);
     }
   }
-  br_gfx_fog_table(&DAT_105d1718);
+  memcpy(g_brGfx.fog_table, &DAT_105d1718, BR_GFX_FOG_TABLE_SIZE);
   return;
 }
 
@@ -106,13 +106,13 @@ void BrFramePresent(BrGfxWords *pCmd)
     BrGfxWords aList[0x1000];
     int now, delta, count, gate;
 
-    br_gfx_alpha_combine(3, 8, 1, 1, 0);
+    g_brGfx.alpha = (BrGfxCombine){ 3, 8, 1, 1, 0 };
     (*(int *)&BrGlBlendSrcRGB) = 4;
     (*(int *)&BrGlBlendDstRGB) = 0;
     (*(int *)&BrGlBlendSrcA) = 4;
     (*(int *)&BrGlBlendDstA) = 0;
-    br_gfx_blend(4, 0, 4, 0);
-    br_gfx_depth_mask(1);
+    g_brGfx.blend = (BrGfxBlend){ 4, 0, 4, 0 };
+    g_brGfx.depth_mask = 1;
     DAT_105ccfe8 = 0;
     BrTexQueuePop();
     BrGbiRun(pCmd);
@@ -188,27 +188,24 @@ void FUN_1001dfb0(void)
   int uVar3;
   int uVar4;
   
-  br_gfx_clip(0,0,BrGbiRectG_A7514,BrGbiRectG_A7518);
-  br_gfx_depth_mode(2);
-  br_gfx_depth_func(7);
-  br_gfx_depth_mask(1);
+  g_brGfx.clip = (BrGfxRect){ 0, 0, BrGbiRectG_A7514, BrGbiRectG_A7518 };
+  g_brGfx.depth_mode = 2;
+  g_brGfx.depth_func = 7;
+  g_brGfx.depth_mask = 1;
   br_gfx_clear(0,0,0xffff);
-  br_gfx_cull(0);
-  br_gfx_alpha_combine(3,8,1,1,0);
-  br_gfx_alpha_test(7);
-  br_gfx_alpha_ref(0x80);
-  br_gfx_tex_filter(0,0,0);
+  g_brGfx.cull = 0;
+  g_brGfx.alpha = (BrGfxCombine){ 3, 8, 1, 1, 0 };
+  g_brGfx.alpha_test = 7;
+  g_brGfx.alpha_ref = 0x80;
+  g_brGfx.min_filter = 0;
+  g_brGfx.mag_filter = 0;
+  g_brGfx.constant = 0xffffffff;
+  g_brGfx.color = (BrGfxCombine){ 1, 0, 0, 2, 0 };
   if (1 < (*(int *)&DAT_105ccb68[26])) {
-    br_gfx_tex_filter(1,0,0);
-  }
-  br_gfx_constant(0xffffffff);
-  br_gfx_color_combine(1,0,0,2,0);
-  if (1 < (*(int *)&DAT_105ccb68[26])) {
-    br_gfx_tex_combine(1, 1, 0, 1, 0, 0, 0);
-    br_gfx_tex_combine(0, 3, 8, 3, 8, 0, 0);
+    g_brGfx.tex = (BrGfxTexCombine){ 3, 8, 3, 8, 0, 0 };
   }
   else {
-    br_gfx_tex_combine(0, 1, 0, 1, 0, 0, 0);
+    g_brGfx.tex = (BrGfxTexCombine){ 1, 0, 1, 0, 0, 0 };
   }
   return;
 }
@@ -244,13 +241,18 @@ void FUN_10028420(unsigned int param_1)
 
 {
   BrTexSlot *slot;
-  int tmu;
 
   if ((param_1 < DAT_105d17ec) && (slot = &g_aBrTexSlot[param_1], slot->bLive != 0)) {
-    tmu = slot->tmu;
-    br_gfx_tex_bind(tmu,slot->start,&slot->info);
-    br_gfx_tex_clamp(tmu,slot->clampS,slot->clampT);
-    br_gfx_tex_filter(tmu,slot->minFilter,slot->magFilter);
+    /* only the first texture unit draws: a slot made for the second sets nothing */
+    if (slot->tmu == 0) {
+      if (slot->tex == 0)
+        slot->tex = br_gfx_texture_set(0, &slot->info);     /* nothing downloaded yet */
+      g_brGfx.texture = slot->tex;
+      g_brGfx.clamp_s = slot->clampS;
+      g_brGfx.clamp_t = slot->clampT;
+      g_brGfx.min_filter = slot->minFilter;
+      g_brGfx.mag_filter = slot->magFilter;
+    }
     /* the slot's LOD bias and mip-map mode: the renderer samples the top
        level only, so they set nothing */
   }
@@ -264,9 +266,9 @@ void FUN_10028420(unsigned int param_1)
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 /* grTexMinAddress: prototype in br_funcs.h */
 
-/* WHAT IT DOES: clear the whole texture table -- marks all 256 slots free
- * and resets the high-water mark, so the next frame's textures start from an
- * empty card. */
+/* WHAT IT DOES: clear the whole texture table -- marks every slot free and
+ * lets go of its texture, so the next frame's textures start from an empty
+ * table. */
 /* @implements 0x100281C0 glide FUN_100281c0 */
 /* auto-filed from ghidra --refine; transforms: callconv */
 
@@ -277,12 +279,10 @@ void FUN_100281c0(void)
 
   for (i = 0; i < 0x400; i++) {
     g_aBrTexSlot[i].bLive = 0;
+    br_gfx_texture_free(g_aBrTexSlot[i].tex);
+    g_aBrTexSlot[i].tex = 0;
   }
   DAT_105d17ec = 0;
-  for (i = 0; i < 2; i++) {
-    g_aBrTmuMem[i].next = br_gfx_tex_lo(i);
-    g_aBrTmuMem[i].hi = 0x200000;
-  }
   return;
 }
 
@@ -315,11 +315,10 @@ void BrTex3dMakeCurrent(int param_1)
     if ((*(int *)&s_g5E1820) != iVar1) {
       switch (iVar1) {
       case 1:
-        br_gfx_tex_combine(1,1,0,1,0,0,0);
-        br_gfx_tex_combine(0,3,8,3,8,0,0);
+        g_brGfx.tex = (BrGfxTexCombine){ 3, 8, 3, 8, 0, 0 };
         break;
       default:
-        br_gfx_tex_combine(0,1,0,1,0,0,0);
+        g_brGfx.tex = (BrGfxTexCombine){ 1, 0, 1, 0, 0, 0 };
       }
       (*(int *)&s_g5E1820) = (int)DAT_106b7aa0[param_1].req.fTmu2;
     }

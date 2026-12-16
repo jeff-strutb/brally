@@ -1,5 +1,5 @@
 #include "br_dl.h"   /* br_globals: its objects */
-/* br_tex3dslot.c -- drawing: allocate one Glide TMEM slot.
+/* br_tex3dslot.c -- drawing: allocate one texture slot.
  *
  * 0x10028200 is the allocator 0x10027710 calls. The 0xD8-stride table at
  * 0x10661840 is the same one BrTex3dDownloadAt / FUN_10028420 / FUN_100281c0
@@ -14,8 +14,6 @@
 
 #define _CRTIMP __declspec(dllimport)
 
-/* grTexTextureMemRequired: prototype in br_funcs.h */
-/* grTexMaxAddress: prototype in br_funcs.h */
 
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
@@ -48,11 +46,10 @@
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 
-/* WHAT IT DOES: claim one 0xD8-stride Glide texture slot. Fills the
- * GrTexInfo, asks the card how much TMEM the mip chain needs, then tries
- * the TMU's low water-mark and if that would pass 2MB or the TMU's max,
- * the high water-mark. Returns the new slot index, or -1 if the table is
- * full (1024) or the TMU is out of memory. */
+/* WHAT IT DOES: claim one 0xD8-stride texture slot. Fills the texture
+ * description; the slot's texture is made when its image arrives
+ * (BrTex3dDownloadAt). Returns the new slot index, or -1 if the table is
+ * full (1024). */
 /* @t4-pass 0x10028200 1 2026-09-07 probes 150 bytes 436 insns 108 regions 2 rows 6 census yes  (tools/brally/crank.py) */
 /* @t4-pass 0x10028200 2 2026-09-07 probes 150 bytes 436 insns 108 regions 2 rows 6 census yes  (tools/brally/crank.py) */
 /* @t4-pass 0x10028200 3 2026-09-10 probes 30 bytes 430 insns 105 regions 3 rows 3 census yes  (tools/brally/crank.py) */
@@ -75,9 +72,6 @@ int FUN_10028200(int tmu, unsigned int lod, int a2, int a3, int a4, int a5,
                  int a12, float bias, int a14)
 {
   unsigned int idx;
-  int req;
-  unsigned int start;
-  unsigned int next;
   BrTexSlot *slot;
 
   idx = DAT_105d17ec;
@@ -90,24 +84,6 @@ int FUN_10028200(int tmu, unsigned int lod, int a2, int a3, int a4, int a5,
   slot->info.aspectRatio = a8;
   slot->info.format = a4;
   slot->info.data = 0;
-  req = br_gfx_tex_bytes(slot->info.smallLod, slot->info.largeLod, slot->info.aspectRatio, slot->info.format);
-  start = g_aBrTmuMem[tmu].next;
-  next = start + req;
-  if (next < br_gfx_tex_hi(tmu)
-      && next < 0x200000u) {
-    g_aBrTmuMem[tmu].next = next;
-  } else {
-    start = g_aBrTmuMem[tmu].hi;
-    next = start + req;
-    /* The high water-mark test is written with the SUCCESS arm first: the
-     * original falls through on `jb` into the store and jumps away to the
-     * failure exit. */
-    if (next < br_gfx_tex_hi(tmu)) {
-      g_aBrTmuMem[tmu].hi = next;
-    } else {
-      goto fail;
-    }
-  }
   slot->f00 = 0;
   slot->bLive = 1;
   slot->f08 = a2;
@@ -127,7 +103,7 @@ int FUN_10028200(int tmu, unsigned int lod, int a2, int a3, int a4, int a5,
   slot->largeLod = a7;
   slot->tmu = tmu;
   slot->evenOdd = (int)(lod & 0xff);
-  slot->start = start;
+  slot->tex = 0;
   slot->lodBlend = a14;
   DAT_105d17ec = DAT_105d17ec + 1;
   return (int)idx;

@@ -1,13 +1,18 @@
 /* br_gfx.h: how the game draws, straight to the renderer (brr.h).
  *
- * The game was written for a 3dfx card and keeps that card's way of
- * drawing: screen-space triangles, one texture at a time, a colour and an
- * alpha combiner, blending, alpha testing, a depth buffer and table fog.
- * The combiner, blend and compare arguments are the values the game always
- * passed; brr_state carries them to every backend unchanged. Textures live
- * in a range of texture memory the game allocates itself (its slot table):
- * an upload stores the game's bytes at an offset in that range, and a bind
- * reads the bytes at an offset with the description it is given.
+ * The game owns its drawing state: one BrGfxState (g_brGfx) holds the
+ * combiners, blending, alpha test, depth, culling, fog, clip window and
+ * the texture, and the game sets a field where it means a change. A draw
+ * carries the state it is made with (br_gfx_draw); br_gfx.c turns it into
+ * the renderer's brr_state and vertices and hands them over. The combiner,
+ * blend and compare values are the ones the game always used; every
+ * backend evaluates the same equations from them.
+ *
+ * A texture is a handle. The game makes one from its image
+ * (br_gfx_texture_set: the texels in the game's format, decoded once into a
+ * renderer texture) and keeps the handle; there is no texture memory, no
+ * address, no upload and bind. The same image made again takes the
+ * renderer texture already made for it.
  *
  * Implemented by platform/common/br_gfx.c; force-included into the core. */
 #ifndef BR_GFX_H
@@ -35,9 +40,9 @@ typedef struct BrGfxVertex {
     BrGfxTexCoord tc[2];    /* +0x24 */
 } BrGfxVertex;
 
-/* a texture: its mip chain from largeLod (256 >> largeLod texels on the long
- * side) down to smallLod, the long side's ratio to the short one, and the
- * texel format below */
+/* a texture's image: its mip chain from largeLod (256 >> largeLod texels on
+ * the long side) down to smallLod, the long side's ratio to the short one,
+ * and the texel format below; data is the largest level first */
 typedef struct BrGfxTexInfo {
     int32_t smallLod;
     int32_t largeLod;
@@ -59,43 +64,73 @@ typedef struct BrGfxTexInfo {
 
 #define BR_GFX_FOG_TABLE_SIZE 64
 
+/* a texture made from an image; 0 is none */
+typedef uint32_t BrGfxTexture;
+
+/* a colour or alpha combiner: function, factor, local, other, invert */
+typedef struct BrGfxCombine {
+    int32_t fn, factor, local, other, invert;
+} BrGfxCombine;
+
+/* the texture combiner: colour and alpha function, factor and invert */
+typedef struct BrGfxTexCombine {
+    int32_t rgb_fn, rgb_factor, alpha_fn, alpha_factor, rgb_invert, alpha_invert;
+} BrGfxTexCombine;
+
+typedef struct BrGfxBlend {
+    int32_t rgb_src, rgb_dst, a_src, a_dst;
+} BrGfxBlend;
+
+/* the clip window, in the game's pixels with y up from the bottom */
+typedef struct BrGfxRect {
+    int32_t x0, y0, x1, y1;
+} BrGfxRect;
+
+typedef struct BrGfxState {
+    BrGfxCombine    color, alpha;
+    BrGfxTexCombine tex;
+    uint32_t        constant;       /* RGBA, red in the top byte */
+    BrGfxBlend      blend;
+    int32_t         alpha_test;     /* the compare */
+    uint8_t         alpha_ref;
+    int32_t         depth_mode;     /* 0 off, 1 z, 2 w */
+    int32_t         depth_func;
+    int32_t         depth_mask;
+    int32_t         cull;           /* 0 none, 1 negative area, 2 positive */
+    int32_t         fog_mode;
+    uint32_t        fog_color;      /* RGBA, red in the top byte */
+    uint8_t         fog_table[BR_GFX_FOG_TABLE_SIZE];
+    BrGfxTexture    texture;
+    int32_t         min_filter, mag_filter, clamp_s, clamp_t;
+    BrGfxRect       clip;
+} BrGfxState;
+
+/* the game's drawing state */
+extern BrGfxState g_brGfx;
+
 /* the picture: w x h pixels, y up from the bottom; 0 when no renderer opens */
 int  br_gfx_open(int w, int h);
 void br_gfx_shutdown(void);
-void br_gfx_clip(uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1);
-/* colour RGBA (red in the top byte), alpha, depth 0..0xFFFF */
+/* colour RGBA (red in the top byte), alpha, depth 0..0xFFFF: over the
+ * clip window of the game's state */
 void br_gfx_clear(uint32_t color, uint8_t alpha, uint16_t depth);
 void br_gfx_present(void);
 
-/* state: the combiners' function, factor, local, other and invert */
-void br_gfx_color_combine(int32_t fn, int32_t factor, int32_t local, int32_t other, int32_t invert);
-void br_gfx_alpha_combine(int32_t fn, int32_t factor, int32_t local, int32_t other, int32_t invert);
-void br_gfx_blend(int32_t rgb_src, int32_t rgb_dst, int32_t a_src, int32_t a_dst);
-void br_gfx_alpha_test(int32_t cmp);
-void br_gfx_alpha_ref(uint8_t ref);
-void br_gfx_constant(uint32_t color);
-void br_gfx_cull(int32_t mode);         /* 0 none, 1 negative area, 2 positive */
-void br_gfx_depth_mode(int32_t mode);   /* 0 off, 1 z, 2 w */
-void br_gfx_depth_func(int32_t cmp);
-void br_gfx_depth_mask(int32_t on);
-void br_gfx_fog_mode(int32_t mode);
-void br_gfx_fog_color(uint32_t color);
-void br_gfx_fog_table(const uint8_t t[BR_GFX_FOG_TABLE_SIZE]);
+/* the fog table the renderer takes, for a linear fog from nearZ to farZ */
 void br_gfx_fog_linear(uint8_t t[BR_GFX_FOG_TABLE_SIZE], float nearZ, float farZ);
-void br_gfx_tex_combine(int32_t unit, int32_t rgb_fn, int32_t rgb_factor, int32_t a_fn,
-                        int32_t a_factor, int32_t rgb_invert, int32_t a_invert);
-void br_gfx_tex_filter(int32_t unit, int32_t min, int32_t mag);
-void br_gfx_tex_clamp(int32_t unit, int32_t s, int32_t t);
 
-/* texture memory: the range the game allocates in, and the bytes a texture
- * of this shape takes there */
-uint32_t br_gfx_tex_lo(int32_t unit);
-uint32_t br_gfx_tex_hi(int32_t unit);
-uint32_t br_gfx_tex_bytes(int32_t smallLod, int32_t largeLod, int32_t aspect, int32_t format);
-void     br_gfx_tex_upload(int32_t unit, uint32_t start, const BrGfxTexInfo *info);
-void     br_gfx_tex_bind(int32_t unit, uint32_t start, const BrGfxTexInfo *info);
+/* textures: the bytes an image of this shape takes in the game's format */
+uint32_t     br_gfx_image_bytes(int32_t smallLod, int32_t largeLod, int32_t aspect, int32_t format);
+/* makes a texture from info's image (the largest level, as the game wrote it);
+ * t != 0 gives that texture a new image and returns it */
+BrGfxTexture br_gfx_texture_set(BrGfxTexture t, const BrGfxTexInfo *info);
+void         br_gfx_texture_free(BrGfxTexture t);
+/* the image as RGBA8, malloc'd: w x h, row 0 at the top; NULL when it has none */
+uint8_t     *br_gfx_image_rgba(const BrGfxTexInfo *info, int *w, int *h);
 
-/* drawing */
+/* drawing: a convex polygon of n vertices, drawn as a fan with state st */
+void br_gfx_draw(const BrGfxState *st, int n, const BrGfxVertex v[]);
+/* a triangle, and a polygon, with the game's state */
 void br_gfx_triangle(const BrGfxVertex *a, const BrGfxVertex *b, const BrGfxVertex *c);
 void br_gfx_polygon(int n, const BrGfxVertex v[]);
 /* RGB565 pixels straight onto the picture; stride in bytes */

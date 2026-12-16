@@ -1,11 +1,11 @@
 /* br_gfx.c: the game's drawing (br_gfx.h), over the renderer interface (brr.h).
  *
- * The game's texture memory is a range of bytes it allocates in itself: an
- * upload copies the game's texels to an offset, and a bind reads the bytes
- * at an offset with the description IT is given -- the game uploads with
- * one description and binds with another (the large font page). A decoded
- * RGBA8 copy is cached per (offset, format, size) and dropped when an
- * upload overwrites its bytes. */
+ * A draw is made with the game's state (g_brGfx), which is turned into the
+ * renderer's brr_state for it. A texture is a handle the game keeps: the
+ * image it was made from is decoded to RGBA8 once and kept as a renderer
+ * texture, found again by its bytes (the font is one image set again for
+ * every character drawn, an animated texture cycles through a few frames);
+ * the least recently used goes when they are all taken. */
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -16,9 +16,9 @@
 #include "br_gfx.h"
 #include "brr.h"
 
-#define TEX_RAM   (4u << 20)        /* the game sizes its texture memory to 4 MB */
+BrGfxState g_brGfx;                     /* the game's drawing state */
 
-static brr_state s_st;
+static brr_state s_st;                  /* the renderer's, made from it for each draw */
 static int s_w = 640, s_h = 480;
 static const int s_lower_left = 1;      /* the game's y runs up from the bottom */
 static int s_rw = 640, s_rh = 480;      /* the target (the screen map below) */
@@ -70,36 +70,54 @@ int br_gfx_open(int w, int h)
 {
     s_w = w;
     s_h = h;
-    s_st.clip_x0 = 0;
-    s_st.clip_y0 = 0;
-    s_st.clip_x1 = s_w;
-    s_st.clip_y1 = s_h;
-    s_st.blend_rgb_src = 4;     /* one */
-    s_st.blend_rgb_dst = 0;     /* zero */
-    s_st.blend_a_src = 4;
-    s_st.blend_a_dst = 0;
-    s_st.atest_fn = 7;          /* always */
-    s_st.depth_fn = 1;          /* less */
-    s_st.depth_mask = 1;
+    g_brGfx.clip = (BrGfxRect){ 0, 0, s_w, s_h };
+    g_brGfx.blend = (BrGfxBlend){ 4 /* one */, 0 /* zero */, 4, 0 };
+    g_brGfx.alpha_test = 7;     /* always */
+    g_brGfx.depth_func = 1;     /* less */
+    g_brGfx.depth_mask = 1;
     if (!brr_open(s_w, s_h))
         return 0;
     brr_target(&s_rw, &s_rh);
     return 1;
 }
 
-/* ---- frame ------------------------------------------------------------------------- */
-void br_gfx_clip(uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1)
+/* ---- the renderer's state, from the game's ------------------------------------------ */
+static uint32_t tex_resolve(BrGfxTexture t, int *w, int *h);
+
+static void load_state(const BrGfxState *g)
 {
-    gllog("clip %u %u %u %u", x0, y0, x1, y1);
-    s_st.clip_x0 = (int32_t)x0;
-    s_st.clip_x1 = (int32_t)x1;
+    brr_state *r = &s_st;
+    r->cc_fn = g->color.fn; r->cc_factor = g->color.factor; r->cc_local = g->color.local;
+    r->cc_other = g->color.other; r->cc_invert = g->color.invert;
+    r->ac_fn = g->alpha.fn; r->ac_factor = g->alpha.factor; r->ac_local = g->alpha.local;
+    r->ac_other = g->alpha.other; r->ac_invert = g->alpha.invert;
+    r->tc_rgb_fn = g->tex.rgb_fn; r->tc_rgb_factor = g->tex.rgb_factor;
+    r->tc_alpha_fn = g->tex.alpha_fn; r->tc_alpha_factor = g->tex.alpha_factor;
+    r->tc_rgb_invert = g->tex.rgb_invert; r->tc_alpha_invert = g->tex.alpha_invert;
+    r->constant = argb(g->constant);
+    r->blend_rgb_src = g->blend.rgb_src; r->blend_rgb_dst = g->blend.rgb_dst;
+    r->blend_a_src = g->blend.a_src; r->blend_a_dst = g->blend.a_dst;
+    r->atest_fn = g->alpha_test;
+    r->atest_ref = g->alpha_ref;
+    r->depth_mode = g->depth_mode; r->depth_fn = g->depth_func; r->depth_mask = g->depth_mask;
+    r->cull = g->cull;
+    r->fog_mode = g->fog_mode;
+    r->fog_color = argb(g->fog_color);
+    memcpy(r->fog_table, g->fog_table, BR_GFX_FOG_TABLE_SIZE);
+    r->min_filter = g->min_filter; r->mag_filter = g->mag_filter;
+    r->clamp_s = g->clamp_s; r->clamp_t = g->clamp_t;
+    r->texture = tex_resolve(g->texture, &r->tex_w, &r->tex_h);
+    /* the clip window: the game's y runs up from the bottom */
+    r->clip_x0 = g->clip.x0;
+    r->clip_x1 = g->clip.x1;
     if (s_lower_left) {
-        s_st.clip_y0 = s_h - (int32_t)y1;
-        s_st.clip_y1 = s_h - (int32_t)y0;
+        r->clip_y0 = s_h - g->clip.y1;
+        r->clip_y1 = s_h - g->clip.y0;
     } else {
-        s_st.clip_y0 = (int32_t)y0;
-        s_st.clip_y1 = (int32_t)y1;
+        r->clip_y0 = g->clip.y0;
+        r->clip_y1 = g->clip.y1;
     }
+    s_depth_mode = g->depth_mode;
 }
 
 /* ---- the screen map ---------------------------------------------------------------- */
@@ -164,6 +182,7 @@ void br_gfx_clear(uint32_t color, uint8_t alpha, uint16_t depth)
 {
     uint32_t c = (argb(color) & 0x00FFFFFFu) | (uint32_t)alpha << 24;
     gllog("clear %08X %u %u", color, alpha, depth);
+    load_state(&g_brGfx);
     scissor();
     brr_clear(c, depth / 65536.0f, 1, s_st.depth_mode != 0, &s_st);
 }
@@ -181,33 +200,7 @@ void br_gfx_present(void)
     plat_pump(0);
 }
 
-/* ---- state ----------------------------------------------------------------------------- */
-void br_gfx_color_combine(int32_t f, int32_t fa, int32_t l, int32_t o, int32_t inv)
-{
-    gllog("color_combine %u %u %u %u %u", f, fa, l, o, inv);
-    s_st.cc_fn = f; s_st.cc_factor = fa; s_st.cc_local = l; s_st.cc_other = o; s_st.cc_invert = inv;
-}
-void br_gfx_alpha_combine(int32_t f, int32_t fa, int32_t l, int32_t o, int32_t inv)
-{
-    gllog("alpha_combine %u %u %u %u %u", f, fa, l, o, inv);
-    s_st.ac_fn = f; s_st.ac_factor = fa; s_st.ac_local = l; s_st.ac_other = o; s_st.ac_invert = inv;
-}
-void br_gfx_blend(int32_t rs, int32_t rd, int32_t as, int32_t ad)
-{
-    gllog("blend %u %u %u %u", rs, rd, as, ad);
-    s_st.blend_rgb_src = rs; s_st.blend_rgb_dst = rd; s_st.blend_a_src = as; s_st.blend_a_dst = ad;
-}
-void br_gfx_alpha_test(int32_t f) { gllog("alpha_test %d", f); s_st.atest_fn = f; }
-void br_gfx_alpha_ref(uint8_t v) { gllog("alpha_ref %u", v); s_st.atest_ref = v; }
-void br_gfx_constant(uint32_t v) { gllog("constant %08X", v); s_st.constant = argb(v); }
-void br_gfx_cull(int32_t m) { gllog("cull %d", m); s_st.cull = m; }
-void br_gfx_depth_mode(int32_t m) { gllog("depth_mode %u", m); s_depth_mode = m; s_st.depth_mode = m; }
-void br_gfx_depth_func(int32_t f) { gllog("depth_func %d", f); s_st.depth_fn = f; }
-void br_gfx_depth_mask(int32_t m) { gllog("depth_mask %d", m); s_st.depth_mask = m; }
-void br_gfx_fog_mode(int32_t m) { gllog("fog_mode %d", m); s_st.fog_mode = m; }
-void br_gfx_fog_color(uint32_t c) { s_st.fog_color = argb(c); }
-void br_gfx_fog_table(const uint8_t ft[BR_GFX_FOG_TABLE_SIZE]) { memcpy(s_st.fog_table, ft, BR_GFX_FOG_TABLE_SIZE); }
-
+/* ---- fog ---------------------------------------------------------------------------------- */
 /* table entry i covers w = 2^(3 + i/4) / (8 - i%4) */
 static float fog_w(int i) { return (float)(pow(2.0, 3.0 + (double)(i >> 2)) / (8 - (i & 3))); }
 
@@ -218,24 +211,6 @@ void br_gfx_fog_linear(uint8_t ft[BR_GFX_FOG_TABLE_SIZE], float nearZ, float far
         float f = (fog_w(i) - nearZ) / (farZ - nearZ);
         ft[i] = (uint8_t)(f < 0 ? 0 : f > 1 ? 255 : f * 255.0f);
     }
-}
-
-/* the game sets up a second texture unit only when it has one; it has one */
-void br_gfx_tex_combine(int32_t unit, int32_t rf, int32_t rfa, int32_t af, int32_t afa, int32_t ri, int32_t ai)
-{
-    gllog("tex_combine %u %u %u %u %u %u", rf, rfa, af, afa, ri, ai);
-    if (unit != 0)
-        return;
-    s_st.tc_rgb_fn = rf; s_st.tc_rgb_factor = rfa; s_st.tc_alpha_fn = af;
-    s_st.tc_alpha_factor = afa; s_st.tc_rgb_invert = ri; s_st.tc_alpha_invert = ai;
-}
-void br_gfx_tex_filter(int32_t unit, int32_t mn, int32_t mg)
-{
-    if (unit == 0) { s_st.min_filter = mn; s_st.mag_filter = mg; }
-}
-void br_gfx_tex_clamp(int32_t unit, int32_t s, int32_t t)
-{
-    if (unit == 0) { s_st.clamp_s = s; s_st.clamp_t = t; }
 }
 
 /* ---- textures ----------------------------------------------------------------------------- */
@@ -255,7 +230,7 @@ static void dims(int32_t lod, int32_t ar, int *w, int *h)
 
 static int texel_bytes(int32_t f) { return f >= 8 ? 2 : 1; }
 
-static uint32_t mem_required(int32_t small, int32_t large, int32_t ar, int32_t f)
+uint32_t br_gfx_image_bytes(int32_t small, int32_t large, int32_t ar, int32_t f)
 {
     uint32_t n = 0;
     int32_t l;
@@ -267,35 +242,19 @@ static uint32_t mem_required(int32_t small, int32_t large, int32_t ar, int32_t f
     return (n + 7) & ~7u;
 }
 
-uint32_t br_gfx_tex_bytes(int32_t small, int32_t large, int32_t ar, int32_t f)
-{
-    return mem_required(small, large, ar, f);
-}
-
-uint32_t br_gfx_tex_lo(int32_t unit) { (void)unit; return 0; }
-/* the top of the range: 128 KB below the end of the 4 MB, as the original
- * found it on the card it was written for (tools/brally/brbox_imports.py) */
-uint32_t br_gfx_tex_hi(int32_t unit) { (void)unit; return TEX_RAM - 0x20000; }
-
-static uint8_t s_tmem[TEX_RAM];
-
-/* a decoded texture: the bytes [start, end) read as fmt at w x h, the
- * renderer's texture kept for them (s_kept[k]) */
-typedef struct ptex { uint32_t start, end; int32_t fmt; int w, h; uint32_t id; int k; } ptex;
-#define PTEX_MAX 2048
-static ptex s_tex[PTEX_MAX];
-static int s_ntex;
-
-/* the renderer's textures, by the bytes they were decoded from: the same
- * bytes back at any address take the texture already made.  The font is one
- * texture downloaded again for every character drawn (br_font.c) and an
- * animated texture cycles through a few frames, so without this each would
- * be a new texture for the renderer every frame (and, with Vulkan, a wait
- * for the GPU).  The least recently used goes when they are all taken. */
-typedef struct pkept { uint64_t key; int32_t fmt; int w, h; uint32_t id, used; } pkept;
+/* The renderer's textures, by the bytes they were decoded from: the same
+ * bytes again take the texture already made.  Each is held by the handles
+ * made from it (refs) and goes, least recently used first, only when none
+ * holds it. */
+typedef struct pkept { uint64_t key; int32_t fmt; int w, h; uint32_t id, used; int refs; } pkept;
 #define PKEPT_MAX 1536
 static pkept s_kept[PKEPT_MAX];
 static uint32_t s_kept_clock;
+
+/* a handle: the image's shape and the renderer texture it is held on */
+typedef struct ptex { int used; int w, h; int k; } ptex;
+#define PTEX_MAX 4096
+static ptex s_obj[PTEX_MAX];
 
 static uint64_t bytes_key(const uint8_t *p, uint32_t n)
 {
@@ -344,22 +303,20 @@ static void kept_unlink(int k)
         *at = s_knext[k];
 }
 
-/* a slot for a new texture: an empty one, else the least recently used,
- * freed with every decoded texture that named it */
+/* a slot for a new texture: an empty one, else the least recently used that
+ * no handle holds; -1 when every one is held */
 static int kept_slot(void)
 {
-    int k, old = 0, i;
+    int k, old = -1;
     for (k = 0; k < PKEPT_MAX; k++) {
         if (!s_kept[k].id)
             return k;
-        if (s_kept_clock - s_kept[k].used > s_kept_clock - s_kept[old].used)   /* (by age: the clock wraps) */
+        if (s_kept[k].refs == 0 &&
+            (old < 0 || s_kept_clock - s_kept[k].used > s_kept_clock - s_kept[old].used))   /* (by age: the clock wraps) */
             old = k;
     }
-    for (i = 0; i < s_ntex; i++)
-        if (s_tex[i].k == old) {
-            s_tex[i] = s_tex[--s_ntex];
-            i--;
-        }
+    if (old < 0)
+        return -1;
     kept_unlink(old);
     brr_texture_free(s_kept[old].id);
     memset(&s_kept[old], 0, sizeof s_kept[old]);
@@ -416,118 +373,100 @@ static void decode(int32_t f, const uint8_t *src, uint8_t *dst, int n)
     }
 }
 
-/* the current source, re-read before a draw when a download changed its
- * bytes: the card samples memory, so a texture rewritten in place while
- * bound draws with its new contents */
-static uint32_t s_src_start;
-static BrGfxTexInfo s_src_info;
-static int s_src_set, s_src_dirty;
-
-static void tex_resolve(void);
-
-void br_gfx_tex_upload(int32_t unit, uint32_t start, const BrGfxTexInfo *info)
+uint8_t *br_gfx_image_rgba(const BrGfxTexInfo *info, int *w, int *h)
 {
-    uint32_t n, end;
-    int i;
-    if (unit != 0 || !info || !info->data || start >= TEX_RAM)
-        return;
-    n = mem_required(info->smallLod, info->largeLod, info->aspectRatio, info->format);
-    if (start + n > TEX_RAM)
-        n = TEX_RAM - start;
-    if (g_plat_tracing && s_gllog) {
-        uint32_t hsh = 2166136261u, k;
-        for (k = 0; k < n; k++)
-            hsh = (hsh ^ ((const uint8_t *)info->data)[k]) * 16777619u;
-        gllog("tex_upload start %u n %u fmt %u hash %08X", start, n, info->format, hsh);
-    }
-    if (!memcmp(s_tmem + start, info->data, n))
-        return;          /* the same bytes again (the font, for every character): what was decoded stands */
-    memcpy(s_tmem + start, info->data, n);
-    end = start + n;
-    /* anything decoded from the bytes just overwritten is stale here (the
-       renderer's texture stays kept for its bytes) */
-    for (i = 0; i < s_ntex; i++)
-        if (s_tex[i].id && s_tex[i].start < end && start < s_tex[i].end) {
-            if (s_tex[i].id == s_st.texture)
-                s_src_dirty = 1;
-            s_tex[i] = s_tex[--s_ntex];
-            i--;
-        }
-}
-
-void br_gfx_tex_bind(int32_t unit, uint32_t start, const BrGfxTexInfo *info)
-{
-    if (info)
-        gllog("tex_bind start %u fmt %u large %u aspect %u", start, info->format, info->largeLod, info->aspectRatio);
-    if (unit != 0)
-        return;
-    s_st.texture = 0;
-    s_src_set = 0;
-    if (!info || start >= TEX_RAM)
-        return;
-    s_src_start = start;
-    s_src_info = *info;
-    s_src_set = 1;
-    tex_resolve();
-}
-
-static void tex_resolve(void)
-{
-    static uint16_t at[1024];                       /* where the last one for an address was in s_tex */
-    int i, k, w, h;
-    uint32_t n, start = s_src_start;
     uint8_t *rgba;
+    if (!info || !info->data)
+        return NULL;
+    dims(info->largeLod, info->aspectRatio, w, h);
+    rgba = (uint8_t *)malloc((size_t)*w * (size_t)*h * 4);
+    if (rgba)
+        decode(info->format, (const uint8_t *)info->data, rgba, *w * *h);
+    return rgba;
+}
+
+BrGfxTexture br_gfx_texture_set(BrGfxTexture t, const BrGfxTexInfo *info)
+{
+    int w, h, k;
+    uint32_t n;
     uint64_t key;
-    const BrGfxTexInfo *info = &s_src_info;
-    s_src_dirty = 0;
-    s_st.texture = 0;
-    dims(info->largeLod, info->aspectRatio, &w, &h);
-    s_st.tex_w = w;
-    s_st.tex_h = h;
-    i = at[(start >> 3) % 1024];
-    if (!(i < s_ntex && s_tex[i].start == start && s_tex[i].fmt == info->format && s_tex[i].w == w && s_tex[i].h == h))
-        for (i = 0; i < s_ntex; i++)
-            if (s_tex[i].start == start && s_tex[i].fmt == info->format && s_tex[i].w == w && s_tex[i].h == h)
-                break;
-    if (i < s_ntex) {
-        at[(start >> 3) % 1024] = (uint16_t)i;
-        s_st.texture = s_tex[i].id;
-        s_kept[s_tex[i].k].used = ++s_kept_clock;
-        return;
+    uint8_t *zero = NULL;
+    const uint8_t *bytes;
+    ptex *o;
+    if (!info)
+        return t;
+    if (!t) {
+        for (t = 1; t <= PTEX_MAX && s_obj[t - 1].used; t++)
+            ;
+        if (t > PTEX_MAX)
+            return 0;
+        s_obj[t - 1] = (ptex){ 1, 0, 0, -1 };
     }
+    o = &s_obj[t - 1];
+    dims(info->largeLod, info->aspectRatio, &w, &h);
     n = (uint32_t)(w * h * texel_bytes(info->format));
-    if (start + n > TEX_RAM)
-        return;
-    key = bytes_key(s_tmem + start, n);                     /* the largest level, as decoded */
+    bytes = (const uint8_t *)info->data;
+    if (!bytes)                     /* nothing downloaded yet: texels of zero */
+        bytes = zero = (uint8_t *)calloc(1, n);
+    if (!bytes)
+        return t;
+    key = bytes_key(bytes, n);      /* the largest level, as decoded */
     k = kept_find(key, info->format, w, h);
     if (k < 0) {
-        rgba = (uint8_t *)malloc((size_t)w * (size_t)h * 4);
-        if (!rgba)
-            return;
-        decode(info->format, s_tmem + start, rgba, w * h);
-        k = kept_slot();
-        s_kept[k].id = brr_texture(0, rgba, w, h);
+        uint8_t *rgba = (uint8_t *)malloc((size_t)w * (size_t)h * 4);
+        if (rgba && (k = kept_slot()) >= 0) {
+            decode(info->format, bytes, rgba, w * h);
+            s_kept[k].id = brr_texture(0, rgba, w, h);
+            if (!s_kept[k].id)
+                k = -1;
+            else {
+                s_kept[k].key = key;
+                s_kept[k].fmt = info->format;
+                s_kept[k].w = w;
+                s_kept[k].h = h;
+                s_kept[k].refs = 0;
+                kept_link(k);
+            }
+        } else {
+            k = -1;
+        }
         free(rgba);
-        if (!s_kept[k].id)
-            return;
-        s_kept[k].key = key;
-        s_kept[k].fmt = info->format;
-        s_kept[k].w = w;
-        s_kept[k].h = h;
-        kept_link(k);
     }
-    s_kept[k].used = ++s_kept_clock;
-    if (s_ntex == PTEX_MAX)
-        s_tex[0] = s_tex[--s_ntex];
-    s_tex[s_ntex].start = start;
-    s_tex[s_ntex].end = start + mem_required(info->smallLod, info->largeLod, info->aspectRatio, info->format);
-    s_tex[s_ntex].fmt = info->format;
-    s_tex[s_ntex].w = w;
-    s_tex[s_ntex].h = h;
-    s_tex[s_ntex].id = s_kept[k].id;
-    s_tex[s_ntex].k = k;
-    s_st.texture = s_tex[s_ntex].id;
-    s_ntex++;
+    free(zero);
+    if (k >= 0 && k != o->k) {
+        s_kept[k].refs++;
+        if (o->k >= 0)
+            s_kept[o->k].refs--;
+        o->k = k;
+    }
+    o->w = w;
+    o->h = h;
+    return t;
+}
+
+void br_gfx_texture_free(BrGfxTexture t)
+{
+    if (t == 0 || t > PTEX_MAX || !s_obj[t - 1].used)
+        return;
+    if (s_obj[t - 1].k >= 0)
+        s_kept[s_obj[t - 1].k].refs--;
+    s_obj[t - 1].used = 0;
+}
+
+/* the renderer's texture for a handle, and its shape; 0 when it has none */
+static uint32_t tex_resolve(BrGfxTexture t, int *w, int *h)
+{
+    const ptex *o;
+    *w = *h = 0;
+    if (t == 0 || t > PTEX_MAX || !s_obj[t - 1].used)
+        return 0;
+    o = &s_obj[t - 1];
+    *w = o->w;
+    *h = o->h;
+    if (o->k < 0)
+        return 0;
+    s_kept[o->k].used = ++s_kept_clock;
+    return s_kept[o->k].id;
 }
 
 /* ---- drawing ------------------------------------------------------------------------------ */
@@ -567,26 +506,29 @@ void br_gfx_triangle(const BrGfxVertex *a, const BrGfxVertex *b, const BrGfxVert
     gllog_vtx(a);
     gllog_vtx(b);
     gllog_vtx(c);
+    load_state(&g_brGfx);
     if (culled(a, b, c))
         return;
     vert(&v[0], a);
     vert(&v[1], b);
     vert(&v[2], c);
-    if (s_src_dirty && s_src_set)
-        tex_resolve();
     scissor();
     brr_draw(&s_st, v, 3);
 }
 
 void br_gfx_polygon(int n, const BrGfxVertex vl[])
 {
+    br_gfx_draw(&g_brGfx, n, vl);
+}
+
+void br_gfx_draw(const BrGfxState *st, int n, const BrGfxVertex vl[])
+{
     brr_vertex v[3 * 64];
     int i, k = 0;
     gllog("polygon %d", n);
     for (i = 0; i < n && i < 16; i++)
         gllog_vtx(&vl[i]);
-    if (s_src_dirty && s_src_set)
-        tex_resolve();
+    load_state(st);
     for (i = 1; i + 1 < n; i++) {
         if (culled(&vl[0], &vl[i], &vl[i + 1]))
             continue;

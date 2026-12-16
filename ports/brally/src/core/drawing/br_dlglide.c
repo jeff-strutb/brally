@@ -370,26 +370,26 @@ void BrGlRectFill(int32_t x1, int32_t y1, int32_t x2, int32_t y2)
         vD.r = (float)bR;  vD.g = (float)bG;
         vD.b = (float)bB;  vD.a = (float)bA;
 
-        br_gfx_blend(1, 5, 4, 0);
-        br_gfx_alpha_test(7);
-        br_gfx_alpha_combine(1, 0, 0, 2, 0);
-        br_gfx_color_combine(1, 0, 0, 2, 0);
-        br_gfx_depth_func(7);
-        br_gfx_depth_mask(0);
-        br_gfx_clip(x1, y1, x2, y2);
-        br_gfx_cull(0);
+        g_brGfx.blend = (BrGfxBlend){ 1, 5, 4, 0 };
+        g_brGfx.alpha_test = 7;
+        g_brGfx.alpha = (BrGfxCombine){ 1, 0, 0, 2, 0 };
+        g_brGfx.color = (BrGfxCombine){ 1, 0, 0, 2, 0 };
+        g_brGfx.depth_func = 7;
+        g_brGfx.depth_mask = 0;
+        g_brGfx.clip = (BrGfxRect){ x1, y1, x2, y2 };
+        g_brGfx.cull = 0;
         br_gfx_triangle(&vA, &vB, &vC);
         br_gfx_triangle(&vA, &vD, &vB);
-        br_gfx_clip(BrGlClipMinX, BrGlClipMinY, BrGlClipMaxX, BrGlClipMaxY);
-        br_gfx_cull(0);
-        br_gfx_alpha_combine(3, 8, 1, 1, 0);
+        g_brGfx.clip = (BrGfxRect){ BrGlClipMinX, BrGlClipMinY, BrGlClipMaxX, BrGlClipMaxY };
+        g_brGfx.cull = 0;
+        g_brGfx.alpha = (BrGfxCombine){ 3, 8, 1, 1, 0 };
         return;
     }
 
-    br_gfx_clip(x1, y1, x2, y2);
+    g_brGfx.clip = (BrGfxRect){ x1, y1, x2, y2 };
     br_gfx_clear(((((uint32_t)bR << 8 | bG) << 8 | bB) << 8) | bA,
                   0, 0xFFFF);
-    br_gfx_clip(BrGlClipMinX, BrGlClipMinY, BrGlClipMaxX, BrGlClipMaxY);
+    g_brGfx.clip = (BrGfxRect){ BrGlClipMinX, BrGlClipMinY, BrGlClipMaxX, BrGlClipMaxY };
 }
 
 /* grAlphaTestReferenceValue: prototype in br_funcs.h */
@@ -417,57 +417,57 @@ void BrGlRectFill(int32_t x1, int32_t y1, int32_t x2, int32_t y2)
 /* @implements 0x10021270 glide BrGlGbiCall */
 void BrGlGbiCall(uint32_t w1)
 {
-    br_gfx_depth_mask(1);
+    g_brGfx.depth_mask = 1;
 
     if (w1 == 0x00504F50u) {
-        br_gfx_alpha_ref(8);
+        g_brGfx.alpha_ref = 8;
         BrGlAtestFuncShadow = 6;
-        br_gfx_alpha_test(6);
+        g_brGfx.alpha_test = 6;
         if (BrGlBlendLatch == 0) {
-            br_gfx_alpha_combine(3, 8, 1, 1, 0);
+            g_brGfx.alpha = (BrGfxCombine){ 3, 8, 1, 1, 0 };
             BrGlBlendSrcRGB = 1;
             BrGlBlendDstRGB = 5;
             BrGlBlendSrcA   = 4;
             BrGlBlendDstA   = 0;
-            br_gfx_blend(1, 5, 4, 0);
+            g_brGfx.blend = (BrGfxBlend){ 1, 5, 4, 0 };
         }
         BrGlDepthFuncShadow = 2;
-        br_gfx_depth_func(2);
+        g_brGfx.depth_func = 2;
         return;
     }
     if (w1 == 4u) {
-        br_gfx_alpha_ref(8);
+        g_brGfx.alpha_ref = 8;
         BrGlAtestFuncShadow = 6;
-        br_gfx_alpha_test(6);
+        g_brGfx.alpha_test = 6;
         if (BrGlBlendLatch == 0) {
-            br_gfx_alpha_combine(3, 8, 1, 1, 0);
+            g_brGfx.alpha = (BrGfxCombine){ 3, 8, 1, 1, 0 };
             BrGlBlendSrcRGB = 1;
             BrGlBlendDstRGB = 4;
             BrGlBlendSrcA   = 4;
             BrGlBlendDstA   = 0;
-            br_gfx_blend(1, 4, 4, 0);
+            g_brGfx.blend = (BrGfxBlend){ 1, 4, 4, 0 };
         }
         BrGlDepthFuncShadow = 2;
-        br_gfx_depth_func(2);
+        g_brGfx.depth_func = 2;
         return;
     }
     if (w1 == 0x0C184240u) {
-        br_gfx_alpha_ref(0x80);
+        g_brGfx.alpha_ref = 0x80;
         BrGlAtestFuncShadow = 6;
-        br_gfx_alpha_test(6);
+        g_brGfx.alpha_test = 6;
         return;
     }
     if (w1 == 0x00504240u) {
-        br_gfx_alpha_ref(8);
+        g_brGfx.alpha_ref = 8;
         BrGlAtestFuncShadow = 6;
-        br_gfx_alpha_test(6);
+        g_brGfx.alpha_test = 6;
         if (BrGlBlendLatch == 0) {
-            br_gfx_alpha_combine(3, 8, 1, 1, 0);
+            g_brGfx.alpha = (BrGfxCombine){ 3, 8, 1, 1, 0 };
             BrGlBlendSrcRGB = 1;
             BrGlBlendDstRGB = 5;
             BrGlBlendSrcA   = 4;
             BrGlBlendDstA   = 0;
-            br_gfx_blend(1, 5, 4, 0);
+            g_brGfx.blend = (BrGfxBlend){ 1, 5, 4, 0 };
         }
         return;
     }
@@ -477,68 +477,68 @@ void BrGlGbiCall(uint32_t w1)
     }
     if (w1 == 1u) {
         BrGlDepthFuncShadow = 3;
-        br_gfx_depth_func(3);
-        br_gfx_depth_mask(0);
+        g_brGfx.depth_func = 3;
+        g_brGfx.depth_mask = 0;
         return;
     }
     if (w1 == 0u) {
         BrGlDepthFuncShadow = 1;
-        br_gfx_depth_func(1);
+        g_brGfx.depth_func = 1;
         return;
     }
     if (w1 == 2u) {
-        br_gfx_alpha_combine(3, 4, 1, 2, 0);
+        g_brGfx.alpha = (BrGfxCombine){ 3, 4, 1, 2, 0 };
         BrGlBlendSrcRGB = 1;
         BrGlBlendDstRGB = 4;
         BrGlBlendSrcA   = 4;
         BrGlBlendDstA   = 0;
-        br_gfx_blend(1, 4, 4, 0);
-        br_gfx_depth_mask(0);
+        g_brGfx.blend = (BrGfxBlend){ 1, 4, 4, 0 };
+        g_brGfx.depth_mask = 0;
         BrGlBlendLatch = 1;
         return;
     }
     if (w1 == 0x0D1849D8u) {
-        br_gfx_alpha_combine(3, 4, 1, 2, 0);
+        g_brGfx.alpha = (BrGfxCombine){ 3, 4, 1, 2, 0 };
         BrGlBlendSrcRGB = 1;
         BrGlBlendDstRGB = 5;
         BrGlBlendSrcA   = 4;
         BrGlBlendDstA   = 0;
-        br_gfx_blend(1, 5, 4, 0);
-        br_gfx_depth_mask(0);
+        g_brGfx.blend = (BrGfxBlend){ 1, 5, 4, 0 };
+        g_brGfx.depth_mask = 0;
         BrGlBlendLatch = 1;
         return;
     }
     if (w1 & 0x1800u) {
         if (w1 & 0x10000u) {
-            br_gfx_alpha_ref(0x80);
+            g_brGfx.alpha_ref = 0x80;
             BrGlAtestFuncShadow = 6;
-            br_gfx_alpha_test(6);
+            g_brGfx.alpha_test = 6;
             return;
         }
-        br_gfx_alpha_ref(1);
+        g_brGfx.alpha_ref = 1;
         BrGlAtestFuncShadow = 6;
-        br_gfx_alpha_test(6);
+        g_brGfx.alpha_test = 6;
         if (BrGlBlendLatch == 0) {
-            br_gfx_alpha_combine(3, 8, 1, 1, 0);
+            g_brGfx.alpha = (BrGfxCombine){ 3, 8, 1, 1, 0 };
             BrGlBlendSrcRGB = 1;
             BrGlBlendDstRGB = 5;
             BrGlBlendSrcA   = 4;
             BrGlBlendDstA   = 0;
-            br_gfx_blend(1, 5, 4, 0);
+            g_brGfx.blend = (BrGfxBlend){ 1, 5, 4, 0 };
         }
-        br_gfx_depth_mask(0);
+        g_brGfx.depth_mask = 0;
         return;
     }
     if (BrGlBlendLatch == 0) {
-        br_gfx_alpha_combine(3, 8, 1, 1, 0);
+        g_brGfx.alpha = (BrGfxCombine){ 3, 8, 1, 1, 0 };
         BrGlBlendSrcRGB = 4;
         BrGlBlendDstRGB = 0;
         BrGlBlendSrcA   = 4;
         BrGlBlendDstA   = 0;
-        br_gfx_blend(4, 0, 4, 0);
+        g_brGfx.blend = (BrGfxBlend){ 4, 0, 4, 0 };
     }
     BrGlAtestFuncShadow = 7;
-    br_gfx_alpha_test(7);
+    g_brGfx.alpha_test = 7;
 }
 
 /* grGlideInit: prototype in br_funcs.h */
@@ -643,30 +643,30 @@ void BrGlSetCombine(unsigned w0, unsigned w1)
 {
     BrGbiRectG_5CDA04 = 0;
     if (w0 == 0xFCFFFFFFu && w1 == 0xFFFCF87Cu) {
-        br_gfx_color_combine(3, 8, 1, 1, 0);
+        g_brGfx.color = (BrGfxCombine){ 3, 8, 1, 1, 0 };
     } else if (w0 == 0xFCFFFFFFu && w1 == 0xFFFE793Cu) {
-        br_gfx_color_combine(1, 0, 0, 2, 0);
+        g_brGfx.color = (BrGfxCombine){ 1, 0, 0, 2, 0 };
     } else if (w0 == 0xFC567EACu && w1 == 0xFFFFF3F9u) {
-        br_gfx_constant(0xFF);
-        br_gfx_color_combine(3, 8, 1, 2, 0);
+        g_brGfx.constant = 0xFF;
+        g_brGfx.color = (BrGfxCombine){ 3, 8, 1, 2, 0 };
     } else if (w0 == 0xFCFF97FFu && w1 == 0xFF2DFEFFu) {
-        br_gfx_color_combine(3, 8, 1, 2, 0);
+        g_brGfx.color = (BrGfxCombine){ 3, 8, 1, 2, 0 };
     } else if (w0 == 0xFCFFFFFFu && w1 == 0xFFFDF2F9u) {
-        br_gfx_color_combine(3, 8, 1, 2, 0);
+        g_brGfx.color = (BrGfxCombine){ 3, 8, 1, 2, 0 };
     } else if (w0 == 0xFCFFFFFFu && w1 == 0xFFFF73B9u) {
-        br_gfx_constant(0xFFFFFFFF);
-        br_gfx_color_combine(3, 8, 1, 2, 0);
+        g_brGfx.constant = 0xFFFFFFFF;
+        g_brGfx.color = (BrGfxCombine){ 3, 8, 1, 2, 0 };
     } else if (w0 == 0xFC127E08u && w1 == 0xF3FFF2F8u) {
         if ((*(int *)((char *)&g_aBrEntRecs + 0x7C)) != 0 || (*(int *)((char *)&g_aBrEntRecs + 0x84)) != 0)
-            br_gfx_color_combine(7, 4, 1, 1, 0);
+            g_brGfx.color = (BrGfxCombine){ 7, 4, 1, 1, 0 };
     } else if (w0 == 0xFC317E02u && (w1 == 0x5FFEF3FAu || w1 == 0x51FEF3FAu)) {
-        br_gfx_color_combine(3, 1, 0, 1, 0);
+        g_brGfx.color = (BrGfxCombine){ 3, 1, 0, 1, 0 };
         BrGbiRectG_5CDA04 = 1;
     } else if (w0 == 0xFC127FFFu && w1 == 0xFFFFF838u) {
-        br_gfx_constant(0);
-        br_gfx_color_combine(3, 8, 1, 2, 0);
+        g_brGfx.constant = 0;
+        g_brGfx.color = (BrGfxCombine){ 3, 8, 1, 2, 0 };
     } else {
-        br_gfx_color_combine(3, 1, 0, 1, 0);
+        g_brGfx.color = (BrGfxCombine){ 3, 1, 0, 1, 0 };
     }
 
     /* The decal arm is the `if`: the original falls through into it and

@@ -471,7 +471,6 @@ int BrTex3dMipChainLoad(char *param_1,char *param_2,BrTexReq272 *param_3)
   return local_c;
 }
 
-/* grTexDownloadMipMap: prototype in br_funcs.h */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
@@ -482,9 +481,9 @@ int BrTex3dMipChainLoad(char *param_1,char *param_2,BrTexReq272 *param_3)
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 
 /* WHAT IT DOES: for a live record in the 0xD8-stride texture table at
- * 0x10661844, store the new start address (+0xD0 and +0x10) and hand the
- * record's GrTexInfo (+0xC0) back to grTexDownloadMipMap.  Callers push a
- * third argument the function never reads.
+ * 0x10661844, keep the new texel address (+0xD0 and +0x10) and make the
+ * record's texture from its image (+0xC0).  Callers push a third argument
+ * the function never reads.
  * RESIDUE (4B): the original keeps the [+0x48] arg load BELOW the two
  * address stores; every probed spelling (char-offset, int-indexed, chained
  * assignment) hoists it one slot -- scheduling residue, structure exact. */
@@ -500,7 +499,8 @@ void BrTex3dDownloadAt(unsigned int param_1,int *param_2)
     if (slot->bLive != 0) {
       slot->info.data = param_2;
       slot->pData = param_2;
-      br_gfx_tex_upload(slot->tmu, slot->start, &slot->info);
+      if (param_2 != 0 && slot->tmu == 0)       /* only the first texture unit draws */
+        slot->tex = br_gfx_texture_set(slot->tex, &slot->info);
     }
   }
   return;
@@ -1093,7 +1093,7 @@ int BrTex3dRegister(void)
   r.f30 = 1;
   r.f34 = 0xc0000000;
   r.f38 = 0;
-  cb = br_gfx_tex_bytes(r.aspect0,r.aspect1,r.f20,r.fmt);
+  cb = br_gfx_image_bytes(r.aspect0,r.aspect1,r.f20,r.fmt);
   if (cb > 0x80000) {
     cb = 0x80000;
   }

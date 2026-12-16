@@ -71,8 +71,8 @@ void BrImgShowFullScreen(const char *pszName, unsigned int key)
     hTex = FUN_10028200(0, 3, 0x80, 0x20, 0xB, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0);
     BrTex3dDownloadAt(hTex, DAT_1184c488);
     FUN_10028420(hTex);
-    br_gfx_tex_combine(0, 1, 0, 1, 0, 0, 0);
-    br_gfx_color_combine(3, 8, 1, 1, 0);
+    g_brGfx.tex = (BrGfxTexCombine){ 1, 0, 1, 0, 0, 0 };
+    g_brGfx.color = (BrGfxCombine){ 3, 8, 1, 1, 0 };
 
     x0 = (float)((BrGbiRectG_A7514 - 0x100) / 2);
     if (x0 < 0.0f)
@@ -122,12 +122,12 @@ void BrImgShowFullScreen(const char *pszName, unsigned int key)
     d.g = 255.0f;
     d.b = 255.0f;
 
-    br_gfx_clip(0, 0, BrGbiRectG_A7514, BrGbiRectG_A7518);
+    g_brGfx.clip = (BrGfxRect){ 0, 0, BrGbiRectG_A7514, BrGbiRectG_A7518 };
     br_gfx_clear(0, 0, 0xFFFF);
     br_gfx_triangle(&a, &b, &c);
     br_gfx_triangle(&b, &d, &c);
     (*(void (**)(void))&BrGlFlipHook)();
-    br_gfx_clip(0, 0, BrGbiRectG_A7514, BrGbiRectG_A7518);
+    g_brGfx.clip = (BrGfxRect){ 0, 0, BrGbiRectG_A7514, BrGbiRectG_A7518 };
     br_gfx_clear(0, 0, 0xFFFF);
     br_gfx_triangle(&a, &b, &c);
     br_gfx_triangle(&b, &d, &c);

@@ -259,8 +259,6 @@ void     BrTexCreateMutex(void);      /* 0x10074F20 */
 
 void BrTexInit(void)
 {
-    int span;
-
     (*(void (**)(void))&g_BrDrawModelDlHook) = BrTex3dRecCopyHead;
     g_18ED1C0 = BrTex3dExpandInto;
     g_pfn18ED1C4 = BrTex3dCreate;
@@ -277,17 +275,9 @@ void BrTexInit(void)
 
     FUN_100281c0();
 
-    {
-        int z = 0;
-        int hi = br_gfx_tex_hi(z);
-        span = hi - br_gfx_tex_lo(z);
-    }
-    s_texmem = (uint32_t)span;
-    if ((DAT_105ccb68[26]) > 1) {
-        int hi = br_gfx_tex_hi(1);
-        span = hi - br_gfx_tex_lo(1);
-        s_texmem = s_texmem + (uint32_t)span;
-    }
+    /* the renderer holds as many textures as the game makes: the detail
+     * level is never chosen against a card's memory */
+    s_texmem = 0x7FFFFFFFu;
 
     s_g5E1820 = -1;
     BrTexChooseLevel();

@@ -234,12 +234,7 @@ extern "C" {  /* BR_CLINK_BEGIN: every original function has C linkage */
 typedef struct BrDlLvIn  { char pad[0x14]; float n[3]; } BrDlLvIn;
 typedef struct BrDlLvOut { char pad[0x1c]; float c[3]; } BrDlLvOut;
 
-/* The Glide texture slot table at 0x10661840 (0x400 records of 0xD8 bytes)
- * and the per-TMU allocation marks just before it at 0x10661830. */
-typedef struct BrTmuMem {
-    uint32_t next;                           /* +0x0000  the low allocation mark */
-    uint32_t hi;                             /* +0x0004  the high allocation mark */
-} BrTmuMem;
+/* The texture slot table at 0x10661840 (0x400 records of 0xD8 bytes). */
 typedef struct BrTexSlot {
     int32_t f00;                             /* +0x0000  cleared on allocation */
     int32_t bLive;                           /* +0x0004  nonzero while the slot holds a texture */
@@ -260,7 +255,7 @@ typedef struct BrTexSlot {
     int32_t largeLod;                        /* +0x0040 */
     int32_t tmu;                             /* +0x0044 */
     int32_t evenOdd;                         /* +0x0048 */
-    uint32_t start;                          /* +0x004C  TMEM start address */
+    BrGfxTexture tex;                        /* +0x004C  the slot's texture (0: none yet) */
     int32_t lodBlend;                        /* +0x0050 */
     uint8_t _pad0054[0x70];
     BrGfxTexInfo info;                          /* +0x00C4 */
@@ -864,10 +859,6 @@ extern "C" {
 #undef g_aBrDlVtxPool
 extern BrDlVtx g_aBrDlVtxPool[];  /* 0x105CE318 */
 #pragma pop_macro("g_aBrDlVtxPool")
-#pragma push_macro("g_aBrTmuMem")
-#undef g_aBrTmuMem
-extern BrTmuMem g_aBrTmuMem[2];  /* 0x10661830 */
-#pragma pop_macro("g_aBrTmuMem")
 #pragma push_macro("g_aBrTexSlot")
 #undef g_aBrTexSlot
 extern BrTexSlot g_aBrTexSlot[1024];  /* 0x10661840 */

@@ -11,7 +11,6 @@ va,name,type,size32,note
 0x10AC5D70,DAT_10ac5d70,int,4,the session user dword (DPSESSIONDESC dwUser3); an integer
 0x10B73538,g_BrFpsGuard,int32_t,4,a 0/1 guard flag
 0x106ED6E0,DAT_106ed6e0,HANDLE,4,the scene pools mutex
-0x10661830,g_aBrTmuMem,BrTmuMem[2],16,per-TMU texture memory marks: low and high
 0x10661840,g_aBrTexSlot,BrTexSlot[1024],221184,the Glide texture slots: 0x400 records of 0xD8 (0x10028200 fills one)
 0x100AD7D8,g_aBrLivery,BrLivery[16][30],19200,the paint schemes: 30 per car; bitmap pointers and a file name per entry
 0x10AC67B0,g_apBrDamageBmp,void *[3],12,the three Paint_damage bitmaps
