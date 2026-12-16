@@ -14,24 +14,8 @@ unsigned int BrRomUnpack(void *dst, int rom, unsigned int *out);
 void BrFatal(char *msg);
 void BrSfxVoicePlay(short v, const signed char *start, unsigned int end, unsigned int loop);
 extern int D_8028B7F4;                  /* player count */
-extern unsigned char D_80324550[];      /* the car sound buffer, 0x29FE0 bytes */
-typedef struct BrSndVec { float x, y, z; } BrSndVec;
-typedef struct BrSndNearest {   /* the nearest positional sound, 0x8028B7A0 */
-  BrSndVec pos;                 /* 0x00 */
-  BrSndVec posPrev;             /* 0x0C */
-  TgrAddr pObj;                   /* void * -- 0x18 */
-  TgrAddr pObjPrev;               /* void * -- 0x1C */
-  BrSndVec objPosPrev;          /* 0x20 */
-  int f84;                      /* 0x2C  (the PC record's names) */
-  int f88;                      /* 0x30 */
-  int f8C;                      /* 0x34 */
-  int f90;                      /* 0x38 */
-  float metric;                 /* 0x3C  distance of the best offer */
-  float f98;                    /* 0x40  its playback rate */
-  int f9C;                      /* 0x44  its volume */
-  int fA0;                      /* 0x48 */
-} BrSndNearest;
-extern BrSndNearest D_8028B7A0;
+extern signed char D_80324550[];        /* the car sound buffer, 0x29FE0 bytes */
+typedef BrVec3 BrSndVec;
 extern int D_8028B940;                  /* the chosen track */
 void BrSndNearestOffer(int f8C, int f84, int f9C, float hz, void *pPos, void *pListener);
 float BrVec3Dist(void *a, void *b);
@@ -122,12 +106,12 @@ void BrSndNearestOffer(int f8C, int f84, int f9C, float hz, void *pPos, void *pL
 {
   float d;
 
-  d = BrVec3Dist(pPos, (char *)pListener + 0x30);
+  d = BrVec3Dist(pPos, ((BrCarCam *)pListener)->mtx[3]);
   if (d < D_8028B7A0.metric) {
     D_8028B7A0.pos.x = ((BrSndVec *)pPos)->x;
     D_8028B7A0.pos.y = ((BrSndVec *)pPos)->y;
     D_8028B7A0.pos.z = ((BrSndVec *)pPos)->z;
-    D_8028B7A0.pObj = tgr_addr32(pListener);
+    D_8028B7A0.pObj = pListener;
     D_8028B7A0.metric = d;
     D_8028B7A0.f84 = f84;
     D_8028B7A0.f8C = f8C;
@@ -180,22 +164,22 @@ skip:
   } else if (D_8028B7A0.f8C == D_8028B7A0.f90 && D_8028B7A0.pObj == D_8028B7A0.pObjPrev) {
     if (D_8028B7A0.f98 < 0.0f) {
       ratio = BrSndDoppler(&D_8028B7A0.pos.x, &D_8028B7A0.pos.x,
-                           (float *)((char *)TGR_PTR(void *, D_8028B7A0.pObj) + 0x30),
+                           D_8028B7A0.pObj->mtx[3],
                            &D_8028B7A0.objPosPrev.x);
       ratio = -D_8028B7A0.f98 * ratio;
-      BrSndPan(&D_8028B7A0.pos.x, TGR_PTR(void *, D_8028B7A0.pObj), &gainA, &gainB, &vol, 1);
+      BrSndPan(&D_8028B7A0.pos.x, D_8028B7A0.pObj, &gainA, &gainB, &vol, 1);
     } else {
       ratio = BrSndDoppler(&D_8028B7A0.pos.x, &D_8028B7A0.posPrev.x,
-                           (float *)((char *)TGR_PTR(void *, D_8028B7A0.pObj) + 0x30),
+                           D_8028B7A0.pObj->mtx[3],
                            &D_8028B7A0.objPosPrev.x);
       ratio = D_8028B7A0.f98 * ratio;
-      BrSndPan(&D_8028B7A0.pos.x, TGR_PTR(void *, D_8028B7A0.pObj), &gainA, &gainB, &vol, 0);
+      BrSndPan(&D_8028B7A0.pos.x, D_8028B7A0.pObj, &gainA, &gainB, &vol, 0);
     }
     vol *= D_8028B7A0.f9C;
     vol >>= 8;
     if (D_8028B7A0.fA0 == 0) {
       D_8028B7A0.fA0 = 1;
-      BrSfxVoicePlay(3, TGR_PTR(const signed char *, D_8028BC04[D_8028B7A0.f84].data), D_8028BC04[D_8028B7A0.f84].size,
+      BrSfxVoicePlay(3, D_8028BC04[D_8028B7A0.f84].data, D_8028BC04[D_8028B7A0.f84].size,
                      D_8028BC04[D_8028B7A0.f84].loop);
     }
     if (D_8031B760[D_8031B2C8[0].car].xf48 == 0
@@ -210,7 +194,7 @@ skip:
     D_8028B7A0.posPrev.x = D_8028B7A0.pos.x;
     D_8028B7A0.posPrev.y = D_8028B7A0.pos.y;
     D_8028B7A0.posPrev.z = D_8028B7A0.pos.z;
-    p = (float *)((char *)TGR_PTR(void *, D_8028B7A0.pObj) + 0x30);
+    p = D_8028B7A0.pObj->mtx[3];
     D_8028B7A0.objPosPrev.x = p[0];
     D_8028B7A0.objPosPrev.y = p[1];
     D_8028B7A0.objPosPrev.z = p[2];
@@ -245,7 +229,7 @@ void BrSfxSrcBeep2(void)
 /* @implements 0x8022B370 tgr BrSfxSrcTrigger */
 void BrSfxSrcTrigger(int n)
 {
-  BrSfxVoiceStart(3, TGR_PTR(const signed char *, D_8028BC04[n].data), D_8028BC04[n].size, D_8028BC04[n].loop);
+  BrSfxVoiceStart(3, D_8028BC04[n].data, D_8028BC04[n].size, D_8028BC04[n].loop);
   D_8028B7EC = n;
 }
 
@@ -353,13 +337,13 @@ void BrSndNearestOfferDefault(int f8C, void *pPos, void *pListener)
 /* @implements 0x8022BAA0 tgr BrCarSfxLoad */
 void BrCarSfxLoad(void)
 {
-  unsigned int base;
-  unsigned int pos;
+  signed char *base;
+  signed char *pos;
   int i;
   unsigned int j;
   BrSfxSrc *s;
 
-  base = tgr_addr32(D_80324550);
+  base = D_80324550;
   pos = base;
   for (i = 0; i < 16; i++) {
     D_8028BC04[i].size = BrRomReadSize(D_8028BC04[i].rom);
@@ -369,14 +353,14 @@ void BrCarSfxLoad(void)
     if (D_8028BC04[i].loopLen == -1) {
       D_8028BC04[i].loopLen = D_8028BC04[i].size;
     }
-    if (pos + D_8028BC04[i].size + D_8028BC04[i].loopLen > base + BR_CAR_SFX_SPACE) {
+    if (pos - base + D_8028BC04[i].size + D_8028BC04[i].loopLen > BR_CAR_SFX_SPACE) {
       D_8028BC04[i].data = base;
       tgr_print("ERROR: Sound buffer allocation overflow on car sound %d\n", i);
     } else {
       D_8028BC04[i].data = pos;
-      BrRomUnpack(TGR_PTR(unsigned char *, pos), D_8028BC04[i].rom, 0);
+      BrRomUnpack((unsigned char *)pos, D_8028BC04[i].rom, 0);
       for (j = 0; j < D_8028BC04[i].loopLen; j++) {
-        TGR_PTR(unsigned char *, D_8028BC04[i].data)[j + D_8028BC04[i].size] = TGR_PTR(unsigned char *, D_8028BC04[i].data)[j];
+        D_8028BC04[i].data[j + D_8028BC04[i].size] = D_8028BC04[i].data[j];
       }
     }
     pos += D_8028BC04[i].size + D_8028BC04[i].loopLen;
@@ -386,11 +370,11 @@ void BrCarSfxLoad(void)
   if (pos - base > BR_CAR_SFX_SPACE) {
     BrFatal("Car sound effect overflow");
   }
-  BrSfxVoicePlay(0, TGR_PTR(const signed char *, s->data), s->size, s->loop);
+  BrSfxVoicePlay(0, s->data, s->size, s->loop);
   if (D_8028B7F4 > 1) {
-    BrSfxVoicePlay(2, TGR_PTR(const signed char *, s->data), s->size, s->loop);
+    BrSfxVoicePlay(2, s->data, s->size, s->loop);
   }
   if (D_8028B7F4 > 2) {
-    BrSfxVoicePlay(4, TGR_PTR(const signed char *, s->data), s->size, s->loop);
+    BrSfxVoicePlay(4, s->data, s->size, s->loop);
   }
 }

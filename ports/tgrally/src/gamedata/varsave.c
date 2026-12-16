@@ -6,6 +6,7 @@
 #include "tgr/pad.h"
 #include "tgr/entity.h"
 #include "tgr/mixer.h"
+#include "tgr/sfx.h"
 #include "tgr/airplane.h"
 
 /* -- declarations -- */
@@ -32,7 +33,6 @@ extern unsigned char D_8028AAD4[4];
 extern unsigned char D_8028AAD8[4];
 extern unsigned char D_8028AADC[4];
 extern unsigned char D_8028B7EC[4];
-extern unsigned char D_8028B7A0[0x4c];
 extern unsigned char D_802A4A30[4];
 
 /* What a player's last lap leaves for the instant replay: each racer's
@@ -68,7 +68,7 @@ static BrVarEnt s_allVars[] = {
   { D_80378F50, sizeof D_80378F50 },
   { &D_8026FF64, sizeof D_8026FF64 },
   { D_8028B7EC, sizeof D_8028B7EC },
-  { D_8028B7A0, sizeof D_8028B7A0 },
+  { &D_8028B7A0, sizeof D_8028B7A0 },
   { D_802A4A30, sizeof D_802A4A30 },
   { 0, 0 }
 };

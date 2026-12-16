@@ -303,7 +303,7 @@ void BrSndCarStep(BrCar *car)
       f = 0;
     }
     if (car->xf38 != prev && k == 0) {
-      BrSfxVoicePlay(k + 1, TGR_PTR(const signed char *, D_8028BC04[car->xf38].data), D_8028BC04[car->xf38].size,
+      BrSfxVoicePlay(k + 1, D_8028BC04[car->xf38].data, D_8028BC04[car->xf38].size,
                      D_8028BC04[car->xf38].loop);
     }
     if (remote == 0 && ch == &D_802A4920[0]) {
