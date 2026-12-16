@@ -418,14 +418,10 @@ uint32_t br_os_ms(void)
         return (uint32_t)(vclock_read_us() / 1000u) + 1000u;
     return (uint32_t)(since_start() / 1000000u);
 }
-/* whether the drive (1 = A:) is the CD drive with its disc in, and the disc's label */
-int br_os_disc_in_drive(int drive, char *label, uint32_t n)
+/* the disc's label (the disc is always in) */
+void br_os_disc_label(char *label, uint32_t n)
 {
-    if (drive != PLAT_CD_DRIVE)
-        return 0;
-    if (label && n)
-        snprintf(label, n, "%s", PLAT_CD_LABEL);
-    return 1;
+    snprintf(label, n, "%s", PLAT_CD_LABEL);
 }
 
 /* the player's name: the host user's */

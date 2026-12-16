@@ -45,38 +45,25 @@ public:
 int Scan55D40::ScanTrailers(char *pszPattern)
 {
     char trailer[260];
-    BrFindData fd;
-    intptr_t h;
+    BrDirEntry ent[100];
     long n;
     FILE *fp;
-    int i;
+    int i, count;
 
-    memset(trailer, 0, sizeof(trailer));
-    h = br_findfirst(pszPattern, &fd);
-    if (h == -1)
+    count = br_dir_list(pszPattern, ent, 100);
+    if (count == 0)
         return 0;
 
-    fp = fopen(fd.name, DAT_100ac9c8);
-    fseek(fp, 0, SEEK_END);
-    n = ftell(fp);
-    fseek(fp, n - 128, SEEK_SET);
-    fread(trailer, 1, 128, fp);
-    fclose(fp);
-    OnTrailer(fd.name, trailer);
-
-    for (i = 1; i < 100; i++) {
+    for (i = 0; i < count; i++) {
         memset(trailer, 0, sizeof(trailer));
-        if (br_findnext(h, &fd) != 0)
-            break;
-        fp = fopen(fd.name, DAT_100ac9c8);
+        fp = fopen(ent[i].name, DAT_100ac9c8);
         fseek(fp, 0, SEEK_END);
         n = ftell(fp);
         fseek(fp, n - 128, SEEK_SET);
         fread(trailer, 1, 128, fp);
-        OnTrailer(fd.name, trailer);
         fclose(fp);
+        OnTrailer(ent[i].name, trailer);
     }
-    br_findclose(h);
     return 1;
 }
 

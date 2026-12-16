@@ -200,28 +200,17 @@ int __stdcall BrSaveSlotNameSet_10055C50(const char *pKey, const char *pName)
     return 1;
 }
 
-/* WHAT IT DOES: count how many files match a wildcard pattern, using the
- * CRT's find-first/find-next walk and stopping after 100 entries. Returns
+/* WHAT IT DOES: count how many files match a wildcard pattern, up to
+ * 100 entries. Returns
  * -1 when nothing matches at all; otherwise the number of matches AFTER the
  * first one (the first hit is not counted), which is what the saved-game
  * browser uses as the index of the last slot. */
 /* @implements 0x10055ED0 glide BrFileCountMatching */
 int __stdcall BrFileCountMatching(const char *pszPattern)
 {
-  BrFindData fd;
-  intptr_t h;
+  BrDirEntry ent[100];
   int n;
-  int i;
 
-  h = br_findfirst(pszPattern, &fd);
-  if (h == -1) {
-    return -1;
-  }
-  n = 0;
-  for (i = 1; i < 100; i++) {
-    if (br_findnext(h, &fd) != 0) break;
-    n++;
-  }
-  br_findclose(h);
-  return n;
+  n = br_dir_list(pszPattern, ent, 100);
+  return n == 0 ? -1 : n - 1;
 }

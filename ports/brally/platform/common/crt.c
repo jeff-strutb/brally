@@ -1,10 +1,12 @@
 /* crt.c: the MSVC runtime the game links, beyond what the host C library
- * already provides -- its file names (DOS drives and backslashes), the
- * directory walk, the case-insensitive string helpers, the exit-handler
- * table, operator new/delete and __ftol.
+ * already provides -- its file names, the directory listing, the
+ * case-insensitive string helpers, the exit-handler table, operator new/delete
+ * and __ftol.
  *
- * Paths: C:\BOSSRALLY\x and D:\x both name the disc's x (the installer only
- * copied disc files). Anything the game writes goes to the save directory,
+ * Paths: the game's file names are strings in its data ("C:\BOSSRALLY\x",
+ * "D:\x", bare names).  plat_path is the one place that turns one into a host
+ * path: C:\BOSSRALLY\x and D:\x both name the disc's x (the installer only
+ * copied disc files).  Anything the game writes goes to the save directory,
  * the path flattened into one name, and a read looks there first. */
 #include <ctype.h>
 #include <errno.h>
@@ -17,37 +19,28 @@
 #include "br_rt.h"
 
 /* ---- paths -------------------------------------------------------------------- */
-static char s_cwd[520] = "C:\\BOSSRALLY";
-
-/* game path -> "X:\A\B" (uppercase drive, backslashes, no . or ..) */
-static void canon(const char *p, char *out, size_t n)
+/* a game path -> its place on the disc, "A\\B" (no drive, no . or ..).  A bare
+ * name is under C:\BOSSRALLY, the folder the game ran from; C:\BOSSRALLY\x,
+ * C:\x and D:\x all name the disc's x.  Any other drive has no place here. */
+static int game_rel(const char *p, char *out, size_t n)
 {
-    char buf[520], *parts[64], *tok, *q;
-    int np = 0, i;
-    char drive;
-    const char *rest;
+    char buf[520], *parts[64], *tok, *save, *q;
+    int np = 0, i, rooted;
+    char drive = 'C';
+    const char *rest = p;
     if (p[0] && p[1] == ':') {
         drive = (char)toupper((unsigned char)p[0]);
+        if (drive != 'C' && drive != 'D')
+            return 0;
         rest = p + 2;
-        if (*rest != '\\' && *rest != '/') {
-            if (drive == s_cwd[0])
-                snprintf(buf, sizeof buf, "%s\\%s", s_cwd + 2, rest);
-            else
-                snprintf(buf, sizeof buf, "\\%s", rest);
-        } else {
-            snprintf(buf, sizeof buf, "%s", rest);
-        }
-    } else if (p[0] == '\\' || p[0] == '/') {
-        drive = s_cwd[0];
-        snprintf(buf, sizeof buf, "%s", p);
-    } else {
-        drive = s_cwd[0];
-        snprintf(buf, sizeof buf, "%s\\%s", s_cwd + 2, p);
     }
+    rooted = *rest == '\\' || *rest == '/';
+    /* a name with no root is under the game's folder (on D: the disc's root) */
+    snprintf(buf, sizeof buf, "%s%s", rooted || drive == 'D' ? "" : "BOSSRALLY\\", rest);
     for (q = buf; *q; q++)
         if (*q == '/')
             *q = '\\';
-    for (tok = strtok(buf, "\\"); tok; tok = strtok(NULL, "\\")) {
+    for (tok = strtok_r(buf, "\\", &save); tok; tok = strtok_r(NULL, "\\", &save)) {
         if (!*tok || !strcmp(tok, "."))
             continue;
         if (!strcmp(tok, "..")) {
@@ -58,27 +51,16 @@ static void canon(const char *p, char *out, size_t n)
         if (np < 64)
             parts[np++] = tok;
     }
-    snprintf(out, n, "%c:", drive);
-    for (i = 0; i < np; i++) {
-        strncat(out, "\\", n - strlen(out) - 1);
+    i = 0;
+    if (drive == 'C' && np && !strcasecmp(parts[0], "BOSSRALLY"))
+        i = 1;
+    out[0] = 0;
+    for (; i < np; i++) {
+        if (out[0])
+            strncat(out, "\\", n - strlen(out) - 1);
         strncat(out, parts[i], n - strlen(out) - 1);
     }
-    if (np == 0)
-        strncat(out, "\\", n - strlen(out) - 1);
-}
-
-/* the path under the drive root: C:\BOSSRALLY\x and D:\x both mean disc x;
- * anything else on C: (the settings files at C:\) lives in the save overlay
- * under its own name */
-static const char *drive_rel(const char *c)
-{
-    if (c[0] == 'C' && !strncasecmp(c + 2, "\\BOSSRALLY", 10) && (c[12] == '\\' || c[12] == 0))
-        return c[12] == '\\' ? c + 13 : c + 12;
-    if (c[0] == 'C')
-        return c[2] == '\\' ? c + 3 : c + 2;
-    if (c[0] == 'D')
-        return c[2] == '\\' ? c + 3 : c + 2;
-    return NULL;
+    return 1;
 }
 
 /* case-insensitive walk of a host directory for one relative path */
@@ -124,7 +106,7 @@ static void overlay(const char *rel, char *out, size_t n)
     char flat[520], *q;
     snprintf(flat, sizeof flat, "%s", rel);
     for (q = flat; *q; q++)
-        *q = *q == '\\' ? '_' : (char)tolower((unsigned char)*q);
+        *q = *q == '\\' || *q == '/' || *q == ':' ? '_' : (char)tolower((unsigned char)*q);
     snprintf(out, n, "%s/%s", host_save_dir(), flat);
 }
 
@@ -163,62 +145,30 @@ static void filelog(const char *host)
     }
 }
 
-static int plat_path_find(const char *game, char *host, size_t n)
+/* the host path for a game path: a file to read (the save directory's copy
+ * if there is one, else the disc's, found without regard to case; 0 when
+ * neither exists), or with writing the save directory's, which always is */
+int plat_path(const char *game, int writing, char *host, size_t n)
 {
-    char c[520];
-    const char *rel;
-    canon(game, c, sizeof c);
-    rel = drive_rel(c);
-    if (!rel)
+    char rel[520];
+    int mapped = game_rel(game, rel, sizeof rel);
+    if (writing) {
+        overlay(mapped ? rel : game, host, n);
+        return 1;
+    }
+    if (!mapped)
         return 0;
     overlay(rel, host, n);
     if (*rel && exists(host))
-        return 1;
-    if (!*rel) {
+        goto found;
+    if (!*rel)
         snprintf(host, n, "%s", host_cd_dir());
-        return 1;
-    }
-    return ci_find(host_cd_dir(), rel, host, n);
+    else if (!ci_find(host_cd_dir(), rel, host, n))
+        return 0;
+found:
+    filelog(host);
+    return 1;
 }
-
-int plat_path(const char *game, char *host, size_t n)
-{
-    int r = plat_path_find(game, host, n);
-    if (r)
-        filelog(host);
-    return r;
-}
-
-void plat_path_new(const char *game, char *host, size_t n)
-{
-    char c[520];
-    const char *rel;
-    canon(game, c, sizeof c);
-    rel = drive_rel(c);
-    overlay(rel ? rel : c, host, n);
-}
-
-int plat_drive(void) { return s_cwd[0] - 'A' + 1; }
-
-int plat_chdrive(int d)
-{
-    if (d != 3 && d != PLAT_CD_DRIVE)
-        return -1;
-    snprintf(s_cwd, sizeof s_cwd, d == 3 ? "C:\\BOSSRALLY" : "D:\\");
-    return 0;
-}
-
-int plat_chdir(const char *game)
-{
-    char c[520], h[1024];
-    canon(game, c, sizeof c);
-    if (!drive_rel(c) || !plat_path(c, h, sizeof h))
-        return -1;
-    snprintf(s_cwd, sizeof s_cwd, "%s", c);
-    return 0;
-}
-
-void plat_getcwd(char *out, size_t n) { snprintf(out, n, "%s", s_cwd); }
 
 /* ---- the C runtime's file names ------------------------------------------------- */
 FILE *br_fopen(const char *path, const char *mode)
@@ -226,11 +176,11 @@ FILE *br_fopen(const char *path, const char *mode)
     char host[1024];
     FILE *f;
     if (strchr(mode, 'w') || strchr(mode, 'a')) {
-        plat_path_new(path, host, sizeof host);
+        plat_path(path, 1, host, sizeof host);
         /* append and update modes start from the file the game read */
         if (strchr(mode, 'a') || strchr(mode, '+')) {
             char src[1024];
-            if (!exists(host) && plat_path(path, src, sizeof src) && strcmp(src, host)) {
+            if (!exists(host) && plat_path(path, 0, src, sizeof src) && strcmp(src, host)) {
                 FILE *a = fopen(src, "rb"), *b = fopen(host, "wb");
                 int ch;
                 while (a && b && (ch = getc(a)) != EOF)
@@ -241,7 +191,7 @@ FILE *br_fopen(const char *path, const char *mode)
                     fclose(b);
             }
         }
-    } else if (!plat_path(path, host, sizeof host)) {
+    } else if (!plat_path(path, 0, host, sizeof host)) {
         PLOG("fopen(%s): no such file\n", path);
         errno = ENOENT;
         return NULL;
@@ -254,8 +204,8 @@ FILE *br_fopen(const char *path, const char *mode)
 int br_rename(const char *from, const char *to)
 {
     char a[1024], b[1024];
-    plat_path_new(from, a, sizeof a);
-    plat_path_new(to, b, sizeof b);
+    plat_path(from, 1, a, sizeof a);
+    plat_path(to, 1, b, sizeof b);
     return rename(a, b);
 }
 
@@ -263,23 +213,10 @@ int br_access(const char *path, int mode)
 {
     char host[1024];
     (void)mode;
-    return plat_path(path, host, sizeof host) ? 0 : -1;
+    return plat_path(path, 0, host, sizeof host) ? 0 : -1;
 }
 
-int br_chdir(const char *p)   { return plat_chdir(p); }
-int br_getdrive(void)         { return plat_drive(); }
-int br_chdrive(int d)         { return plat_chdrive(d); }
-char *br_getcwd(char *buf, int n)
-{
-    if (!buf) {
-        n = n > 0 ? n : 260;
-        buf = (char *)malloc((size_t)n);
-    }
-    plat_getcwd(buf, (size_t)n);
-    return buf;
-}
-
-/* ---- _findfirst / _findnext ---------------------------------------------------- */
+/* ---- a directory's files by pattern -------------------------------------------- */
 /* A listing is the save overlay's entries for the directory first, then the
  * disc's, skipping a disc name the overlay already gave: the files the game
  * wrote (saved races, seasons) live only in the overlay. */
@@ -302,12 +239,12 @@ static int wild(const char *p, const char *s)
     return 0;
 }
 
-static void find_hit(BrFindData *fd, const char *nm, int is_dir, uint64_t size)
+static void find_hit(BrDirEntry *e, const char *nm, int is_dir, uint64_t size)
 {
-    memset(fd, 0, sizeof *fd);
-    fd->attrib = is_dir ? BR_FIND_DIR : BR_FIND_ARCH;
-    fd->size = (uint32_t)size;
-    snprintf(fd->name, sizeof fd->name, "%s", nm);
+    memset(e, 0, sizeof *e);
+    e->is_dir = is_dir;
+    e->size = (uint32_t)size;
+    snprintf(e->name, sizeof e->name, "%s", nm);
 }
 
 /* an overlay name under the listed directory: the part after its prefix,
@@ -328,7 +265,7 @@ static const char *overlay_leaf(const pfind *f, const char *nm)
     return nm;
 }
 
-static int find_next(pfind *f, BrFindData *fd)
+static int find_next(pfind *f, BrDirEntry *e)
 {
     const char *nm, *leaf;
     int is_dir;
@@ -343,7 +280,7 @@ static int find_next(pfind *f, BrFindData *fd)
                 continue;
             if (f->phase == 0) {
                 if ((leaf = overlay_leaf(f, nm)) != NULL && !is_dir && wild(f->pat, leaf)) {
-                    find_hit(fd, leaf, 0, size);
+                    find_hit(e, leaf, 0, size);
                     return 0;
                 }
                 continue;
@@ -358,7 +295,7 @@ static int find_next(pfind *f, BrFindData *fd)
                     *k = (char)tolower((unsigned char)*k);
                 if (!is_dir && exists(o))        /* the overlay gave it already */
                     continue;
-                find_hit(fd, nm, is_dir, size);
+                find_hit(e, nm, is_dir, size);
                 return 0;
             }
         }
@@ -367,57 +304,38 @@ static int find_next(pfind *f, BrFindData *fd)
     }
 }
 
-intptr_t br_findfirst(const char *spec, BrFindData *fd)
+/* the files matching a pattern ("DIR\\*.ext"), up to max: how many */
+int br_dir_list(const char *pattern, BrDirEntry *out, int max)
 {
-    char c[520], dir[520], host[1024];
+    char rel[520], dir[520], host[1024];
     char *slash, *q;
-    const char *rel;
-    pfind *f;
-    canon(spec, c, sizeof c);
-    snprintf(dir, sizeof dir, "%s", c);
-    slash = strrchr(dir, '\\');
-    if (!slash)
-        return -1;
-    *slash = 0;
-    if (!(rel = drive_rel(dir)))
-        return -1;
-    f = (pfind *)calloc(1, sizeof *f);
-    snprintf(f->pat, sizeof f->pat, "%s", slash + 1);
-    snprintf(f->flat, sizeof f->flat, "%s%s", rel, *rel ? "\\" : "");
-    for (q = f->flat; *q; q++)
+    pfind f;
+    int n = 0;
+    if (!game_rel(pattern, rel, sizeof rel))
+        return 0;
+    slash = strrchr(rel, '\\');
+    snprintf(f.pat, sizeof f.pat, "%s", slash ? slash + 1 : rel);
+    snprintf(dir, sizeof dir, "%.*s", slash ? (int)(slash - rel) : 0, rel);
+    memset(f.dir, 0, sizeof f.dir);
+    snprintf(f.flat, sizeof f.flat, "%s%s", dir, *dir ? "\\" : "");
+    for (q = f.flat; *q; q++)
         *q = *q == '\\' ? '_' : (char)tolower((unsigned char)*q);
-    if (!*rel)
-        snprintf(f->dir, sizeof f->dir, "%s", host_cd_dir());
-    else if (ci_find(host_cd_dir(), rel, host, sizeof host))
-        snprintf(f->dir, sizeof f->dir, "%s", host);
-    if (f->dir[0]) {
+    if (!*dir)
+        snprintf(f.dir, sizeof f.dir, "%s", host_cd_dir());
+    else if (ci_find(host_cd_dir(), dir, host, sizeof host))
+        snprintf(f.dir, sizeof f.dir, "%s", host);
+    if (f.dir[0]) {
         char what[1100];
-        snprintf(what, sizeof what, "%s/%s", f->dir, f->pat);    /* a listing: the folder and its pattern */
+        snprintf(what, sizeof what, "%s/%s", f.dir, f.pat);    /* a listing: the folder and its pattern */
         filelog(what);
     }
-    f->d = host_dir_open(host_save_dir());
-    if (find_next(f, fd) != 0) {
-        if (f->d)
-            host_dir_close(f->d);
-        free(f);
-        return -1;
-    }
-    return (intptr_t)f;
-}
-
-int br_findnext(intptr_t h, BrFindData *fd)
-{
-    return h == -1 ? -1 : find_next((pfind *)h, fd);
-}
-
-int br_findclose(intptr_t h)
-{
-    if (h != -1) {
-        if (((pfind *)h)->d)
-            host_dir_close(((pfind *)h)->d);
-        free((void *)h);
-    }
-    return 0;
+    f.phase = 0;
+    f.d = host_dir_open(host_save_dir());
+    while (n < max && find_next(&f, &out[n]) == 0)
+        n++;
+    if (f.d)
+        host_dir_close(f.d);
+    return n;
 }
 
 /* ---- strings ------------------------------------------------------------------------- */

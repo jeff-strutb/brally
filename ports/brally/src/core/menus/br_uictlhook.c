@@ -579,46 +579,17 @@ int BrInputBitHeld(int code)
 
 /* FUN_100377a0: prototype in br_funcs.h */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
-_CRTIMP int __cdecl br_getdrive(void);
-_CRTIMP char *__cdecl br_getcwd(char *, int);
 
-/* WHAT IT DOES: hunt for the game CD by walking every drive letter from C
- * upwards, trying each in turn and restoring the original drive and
- * directory before returning. This is how the game finds its disc when it
- * was not started from it. */
+/* WHAT IT DOES: check for the game CD.  The original walked every drive
+ * letter from C upwards looking for it; here the disc is the one the port
+ * was given. */
 /* @implements 0x1003EE90 glide FUN_1003ee90 */
 /* auto-filed from ghidra --refine; transforms: as-is */
 
 int FUN_1003ee90(void)
 
 {
-  int saved;
-  int d;
-  int result;
-  char cwd[260];
-  
-  result = 0;
-  saved = br_getdrive();
-  br_getcwd(cwd, 0x104);
-  for (d = 3; d <= 0x1a; d++) {
-    if (br_chdrive(d) != 0) {
-      continue;
-    }
-    if (br_os_disc_in_drive(d, 0, 0) == 0) {
-      continue;
-    }
-    if (br_chdir(DAT_100acacc) != 0) {
-      continue;
-    }
-    if (FUN_100377a0(d) == 0) {
-      continue;
-    }
-    result = 1;
-    break;
-  }
-  br_chdrive(saved);
-  br_chdir(cwd);
-  return result;
+  return FUN_100377a0();
 }
 
 

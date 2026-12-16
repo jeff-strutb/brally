@@ -90,17 +90,18 @@ int   br_os_key_held(int vk);
 int   br_os_key_pressed(int vk);       /* went down since last asked; asking clears it */
 int   br_os_message_box(const char *text, const char *caption);
 
-/* the game's text: the string table of the resource DLL on its CD */
-void *br_os_strings_open(const char *path);
-int   br_os_string(void *strings, unsigned id, char *out, int n);
-void  br_os_strings_close(void *strings);
+/* the game's text: the string table of the resource DLL on its CD, read in
+ * once (0 when the file is not there) and then asked by number */
+int   br_os_text_load(const char *path);
+int   br_os_text(unsigned id, char *out, int n);     /* the text's length, 0 when there is none */
+void  br_os_text_free(void);
 
 /* the machine */
 void     br_os_debug(const char *s);
 int      br_os_strlen(const char *s);
 int      br_os_user_name(char *out, uint32_t *n);
 /* whether drive (1 = A:) is the CD drive with the game disc's kind of medium in it, and its label */
-int      br_os_disc_in_drive(int drive, char *label, uint32_t n);
+void     br_os_disc_label(char *label, uint32_t n);
 
 #ifdef __cplusplus
 }

@@ -115,23 +115,28 @@ int plat_pe_string(void *pv, unsigned id, char *out, int n)
 }
 
 /* ---- br_os.h: the game's string table ---------------------------------------------- */
-void *br_os_strings_open(const char *game)
+static void *s_text;
+
+int br_os_text_load(const char *game)
 {
     char host[1024];
-    if (!plat_path(game, host, sizeof host))
-        return NULL;
-    return plat_pe_open(host);
-}
-
-int br_os_string(void *strings, unsigned id, char *out, int n)
-{
-    if (!strings || n <= 0)
+    if (s_text)
+        return 1;
+    if (!plat_path(game, 0, host, sizeof host))
         return 0;
-    return plat_pe_string(strings, id, out, n);
+    s_text = plat_pe_open(host);
+    return s_text != NULL;
 }
 
-void br_os_strings_close(void *strings)
+int br_os_text(unsigned id, char *out, int n)
 {
-    if (strings)
-        plat_pe_close(strings);
+    if (!s_text || n <= 0)
+        return 0;
+    return plat_pe_string(s_text, id, out, n);
+}
+
+void br_os_text_free(void)
+{
+    plat_pe_close(s_text);
+    s_text = NULL;
 }

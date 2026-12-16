@@ -7,17 +7,13 @@
 #include "br_os.h"
 
 /* ---- paths -------------------------------------------------------------- */
-/* A game path (C:\BOSSRALLY\..., D:\..., or relative to the current
- * directory) to a host path. Name lookup is case-insensitive, as on the
- * original's file system. 1 when the file or directory exists. */
-int  plat_path(const char *game, char *host, size_t n);
-/* the same for a file about to be created: its directory must exist */
-void plat_path_new(const char *game, char *host, size_t n);
-int  plat_drive(void);                  /* current drive, 3 = C: */
-int  plat_chdrive(int drive);
-int  plat_chdir(const char *game);
-void plat_getcwd(char *out, size_t n);  /* as the game sees it, "C:\..." */
-#define PLAT_CD_DRIVE 4                 /* D: */
+/* A game path (the strings in its data: C:\BOSSRALLY\..., D:\..., or a bare
+ * name) to a host path -- the one place that reads one.  Name lookup is
+ * case-insensitive, as on the original's file system.  To read: 1 when the
+ * file or directory exists (the save directory's copy first, else the
+ * disc's).  With writing: the save directory's path for a file about to be
+ * created, always 1. */
+int  plat_path(const char *game, int writing, char *host, size_t n);
 #define PLAT_CD_LABEL "Boss Rally"
 
 /* ---- logging -------------------------------------------------------------- */

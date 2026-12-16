@@ -5657,7 +5657,7 @@ char * FUN_100372b0(int);
 #pragma pop_macro("FUN_100372b0")
 #pragma push_macro("FUN_100377a0")
 #undef FUN_100377a0
-int FUN_100377a0(int);
+int FUN_100377a0(void);
 #pragma pop_macro("FUN_100377a0")
 #pragma push_macro("FUN_100378c0")
 #undef FUN_100378c0

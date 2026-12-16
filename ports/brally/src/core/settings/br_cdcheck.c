@@ -18,27 +18,20 @@
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 
-/* WHAT IT DOES: check whether one drive letter is the Boss Rally CD -- it
- * must be a CD-ROM, hold the expected directory, and carry the expected
- * volume label. The per-drive test the CD hunt calls for each letter in
- * turn. */
+/* WHAT IT DOES: check whether the disc is the Boss Rally CD -- it must hold
+ * the expected directory and carry the expected volume label. */
 /* @implements 0x100377A0 glide FUN_100377a0 */
 /* auto-filed from ghidra --refine; transforms: as-is */
 
-int FUN_100377a0(int param_1)
+int FUN_100377a0(void)
 
 {
   char vol[260];
   
-  if (br_chdrive(param_1) == 0) {
-    if (br_os_disc_in_drive(param_1, 0, 0) != 0) {
-      if (br_chdir(DAT_100acacc) == 0) {
-        if (br_os_disc_in_drive(param_1, vol, 0x104) != 0) {
-          if (strcmp(vol, s_Boss_Rally_1007b384) == 0) {
-            return 1;
-          }
-        }
-      }
+  if (br_access(DAT_100acacc, 0) == 0) {
+    br_os_disc_label(vol, sizeof vol);
+    if (strcmp(vol, s_Boss_Rally_1007b384) == 0) {
+      return 1;
     }
   }
   return 0;

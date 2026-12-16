@@ -60,7 +60,6 @@
 void BrStrResLoad(void)
 {
     FILE **pFile;
-    void  *hModule;
     int    id;
 
     memset(&g_apBrStrTable[1], 0, 0x12E * sizeof g_apBrStrTable[0]);
@@ -71,15 +70,14 @@ void BrStrResLoad(void)
     g_brStrResSize = BrChkFileSize(pFile);
     BrChkFClose(pFile);
 
-    hModule = br_os_strings_open(BR_STRRES_PATH);
-    if (hModule == NULL)
+    if (!br_os_text_load(BR_STRRES_PATH))
         return;
 
     /* Plain malloc: no diagnostic and no exit on failure. */
     g_pBrStrResBlob = (char *)malloc(g_brStrResSize);
     if (g_pBrStrResBlob != NULL) {
         for (id = 1; id < 0x12F; id++) {
-            int n = br_os_string(hModule, id, g_pBrStrResBlob + g_brStrResUsed,
+            int n = br_os_text(id, g_pBrStrResBlob + g_brStrResUsed,
                                 g_brStrResSize - g_brStrResUsed);
             if (n != 0) {
                 g_apBrStrTable[id] = g_pBrStrResBlob + g_brStrResUsed;
@@ -87,7 +85,7 @@ void BrStrResLoad(void)
             }
         }
     }
-    br_os_strings_close(hModule);
+    br_os_text_free();
 }
 
 /* ==========================================================================
