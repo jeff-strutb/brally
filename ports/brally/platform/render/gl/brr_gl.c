@@ -14,8 +14,10 @@
  *               word or the Z-buffer's 16 bits)
  *   map table   this frame's (glide.c) in a texture buffer the vertex stage
  *               reads by the draw's entry
- *   state       one uniform block a draw, from a ring buffer (orphaned each
- *               frame); vertices the same
+ *   state       a frame is recorded as the game hands it over (brr_rec.c:
+ *               one vertex array, consecutive triangles under one state one
+ *               draw, equal states' uniforms shared) and drawn at the present:
+ *               the vertices and uniforms go up once, into orphaned buffers
  *
  * GL's framebuffer has its origin at the bottom: the target's rows run up,
  * scissors and LFB writes are turned over to match, and shots turned back.
@@ -28,36 +30,30 @@
 
 #include "brr.h"
 #include "brr_png.h"
+#include "brr_rec.h"
 #include "host.h"
 #include "gl_api.h"
 
-/* the shader's uniform block, std140 (the Vulkan renderer's U, glide_u.glsl) */
-typedef struct U {
-    int32_t cc_fn, cc_factor, cc_local, cc_other, cc_invert;
-    int32_t ac_fn, ac_factor, ac_local, ac_other, ac_invert;
-    int32_t tc_rgb_fn, tc_rgb_factor, tc_alpha_fn, tc_alpha_factor, tc_rgb_invert, tc_alpha_invert;
-    int32_t has_tex, atest_fn, fog_mode, depth_mode;
-    float atest_ref, vw, vh, xf;
-    float konst[4], fog_color[4];
-    float fog[64];
-} U;
-
-typedef struct V { float pos[2]; float z, oow; float col[4]; float st[2]; } V;
-
 #define TEX_MAX   4096
-#define RING      (8u << 20)
 
 static int      s_w, s_h;                 /* the game's frame, Glide's coordinates */
 static int      s_rw, s_rh;               /* the target: the window's pixels */
 static int      s_offscreen;              /* BR_VCLOCK: never wait for the display */
 static int      s_open;
-static GLuint   s_prog, s_sharp, s_vao, s_vbo, s_ubo, s_xtbuf, s_xttex;
+static GLuint   s_prog, s_sharp, s_vao, s_novao, s_vbo, s_ubo, s_xtbuf, s_xttex;
 static GLuint   s_fbo, s_col, s_dep;
 static GLuint   s_smp[2][2][2];           /* linear, clamp s, clamp t */
 static GLuint   s_tex[TEX_MAX];
 static GLuint   s_white;
 static uint32_t s_next_id = 1;
-static long     s_vused, s_uused;         /* this frame's use of the rings, bytes */
+static long     s_ustride;                /* the uniform table's entries, bytes apart */
+static uint8_t *s_ustage;                 /* the table laid out for upload */
+static size_t   s_ucap;
+static float    s_xt[BRR_XF_MAX][4];      /* this frame's map table (brr_xf) */
+static int      s_xt_n;                   /* entries to upload at the present */
+static uint8_t  s_used[TEX_MAX];          /* the frame's record names this texture */
+static GLuint  *s_retired;                /* replaced or freed while named: deleted once drawn */
+static int      s_nretired, s_capretired;
 static GLint    s_ualign = 256;
 static GLint    s_loc_tex, s_loc_xt, s_loc_sharp;
 static unsigned long s_frame;
@@ -131,13 +127,18 @@ U_GLSL
 "}\n"
 "float fogv(int i) { return u.fog[i >> 2][i & 3]; }\n"
 "float fogw(int i) { return pow(2.0, 3.0 + float(i >> 2)) / float(8 - (i & 3)); }\n"
+/* table entries 4e..4e+3 lie in [2^e, 2^(e+1)), so w's exponent names the
+   group and three comparisons the entry (d3d/brr_hlsl.h) */
 "float fogt(float w) {\n"
 "    if (w <= fogw(0)) return fogv(0);\n"
-"    for (int i = 0; i < 63; i++) {\n"
-"        float w0 = fogw(i), w1 = fogw(i + 1);\n"
-"        if (w < w1) { float k = (w - w0) / (w1 - w0); return fogv(i) * (1.0 - k) + fogv(i + 1) * k; }\n"
-"    }\n"
-"    return fogv(63);\n"
+"    int e = ((floatBitsToInt(w) >> 23) & 0xFF) - 127;\n"
+"    if (e > 15) return fogv(63);\n"
+"    int i = 4 * e;\n"
+"    i += (w >= fogw(i + 1) ? 1 : 0) + (w >= fogw(i + 2) ? 1 : 0) + (w >= fogw(i + 3) ? 1 : 0);\n"
+"    if (i >= 63) return fogv(63);\n"
+"    float w0 = fogw(i), w1 = fogw(i + 1);\n"
+"    float k = (w - w0) / (w1 - w0);\n"
+"    return fogv(i) * (1.0 - k) + fogv(i + 1) * k;\n"
 "}\n"
 /* the highest set bit (GLSL 3.30 has no findMSB) */
 "int msb(uint t) { int r = 0; if (t >= 0x10000u) { t >>= 16; r += 16; } if (t >= 0x100u) { t >>= 8; r += 8; }\n"
@@ -290,6 +291,20 @@ static void window_size(int *w, int *h)
     }
 }
 
+/* until a frame sets it, the map table is the identity (the game's pixels, y
+ * down, to y-up device coordinates) */
+static void xt_identity(void)
+{
+    int k;
+    for (k = 0; k < BRR_XF_MAX; k++) {
+        s_xt[k][0] = 2.0f / (float)s_w; s_xt[k][1] = -1.0f;
+        s_xt[k][2] = -2.0f / (float)s_h; s_xt[k][3] = 1.0f;
+    }
+    glBindBuffer(GL_TEXTURE_BUFFER, s_xtbuf);
+    glBufferData(GL_TEXTURE_BUFFER, sizeof s_xt, s_xt, GL_DYNAMIC_DRAW);
+    s_xt_n = 0;
+}
+
 /* ---- start-up ------------------------------------------------------------------------ */
 int brr_open(int width, int height)
 {
@@ -301,16 +316,10 @@ int brr_open(int width, int height)
          * new resolution): the context stays for the window's life (its pixel
          * format can be set once).  The game's frame takes the new size, as
          * does the target offscreen. */
-        static float t[BRR_XF_MAX][4];
-        int k;
         s_w = width;
         s_h = height;
-        for (k = 0; k < BRR_XF_MAX; k++) {
-            t[k][0] = 2.0f / (float)s_w; t[k][1] = -1.0f;
-            t[k][2] = -2.0f / (float)s_h; t[k][3] = 1.0f;
-        }
-        glBindBuffer(GL_TEXTURE_BUFFER, s_xtbuf);
-        glBufferData(GL_TEXTURE_BUFFER, sizeof t, t, GL_DYNAMIC_DRAW);
+        brrec_reset();
+        xt_identity();
         if (s_offscreen && (width != s_rw || height != s_rh)) {
             s_rw = width;
             s_rh = height;
@@ -343,28 +352,19 @@ int brr_open(int width, int height)
     glBindVertexArray(s_vao);
     glGenBuffers(1, &s_vbo);
     glBindBuffer(GL_ARRAY_BUFFER, s_vbo);
-    glBufferData(GL_ARRAY_BUFFER, RING, NULL, GL_STREAM_DRAW);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(V), (const void *)0);
-    glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, sizeof(V), (const void *)8);
-    glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, sizeof(V), (const void *)12);
-    glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(V), (const void *)16);
-    glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, sizeof(V), (const void *)32);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(BrrV), (const void *)0);
+    glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, sizeof(BrrV), (const void *)8);
+    glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, sizeof(BrrV), (const void *)12);
+    glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(BrrV), (const void *)16);
+    glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, sizeof(BrrV), (const void *)32);
     for (f = 0; f < 5; f++)
         glEnableVertexAttribArray((GLuint)f);
     glGenBuffers(1, &s_ubo);
-    glBindBuffer(GL_UNIFORM_BUFFER, s_ubo);
-    glBufferData(GL_UNIFORM_BUFFER, RING, NULL, GL_STREAM_DRAW);
+    glGenVertexArrays(1, &s_novao);             /* (the sharp pass makes its own corners) */
+    s_ustride = ((long)sizeof(BrrU) + s_ualign - 1) / s_ualign * s_ualign;
     glGenBuffers(1, &s_xtbuf);
     glBindBuffer(GL_TEXTURE_BUFFER, s_xtbuf);
-    {   /* until a frame sets it: the identity (the game's pixels, y down, to y-up device coordinates) */
-        static float t[BRR_XF_MAX][4];
-        int k;
-        for (k = 0; k < BRR_XF_MAX; k++) {
-            t[k][0] = 2.0f / (float)s_w; t[k][1] = -1.0f;
-            t[k][2] = -2.0f / (float)s_h; t[k][3] = 1.0f;
-        }
-        glBufferData(GL_TEXTURE_BUFFER, sizeof t, t, GL_DYNAMIC_DRAW);
-    }
+    xt_identity();
     glGenTextures(1, &s_xttex);
     glActiveTexture(GL_TEXTURE0 + 1);
     glBindTexture(GL_TEXTURE_BUFFER, s_xttex);
@@ -402,6 +402,23 @@ void brr_close(void)
 }
 
 /* ---- textures ------------------------------------------------------------------------ */
+/* id's texture, which the frame's record names, set aside until it is drawn */
+static void retire(uint32_t tid)
+{
+    if (s_nretired >= s_capretired) {
+        int c = s_capretired ? s_capretired * 2 : 64;
+        GLuint *p = (GLuint *)realloc(s_retired, (size_t)c * sizeof *p);
+        if (!p)
+            return;
+        s_retired = p;
+        s_capretired = c;
+    }
+    s_retired[s_nretired++] = s_tex[tid];
+    s_tex[tid] = 0;
+    s_used[tid] = 0;
+    brrec_batch_end();
+}
+
 uint32_t brr_texture(uint32_t tid, const uint8_t *rgba, int w, int h)
 {
     if (tid == 0) {
@@ -416,6 +433,8 @@ uint32_t brr_texture(uint32_t tid, const uint8_t *rgba, int w, int h)
     }
     if (tid >= TEX_MAX || w <= 0 || h <= 0)
         return 0;
+    if (s_tex[tid] && s_used[tid])
+        retire(tid);
     if (!s_tex[tid])
         glGenTextures(1, &s_tex[tid]);
     glActiveTexture(GL_TEXTURE0);
@@ -428,7 +447,10 @@ uint32_t brr_texture(uint32_t tid, const uint8_t *rgba, int w, int h)
 void brr_texture_free(uint32_t tid)
 {
     if (tid && tid < TEX_MAX && s_tex[tid]) {
-        glDeleteTextures(1, &s_tex[tid]);
+        if (s_used[tid])
+            retire(tid);
+        else
+            glDeleteTextures(1, &s_tex[tid]);
         s_tex[tid] = 0;
         if (tid < s_next_id)
             s_next_id = tid;
@@ -468,21 +490,6 @@ static int scissor(int x0, int y0, int x1, int y1)
     return 1;
 }
 
-/* bytes into a ring at a range this frame has not used: mapped unsynchronised, so the driver
-   never waits for (or flushes) the draws still reading the ranges before it (a plain
-   glBufferSubData made the Mac's driver submit its queue at every draw) */
-static void ring_write(GLenum kind, GLuint buf, long off, long n, const void *src)
-{
-    void *m;
-    glBindBuffer(kind, buf);
-    m = glMapBufferRange(kind, off, n, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
-    if (m) {
-        memcpy(m, src, (size_t)n);
-        glUnmapBuffer(kind);
-    } else
-        glBufferSubData(kind, off, n, src);
-}
-
 static void target_bind(void)
 {
     glBindFramebuffer(GL_FRAMEBUFFER, s_fbo);
@@ -491,156 +498,60 @@ static void target_bind(void)
 
 void brr_clear(uint32_t argb, float depth, int colour, int depthbuf, const brr_state *clip)
 {
-    if (!colour && !depthbuf)
-        return;
-    target_bind();
-    if (!scissor(clip->sx0, clip->sy0, clip->sx1, clip->sy1))
-        return;
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glDepthMask(GL_TRUE);
-    glClearColor(((argb >> 16) & 0xFF) / 255.0f, ((argb >> 8) & 0xFF) / 255.0f, (argb & 0xFF) / 255.0f, 1.0f);
-    glClearDepth(depth < 0 ? 0 : depth > 1 ? 1 : depth);
-    glClear((colour ? GL_COLOR_BUFFER_BIT : 0) | (depthbuf ? GL_DEPTH_BUFFER_BIT : 0));
+    brrec_clear(argb, depth, colour, depthbuf, clip, s_rw, s_rh);
 }
 
 void brr_draw(const brr_state *st, const brr_vertex *v, int n)
 {
-    U u;
-    V *o;
-    long uo, vo;
-    int i, src = st->blend_rgb_src & 15, dst = st->blend_rgb_dst & 15;
-    GLuint t;
-    if (n < 3)
-        return;
-    memset(&u, 0, sizeof u);
-    u.cc_fn = st->cc_fn; u.cc_factor = st->cc_factor; u.cc_local = st->cc_local;
-    u.cc_other = st->cc_other; u.cc_invert = st->cc_invert;
-    u.ac_fn = st->ac_fn; u.ac_factor = st->ac_factor; u.ac_local = st->ac_local;
-    u.ac_other = st->ac_other; u.ac_invert = st->ac_invert;
-    u.tc_rgb_fn = st->tc_rgb_fn; u.tc_rgb_factor = st->tc_rgb_factor;
-    u.tc_alpha_fn = st->tc_alpha_fn; u.tc_alpha_factor = st->tc_alpha_factor;
-    u.tc_rgb_invert = st->tc_rgb_invert; u.tc_alpha_invert = st->tc_alpha_invert;
-    u.has_tex = st->texture != 0;
-    u.atest_fn = st->atest_fn;
-    u.atest_ref = st->atest_ref;
-    u.fog_mode = st->fog_mode & 0xFF;
-    u.depth_mode = st->depth_mode;
-    u.vw = (float)s_w;
-    u.vh = (float)s_h;
-    u.xf = (float)(st->xf >= 0 && st->xf < BRR_XF_MAX ? st->xf : 0);
-    u.konst[0] = ((st->constant >> 16) & 0xFF) / 255.0f;
-    u.konst[1] = ((st->constant >> 8) & 0xFF) / 255.0f;
-    u.konst[2] = (st->constant & 0xFF) / 255.0f;
-    u.konst[3] = (st->constant >> 24) / 255.0f;
-    u.fog_color[0] = ((st->fog_color >> 16) & 0xFF) / 255.0f;
-    u.fog_color[1] = ((st->fog_color >> 8) & 0xFF) / 255.0f;
-    u.fog_color[2] = (st->fog_color & 0xFF) / 255.0f;
-    for (i = 0; i < 64; i++)
-        u.fog[i] = st->fog_table[i] / 255.0f;
-    /* the rings: this frame's state and vertices (orphaned at the frame's start) */
-    uo = (s_uused + s_ualign - 1) / s_ualign * s_ualign;
-    vo = (s_vused + (long)sizeof(V) - 1) / (long)sizeof(V) * (long)sizeof(V);
-    if (uo + (long)sizeof u > (long)RING || vo + (long)n * (long)sizeof(V) > (long)RING)
-        return;
-    s_uused = uo + (long)sizeof u;
-    s_vused = vo + (long)n * (long)sizeof(V);
-    o = (V *)malloc((size_t)n * sizeof *o);
-    if (!o)
-        return;
-    for (i = 0; i < n; i++) {
-        o[i].pos[0] = v[i].x;
-        o[i].pos[1] = v[i].y;
-        o[i].z = v[i].z;
-        o[i].oow = v[i].oow;
-        o[i].col[0] = v[i].r;
-        o[i].col[1] = v[i].g;
-        o[i].col[2] = v[i].b;
-        o[i].col[3] = v[i].a;
-        o[i].st[0] = v[i].s;
-        o[i].st[1] = v[i].t;
+    GLuint t = 0;
+    if (st->texture) {
+        t = s_white;
+        if (st->texture < TEX_MAX && s_tex[st->texture]) {
+            t = s_tex[st->texture];
+            s_used[st->texture] = 1;
+        }
     }
-    target_bind();
-    if (!scissor(st->sx0, st->sy0, st->sx1, st->sy1)) {
-        free(o);
-        return;
-    }
-    ring_write(GL_ARRAY_BUFFER, s_vbo, vo, (long)n * (long)sizeof(V), o);
-    free(o);
-    ring_write(GL_UNIFORM_BUFFER, s_ubo, uo, (long)sizeof u, &u);
-    glBindBufferRange(GL_UNIFORM_BUFFER, 0, s_ubo, uo, sizeof u);
-    glUseProgram(s_prog);
-    glBindVertexArray(s_vao);
-    t = st->texture && st->texture < TEX_MAX && s_tex[st->texture] ? s_tex[st->texture] : s_white;
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, t);
-    glBindSampler(0, s_smp[(st->mag_filter || st->min_filter) ? 1 : 0][st->clamp_s ? 1 : 0][st->clamp_t ? 1 : 0]);
-    if (st->depth_mode) {
-        glEnable(GL_DEPTH_TEST);
-        glDepthFunc(k_cmp[st->depth_fn & 7]);
-        glDepthMask(st->depth_mask ? GL_TRUE : GL_FALSE);
-    } else {
-        glDisable(GL_DEPTH_TEST);
-        glDepthMask(GL_FALSE);
-    }
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);   /* the board keeps no destination alpha */
-    if (!(src == 4 && dst == 0)) {
-        glEnable(GL_BLEND);
-        glBlendEquation(GL_FUNC_ADD);
-        glBlendFuncSeparate(bf(src, 1), bf(dst, 0), GL_ZERO, GL_ONE);
-    } else
-        glDisable(GL_BLEND);
-    glDrawArrays(GL_TRIANGLES, (GLint)(vo / (long)sizeof(V)), n);
+    brrec_draw(st, v, n, s_w, s_h, s_rw, s_rh, t);
 }
 
 /* ---- LFB writes -------------------------------------------------------------------------- */
-/* the pixels as RGBA8, rows turned over (GL's rows run up) */
-static uint8_t *lfb_rgba(int w, int h, const uint16_t *p, int stride)
-{
-    uint8_t *px = (uint8_t *)malloc((size_t)w * (size_t)h * 4);
-    int i, j;
-    if (!px)
-        return NULL;
-    for (j = 0; j < h; j++) {
-        const uint16_t *r = (const uint16_t *)((const uint8_t *)p + (size_t)j * (size_t)stride);
-        uint8_t *o = px + (size_t)(h - 1 - j) * (size_t)w * 4;
-        for (i = 0; i < w; i++) {
-            uint32_t c = r[i];
-            o[i * 4 + 0] = (uint8_t)((c >> 11) * 255 / 31);
-            o[i * 4 + 1] = (uint8_t)(((c >> 5) & 63) * 255 / 63);
-            o[i * 4 + 2] = (uint8_t)((c & 31) * 255 / 31);
-            o[i * 4 + 3] = 255;
-        }
-    }
-    return px;
-}
-
 void brr_lfb_write(int x, int y, int w, int h, const uint16_t *p, int stride, const int d[4])
 {
-    uint8_t *px;
     if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > s_w || y + h > s_h)
         return;
-    if (!(px = lfb_rgba(w, h, p, stride)))
+    if (d[0] == x && d[1] == y && d[2] == x + w && d[3] == y + h && d[3] <= s_rh)
+        brrec_lfb(x, y, w, h, p, stride);         /* its own pixels: copied straight in */
+    else
+        brrec_lfb_placed(d, w, h, p, stride);     /* drawn over rectangle d, sharp bilinear */
+}
+
+static void lfb_replay(const rec_op *o)
+{
+    size_t row = (size_t)o->w * 4;
+    uint8_t *px = (uint8_t *)malloc(row * (size_t)o->h);
+    GLuint t;
+    int j;
+    if (!px)
         return;
-    if (d[0] == x && d[1] == y && d[2] == x + w && d[3] == y + h && d[3] <= s_rh) {   /* its own pixels: copied straight in */
-        glActiveTexture(GL_TEXTURE0);
+    for (j = 0; j < o->h; j++)                    /* GL's rows run up */
+        memcpy(px + (size_t)(o->h - 1 - j) * row, brrec.px + o->px + (size_t)j * row, row);
+    glActiveTexture(GL_TEXTURE0);
+    if (o->sc[2] <= o->sc[0]) {
         glBindTexture(GL_TEXTURE_2D, s_col);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, x, s_rh - (y + h), w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    } else {   /* placed anywhere else: the region as a texture, drawn over rectangle d, sharp bilinear */
-        GLuint t;
-        glActiveTexture(GL_TEXTURE0);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, o->x, s_rh - (o->y + o->h), o->w, o->h, GL_BGRA, GL_UNSIGNED_BYTE, px);
+    } else {                                      /* the region as a texture, drawn */
+        const int *d = o->sc;
         glGenTextures(1, &t);
         glBindTexture(GL_TEXTURE_2D, t);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, o->w, o->h, 0, GL_BGRA, GL_UNSIGNED_BYTE, px);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-        target_bind();
         glViewport(d[0], s_rh - d[3], d[2] - d[0], d[3] - d[1]);
         if (scissor(d[0], d[1], d[2], d[3])) {
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_BLEND);
             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
             glUseProgram(s_sharp);
-            glBindVertexArray(s_vao);
-            glActiveTexture(GL_TEXTURE0);
+            glBindVertexArray(s_novao);
             glBindSampler(0, s_smp[1][1][1]);
             glDrawArrays(GL_TRIANGLES, 0, 3);
         }
@@ -650,6 +561,123 @@ void brr_lfb_write(int x, int y, int w, int h, const uint16_t *p, int stride, co
     free(px);
 }
 
+static void clear_replay(const rec_op *o)
+{
+    if (!scissor(o->sc[0], o->sc[1], o->sc[2], o->sc[3]))
+        return;
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDepthMask(GL_TRUE);
+    glClearColor(o->rgba[0], o->rgba[1], o->rgba[2], o->rgba[3]);
+    glClearDepth(o->depth);
+    glClear((o->colour ? GL_COLOR_BUFFER_BIT : 0) | (o->depthbuf ? GL_DEPTH_BUFFER_BIT : 0));
+}
+
+/* the frame's vertices, uniforms and map table, up to the GPU */
+static void upload(void)
+{
+    size_t n = (size_t)brrec.nus * (size_t)s_ustride;
+    int i;
+    if (s_xt_n) {
+        glBindBuffer(GL_TEXTURE_BUFFER, s_xtbuf);
+        glBufferSubData(GL_TEXTURE_BUFFER, 0, (GLsizeiptr)s_xt_n * 16, s_xt);
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, s_vbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)brrec.nvtx * (GLsizeiptr)sizeof(BrrV), brrec.vtx, GL_STREAM_DRAW);
+    if (n > s_ucap) {
+        uint8_t *p = (uint8_t *)realloc(s_ustage, n * 2);
+        if (!p)
+            return;
+        s_ustage = p;
+        s_ucap = n * 2;
+    }
+    for (i = 0; i < brrec.nus; i++)
+        memcpy(s_ustage + (size_t)i * (size_t)s_ustride, &brrec.us[i], sizeof brrec.us[i]);
+    glBindBuffer(GL_UNIFORM_BUFFER, s_ubo);
+    glBufferData(GL_UNIFORM_BUFFER, (GLsizeiptr)n, s_ustage, GL_STREAM_DRAW);
+}
+
+/* the recorded frame into the target, changing only what changes */
+static void replay(void)
+{
+    int i, u = -1, smp = -1, blend = -1, depth = -1, sc[4] = { -1, -1, -1, -1 }, bound = 0;
+    uintptr_t tex = 0;
+    upload();
+    target_bind();
+    for (i = 0; i < brrec.nops; i++) {
+        const rec_op *o = &brrec.ops[i];
+        int b, d;
+        if (o->kind != REC_DRAW) {
+            if (o->kind == REC_CLEAR)
+                clear_replay(o);
+            else if (o->kind == REC_LFB)
+                lfb_replay(o);
+            bound = 0;
+            continue;
+        }
+        if (!o->count)
+            continue;
+        if (!bound) {
+            glUseProgram(s_prog);
+            glBindVertexArray(s_vao);
+            glActiveTexture(GL_TEXTURE0);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);   /* the board keeps no destination alpha */
+            glEnable(GL_SCISSOR_TEST);
+            u = smp = blend = depth = -1; tex = 0; sc[0] = -1;
+            bound = 1;
+        }
+        b = o->blend_src << 4 | o->blend_dst;
+        if (b != blend) {
+            blend = b;
+            if (!(o->blend_src == 4 && o->blend_dst == 0)) {
+                glEnable(GL_BLEND);
+                glBlendEquation(GL_FUNC_ADD);
+                glBlendFuncSeparate(bf(o->blend_src, 1), bf(o->blend_dst, 0), GL_ZERO, GL_ONE);
+            } else
+                glDisable(GL_BLEND);
+        }
+        d = o->depth_on ? 16 | o->depth_fn << 1 | o->depth_write : 0;
+        if (d != depth) {
+            depth = d;
+            if (o->depth_on) {
+                glEnable(GL_DEPTH_TEST);
+                glDepthFunc(k_cmp[o->depth_fn]);
+                glDepthMask(o->depth_write ? GL_TRUE : GL_FALSE);
+            } else {
+                glDisable(GL_DEPTH_TEST);
+                glDepthMask(GL_FALSE);
+            }
+        }
+        if (memcmp(sc, o->sc, sizeof sc)) {
+            memcpy(sc, o->sc, sizeof sc);
+            glScissor(sc[0], s_rh - sc[3], sc[2] - sc[0], sc[3] - sc[1]);
+        }
+        if (o->u != u) {
+            u = o->u;
+            glBindBufferRange(GL_UNIFORM_BUFFER, 0, s_ubo, (GLintptr)u * s_ustride, sizeof(BrrU));
+        }
+        if (o->tex && o->tex != tex) {
+            tex = o->tex;
+            glBindTexture(GL_TEXTURE_2D, (GLuint)tex);
+        }
+        if (o->tex && o->smp != smp) {
+            smp = o->smp;
+            glBindSampler(0, s_smp[(smp >> 2) & 1][(smp >> 1) & 1][smp & 1]);
+        }
+        glDrawArrays(GL_TRIANGLES, (GLint)o->first, (GLsizei)o->count);
+    }
+}
+
+/* the frame's record drawn, and started again */
+static void flush(void)
+{
+    replay();
+    brrec_reset();
+    memset(s_used, 0, sizeof s_used);
+    if (s_nretired)
+        glDeleteTextures(s_nretired, s_retired);
+    s_nretired = 0;
+}
+
 /* ---- the frame ------------------------------------------------------------------------- */
 void brr_target(int *w, int *h)
 {
@@ -657,14 +685,16 @@ void brr_target(int *w, int *h)
     *h = s_rh;
 }
 
+/* this frame's map table: its draws read it, at the present */
 void brr_xf(const float (*t)[4], int n)
 {
-    if (!s_open)
-        return;
     if (n > BRR_XF_MAX)
         n = BRR_XF_MAX;
-    glBindBuffer(GL_TEXTURE_BUFFER, s_xtbuf);
-    glBufferSubData(GL_TEXTURE_BUFFER, 0, (GLsizeiptr)n * 16, t);
+    if (!s_open || n <= 0)
+        return;
+    memcpy(s_xt, t, (size_t)n * 16);
+    if (n > s_xt_n)
+        s_xt_n = n;
 }
 
 /* the target's pixels, top row first (shots) */
@@ -686,6 +716,9 @@ static void read_target(void)
 void brr_present(void)
 {
     int ww, wh;
+    if (!s_open)
+        return;
+    flush();
     window_size(&ww, &wh);
     if (!s_offscreen && host_window_visible()) {   /* into the window, aspect kept, sharp bilinear */
         double k = fmin((double)ww / s_rw, (double)wh / s_rh);
@@ -700,7 +733,7 @@ void brr_present(void)
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
         glUseProgram(s_sharp);
-        glBindVertexArray(s_vao);
+        glBindVertexArray(s_novao);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, s_col);
         glBindSampler(0, s_smp[1][1][1]);
@@ -713,12 +746,6 @@ void brr_present(void)
             fprintf(stderr, "brr: frame %ld -> %s\n", s_shot_frame, s_shot_path);
     }
     s_frame++;
-    /* the rings start again (orphaned: the driver keeps the last frame's while it draws) */
-    glBindBuffer(GL_ARRAY_BUFFER, s_vbo);
-    glBufferData(GL_ARRAY_BUFFER, RING, NULL, GL_STREAM_DRAW);
-    glBindBuffer(GL_UNIFORM_BUFFER, s_ubo);
-    glBufferData(GL_UNIFORM_BUFFER, RING, NULL, GL_STREAM_DRAW);
-    s_vused = s_uused = 0;
     if (!s_offscreen && host_window_visible() && (ww != s_rw || wh != s_rh)) {   /* the next frame at the window's size */
         s_rw = ww;
         s_rh = wh;
