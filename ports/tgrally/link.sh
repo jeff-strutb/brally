@@ -61,6 +61,7 @@ fi
 SRCS="$P/os/romdata.c $P/os/lift.c $P/os/thread.c $P/os/io.c $P/os/si.c $P/os/main.c \
       $P/audio/mixer.c $P/audio/out.c $P/gfx/gfx.c $P/gfx/rcp.c $P/libc/xprintf.c $P/libc/bstring.c \
       ports/brally/platform/render/brr_png.c"
+SRCS="$SRCS $P/os/pack_stub_tracks.c"   # stand-ins for the pack core: deleted at merge
 # the OS layer under the host: Windows or POSIX (Linux: POSIX)
 LINUX=
 case "$TGR_TARGET" in
