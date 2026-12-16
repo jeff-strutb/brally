@@ -794,6 +794,7 @@ int tgr_convert(const char *out, int pass2)
     tgr_conv_cars();
     tgr_conv_models();
     tgr_conv_front();
+    tgr_conv_sounds();
     pack_build(&pk);
     if (pass2) {                                /* for the first run: the pack, and where its arena was */
         uint64_t base = (uint64_t)(uintptr_t)s_arena;

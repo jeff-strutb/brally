@@ -18,4 +18,5 @@ void  tgr_conv_tracks(void);
 void  tgr_conv_cars(void);
 void  tgr_conv_models(void);
 void  tgr_conv_front(void);
+void  tgr_conv_sounds(void);              /* (the car sounds: src/audio/sfxconv.c) */
 #endif

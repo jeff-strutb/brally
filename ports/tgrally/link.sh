@@ -75,6 +75,7 @@ else
   BLOB=
 fi
 
+SRCS="$P/os/romdata.c $P/os/lift.c $P/os/thread.c $P/os/io.c $P/os/si.c $P/os/main.c \
       $P/audio/mixer.c $P/audio/out.c $P/gfx/gfx.c $P/gfx/rcp.c $P/libc/xprintf.c $P/libc/bstring.c \
       ports/brally/platform/render/brr_png.c"
 # the OS layer under the host: Windows or POSIX (Linux: POSIX)
@@ -87,7 +88,7 @@ case "$TGR_TARGET" in
                      OSLIBS="-static-libgcc -lpthread -ldl -lm -lrt"; ZLIB=$SL/libz.a;;
   *)                 OSHOST=$H/posix/host_posix.c; EXE=; LD=$CC; OSLIBS=; ZLIB=-lz;;
 esac
-SRCS="$SRCS $OSHOST $P/os/pack.c $P/os/packos.c $P/os/conv_stubs.c"
+SRCS="$SRCS $OSHOST $P/os/pack.c $P/os/packos.c"
 case "$RENDER" in
   null)  SRCS="$SRCS $P/render/null/rdr_null.c";;
   soft)  SRCS="$SRCS $P/render/soft/rdr_soft.c";;
