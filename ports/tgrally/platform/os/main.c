@@ -11,9 +11,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "packrt.h"
 #include "host.h"
 #include "plat.h"
-#include "packrt.h"
 #include "../render/rdr.h"
 
 TgrConfig g_tgr;

@@ -17,14 +17,17 @@
  *             function of the game: tgr_fns)
  *
  * with every pointer's word zero.  The pointers are found without knowing
- * any layout: each aligned word of the regions and of the arena that points
- * into the arena, into a region or at a function of the game is a pointer;
- * and the converter runs twice, the second time as a process of its own
- * (--convert-pass2) with the arena at another place and the heap moved, so
- * that a word that is not one of those but holds an address of the run (the
- * heap's, the cartridge's data's, a string's) differs between the two packs,
- * which must be the same byte for byte.  A difference is reported (where it
- * is) and the conversion fails.
+ * any layout: each aligned word of the regions and of the arena that holds an
+ * address into the arena, into a region or of a function of the game is a
+ * candidate, and the converter runs twice, the second time as a process of its
+ * own (--convert-pass2) with the arena at another place and the heap moved.
+ * A word is a pointer when both runs find it so and at the same place in
+ * the same thing (an integer that happens to lie in one run's arena is a
+ * candidate in that run alone, and holds the same in both); with the
+ * pointers' words zeroed the two runs' bytes must be the same, and any
+ * word that differs, a pointer to something that is none of those (the heap,
+ * the cartridge's data, a string) or a value that changes, is reported with
+ * where it is and the conversion fails.
  *
  * Play: tgr_pack_load copies the regions' bytes into the objects, the arena
  * into one allocation, makes the pointers from the relocations, and keeps
@@ -453,8 +456,8 @@ static int classify(uint64_t w, uint32_t *kind, uint32_t *idx, uint32_t *off)
     return 0;
 }
 
-/* the pointers in [mem, mem + n): relocations to rel, and their words zero in copy (the same bytes) */
-static void scan(const uint8_t *mem, uint64_t n, uint32_t section, uint8_t *copy, Buf *rel)
+/* the words in [mem, mem + n) that may be pointers: relocations to rel */
+static void scan(const uint8_t *mem, uint64_t n, uint32_t section, Buf *rel)
 {
     uint64_t off = (8 - ((uintptr_t)mem & 7)) & 7;
     for (; off + 8 <= n; off += 8) {
@@ -469,7 +472,6 @@ static void scan(const uint8_t *mem, uint64_t n, uint32_t section, uint8_t *copy
             r.tidx = idx;
             r.toff = to;
             bput(rel, &r, sizeof r);
-            memset(copy + off, 0, 8);
         }
     }
 }
@@ -489,7 +491,7 @@ static int all_zero(const uint8_t *p, uint64_t n)
     return 1;
 }
 
-/* the pack of what has been converted, this run's */
+/* the pack of what has been converted, this run's: the bytes as they are, every candidate pointer listed */
 static void pack_build(Buf *out)
 {
     Buf data = {0}, rel = {0}, tab = {0}, ftab = {0}, ar = {0};
@@ -510,14 +512,14 @@ static void pack_build(Buf *out)
         if (!(e.flags & RF_SKIP) && all_zero(r->nat, r->size)) {
             e.flags |= RF_ZERO;
         } else if (!(e.flags & RF_SKIP)) {
-            size_t at = bput(&data, r->nat, (size_t)r->size);
-            scan(r->nat, r->size, i, data.p + at, &rel);
+            bput(&data, r->nat, (size_t)r->size);
+            scan(r->nat, r->size, i, &rel);
         }
         bput(&tab, &e, sizeof e);
     }
     bpad16(&data);
     bput(&ar, s_arena, (size_t)used);
-    scan(s_arena, used, ARENA_SEC, ar.p, &rel);
+    scan(s_arena, used, ARENA_SEC, &rel);
     for (i = 0; i < s_nfile; i++) {
         PkFile f;
         f.id = s_file[i].id;
@@ -581,67 +583,121 @@ static void words_differ(const uint8_t *a, const uint8_t *b, uint64_t n, uint32_
     }
 }
 
-/* 1 when the two are the same pack; else what differs, and 0 */
-static int pack_compare(const Buf *a, const uint8_t *b, size_t bn)
+static uint64_t reloc_key(const PkReloc *r) { return r->site & 0x3FFFFFFFFFFFFFFFull; }   /* (section, offset) */
+
+/* a's pack made final from the two runs': the pointers both found, their words zero;
+ * 1 when what is left is the same in both, else what differs, and 0 */
+static int pack_merge(Buf *a, const uint8_t *b0, size_t bn)
 {
     PkHead ha, hb;
     Layout la, lb;
-    int left = 24;
-    uint32_t i;
-    uint64_t da = 0, db = 0;
-    if (a->n == bn && !memcmp(a->p, b, bn))
-        return 1;
+    uint8_t *b;
+    uint64_t *da, na, nb, i, j, dat;
+    uint32_t r;
+    Buf keep = {0};
+    int left = 24, ok = 1;
     if (bn < sizeof hb) {
         fprintf(stderr, "tgr: convert: the second run's pack is %zu bytes\n", bn);
         return 0;
     }
     memcpy(&ha, a->p, sizeof ha);
-    memcpy(&hb, b, sizeof hb);
+    memcpy(&hb, b0, sizeof hb);
     la = layout(&ha);
     lb = layout(&hb);
-    if (memcmp(&ha, &hb, sizeof ha) || lb.end != bn) {
-        fprintf(stderr, "tgr: convert: the two runs' packs differ in size: %zu and %zu bytes (the arena %llu and %llu, "
-                "pointers %llu and %llu)\n", a->n, bn, (unsigned long long)ha.arena_bytes, (unsigned long long)hb.arena_bytes,
-                (unsigned long long)ha.nreloc, (unsigned long long)hb.nreloc);
+    na = ha.nreloc;
+    nb = hb.nreloc;
+    hb.nreloc = ha.nreloc;
+    if (lb.end != bn || memcmp(&ha, &hb, sizeof ha) || bn < la.reloc) {
+        fprintf(stderr, "tgr: convert: the two runs converted different amounts: %llu and %llu bytes in the arena, %u and %u files\n",
+                (unsigned long long)ha.arena_bytes, (unsigned long long)hb.arena_bytes, ha.nfile, hb.nfile);
+        return 0;
     }
-    if (ha.nreg == hb.nreg && ha.data_bytes == hb.data_bytes && lb.end == bn) {
-        for (i = 0; i < s_nreg; i++) {
-            PkReg ra, rb;
-            memcpy(&ra, a->p + la.regtab + (uint64_t)i * sizeof ra, sizeof ra);
-            memcpy(&rb, b + lb.regtab + (uint64_t)i * sizeof rb, sizeof rb);
-            if (memcmp(&ra, &rb, sizeof ra)) {
-                char w[160];
-                reg_describe(w, sizeof w, i, 0);
-                fprintf(stderr, "tgr: convert: %s is stored differently in the two runs\n", w);
-                left--;
-                continue;
-            }
-            if (ra.flags & (RF_SKIP | RF_ZERO))
-                continue;
-            words_differ(a->p + la.data + da, b + lb.data + db, ra.size, i, &left);
-            da += ra.size;
-            db += rb.size;
-        }
+    lb = layout(&hb);
+    if (memcmp(a->p + la.regtab, b0 + lb.regtab, la.data - la.regtab)) {
+        fprintf(stderr, "tgr: convert: the two runs' files (or the objects they store) differ\n");
+        return 0;
     }
-    if (ha.arena_bytes == hb.arena_bytes)
-        words_differ(a->p + la.arena, b + lb.arena, ha.arena_bytes, ARENA_SEC, &left);
-    if (ha.nreloc == hb.nreloc && ha.nreloc) {
-        uint64_t k;
-        for (k = 0; k < ha.nreloc && left > 0; k++) {
-            PkReloc x, y;
-            memcpy(&x, a->p + la.reloc + k * sizeof x, sizeof x);
-            memcpy(&y, b + lb.reloc + k * sizeof y, sizeof y);
+    if (!(b = (uint8_t *)malloc(bn)))
+        die("out of memory");
+    memcpy(b, b0, bn);
+    lb = layout(&hb);
+    /* where each region's bytes are in the pack's data */
+    da = (uint64_t *)calloc(ha.nreg ? ha.nreg : 1, sizeof *da);
+    if (!da)
+        die("out of memory");
+    for (r = 0, dat = 0; r < ha.nreg; r++) {
+        PkReg e;
+        memcpy(&e, a->p + la.regtab + (uint64_t)r * sizeof e, sizeof e);
+        da[r] = (e.flags & (RF_SKIP | RF_ZERO)) ? ~0ull : dat;
+        if (!(e.flags & (RF_SKIP | RF_ZERO)))
+            dat += e.size;
+    }
+    /* the pointers both runs found, at the same word and to the same thing */
+    for (i = 0, j = 0; i < na && j < nb;) {
+        PkReloc x, y;
+        uint64_t kx, ky;
+        memcpy(&x, a->p + la.reloc + i * sizeof x, sizeof x);
+        memcpy(&y, b + lb.reloc + j * sizeof y, sizeof y);
+        kx = reloc_key(&x);
+        ky = reloc_key(&y);
+        if (kx < ky) {
+            i++;
+        } else if (kx > ky) {
+            j++;
+        } else {
             if (memcmp(&x, &y, sizeof x)) {
-                fprintf(stderr, "tgr: convert: pointer %llu is at %llX in one run and at %llX in the other "
-                        "(it points at %u+%u and at %u+%u)\n", (unsigned long long)k, (unsigned long long)x.site,
-                        (unsigned long long)y.site, x.tidx, x.toff, y.tidx, y.toff);
-                left--;
+                char w[160];
+                uint32_t sec = (uint32_t)(x.site >> 40) & ARENA_SEC;
+                if (sec == ARENA_SEC)
+                    file_at(x.site & 0xFFFFFFFFFFull, w, sizeof w);
+                else
+                    reg_describe(w, sizeof w, sec, x.site & 0xFFFFFFFFFFull);
+                fprintf(stderr, "tgr: convert: %s is a pointer to different things in the two runs (%u+%u, %u+%u)\n",
+                        w, x.tidx, x.toff, y.tidx, y.toff);
+                ok = 0;
+            } else {
+                uint32_t sec = (uint32_t)(x.site >> 40) & ARENA_SEC;
+                uint64_t off = x.site & 0xFFFFFFFFFFull, pa, pb;
+                if (sec == ARENA_SEC) {
+                    pa = la.arena + off;
+                    pb = lb.arena + off;
+                } else {
+                    pa = la.data + da[sec] + off;
+                    pb = lb.data + da[sec] + off;
+                }
+                memset(a->p + pa, 0, 8);
+                memset(b + pb, 0, 8);
+                bput(&keep, &x, sizeof x);
             }
+            i++;
+            j++;
         }
     }
-    if (left == 24)
-        fprintf(stderr, "tgr: convert: the two runs' packs differ (headers)\n");
-    return 0;
+    /* what is left is the same in both */
+    for (r = 0; r < ha.nreg; r++) {
+        PkReg e;
+        memcpy(&e, a->p + la.regtab + (uint64_t)r * sizeof e, sizeof e);
+        if (!(e.flags & (RF_SKIP | RF_ZERO)))
+            words_differ(a->p + la.data + da[r], b + lb.data + da[r], e.size, r, &left);
+    }
+    words_differ(a->p + la.arena, b + lb.arena, ha.arena_bytes, ARENA_SEC, &left);
+    if (left < 24)
+        ok = 0;
+    else if (memcmp(a->p + la.data, b + lb.data, (size_t)ha.data_bytes) ||
+             memcmp(a->p + la.arena, b + lb.arena, (size_t)ha.arena_bytes)) {
+        fprintf(stderr, "tgr: convert: the two runs' bytes differ (not in a whole word)\n");
+        ok = 0;
+    }
+    free(da);
+    free(b);
+    if (ok) {                                   /* the pack: the pointers both found */
+        ha.nreloc = keep.n / sizeof(PkReloc);
+        memcpy(a->p, &ha, sizeof ha);
+        a->n = la.reloc;
+        bput(a, keep.p, keep.n);
+    }
+    free(keep.p);
+    return ok;
 }
 
 /* ---- convert -------------------------------------------------------------------------- */
@@ -760,7 +816,7 @@ int tgr_convert(const char *out, int pass2)
             fprintf(stderr, "tgr: convert: the second run's arena was where the first's was; pointers cannot be told apart\n");
             return 1;
         }
-        if (!pack_compare(&pk, b, bn)) {
+        if (!pack_merge(&pk, b, bn)) {
             fprintf(stderr, "tgr: convert: the data is not the same in two runs; not written\n");
             return 1;
         }
