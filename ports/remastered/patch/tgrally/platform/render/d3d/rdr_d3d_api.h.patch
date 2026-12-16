@@ -1,0 +1,12 @@
+--- a/platform/render/d3d/rdr_d3d_api.h
++++ b/platform/render/d3d/rdr_d3d_api.h
+@@ -48,6 +48,9 @@
+     void (*clear_depth)(void);
+     void (*frame_end)(int gamma);
+     const uint32_t *(*frame_pixels)(int *w, int *h);
++    /* Top Gear Rally Remastered: the pause screen over the last finished frame,
++       presented (rdr.h rdr_overlay_present); gamma: the VI's */
++    int  (*overlay_present)(int gamma);
+ } rdr_d3d_api;
+ 
+ extern const rdr_d3d_api rdr_d3d12_api, rdr_d3d11_api;

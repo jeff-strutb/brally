@@ -1,6 +1,6 @@
 --- a/platform/render/vulkan/brr_vulkan.c
 +++ b/platform/render/vulkan/brr_vulkan.c
-@@ -74,6 +74,8 @@
+@@ -78,6 +78,8 @@
      float atest_ref, vw, vh, xf;
      float konst[4], fog_color[4];
      float fog[64];
@@ -9,28 +9,29 @@
  } U;
  
  typedef struct V { float pos[2]; float z, oow; float col[4]; float st[2]; } V;
-@@ -729,7 +731,9 @@
-     if (n < 3)
-         return;
-     frame_begin();
--    p = pipe_for(st->blend_rgb_src, st->blend_rgb_dst, st->depth_mode, st->depth_fn, st->depth_mask);
-+    /* (Remastered: an opaque draw faded is drawn blended by its alpha, brr.h) */
-+    p = st->fade_mode == 1 ? pipe_for(1, 5, st->depth_mode, st->depth_fn, st->depth_mask)
-+                           : pipe_for(st->blend_rgb_src, st->blend_rgb_dst, st->depth_mode, st->depth_fn, st->depth_mask);
-     if (!p)
-         return;
-     uo = ring_take(&s_ubo, sizeof(U), s_ubo_align);
-@@ -762,6 +766,9 @@
-     u->fog_color[2] = (st->fog_color & 0xFF) / 255.0f;
-     for (i = 0; i < 64; i++)
-         u->fog[i] = st->fog_table[i] / 255.0f;
-+    u->fade_mode = st->fade_mode;
-+    u->fade_near = st->fade_near;
-+    u->fade_far = st->fade_far;
-     o = (V *)(s_vtx.map + vo);
-     for (i = 0; i < n; i++) {
-         o[i].pos[0] = v[i].x;
-@@ -853,12 +860,14 @@
+@@ -885,6 +887,9 @@
+     if (u.fog_mode == 2)                    /* (the table is read only for table fog) */
+         for (i = 0; i < 64; i++)
+             u.fog[i] = st->fog_table[i] / 255.0f;
++    u.fade_mode = st->fade_mode;
++    u.fade_near = st->fade_near;
++    u.fade_far = st->fade_far;
+     if (s_last_uo >= 0 && s_last_u_fno == s_fno && !memcmp(&u, &s_last_u, sizeof u))
+         return s_last_uo;
+     if ((uo = ring_take(&s_ubo, sizeof(U), s_ubo_align)) < 0)
+@@ -910,7 +915,10 @@
+         return;                                     /* (the frame's ring is full) */
+     if (!(s_batch.on && s_batch.first + s_batch.count == (uint32_t)s_vtx.used &&
+           !memcmp(st, &s_batch.st, sizeof *st))) {
+-        VkPipeline p = pipe_for(st->blend_rgb_src, st->blend_rgb_dst, st->depth_mode, st->depth_fn, st->depth_mask);
++        /* (Remastered: an opaque draw faded is drawn blended by its alpha, brr.h) */
++        VkPipeline p = st->fade_mode == 1 ? pipe_for(1, 5, st->depth_mode, st->depth_fn, st->depth_mask)
++                                          : pipe_for(st->blend_rgb_src, st->blend_rgb_dst, st->depth_mode, st->depth_fn,
++                                                     st->depth_mask);
+         long uo;
+         batch_flush();
+         if (!p || (uo = uniforms(st)) < 0)
+@@ -1008,12 +1016,14 @@
      uint32_t *px;
      int i, j;
      VkBufferImageCopy cp;
@@ -47,8 +48,8 @@
      frame_begin();
      so = ring_take(&s_stage, (VkDeviceSize)w * (VkDeviceSize)h * 4, 16);
      if (so < 0)
-@@ -1707,6 +1716,21 @@
-     memcpy(s_xt_map, t, (size_t)n * 16);
+@@ -1901,6 +1911,21 @@
+     return 1;
  }
  
 +#ifdef __linux__
@@ -68,8 +69,8 @@
 +
  void brr_present(void)
  {
-     VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
-@@ -1719,6 +1743,10 @@
+     uint32_t img = 0;
+@@ -1909,6 +1934,10 @@
  
      frame_begin();                                  /* a frame with nothing drawn still presents */
      pass_end();
@@ -80,7 +81,7 @@
      if (s_surface && !s_offscreen && host_window_visible()) {
  #if defined(__APPLE__) || defined(__linux__)
          {                                           /* the swapchain follows the window's pixels */
-@@ -1844,3 +1872,120 @@
+@@ -2010,3 +2039,99 @@
      }
      return brr_png_write(path, s_read_map, s_rw, s_rh, s_rw * 4, BRR_PNG_BGRA);
  }
@@ -94,11 +95,8 @@
 +
 +int brr_overlay_present(void)
 +{
-+    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
-+    VkPipelineStageFlags wait_st = VK_PIPELINE_STAGE_TRANSFER_BIT;
 +    VkPresentInfoKHR pr = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
-+    VkCommandBuffer cmds[2];
-+    uint32_t ncmd = 0, img = 0;
++    uint32_t img = 0;
 +    VkImageBlit b;
 +    RmOvVk c;
 +    VkResult r;
@@ -120,7 +118,7 @@
 +        return 0;
 +    frame_begin();
 +    pass_end();
-+    r = vkAcquireNextImageKHR(s_dev, s_swap, UINT64_MAX, s_sem_acquire, VK_NULL_HANDLE, &img);
++    r = vkAcquireNextImageKHR(s_dev, s_swap, UINT64_MAX, s_acq[s_slot], VK_NULL_HANDLE, &img);
 +    if (r == VK_ERROR_OUT_OF_DATE_KHR) {
 +        swap_destroy();
 +        return 0;
@@ -170,24 +168,7 @@
 +                VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, 0, 0, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
 +                VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
 +    }
-+    vkEndCommandBuffer(s_cmd);
-+    s_recording = 0;
-+    if (s_up_rec) {
-+        vkEndCommandBuffer(s_upcmd);
-+        s_up_rec = 0;
-+        s_nupfly = s_nupst;
-+        cmds[ncmd++] = s_upcmd;
-+    }
-+    cmds[ncmd++] = s_cmd;
-+    si.commandBufferCount = ncmd;
-+    si.pCommandBuffers = cmds;
-+    si.waitSemaphoreCount = 1;
-+    si.pWaitSemaphores = &s_sem_acquire;
-+    si.pWaitDstStageMask = &wait_st;
-+    si.signalSemaphoreCount = 1;
-+    si.pSignalSemaphores = &s_sem_done[img];
-+    vkQueueSubmit(s_queue, 1, &si, s_fence);
-+    s_submitted = 1;
++    frame_submit(s_acq[s_slot], s_sem_done[img]);
 +    pr.waitSemaphoreCount = 1;
 +    pr.pWaitSemaphores = &s_sem_done[img];
 +    pr.swapchainCount = 1;
@@ -195,8 +176,7 @@
 +    pr.pImageIndices = &img;
 +    r = vkQueuePresentKHR(s_queue, &pr);
 +    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) {
-+        vkWaitForFences(s_dev, 1, &s_fence, VK_TRUE, UINT64_MAX);
-+        s_submitted = 0;
++        wait_all();
 +        swap_destroy();
 +    }
 +    return drew;

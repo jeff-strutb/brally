@@ -1,0 +1,75 @@
+--- a/platform/render/d3d/brr_d3d11.c
++++ b/platform/render/d3d/brr_d3d11.c
+@@ -588,9 +588,9 @@
+ 
+ static void d11_lfb_write(int x, int y, int w, int h, const uint16_t *p, int stride, const int d[4])
+ {
+-    if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > s_w || y + h > s_h)
++    if (w <= 0 || h <= 0)
+         return;
+-    if (d[0] != x || d[1] != y || d[2] != x + w || d[3] != y + h) {
++    if (d[0] != x || d[1] != y || d[2] != x + w || d[3] != y + h) {   /* (any size: the menus' wide picture) */
+         /* placed anywhere but its own pixels: a texture of its own, drawn over
+          * target rectangle d sharp bilinear */
+         dtex t;
+@@ -604,6 +604,8 @@
+         tex_retire(&t);                             /* released once the frame is replayed */
+         return;
+     }
++    if (x < 0 || y < 0 || x + w > s_w || y + h > s_h)
++        return;
+     d3dr_lfb(x, y, w, h, p, stride);
+ }
+ 
+@@ -906,10 +908,50 @@
+         return 0;
+     }
+     return brr_png_write(path, s_last, s_rw, s_rh, s_rw * 4, BRR_PNG_BGRA);
++}
++
++/* Top Gear Rally Remastered: the pause screen over the last frame (its
++ * target, whole), fitted to the window as d11_present fits it (ports/
++ * remastered/platform/ov_d3d11.c), presented; the next replay binds all its
++ * own state again */
++#include "../../../../remastered/platform/ov_d3d11.h"   /* (the tree's ports/remastered) */
++
++static int d11_overlay(void)
++{
++    RmOvD3D11 c;
++    double k;
++    int drew;
++    if (!s_dev || s_offscreen || !s_hwnd || !host_window_visible() || !d3dc_window_drawable(s_hwnd) || d3dr.nops)
++        return 0;
++    if (!s_swap)
++        swap_make();
++    swap_follow();
++    if (!s_swap || !s_bb_rtv)
++        return 0;
++    k = fmin((double)s_swap_w / s_rw, (double)s_swap_h / s_rh);
++    ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 0, NULL, NULL);
++    memset(&c, 0, sizeof c);
++    c.dev = s_dev;
++    c.ctx = s_ctx;
++    c.scene = s_col_srv;
++    c.scene_w = s_rw;
++    c.scene_h = s_rh;
++    c.target = s_bb_rtv;
++    c.tw = s_swap_w;
++    c.th = s_swap_h;
++    c.rx = (float)((s_swap_w - s_rw * k) / 2);
++    c.ry = (float)((s_swap_h - s_rh * k) / 2);
++    c.rw = (float)(s_rw * k);
++    c.rh = (float)(s_rh * k);
++    drew = rm_ov_d3d11_record(&c);
++    if (!drew)
++        to_window();                                /* (shut meanwhile: the last frame as it was) */
++    IDXGISwapChain_Present(s_swap, d3dr_vsync() ? 1 : 0, 0);
++    return drew;
+ }
+ 
+ const brr_api brr_d3d11_api = {
+     "Direct3D 11",
+     d11_open, d11_close, d11_texture, d11_texture_free, d11_clear, d11_draw, d11_lfb_write,
+-    d11_target, d11_xf, d11_present, d11_shot,
++    d11_target, d11_xf, d11_present, d11_shot, d11_overlay,
+ };

@@ -9,7 +9,7 @@
 +#               desktop and iPhone; main() is br_main)
  #        RENDER null (default) | metal (metal needs HOST=macos) | vulkan (Vulkan headers
  #               and loader: VULKAN_SDK, else Homebrew's; on macOS it runs on MoltenVK) |
- #               gl (OpenGL 3.3 core: the fallback on a PC without Vulkan; on macOS
+ #               gl (OpenGL 3.3 core; on macOS offscreen only, for checks) |
 @@ -47,10 +48,24 @@
  ports/brally/build64.sh $OUT/gen/br_data.c >/dev/null
  # the script commands that read the game (core types, so core flags)
@@ -36,7 +36,7 @@
  # the OS layer under the host: Windows or POSIX
  LINUX=
  case "$($CC -dumpmachine 2>/dev/null)" in
-@@ -98,9 +113,10 @@
+@@ -106,9 +121,10 @@
           HOSTFLAGS="-I$P/host/sdl -I$TL/sdl3/include"
           case "$RENDER" in vulkan) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_VULKAN";; gl) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_GL";; esac
           LIBS="$TL/sdl3/lib/libSDL3.a $SL/libFLAC.a $SL/libogg.a";;

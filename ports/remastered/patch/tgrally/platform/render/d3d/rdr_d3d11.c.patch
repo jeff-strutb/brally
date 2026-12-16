@@ -1,0 +1,54 @@
+--- a/platform/render/d3d/rdr_d3d11.c
++++ b/platform/render/d3d/rdr_d3d11.c
+@@ -843,7 +843,50 @@
+     return s_pixels;
+ }
+ 
++/* Top Gear Rally Remastered: the pause screen over the last finished frame
++ * (ports/remastered/platform/ov_d3d11.c) in place of the blit, letterboxed as
++ * d11_frame_end places the frame, then presented (the frame itself left as it
++ * stands: its resolved colour, read). The module leaves its own state bound;
++ * d11_frame_begin binds all of ours again. */
++#include "../../../../remastered/platform/ov_d3d11.h"   /* (the tree's ports/remastered) */
++
++static int d11_overlay_present(int gamma)
++{
++    static const float black[4] = { 0, 0, 0, 1 };
++    RmOvD3D11 c;
++    RdrdBlit b;
++    int drew;
++    if (!s_dev || !s_color || s_rec || !swap_ready())
++        return 0;
++    if (s_waitable && s_wait_credit > 0) {            /* (as d11_frame_begin: the display at most two behind) */
++        WaitForSingleObjectEx(s_waitable, 1000, TRUE);
++        s_wait_credit--;
++    }
++    rdrd_letterbox(s_sw, s_sh, s_tw, s_th, gamma, &b);
++    memset(&c, 0, sizeof c);
++    c.dev = s_dev;
++    c.ctx = s_ctx;
++    c.scene = s_color_srv;
++    c.scene_w = s_tw;
++    c.scene_h = s_th;
++    c.target = s_bb_rtv;
++    c.tw = s_sw;
++    c.th = s_sh;
++    c.rw = s_sw * b.r[2] / 2;                         /* (b.r: normalised, the frame's -sx, -sy, 2sx, 2sy) */
++    c.rh = s_sh * b.r[3] / 2;
++    c.rx = (s_sw - c.rw) / 2;
++    c.ry = (s_sh - c.rh) / 2;
++    c.gamma = gamma;
++    drew = rm_ov_d3d11_record(&c);
++    if (!drew) {                                      /* (shut meanwhile: the buffer cleared, as a blit with no frame) */
++        ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_bb_rtv, NULL);
++        ID3D11DeviceContext_ClearRenderTargetView(s_ctx, s_bb_rtv, black);
++    }
++    present();
++    return drew;
++}
++
+ const rdr_d3d_api rdr_d3d11_api = {
+     "direct3d 11", d11_init, d11_frame_begin, d11_texture, d11_texture_free, d11_draw, d11_clear_depth,
+-    d11_frame_end, d11_frame_pixels,
++    d11_frame_end, d11_frame_pixels, d11_overlay_present,
+ };

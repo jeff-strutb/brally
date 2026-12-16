@@ -6,9 +6,9 @@
 #                CC=ports/brally/tools/linuxcc.sh) | lib (a static library,
 #                libtgrally.a, for an app that brings its own host; main() is tgr_main)
 #        RENDER  null (default) | soft (deprecated: the CPU reference the renderers
-#                are checked against) | metal (needs HOST=macos) | vulkan (Windows; on
-#                macOS through MoltenVK: VULKAN_SDK, else Homebrew's) | gl (OpenGL 3.3, the
-#                fallback for a PC without Vulkan; offscreen on macOS, for checks)
+#                are checked against) | metal (needs HOST=macos) | d3d (Windows: Direct3D 12,
+#                else 11) | vulkan (Linux; macOS through MoltenVK: VULKAN_SDK, else
+#                Homebrew's) | gl (OpenGL 3.3; offscreen on macOS, for checks)
 #        CC      a compiler aimed at Windows (ports/brally/tools/wincc.sh) links
 #                tgrally.exe: host/win32 replaces host/posix; one aimed at Linux
 #                (ports/brally/tools/linuxcc.sh) the Linux executable
@@ -77,6 +77,9 @@ case "$RENDER" in
   soft)  SRCS="$SRCS $P/render/soft/rdr_soft.c";;
   metal) SRCS="$SRCS $P/render/metal/rdr_metal.m";;
   vulkan) SRCS="$SRCS $P/render/vulkan/rdr_vulkan.c";;
+  d3d)   [ -n "$EXE" ] || { echo "link: RENDER=d3d is Windows' (CC=ports/brally/tools/wincc.sh)" >&2; exit 2; }
+         SRCS="$SRCS $P/render/d3d/rdr_d3d.c $P/render/d3d/rdr_d3d12.c $P/render/d3d/rdr_d3d11.c \
+               ports/brally/platform/render/d3d/d3d_common.c";;   # Boss Rally's shader compiler and window helpers
   gl)    SRCS="$SRCS $P/render/gl/rdr_gl.c ports/brally/platform/render/gl/gl_ctx.c";;   # Boss Rally's context
   *) echo "link: unknown RENDER $RENDER" >&2; exit 2;;
 esac
@@ -97,6 +100,8 @@ elif [ "$RENDER" = vulkan ]; then
     VKLIBS="-L$VK/lib -lvulkan"
   fi
 fi
+D3DLIBS=
+if [ "$RENDER" = d3d ]; then D3DLIBS="-ld3d11 -ldxgi -luuid"; fi   # d3d12.dll is loaded at start-up
 GLLIBS=
 if [ "$RENDER" = gl ]; then
   if [ -n "$EXE" ]; then GLLIBS="-lopengl32 -lgdi32"; elif [ -n "$LINUX" ]; then GLLIBS=; else GLLIBS="-framework OpenGL"; fi
@@ -130,6 +135,9 @@ for s in $SRCS; do
      [ "$s" = "$H/sdl/sdl_pads.c" ] || [ "$s" = ports/brally/platform/render/gl/gl_ctx.c ]; then
     # the OS layer sees the real system headers, not the game's
     $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall -I$H $HOSTFLAGS -c "$s" -o "$o"
+  elif case "$s" in */render/d3d/*) true;; *) false;; esac; then
+    # Direct3D: the real Windows headers too, and Boss Rally's d3d/d3d_common.h
+    $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall -I$H -I$P/render -Iports/brally/platform/render -c "$s" -o "$o"
   else
     $CC -c $PFLAGS $XF "$s" -o "$o"
   fi
@@ -150,5 +158,5 @@ if [ "$HOST" = lib ]; then
   echo "archived $OUT/libtgrally.a (host $HOST, renderer $RENDER)"
   exit 0
 fi
-$LD ${LDFLAGS_TGR} -o $OUT/tgrally$EXE $CORE $OUT/plat/tgr_syms.o $OUT/plat/arena.o $BLOB $OBJS $LIBS $VKLIBS $GLLIBS $OSLIBS
+$LD ${LDFLAGS_TGR} -o $OUT/tgrally$EXE $CORE $OUT/plat/tgr_syms.o $OUT/plat/arena.o $BLOB $OBJS $LIBS $VKLIBS $D3DLIBS $GLLIBS $OSLIBS
 echo "linked $OUT/tgrally$EXE (host $HOST, renderer $RENDER)"

@@ -327,12 +327,10 @@
      px0 = lround(m.ax * x0 + m.bx); px1 = lround(m.ax * x1 + m.bx);
      py0 = lround(m.ay * y0 + m.by); py1 = lround(m.ay * y1 + m.by);
      if (px0 < 0) px0 = 0;
-@@ -158,13 +411,213 @@
-         px0 = py0 = px1 = py1 = 0;
-     s_st.sx0 = (int32_t)px0; s_st.sy0 = (int32_t)py0;
+@@ -160,11 +413,211 @@
      s_st.sx1 = (int32_t)px1; s_st.sy1 = (int32_t)py1;
-+}
-+
+ }
+ 
 +/* after a race frame, which fills the target, a menu's picture at the
 + * game's shape must not leave the race showing beside it */
 +static void frame_start(void)
@@ -348,8 +346,8 @@
 +        b.clip_y1 = s_h;
 +        brr_clear(0xFF000000u, 1.0f, 1, 0, &b);
 +    }
- }
- 
++}
++
 +/* Top Gear Rally Remastered: at View Distance Unlimited (rm_view.h) a race
 + * view sees scenery the original's never showed, past where its view ended:
 + * the track's far pieces, built only to be seen near, stand out against the
@@ -586,7 +584,7 @@
  /* the current source, re-read before a draw when a download changed its
   * bytes: the card samples memory, so a texture rewritten in place while
   * bound draws with its new contents */
-@@ -395,6 +872,11 @@
+@@ -395,6 +872,12 @@
  static int s_src_set, s_src_dirty;
  
  static void tex_resolve(void);
@@ -595,10 +593,11 @@
 +static uint32_t s_signid[16];           /* (a check, RM_SIGN_SHOTS: the logo signs' textures) */
 +static uint64_t s_signkey[16];
 +static int s_nsign, s_signlogged[16];
++static const char *s_signdir;           /* (RM_SIGN_SHOTS, read once: br_gfx_tex_upload) */
  
  void br_gfx_tex_upload(int32_t unit, uint32_t start, const BrGfxTexInfo *info)
  {
-@@ -468,8 +950,15 @@
+@@ -468,8 +951,15 @@
          if (!rgba)
              return;
          decode(info->format, s_tmem + start, rgba, w * h);
@@ -608,7 +607,7 @@
 +            int sign = rm_sign_paint((unsigned long long)key, rgba, w, h, g_rm_tex_index);   /* Remastered: a logo sign's logo (signlogos.c) */
 +            k = kept_slot();
 +            s_kept[k].id = brr_texture(0, rgba, w, h);
-+            if (sign && s_nsign < 16) {
++            if (sign && s_nsign < 16 && (s_signdir || (s_signdir = getenv("RM_SIGN_SHOTS")) != NULL)) {
 +                s_signid[s_nsign] = s_kept[k].id;
 +                s_signkey[s_nsign++] = key;
 +            }
@@ -616,7 +615,7 @@
          free(rgba);
          if (!s_kept[k].id)
              return;
-@@ -529,21 +1018,40 @@
+@@ -529,21 +1019,40 @@
      gllog_vtx(a);
      gllog_vtx(b);
      gllog_vtx(c);
@@ -625,7 +624,7 @@
 +        s_view = 1;
          return;
 +    }
-+    if (s_nsign && getenv("RM_SIGN_SHOTS")) {
++    if (s_nsign) {
 +        /* (a check: RM_SIGN_SHOTS=dir keeps the frame each time a logo sign is
 +           drawn, wholly on the screen, larger than before) */
 +        int q, tw, th;
@@ -638,7 +637,7 @@
 +                    a->x > tw || b->x > tw || c->x > tw || a->y > th || b->y > th || c->y > th)
 +                    continue;
 +                s_signlogged[q] = (int)area;
-+                snprintf(s_signshot, sizeof s_signshot, "%s/%016llx_%06d.png", getenv("RM_SIGN_SHOTS"),
++                snprintf(s_signshot, sizeof s_signshot, "%s/%016llx_%06d.png", s_signdir,
 +                         (unsigned long long)s_signkey[q], (int)area);
 +            }
 +    }
@@ -661,7 +660,7 @@
      gllog("polygon %d", n);
      for (i = 0; i < n && i < 16; i++)
          gllog_vtx(&vl[i]);
-@@ -553,8 +1061,9 @@
+@@ -553,8 +1062,9 @@
          if (culled(&vl[0], &vl[i], &vl[i + 1]))
              continue;
          if (k == 3 * 64) {
@@ -673,7 +672,7 @@
              k = 0;
          }
          vert(&v[k++], &vl[0]);
-@@ -562,19 +1071,24 @@
+@@ -562,19 +1072,24 @@
          vert(&v[k++], &vl[i + 1]);
      }
      if (k) {

@@ -40,8 +40,8 @@ cars after it, made by the builder from the two ROMs as
 `ports/remastered/tools/regionextras.py` makes them.
 
 Version 1.02. The builder and every game it builds run on macOS 12 or later
-(Apple silicon and Intel), Windows 10 or later (64-bit, with a Vulkan
-driver or OpenGL 3.3) and x86-64 Linux with glibc 2.31 or later (the Steam
+(Apple silicon and Intel), Windows 10 or later (64-bit, with Direct3D 12,
+or 11 on a PC without it) and x86-64 Linux with glibc 2.31 or later (the Steam
 Runtime's: SteamOS 3, Ubuntu 20.04, Debian 11, Fedora 32 or newer; the builder
 needs GTK 3, the games a Vulkan driver or OpenGL 3.3); Remastered's iPhone and
 iPad app on iOS 16 or later.
@@ -60,7 +60,7 @@ USB pads, the Steam Deck's own controls).
 
 | game | source | what it is |
 |---|---|---|
-| Boss Rally | `ports/brally`, from `src/brally` (every function certified to behave as the retail game's, 78.6% of its bytes byte-exact) | the PC game as it shipped: its menus, keys, CD soundtrack and Quit Game; drawn with Metal on a Mac, Vulkan or OpenGL 3.3 on Windows and Linux |
+| Boss Rally | `ports/brally`, from `src/brally` (every function certified to behave as the retail game's, 78.6% of its bytes byte-exact) | the PC game as it shipped: its menus, keys, CD soundtrack and Quit Game; drawn with Metal on a Mac, Direct3D 12 or 11 on Windows, Vulkan or OpenGL 3.3 on Linux |
 | Top Gear Rally | `ports/tgrally`, from `src/tgrally` (byte-exact, every function, all three cartridges) | the cartridge the ROM is from: the USA's, Europe's (at its own 25 frames a second, PAL 50 Hz) or Japan's (its own title, text and real liveries), drawn as the N64's RDP drew it; saves on a Controller Pak kept as a file, and Europe's and Japan's settings on the cartridge's EEPROM. Beyond the cartridge: Options > Keys and Pad (the keys and gamepad buttons for each of the N64 pad's), Exit Game on the pause menu and Escape on the main menu (`ports/tgrally/PORT.md`) |
 | Top Gear Rally Remastered | `ports/remastered`, both ports in one app | Top Gear Rally's menus and seasons with every race run by Boss Rally's engine, races at 60 ticks a second; the USA cartridge's menus, titled Rally Remastered, with a pause screen over the blurred game (controls, full screen, FPS, music and sound volume, soundtrack, units, Quit Race, Quit Game) and ten saved games on a carousel; the window's own size and shape, view distance unlimited; all six cars Japan and the USA differ by; Europe's and Japan's cheats; two players split screen; one set of controls for the menus and the races, every on-screen prompt naming your own; controller rumble (the Rumble Pak's, in every race); the paint shop by mouse and touch; no loading screens; touch on the iPhone and iPad (`ports/remastered/README.md`) |
 
@@ -92,8 +92,10 @@ The payload is the games built without their data (`ports/brally` with
 `tgrally`, `tgrally-eur` and `tgrally-jpn`, and `ports/remastered` built from
 them): on macOS drawn with Metal, universal, with Remastered's iPhone
 app beside them (unsigned, `ios/build.sh
---payload`); on Windows and Linux drawn with Vulkan, with an OpenGL 3.3 build
-of each beside it for a machine without a Vulkan driver (the builder picks).
+--payload`); on Windows drawn with Direct3D 12, or 11 where the PC has no
+12 (each game picks when it starts); on Linux with Vulkan, with an OpenGL 3.3
+build of each beside it for a machine without a Vulkan driver (the builder
+picks).
 Building needs Xcode's clang, the iOS SDK and xcodegen; mingw-w64 and
 `tools/toolchains/windows/setup.sh` (SDL 3 for the controllers) for Windows;
 for Linux `tools/toolchains/linux/setup.sh` (the Steam Runtime 3 SDK as the

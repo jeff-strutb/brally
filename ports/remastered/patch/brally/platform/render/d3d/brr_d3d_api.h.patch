@@ -1,0 +1,10 @@
+--- a/platform/render/d3d/brr_d3d_api.h
++++ b/platform/render/d3d/brr_d3d_api.h
+@@ -19,6 +19,7 @@
+     void     (*xf)(const float (*t)[4], int n);
+     void     (*present)(void);
+     int      (*shot)(const char *path);
++    int      (*overlay)(void);      /* Remastered: brr_overlay_present (brr.h) */
+ } brr_api;
+ 
+ extern const brr_api brr_d3d12_api, brr_d3d11_api;

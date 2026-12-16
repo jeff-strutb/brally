@@ -1,0 +1,18 @@
+--- a/platform/render/d3d/rdr_d3d.c
++++ b/platform/render/d3d/rdr_d3d.c
+@@ -18,6 +18,7 @@
+ 
+ int rdr_covers(void) { return 0; }
+ int rdr_presents(void) { return 1; }
++int rdr_any_thread(void) { return 1; }   /* (Remastered: rdr.h) */
+ void rdr_vi(uint32_t ctrl) { s_gamma = (ctrl & 0x08) != 0; }
+ 
+ /* the host's window, on the main thread when it opens; the swap chain is made
+@@ -52,6 +53,7 @@
+ void rdr_triangles(const RdrState *st, const RdrVtx *v, int n) { if (s_api) s_api->draw(st, v, n, 1); }
+ void rdr_clear_depth(void) { if (s_api) s_api->clear_depth(); }
+ void rdr_frame_end(void) { if (s_api) s_api->frame_end(s_gamma); }
++int rdr_overlay_present(void) { return s_api ? s_api->overlay_present(s_gamma) : 0; }   /* (Remastered: rdr.h) */
+ 
+ const uint32_t *rdr_frame_pixels(int *w, int *h)
+ {

@@ -305,8 +305,8 @@ event queue and passes on what belongs to Boss Rally; keys held when a game
 leaves the front go up for it. The sound is one output at Top Gear Rally's
 rate: its music plays on under a Boss Rally race and Boss Rally's effects are
 added, resampled. On Windows Boss Rally draws into a child window over the
-client area while it is in front (a Vulkan swapchain owns the window it
-presents to); on macOS both draw into the window's Metal layer.
+client area while it is in front (a swapchain owns the window it presents
+to); on macOS both draw into the window's Metal layer.
 
 Saves: the app's folder (`Application Support/Top Gear Rally Remastered`
 on macOS and the iPhone, `%APPDATA%\Top Gear Rally Remastered`), Boss Rally's in its
@@ -319,8 +319,9 @@ and its data track is the CD root (`BR_CDROOT`, else
 ```sh
 HOST=macos RENDER=metal ports/remastered/link.sh          # build/remastered/macos-metal/remastered
 ports/remastered/package_app.sh                           # ... /Top Gear Rally Remastered.app
-CC=ports/brally/tools/wincc.sh HOST=windows RENDER=vulkan ports/remastered/link.sh
-                                                          # build/remastered/windows-vulkan/remastered.exe
+CC=ports/brally/tools/wincc.sh HOST=windows RENDER=d3d ports/remastered/link.sh
+                                                          # build/remastered/windows-d3d/remastered.exe
+                                                          # (Direct3D 12, else 11; D3D_API=11|12 picks)
 CC=ports/brally/tools/linuxcc.sh HOST=linux RENDER=vulkan ports/remastered/link.sh
                                                           # build/remastered/linux-vulkan/remastered
 HOST=null ports/remastered/link.sh                        # headless

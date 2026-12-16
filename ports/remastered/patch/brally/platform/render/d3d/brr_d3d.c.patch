@@ -1,0 +1,8 @@
+--- a/platform/render/d3d/brr_d3d.c
++++ b/platform/render/d3d/brr_d3d.c
+@@ -103,3 +103,5 @@
+     stats(t0, host_ticks_ns(), ops, vtx);
+ }
+ int brr_shot(const char *path) { return s_api ? s_api->shot(path) : 0; }
++/* Top Gear Rally Remastered: the pause screen over the last frame (brr.h) */
++int brr_overlay_present(void) { return s_api ? s_api->overlay() : 0; }

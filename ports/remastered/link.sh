@@ -16,8 +16,9 @@
 #                CC=ports/brally/tools/linuxcc.sh) |
 #                ios (libgames.a for the iPhone app, ios/build.sh: CC=ports/remastered/ios/cc.sh;
 #                main() is rm_main, run on a thread of the app's)
-#        RENDER  null (default) | metal (HOST=macos) | vulkan | gl (OpenGL 3.3: Windows'
-#                fallback for a PC without Vulkan; offscreen on macOS, for checks) |
+#        RENDER  null (default) | metal (HOST=macos) | vulkan | gl (OpenGL 3.3; offscreen
+#                on macOS, for checks) | d3d (Windows: Direct3D 12 where the machine has
+#                it, else 11) |
 #                soft (deprecated: the CPU reference the renderers are checked against)
 #        CC      a compiler aimed at Windows (ports/brally/tools/wincc.sh) links
 #                "Top Gear Rally Remastered.exe"; one aimed at Linux
@@ -86,6 +87,12 @@ lump() {   # lump NAME LIB ENGINE SYMBOLS...
     case $OS$LINUX in windows|elf1) (cd $d && x86_64-w64-mingw32-ar x "$lib");; *) (cd $d && ar x "$lib");; esac
     $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall -I$H $XFLAGS -DENGINE=$eng -c $R/thunks.c -o $d/zz_mux_thunks.o
     for s in "$@"; do echo "$PFX$s"; done > $OUT/$name.exp
+    # (Windows: what a game defines selectany, as <initguid.h> defines the COM
+    # interfaces' IDs, stays global: made local, the other objects' copies of
+    # it are dropped for it and left undefined)
+    [ $OS = windows ] && x86_64-w64-mingw32-nm $d/*.o 2>/dev/null |
+        awk '$3 ~ /^\.rdata\$/ { c[substr($3, 8)] = 1 } $2 == "R" { r[$3] = 1 }
+             END { for (n in r) if (n in c) print n }' | sort -u >> $OUT/$name.exp
     case $OS in
       macos)   $CC -r -nostdlib -Wl,-exported_symbols_list,$OUT/$name.exp -o $OUT/$name.o $d/*.o;;
       windows) x86_64-w64-mingw32-ld -r -o $OUT/$name.o $d/*.o
@@ -119,6 +126,8 @@ case "$RENDER" in
   metal)  SRCS="$SRCS $R/ov_metal.m";;
   vulkan) SRCS="$SRCS $R/ov_vulkan.c";;
   gl)     SRCS="$SRCS $R/ov_gl.c";;
+  d3d)    D3DC=$T/ports/brally/platform/render/d3d/d3d_common.c   # (the lumped games keep theirs to themselves)
+          SRCS="$SRCS $R/ov_d3d12.c $R/ov_d3d11.c $D3DC";;
 esac
 case $OS in
   windows) SRCS="$SRCS $H/win32/host_win32.c"; EXE=.exe; LDXX=${LDCXX:-x86_64-w64-mingw32-g++}
@@ -165,6 +174,10 @@ if [ "$RENDER" = vulkan ]; then
     VKLIBS="-L$VK/lib -lvulkan"
   fi
 fi
+if [ "$RENDER" = d3d ]; then   # (d3d12.dll and d3dcompiler_47.dll: loaded at run time)
+  [ $OS = windows ] || { echo "link: RENDER=d3d is Windows' (CC=ports/brally/tools/wincc.sh)" >&2; exit 2; }
+  VKLIBS="-ld3d11 -ldxgi"
+fi
 if [ "$RENDER" = gl ]; then   # (each game's renderer finds its functions at run time: gl_ctx.c)
   if [ $OS = windows ]; then VKLIBS="-lopengl32 -lgdi32"; elif [ -n "$LINUX" ]; then VKLIBS=; else VKLIBS="-framework OpenGL"; fi
 fi
@@ -183,6 +196,8 @@ for s in $SRCS; do
     case "$RENDER" in vulkan) X="$X -DHOST_LINUX_VULKAN";; gl) X="$X -DHOST_LINUX_GL";; esac
   elif [ "$s" = $H/windows/host_windows.c ] || [ "$s" = $H/sdl/sdl_pads.c ]; then
     X="-I$H/sdl -I$(pwd)/tools/toolchains/windows/sdl3/include"
+  elif [ "$s" = $R/ov_d3d12.c ] || [ "$s" = $R/ov_d3d11.c ]; then
+    X="-I$T/ports/brally/platform/render"
   elif [ "$s" = $R/ov_vulkan.c ] && [ -z "$LINUX" ]; then   # (Linux: the sysroot's headers)
     X="-I${VULKAN_SDK:-$(brew --prefix 2>/dev/null)}/include"
   fi

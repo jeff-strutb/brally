@@ -1,0 +1,24 @@
+--- a/platform/render/d3d/d3d_rec.c
++++ b/platform/render/d3d/d3d_rec.c
+@@ -95,6 +95,9 @@
+     if (u->fog_mode == 2)                           /* (the table is read only for table fog) */
+         for (i = 0; i < 64; i++)
+             u->fog[i] = st->fog_table[i] / 255.0f;
++    u->fade_mode = st->fade_mode;
++    u->fade_near = st->fade_near;
++    u->fade_far = st->fade_far;
+     if (d3dr.nus && !memcmp(u, &d3dr.us[d3dr.nus - 1], sizeof *u))
+         return d3dr.nus - 1;
+     return d3dr.nus++;
+@@ -133,8 +136,9 @@
+         d->u = u;
+         d->tex = tex;
+         d->smp = ((st->mag_filter || st->min_filter) ? 4 : 0) | (st->clamp_s ? 2 : 0) | (st->clamp_t ? 1 : 0);
+-        d->blend_src = st->blend_rgb_src & 15;
+-        d->blend_dst = st->blend_rgb_dst & 15;
++        /* (Remastered: an opaque draw faded is drawn blended by its alpha, brr.h) */
++        d->blend_src = st->fade_mode == 1 ? 1 : st->blend_rgb_src & 15;
++        d->blend_dst = st->fade_mode == 1 ? 5 : st->blend_rgb_dst & 15;
+         d->depth_on = st->depth_mode != 0;
+         d->depth_fn = st->depth_fn & 7;
+         d->depth_write = st->depth_mask != 0;

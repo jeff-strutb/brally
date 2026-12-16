@@ -1,0 +1,11 @@
+--- a/platform/render/d3d/d3d_rec.h
++++ b/platform/render/d3d/d3d_rec.h
+@@ -22,6 +22,8 @@
+     float atest_ref, vw, vh, xf;
+     float konst[4], fog_color[4];
+     float fog[64];
++    int32_t fade_mode;                  /* Remastered: far scenery's fade (brr.h) */
++    float fade_near, fade_far, fade_pad;
+ } BrrU;
+ 
+ /* a vertex as the shader takes it (brr_hlsl.h's VI) */

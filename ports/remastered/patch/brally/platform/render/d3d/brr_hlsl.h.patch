@@ -1,0 +1,22 @@
+--- a/platform/render/d3d/brr_hlsl.h
++++ b/platform/render/d3d/brr_hlsl.h
+@@ -19,6 +19,8 @@
+ "    float atest_ref, vw, vh, xf;\n"
+ "    float4 konst, fog_color;\n"
+ "    float4 fogt4[16];\n"
++"    int fade_mode;\n"                                   /* Remastered: far scenery's fade (brr.h) */
++"    float fade_near, fade_far, fade_pad;\n"
+ "};\n"
+ "Texture2D t_tex : register(t0);\n"
+ "SamplerState t_smp : register(s0);\n"
+@@ -150,6 +152,10 @@
+ "    else if (fog_mode == 2) f = fogtab(i.oow > 0.0 ? 1.0 / i.oow : 65536.0);\n"
+ "    else if (fog_mode == 3) f = saturate(i.z);\n"
+ "    if (f > 0.0) o.rgb += (fog_color.rgb - o.rgb) * f;\n"
++"    if (fade_mode != 0) {\n"                            /* Remastered: far scenery's fade (brr.h) */
++"        float k = 1.0 - saturate(((i.oow > 0.0 ? 1.0 / i.oow : 65536.0) - fade_near) / (fade_far - fade_near));\n"
++"        o.a = fade_mode == 1 ? k : o.a * k;\n"
++"    }\n"
+ "    po.col = o;\n"
+ "    po.depth = (depth_mode == 2 || depth_mode == 4) ? float(wfloat(i.oow)) / 65536.0\n"
+ "                                                    : floor(clamp(i.z * 65535.0, 0.0, 65535.0)) / 65536.0;\n"

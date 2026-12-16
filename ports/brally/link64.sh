@@ -7,9 +7,9 @@
 #               libbrally.a, for an app that brings its own host; main() is br_main)
 #        RENDER null (default) | metal (metal needs HOST=macos) | vulkan (Vulkan headers
 #               and loader: VULKAN_SDK, else Homebrew's; on macOS it runs on MoltenVK) |
-#               gl (OpenGL 3.3 core: the fallback on a PC without Vulkan; on macOS
-#               offscreen only, for checks) | soft (deprecated: the CPU reference
-#               the renderers are checked against)
+#               gl (OpenGL 3.3 core; on macOS offscreen only, for checks) |
+#               d3d (Windows: Direct3D 12 where the machine has it, else 11) |
+#               soft (deprecated: the CPU reference the renderers are checked against)
 #        DLL    the user's BRGlide.dll (default reference/brally/orig/BRGlide.dll)
 #        IMAGE  embed (default) | runtime: the lifted data's bytes are read at
 #               start-up from the CD root's BRGlide.dll instead of compiled in
@@ -76,6 +76,14 @@ elif [ "$RENDER" = vulkan ]; then
     VKLIBS="-L$OUT -lvulkan-1"
   fi
 fi
+if [ "$RENDER" = d3d ]; then
+  [ -n "$EXE" ] || { echo "link64: RENDER=d3d needs a Windows compiler" >&2; exit 2; }
+  # the two backends behind brr_d3d.c, and what they share; the ones that talk
+  # to Direct3D built with the system's headers as the OS layer is
+  D3DOS="$P/render/d3d/brr_d3d12.c $P/render/d3d/brr_d3d11.c $P/render/d3d/d3d_common.c"
+  SRCS="$SRCS $P/render/d3d/d3d_rec.c $D3DOS"
+  D3DLIBS="-ld3d11 -ldxgi"                     # (d3d12.dll and d3dcompiler_47.dll: loaded at run time)
+fi
 if [ "$RENDER" = gl ]; then
   # the context (WGL, CGL), built with the system's headers as the OS layer is
   SRCS="$SRCS $P/render/gl/gl_ctx.c"
@@ -111,6 +119,8 @@ for s in $SRCS; do
      [ "$s" = "$P/host/sdl/sdl_pads.c" ] || [ "$s" = "$P/render/gl/gl_ctx.c" ]; then
     # the OS layer sees the real system headers, not the game's Win32 surface
     $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall -I$P/host $HOSTFLAGS -c "$s" -o "$o"
+  elif case " $D3DOS " in *" $s "*) true;; *) false;; esac; then
+    $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall -Wno-unused-function -I$P/host -I$P/render -c "$s" -o "$o"
   else
     $CC $PFLAGS $X -c "$s" -o "$o"
   fi
@@ -129,5 +139,5 @@ if [ "$HOST" = lib ]; then
   echo "archived $OUT/libbrally.a (host $HOST, renderer $RENDER)"
   exit 0
 fi
-$LDCXX ${LDFLAGS64} -o $OUT/brally64$EXE $OUT/obj/*.o $OBJS $LIBS $VKLIBS $GLLIBS $OSLIBS
+$LDCXX ${LDFLAGS64} -o $OUT/brally64$EXE $OUT/obj/*.o $OBJS $LIBS $VKLIBS $GLLIBS $D3DLIBS $OSLIBS
 echo "linked $OUT/brally64$EXE (host $HOST, renderer $RENDER)"

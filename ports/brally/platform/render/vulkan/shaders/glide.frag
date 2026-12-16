@@ -65,17 +65,22 @@ bool cmpf(int fn, float a, float b) {
 float fogv(int i) { return u.fog[i >> 2][i & 3]; }
 // table entry i stands for w = 2^(3 + i/4) / (8 - i%4)
 float fogw(int i) { return pow(2.0, 3.0 + float(i >> 2)) / float(8 - (i & 3)); }
+// the entry below w and the next, interpolated: entries 4e..4e+3 lie in
+// [2^e, 2^(e+1)), so w's binary exponent e names the group and three
+// comparisons the entry (the same entry and weights as a search from 0)
 float fogt(float w) {
     if (w <= fogw(0))
         return fogv(0);
-    for (int i = 0; i < 63; i++) {
-        float w0 = fogw(i), w1 = fogw(i + 1);
-        if (w < w1) {
-            float k = (w - w0) / (w1 - w0);
-            return fogv(i) * (1.0 - k) + fogv(i + 1) * k;
-        }
-    }
-    return fogv(63);
+    int e = ((floatBitsToInt(w) >> 23) & 0xFF) - 127;
+    if (e > 15)
+        return fogv(63);
+    int i = 4 * e;
+    i += int(w >= fogw(i + 1)) + int(w >= fogw(i + 2)) + int(w >= fogw(i + 3));
+    if (i >= 63)
+        return fogv(63);
+    float w0 = fogw(i), w1 = fogw(i + 1);
+    float k = (w - w0) / (w1 - w0);
+    return fogv(i) * (1.0 - k) + fogv(i + 1) * k;
 }
 
 // The Voodoo's 16-bit W-buffer word: 4-bit exponent, 12-bit mantissa of 1/w

@@ -1,0 +1,105 @@
+--- a/platform/render/d3d/brr_d3d12.c
++++ b/platform/render/d3d/brr_d3d12.c
+@@ -898,9 +898,9 @@
+ 
+ static void d12_lfb_write(int x, int y, int w, int h, const uint16_t *p, int stride, const int d[4])
+ {
+-    if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > s_w || y + h > s_h)
++    if (w <= 0 || h <= 0)
+         return;
+-    if (d[0] != x || d[1] != y || d[2] != x + w || d[3] != y + h) {
++    if (d[0] != x || d[1] != y || d[2] != x + w || d[3] != y + h) {   /* (any size: the menus' wide picture) */
+         /* placed anywhere but its own pixels: a texture of its own, drawn over
+          * target rectangle d sharp bilinear */
+         dtex t;
+@@ -914,6 +914,8 @@
+         tex_retire(&t);                             /* released once the frame is done */
+         return;
+     }
++    if (x < 0 || y < 0 || x + w > s_w || y + h > s_h)
++        return;
+     d3dr_lfb(x, y, w, h, p, stride);
+ }
+ 
+@@ -1282,10 +1284,80 @@
+     if (!s_last)
+         return 0;
+     return brr_png_write(path, s_last, s_rw, s_rh, s_rw * 4, BRR_PNG_BGRA);
++}
++
++/* Top Gear Rally Remastered: the pause screen over the last frame (its
++ * target, whole), fitted to the window as d12_present fits it (ports/
++ * remastered/platform/ov_d3d12.c), into the swapchain's buffer, and presented:
++ * a frame of its own (the next one's slot, its fence) */
++#include "../../../../remastered/platform/ov_d3d12.h"   /* (the tree's ports/remastered) */
++
++static int d12_overlay(void)
++{
++    RmOvD3D12 c;
++    slot *s;
++    double k;
++    int bb, drew = 0;
++    if (!s_dev || s_offscreen || !s_hwnd || !host_window_visible() || !d3dc_window_drawable(s_hwnd) || d3dr.nops)
++        return 0;
++    if (!s_swap)
++        swap_make();
++    if (!s_swap)
++        return 0;
++    frame_open();
++    s = &s_slots[s_slot];
++    if (FAILED(ID3D12CommandAllocator_Reset(s->alloc)) ||
++        FAILED(ID3D12GraphicsCommandList_Reset(s_cl, s->alloc, NULL)))
++        goto done;
++    pend_flush();
++    bb = (int)IDXGISwapChain3_GetCurrentBackBufferIndex(s_swap);
++    k = fmin((double)s_swap_w / s_rw, (double)s_swap_h / s_rh);
++    barrier(s_col, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
++    barrier(s_bb[bb], D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
++    memset(&c, 0, sizeof c);
++    c.dev = s_dev;
++    c.cl = s_cl;
++    c.scene = s_col;
++    c.scene_format = FMT;
++    c.scene_w = s_rw;
++    c.scene_h = s_rh;
++    c.target = s_bb[bb];
++    c.target_rtv = rtv_cpu(1 + bb);
++    c.target_format = FMT;
++    c.tw = s_swap_w;
++    c.th = s_swap_h;
++    c.rx = (float)((s_swap_w - s_rw * k) / 2);
++    c.ry = (float)((s_swap_h - s_rh * k) / 2);
++    c.rw = (float)(s_rw * k);
++    c.rh = (float)(s_rh * k);
++    c.frame = s_fence_val + 1;
++    c.done_frame = ID3D12Fence_GetCompletedValue(s_fence);
++    drew = rm_ov_d3d12_record(&c);
++    barrier(s_bb[bb], D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
++    barrier(s_col, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
++    if (!drew) {                                    /* (shut meanwhile: the last frame as it was) */
++        ID3D12DescriptorHeap *heaps[2];
++        heaps[0] = s_srv_heap;
++        heaps[1] = s_smp_heap;
++        ID3D12GraphicsCommandList_SetDescriptorHeaps(s_cl, 2, heaps);
++        ID3D12GraphicsCommandList_SetGraphicsRootSignature(s_cl, s_root);
++        ID3D12GraphicsCommandList_IASetPrimitiveTopology(s_cl, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
++        to_window(bb);
++    }
++    if (FAILED(ID3D12GraphicsCommandList_Close(s_cl)))
++        goto done;
++    ID3D12CommandQueue_ExecuteCommandLists(s_queue, 1, (ID3D12CommandList **)&s_cl);
++    IDXGISwapChain3_Present(s_swap, d3dr_vsync() ? 1 : 0, 0);
++    if (SUCCEEDED(ID3D12CommandQueue_Signal(s_queue, s_fence, ++s_fence_val)))
++        s->fence = s_fence_val;
++done:
++    s_open = 0;
++    s_slot = (s_slot + 1) % NF;
++    return drew;
+ }
+ 
+ const brr_api brr_d3d12_api = {
+     "Direct3D 12",
+     d12_open, d12_close, d12_texture, d12_texture_free, d12_clear, d12_draw, d12_lfb_write,
+-    d12_target, d12_xf, d12_present, d12_shot,
++    d12_target, d12_xf, d12_present, d12_shot, d12_overlay,
+ };

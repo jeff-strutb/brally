@@ -1,0 +1,72 @@
+--- a/platform/render/d3d/rdr_d3d12.c
++++ b/platform/render/d3d/rdr_d3d12.c
+@@ -1305,7 +1305,68 @@
+     return s_pixels;
+ }
+ 
++/* Top Gear Rally Remastered: the pause screen over the last finished frame
++ * (ports/remastered/platform/ov_d3d12.c) in place of the blit, letterboxed as
++ * d12_frame_end places the frame, submitted and presented as it is (the frame
++ * itself left as it stands: its resolved colour, read) */
++#include "../../../../remastered/platform/ov_d3d12.h"   /* (the tree's ports/remastered) */
++
++static int d12_overlay_present(int gamma)
++{
++    static const float black[4] = { 0, 0, 0, 1 };
++    D3D12_CPU_DESCRIPTOR_HANDLE rtv;
++    RmOvD3D12 c;
++    RdrdBlit b;
++    UINT bb;
++    int drew;
++    if (!s_dev || !s_color || s_rec || !swap_ready())
++        return 0;
++    if (s_waitable && s_wait_credit > 0) {            /* (as d12_frame_begin: the display at most two behind) */
++        WaitForSingleObjectEx(s_waitable, 1000, TRUE);
++        s_wait_credit--;
++    }
++    slot_open();
++    ID3D12GraphicsCommandList_Reset(s_list, s_slot[s_cur].alloc, NULL);
++    s_rec = 1;
++    bb = IDXGISwapChain3_GetCurrentBackBufferIndex(s_swap);
++    rtv = cpu_at(s_rtv0, 1 + bb, s_rtv_inc);
++    transition(s_list, s_back[bb], D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET, NULL);
++    rdrd_letterbox(s_sw, s_sh, s_tw, s_th, gamma, &b);
++    memset(&c, 0, sizeof c);
++    c.dev = s_dev;
++    c.cl = s_list;
++    c.scene = s_color;
++    c.scene_format = FMT;
++    c.scene_w = s_tw;
++    c.scene_h = s_th;
++    c.target = s_back[bb];
++    c.target_rtv = rtv;
++    c.target_format = FMT;
++    c.tw = s_sw;
++    c.th = s_sh;
++    c.rw = s_sw * b.r[2] / 2;                         /* (b.r: normalised, the frame's -sx, -sy, 2sx, 2sy) */
++    c.rh = s_sh * b.r[3] / 2;
++    c.rx = (s_sw - c.rw) / 2;
++    c.ry = (s_sh - c.rh) / 2;
++    c.gamma = gamma;
++    c.frame = s_fval + 1;                             /* (the value submit signals for this list) */
++    c.done_frame = ID3D12Fence_GetCompletedValue(s_fence);
++    drew = rm_ov_d3d12_record(&c);
++    /* the module leaves its own heaps and state on the list: ours again, for
++       anything recorded after it (d12_frame_begin sets all of it on its own list) */
++    ID3D12GraphicsCommandList_SetDescriptorHeaps(s_list, 1, &s_heap);
++    ID3D12GraphicsCommandList_SetGraphicsRootSignature(s_list, s_rs);
++    if (!drew) {                                      /* (shut meanwhile: the buffer cleared, as a blit with no frame) */
++        ID3D12GraphicsCommandList_OMSetRenderTargets(s_list, 1, &rtv, FALSE, NULL);
++        ID3D12GraphicsCommandList_ClearRenderTargetView(s_list, rtv, black, 0, NULL);
++    }
++    transition(s_list, s_back[bb], D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT, NULL);
++    submit();
++    present();
++    return drew;
++}
++
+ const rdr_d3d_api rdr_d3d12_api = {
+     "direct3d 12", d12_init, d12_frame_begin, d12_texture, d12_texture_free, d12_draw, d12_clear_depth,
+-    d12_frame_end, d12_frame_pixels,
++    d12_frame_end, d12_frame_pixels, d12_overlay_present,
+ };

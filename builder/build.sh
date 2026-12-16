@@ -90,14 +90,14 @@ cp builder/src/mac/ios_sign.sh $B/payload-macos/ios_sign.sh
 fi
 
 # ---- the payload: Windows ---------------------------------------------------------------------
-# drawn with Vulkan (the GPU, as Metal on the Mac) and, for a PC without a
-# Vulkan driver, with OpenGL 3.3; the builder picks
+# drawn with Direct3D: 12 where the PC has it, else 11 (each game picks when
+# it starts: render/d3d)
 if [ -n "$DO_WIN" ]; then
 tools/toolchains/windows/setup.sh
 rm -rf $B/payload-windows
 mkdir -p $B/payload-windows $B/win
-for R in vulkan gl; do
-    S=; [ $R = gl ] && S=-gl
+for R in d3d; do
+    S=
     CC=$WINCC OUT=$B/brally-windows-$R HOST=windows RENDER=$R GFLAG=-g0 ports/brally/link64.sh | grep -E "FAIL|linked"
     for G in usa eur jpn; do
         X=; [ $G != usa ] && X=-$G
@@ -109,7 +109,7 @@ for R in vulkan gl; do
     x86_64-w64-mingw32-strip -o $B/payload-windows/brally64$S.exe $B/brally-windows-$R/brally64.exe
     x86_64-w64-mingw32-strip -o $B/payload-windows/remastered$S.exe $B/remastered-windows-$R/remastered.exe
 done
-cp $B/remastered-windows-vulkan/icon.ico $B/payload-windows/icon.ico
+cp $B/remastered-windows-d3d/icon.ico $B/payload-windows/icon.ico
 fi
 
 # ---- the payload: Linux -----------------------------------------------------------------------
@@ -143,9 +143,9 @@ OBJS_X64=
 [ -n "$DO_MAC" ] && OBJS_X64="$OBJS_X64 $B/brally-macos-x86_64/obj $B/tgrally-macos-x86_64/obj \
     $B/tgrally-eur-macos-x86_64/obj $B/tgrally-jpn-macos-x86_64/obj \
     $B/remastered-macos-x86_64/brally/obj $B/remastered-macos-x86_64/tgrally/obj"
-[ -n "$DO_WIN" ] && OBJS_X64="$OBJS_X64 $B/brally-windows-vulkan/obj $B/tgrally-windows-vulkan/obj \
-    $B/tgrally-eur-windows-vulkan/obj $B/tgrally-jpn-windows-vulkan/obj \
-    $B/remastered-windows-vulkan/brally/obj $B/remastered-windows-vulkan/tgrally/obj"
+[ -n "$DO_WIN" ] && OBJS_X64="$OBJS_X64 $B/brally-windows-d3d/obj $B/tgrally-windows-d3d/obj \
+    $B/tgrally-eur-windows-d3d/obj $B/tgrally-jpn-windows-d3d/obj \
+    $B/remastered-windows-d3d/brally/obj $B/remastered-windows-d3d/tgrally/obj"
 [ -n "$DO_LINUX" ] && OBJS_X64="$OBJS_X64 $B/brally-linux-vulkan/obj $B/tgrally-linux-vulkan/obj \
     $B/tgrally-eur-linux-vulkan/obj $B/tgrally-jpn-linux-vulkan/obj \
     $B/remastered-linux-vulkan/brally/obj $B/remastered-linux-vulkan/tgrally/obj"

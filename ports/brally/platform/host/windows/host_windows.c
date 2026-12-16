@@ -20,6 +20,7 @@
  *             Xbox, PlayStation, Switch and plain USB pads, the first one
  *             connected that is still there
  *   Alt+Enter full screen: the window without its frame over its monitor
+ *             (BR_FULLSCREEN=1: from the start)
  *
  * Directories (environment, else the defaults):
  *   BR_CDROOT    the CD's files     (default reference/brally/data\disc, then disc\ beside the exe)
@@ -396,6 +397,8 @@ int host_window_open(int width, int height, const char *title)
             SendMessageA(s_win, WM_SETICON, ICON_SMALL, (LPARAM)small);
     }
     ShowWindow(s_win, SW_SHOW);
+    if (getenv("BR_FULLSCREEN") && getenv("BR_FULLSCREEN")[0] == '1' && !s_full)
+        fullscreen_toggle();
     SetForegroundWindow(s_win);
     return 1;
 }
