@@ -152,9 +152,6 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
     D_80316244 = *sel;
     D_80316228 = 4.712389f;
     D_80316224 = 0.0f;
-    BrRomFileUnpack(&BrRomImgBtnA.file, BrIfaceMemAlloc);
-    BrRomFileUnpack(&BrRomImgBtnB.file, BrIfaceMemAlloc);
-    BrRomFileUnpack(&BrRomImgBackground.file, BrIfaceMemAlloc);
     D_80316234 = BrRomReadSize(D_001BF480);
     D_80316230 = BrIfaceMemAlloc(D_80316234 + D_80316234);
     BrRomUnpack(D_80316230, D_001BF480, 0);
@@ -164,9 +161,6 @@ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int r
     for (i = 0; i != 0x100; i++) {
       D_80316230[D_80316234 + i] = 0;
       D_80316238[D_8031623C + i] = 0;
-    }
-    if (D_80271FB0 != 0) {
-      BrRomFileUnpack(&D_80271FB0->file, BrIfaceMemAlloc);
     }
     D_80316240 = 0.0f;
     D_80271FD0 = -1;

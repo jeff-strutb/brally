@@ -586,10 +586,6 @@ void BrCarSelect(void)
     BrMenuLoadItems(BrMenuTyres, &D_8027214C);
     BrMenuLoadItems(BrMenuSuspension, &D_8027219C);
     BrMenuLoadItems(BrMenuPreset, &D_802721EC);
-    BrRomFileUnpack(&BrRomImgBackground.file, BrIfaceMemAlloc);
-    BrRomFileUnpack(&BrRomImgBtnA.file, BrIfaceMemAlloc);
-    BrRomFileUnpack(&BrRomImgBtnB.file, BrIfaceMemAlloc);
-    BrRomFileUnpack(&BrRomImgPanel.file, BrIfaceMemAlloc);
     D_803162A0 = BrRomReadSize((int)D_001BF480);
     D_8031629C = BrIfaceMemAlloc(D_803162A0 + 0x100);
     BrRomUnpack(D_8031629C, (int)D_001BF480, 0);

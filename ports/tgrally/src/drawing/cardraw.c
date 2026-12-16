@@ -4,6 +4,7 @@
 #include "tgr/car.h"
 #include "tgr/track.h"
 #include "tgr/gbi.h"
+#include "tgr/textures.h"
 
 /* -- declarations -- */
 void BrMat4TransformPoint4(float out[4], float v[3], float m[4][4]);
@@ -291,11 +292,6 @@ typedef struct BrLights1 {              /* an ambient and one directional light 
   char pad13;
   int pad14;
 } BrLights1;
-extern int D_8028C340;                  /* the environment-map palette */
-extern int D_802A1968;                  /* the highlight textures: day, */
-extern int D_802A2170;                  /* and wet */
-extern const void *D_8028C308[];                /* the chrome textures per class, */
-extern const void *D_8028C318[];                /* and their palettes */
 extern unsigned char D_8028C32C[];      /* the class per car kind and tunnel */
 extern int D_8028C328;                  /* the car kind (paint scheme) */
 extern float D_802A9ED4;                /* 1/255 */
@@ -353,7 +349,7 @@ void BrCarDraw(BrCar *car, int lodBias)
   int tw;
   int cw;
   int ch;
-  unsigned short *pal;
+  TgrPalette *pal;
   int unused344[4];
   BrVec3 toCam;
   float x;
@@ -559,7 +555,7 @@ void BrCarDraw(BrCar *car, int lodBias)
     BrCarDrawWheels(car);
   }
   gSPForceMatrix(D_8028A858++, D_80351CB0[car->slot]);
-  gxPalette(D_8028A858++, 0xE0, 16, &D_8028C340);                 /* palette 14: the car's colours */
+  gxPalette(D_8028A858++, 0xE0, 16, BrTex()->carEnv);               /* palette 14: the car's colours */
   gDPPipeSync(D_8028A858++);
   gSPLookAtX(D_8028A858++, look);
   gSPLookAtY(D_8028A858++, look + 0x10);
@@ -584,44 +580,42 @@ void BrCarDraw(BrCar *car, int lodBias)
   lights = mode != 0 || D_8028AA8C != 0;
   if (mode != 0) {
   }
-  pal = D_8028AB08->parts[D_8028AB08->decalPart[10]].pal;
+  pal = BR_PART_PAL(&D_8028AB08->parts[D_8028AB08->decalPart[10]]);
   if (pal != 0) {
     for (k = 12; k < 16; k++) {
-      if (lights) {
-        tgr_wr16(&pal[k], tgr_rd16(&pal[k]) & (~1));
-      } else {
-        tgr_wr16(&pal[k], tgr_rd16(&pal[k]) | (1));
-      }
+      uint32_t c = pal->c[k];
+
+      tgr_palette_put(pal, k, tgr_rgba(tgr_rgba_r(c), tgr_rgba_g(c), tgr_rgba_b(c), lights ? 0 : 255));
     }
   }
-  pal = D_8028AB08->parts[D_8028AB08->decalPart[11]].pal;
+  pal = BR_PART_PAL(&D_8028AB08->parts[D_8028AB08->decalPart[11]]);
   if (pal != 0) {
     if (lights) {
-      tgr_wr16(&pal[15], 0x7000);
-      tgr_wr16(&pal[10], 0x9082);
+      tgr_palette_put(pal, 15, tgr_rgba5551(0x7000));
+      tgr_palette_put(pal, 10, tgr_rgba5551(0x9082));
     } else {
-      tgr_wr16(&pal[15], 0x9001);
-      tgr_wr16(&pal[10], 0xA001);
+      tgr_palette_put(pal, 15, tgr_rgba5551(0x9001));
+      tgr_palette_put(pal, 10, tgr_rgba5551(0xA001));
     }
     if ((car->pad->pressed & 0xC0000) != 0) {
-      tgr_wr16(&pal[14], 0xC000);
-      tgr_wr16(&pal[13], 0xC000);
-      tgr_wr16(&pal[9], 0xF904);
-      tgr_wr16(&pal[8], 0xF904);
+      tgr_palette_put(pal, 14, tgr_rgba5551(0xC000));
+      tgr_palette_put(pal, 13, tgr_rgba5551(0xC000));
+      tgr_palette_put(pal, 9, tgr_rgba5551(0xF904));
+      tgr_palette_put(pal, 8, tgr_rgba5551(0xF904));
     } else {
-      tgr_wr16(&pal[14], 0x9001);
-      tgr_wr16(&pal[13], tgr_rd16(&pal[15]));
-      tgr_wr16(&pal[9], 0xA001);
-      tgr_wr16(&pal[8], tgr_rd16(&pal[10]));
+      tgr_palette_put(pal, 14, tgr_rgba5551(0x9001));
+      tgr_palette_put(pal, 13, pal->c[15]);
+      tgr_palette_put(pal, 9, tgr_rgba5551(0xA001));
+      tgr_palette_put(pal, 8, pal->c[10]);
     }
-    tgr_wr16(&pal[12], 0x7981);
-    tgr_wr16(&pal[7], 0x9241);
+    tgr_palette_put(pal, 12, tgr_rgba5551(0x7981));
+    tgr_palette_put(pal, 7, tgr_rgba5551(0x9241));
     if (car->xe38 < 0.0f) {
-      tgr_wr16(&pal[11], 0xB5AC);
-      tgr_wr16(&pal[6], 0xFFFE);
+      tgr_palette_put(pal, 11, tgr_rgba5551(0xB5AC));
+      tgr_palette_put(pal, 6, tgr_rgba5551(0xFFFE));
     } else {
-      tgr_wr16(&pal[11], 0xAD6B);
-      tgr_wr16(&pal[6], 0xC631);
+      tgr_palette_put(pal, 11, tgr_rgba5551(0xAD6B));
+      tgr_palette_put(pal, 6, tgr_rgba5551(0xC631));
     }
   }
   gDPSetTextureLOD(D_8028A858++, 0x10000);
@@ -691,8 +685,7 @@ void BrCarDraw(BrCar *car, int lodBias)
     }
     gDPSetTextureLUT(D_8028A858++, 0);
     /* the highlight's 64 by 64 intensity texture, read through the window the light puts it at */
-    gxBindTexture(D_8028A858++, 0, D_8028AA80 ? &D_802A2170 : &D_802A1968, G_IM_FMT_I, G_IM_SIZ_4b,
-                  (((tw >> 1) + 7) >> 3) * 8, 0, NULL, 0, GX_TX_WRAP, GX_TX_WRAP, 6, 6, 0, 0,
+    gxBindTexture(D_8028A858++, 0, BrTex()->hilite[D_8028AA80 != 0], 0, 0, 0, GX_TX_WRAP, GX_TX_WRAP, 6, 6, 0, 0,
                   ((BrHilite *)hilite)->x1, ((BrHilite *)hilite)->y1, 64, 64);
     gDPSetColorDither(D_8028A858++, 0xC0);
     if (D_8028AB08->dl[lod][9] != 0) {
@@ -728,10 +721,8 @@ void BrCarDraw(BrCar *car, int lodBias)
   /* the chrome's environment map: 32 by 128, 4-bit colour-indexed, its own 16 colours, scrolled with the heading */
   scroll = tw - (int)(D_8028AAF0->heading * tw * D_802A9EE0);
   scroll = 0x1F - scroll;
-  gxBindTexture(D_8028A858++, 0, D_8028C308[((unsigned char (*)[2])cls)[D_8028C328][*(int *)car->pad1dc8]], G_IM_FMT_CI,
-                G_IM_SIZ_4b, (((cw >> 1) + 7) >> 3) * 8, 0,
-                D_8028C318[((unsigned char (*)[2])cls)[D_8028C328][*(int *)car->pad1dc8]], tpal, GX_TX_WRAP, GX_TX_WRAP,
-                5, 7, 0xf, 0xf, scroll + 2, 2, cw, ch);
+  gxBindTexture(D_8028A858++, 0, BrTex()->chrome[((unsigned char (*)[2])cls)[D_8028C328][*(int *)car->pad1dc8]], 0, 0,
+                tpal, GX_TX_WRAP, GX_TX_WRAP, 5, 7, 0xf, 0xf, scroll + 2, 2, cw, ch);
   gDPSetTextureLUT(D_8028A858++, 0x8000);
   gDPPipeSync(D_8028A858++);
   gSPLightColor(D_8028A858++, 1, 0);

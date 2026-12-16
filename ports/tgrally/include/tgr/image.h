@@ -6,9 +6,11 @@
  */
 #ifndef TGR_IMAGE_H
 #define TGR_IMAGE_H
+#include "tgr_image.h"
 
 typedef struct BrImage {
-    unsigned char *data;        /* pixels, top row first: NULL until loaded */
+    const TgrImage *tex;        /* its pixels as the host draws them, converted once by the builder
+                                 * (tgr_conv_textures, textures.h) */
     int rom;                    /* its compressed file in the ROM */
     int romEnd;
     unsigned char siz;          /* bits per pixel */
@@ -86,13 +88,13 @@ void BrImageDrawAt(BrImage *img, int x, int y);
 /* Europe and Japan pass each strip's palette (a TLUT) along: 0 is none */
 #if TGR_REGION_EUR || TGR_REGION_JPN
 void BrImageDraw(BrImage *img, void *tlut);
-void BrImageStrip(BrImage *img, unsigned char *data, void *tlut, int w, int h, int x, int y, int dw,
+void BrImageStrip(BrImage *img, int row, void *tlut, int w, int h, int x, int y, int dw,
                   int dh, unsigned char r, unsigned char g, unsigned char b);
 #define BR_IMAGE_DRAW(img) BrImageDraw(img, 0)
 #define STRIP_TLUT(t) t,
 #else
 void BrImageDraw(BrImage *img);
-void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y, int dw, int dh,
+void BrImageStrip(BrImage *img, int row, int w, int h, int x, int y, int dw, int dh,
                   unsigned char r, unsigned char g, unsigned char b);
 #define BR_IMAGE_DRAW(img) BrImageDraw(img)
 #define STRIP_TLUT(t)

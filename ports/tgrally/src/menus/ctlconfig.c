@@ -142,11 +142,6 @@ void BrCtrlConfigScreen(void)
 
   if (D_80272670 <= 0) {
     BrFrontMenuEnter(BrMenuControllers, &D_80316440);
-    BrRomFileUnpack(&BrRomImgLayoutA.file, BrIfaceMemAlloc);
-    BrRomFileUnpack(&BrRomImgLayoutB.file, BrIfaceMemAlloc);
-    BrRomFileUnpack(&BrRomImgLayoutC.file, BrIfaceMemAlloc);
-    BrRomFileUnpack(&BrRomImgLayoutD.file, BrIfaceMemAlloc);
-    BrRomFileUnpack(&BrRomImgWheel.file, BrIfaceMemAlloc);
     D_80271FB0 = &BrRomImgPanel;
 #if TGR_REGION_JPN
     D_80271FB4 = 25;

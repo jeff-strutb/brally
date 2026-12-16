@@ -3,6 +3,7 @@
 #include "tgr/common.h"
 #include "tgr/load.h"
 #include "tgr/gbi.h"
+#include "tgr/textures.h"
 
 /* -- declarations -- */
 extern char D_8028BDC0;
@@ -28,126 +29,25 @@ extern int D_8028AAB4;
 void BrTextPrint(char *s, int x, int y);
 extern Gfx *D_8028A858;
 extern unsigned int D_8028A898;         /* the texture filter */
-extern unsigned char D_8028BDF0[];      /* the large font's shading ramps */
+extern unsigned char D_8028BDF0[];      /* the large font's shading ramps (converted: textures.h) */
 extern unsigned char D_8028BF30[];
 extern unsigned char D_8028C070[];      /* the small font's */
 extern unsigned char D_8028C1B0[];
 extern unsigned char D_8028FE00[];      /* the large font's glyph page */
 extern unsigned char D_8029DA00[];      /* the small font's */
-#if TGR_REGION_JPN
-extern int jpn_D_8028DF50;              /* the next free glyph slot */
-extern unsigned char *jpn_D_8028DF54;           /* the glyph cache, less one slot */
-extern unsigned char *jpn_D_8028DF58;           /* the glyph cache's end */
-extern int jpn_D_8028DF5C;              /* the number of glyph slots */
-extern int jpn_D_8028DF60;              /* the glyph offsets are loaded */
-extern unsigned char jpn_D_80351F50[];  /* each slot's character */
-extern unsigned char jpn_D_80352058[];  /* each character's slot */
-extern int jpn_D_80352258[];            /* each glyph's offset in ROM */
-extern unsigned char jpn_D_803525A0[];  /* a packed glyph */
-extern unsigned char jpn_D_803837A0[0x2D860];   /* free memory after .bss, to 0x803B1000 */
-#define jpn_D_000DCF40 0x000DCF40          /* the Japanese glyphs in ROM */
-int BrRlePlanesUnpack(void *dst, int max, void *data, int n);
-unsigned char *BrJpGlyphSlot(int c);
-#endif
 /* -- end declarations -- */
 
 #if TGR_REGION_JPN
-/* a word of the cartridge's glyph data, which is stored big-endian */
-static unsigned int jp_rom_word(const unsigned char *p)
-{
-  return (unsigned int)p[0] << 24 | (unsigned int)p[1] << 16 | (unsigned int)p[2] << 8 | p[3];
-}
-
-/* WHAT IT DOES: Empty the Japanese glyph cache: no character has a slot,
- * and the slots (0x5A0 bytes each, slot 0 unused) fill the free memory from
- * the end of .bss, 8-byte aligned, to 0x803B1000. */
+/* The Japanese glyphs are converted once by the builder (BrTex()->jpGlyph, textures.h): there is no
+ * glyph cache to empty or fill as the game runs. */
 /* @implements jpn:0x8022F1A0 tgr BrJpGlyphReset */
 void BrJpGlyphReset(void)
 {
-  int i;
-  unsigned int size;
-
-  for (i = 0; i < 256; i++) {
-    jpn_D_80352058[i] = 0;
-  }
-  size = 0x5A0;
-  jpn_D_8028DF54 = (unsigned char *)(((uintptr_t)jpn_D_803837A0 + 7) & ~(uintptr_t)7);
-  jpn_D_8028DF58 = jpn_D_803837A0 + sizeof jpn_D_803837A0;
-  jpn_D_8028DF5C = (int)((jpn_D_8028DF58 - jpn_D_8028DF54) / size);
-  jpn_D_8028DF58 = jpn_D_8028DF5C * size + jpn_D_8028DF54;
-  jpn_D_8028DF50 = 1;
-  jpn_D_8028DF54 -= size;
 }
 
-/* WHAT IT DOES: The address of a Japanese character's glyph in the cache,
- * giving it the next free slot the first time it is asked for. */
-/* @implements jpn:0x8022F258 tgr BrJpGlyphSlot */
-unsigned char *BrJpGlyphSlot(int c)
-{
-  unsigned char *p;
-  int slot;
-
-  p = &jpn_D_80352058[c];
-  slot = *p;
-  if (slot == 0) {
-    slot = jpn_D_8028DF50++;
-    *p = slot;
-  }
-  return slot * 0x5A0 + jpn_D_8028DF54;
-}
-
-/* WHAT IT DOES: Fill the Japanese glyph cache: the first time, read the
- * glyph offset table from ROM (0xDCF40); then every character with a slot
- * whose glyph is not there yet has it read in, as stored (a negative
- * offset) or run-length packed and unpacked into the slot; the slots no
- * character holds are marked empty.  One variable walks the slots in both
- * loops (one web, so the glyph slot takes a0), and the packed glyph's ROM
- * address adds the offset first ((a | 0) keeps it a node). */
 /* @implements jpn:0x8022F2B0 tgr BrJpGlyphLoad */
 void BrJpGlyphLoad(void)
 {
-  int c;
-  int slot;
-  int b;
-  int a;
-  unsigned char *dst;
-
-  if (jpn_D_8028DF60 == 0) {
-    jpn_D_8028DF60 = 1;
-    BrRomRead(jpn_D_80352258, (int)jpn_D_000DCF40, 0x344);
-    for (c = 0; c < 0x344 / 4; c++) {   /* the offsets, as stored: big-endian */
-      jpn_D_80352258[c] = (int)jp_rom_word((const unsigned char *)&jpn_D_80352258[c]);
-    }
-  }
-  for (c = 0; c < 256; c++) {
-    slot = jpn_D_80352058[c];
-    if (slot != 0 && c != jpn_D_80351F50[slot]) {
-      jpn_D_80351F50[slot] = c;
-      a = 0;                    /* dead: numbers a ahead of b */
-      dst = slot * 0x5A0 + jpn_D_8028DF54;
-      c -= 0x20;
-      b = jpn_D_80352258[c + 1];
-      if (b < 0) {
-        b = -b;
-      }
-      a = jpn_D_80352258[c];
-      if (a < 0) {
-        BrRomRead(dst, (int)(jpn_D_000DCF40 - a), a + b);
-      } else {
-        BrRomRead(jpn_D_803525A0, (a | 0) + (int)jpn_D_000DCF40, b - a);
-        {
-          /* the plane's length word is stored big-endian; the unpacker reads it natively */
-          unsigned int len = jp_rom_word(jpn_D_803525A0);
-          memcpy(jpn_D_803525A0, &len, 4);
-        }
-        BrRlePlanesUnpack(dst, 0x5A0, jpn_D_803525A0, 1);
-      }
-      c += 0x20;
-    }
-  }
-  for (slot = jpn_D_8028DF50; slot < jpn_D_8028DF5C; slot++) {
-    jpn_D_80351F50[slot] = 0;
-  }
 }
 #endif
 
@@ -167,8 +67,8 @@ void BrJpGlyphLoad(void)
  * u1 between its two words, which numbers it ahead of dtdy and fixes the
  * frame slots of the hoisted rectangle terms.
  * Japan adds %j and %e (Japanese glyphs on and off, switching a small font
- * to the large cell) and draws a Japanese glyph from the slot BrJpGlyphSlot
- * loads. The glyph code is read into g ahead of the display-list stores, so
+ * to the large cell) and draws a Japanese glyph from BrTex()->jpGlyph.
+ * The glyph code is read into g ahead of the display-list stores, so
  * it comes from the register that carries *p round the loop; the byte
  * locals sit together and x ahead of p, which leaves one word after p and
  * puts the block-local homes where the ROM has them. */
@@ -183,8 +83,8 @@ void BrTextEmitString(unsigned char *s)
   int row;
   int y;
   int cell;
-  unsigned char *rampA;
-  unsigned char *rampB;
+  const TgrImage *rampA;
+  const TgrImage *rampB;
   int dtdy;
   int jp;
   int c;
@@ -192,7 +92,7 @@ void BrTextEmitString(unsigned char *s)
   unsigned char g;
   int pad;
   int texw;
-  unsigned char *tex;
+  const TgrImage *tex;
   int *tbl;
   int small;
   int x;
@@ -215,17 +115,17 @@ void BrTextEmitString(unsigned char *s)
     pad = 4;
     tbl = D_802A187C;
     texw = 392;
-    tex = D_8029DA00;
-    rampA = D_8028C070;
-    rampB = D_8028C1B0;
+    tex = BrTex()->font[0];
+    rampA = BrTex()->ramp[0][0];
+    rampB = BrTex()->ramp[0][1];
   } else {
     cell = 40;
     pad = 7;
     tbl = D_802A17A0;
     texw = 704;
-    tex = D_8028FE00;
-    rampA = D_8028BDF0;
-    rampB = D_8028BF30;
+    tex = BrTex()->font[1];
+    rampA = BrTex()->ramp[1][0];
+    rampB = BrTex()->ramp[1][1];
   }
   dtdy = ((cell << 10) - (1 << 10)) / size;
   gDPPipeSync(D_8028A858++);
@@ -246,7 +146,7 @@ void BrTextEmitString(unsigned char *s)
   gDPPipeSync(D_8028A858++);
   /* the shading ramp, the second texture of the two-cycle combiner: 8 by 40 intensity-alpha
      texels, stored as the cartridge holds them (the odd rows' halves exchanged) */
-  gxBindTexture(D_8028A858++, 1, D_8028BDC8 ? rampB : rampA, G_IM_FMT_IA, G_IM_SIZ_8b, 8, 1, NULL, 0, GX_TX_WRAP,
+  gxBindTexture(D_8028A858++, 1, D_8028BDC8 ? rampB : rampA, 0, 0, 0, GX_TX_WRAP,
                 GX_TX_CLAMP, 3, 6, 0, 0, 2, 2, 8, 40);
   if (D_8028BDCC != 0) {
     gDPSetEnvColor(D_8028A858++, D_8028BDD0, D_8028BDD4, D_8028BDD8, 0xff);
@@ -273,7 +173,7 @@ void BrTextEmitString(unsigned char *s)
             pad = 7;
             tbl = D_802A17A0;
             texw = 704;
-            tex = D_8028FE00;
+            tex = BrTex()->font[1];
             dtdy = ((cell << 10) - (1 << 10)) / size;
           }
           p++;
@@ -285,7 +185,7 @@ void BrTextEmitString(unsigned char *s)
             pad = 4;
             tbl = D_802A187C;
             texw = 392;
-            tex = D_8029DA00;
+            tex = BrTex()->font[0];
             dtdy = ((cell << 10) - (1 << 10)) / size;
           }
           p++;
@@ -380,7 +280,7 @@ void BrTextEmitString(unsigned char *s)
           w = cell * 36 / 40;
           adv = w - pad;
           /* the glyph's own 36-texel-wide image */
-          gxBindTexture(D_8028A858++, 0, BrJpGlyphSlot(g), G_IM_FMT_IA, G_IM_SIZ_8b, 36, 0, NULL, 0,
+          gxBindTexture(D_8028A858++, 0, BrTex()->jpGlyph[g], 0, 0, 0,
                         GX_TX_CLAMP, GX_TX_CLAMP, 6, 6, 0, 0, 2, 2, w, cell);
         } else {
           g = D_802A1740[c - 0x21];
@@ -389,7 +289,7 @@ void BrTextEmitString(unsigned char *s)
           w = tbl[g + 1] - uls + 1;
           adv = w - pad;
           /* the glyph's cell of the font's image */
-          gxBindTexture(D_8028A858++, 0, tex + row * texw + uls, G_IM_FMT_IA, G_IM_SIZ_8b, texw, 0, NULL, 0,
+          gxBindTexture(D_8028A858++, 0, tex, uls, row, 0,
                         GX_TX_CLAMP, GX_TX_CLAMP, 6, 6, 0, 0, 2, 2, w, cell);
         }
         lrs = w * size / cell;
@@ -422,8 +322,8 @@ void BrTextEmitString(unsigned char *s)
   int x;
   int y;
   int cell;
-  unsigned char *rampA;
-  unsigned char *rampB;
+  const TgrImage *rampA;
+  const TgrImage *rampB;
   unsigned char *p;
   int c;
   int n;
@@ -432,7 +332,7 @@ void BrTextEmitString(unsigned char *s)
   int pad;
   int *tbl;
   int texw;
-  unsigned char *tex;
+  const TgrImage *tex;
   unsigned char g;
   int w;
   int uls;
@@ -452,17 +352,17 @@ void BrTextEmitString(unsigned char *s)
     pad = 4;
     tbl = D_802A187C;
     texw = 392;
-    tex = D_8029DA00;
-    rampA = D_8028C070;
-    rampB = D_8028C1B0;
+    tex = BrTex()->font[0];
+    rampA = BrTex()->ramp[0][0];
+    rampB = BrTex()->ramp[0][1];
   } else {
     cell = 40;
     pad = 7;
     tbl = D_802A17A0;
     texw = 704;
-    tex = D_8028FE00;
-    rampA = D_8028BDF0;
-    rampB = D_8028BF30;
+    tex = BrTex()->font[1];
+    rampA = BrTex()->ramp[1][0];
+    rampB = BrTex()->ramp[1][1];
   }
   gDPPipeSync(D_8028A858++);
   gDPSetCycleType(D_8028A858++, G_CYC_2CYCLE);
@@ -482,7 +382,7 @@ void BrTextEmitString(unsigned char *s)
   gDPPipeSync(D_8028A858++);
   /* the shading ramp, the second texture of the two-cycle combiner: 8 by 40 intensity-alpha
      texels, stored as the cartridge holds them (the odd rows' halves exchanged) */
-  gxBindTexture(D_8028A858++, 1, D_8028BDC8 ? rampB : rampA, G_IM_FMT_IA, G_IM_SIZ_8b, 8, 1, NULL, 0, GX_TX_WRAP,
+  gxBindTexture(D_8028A858++, 1, D_8028BDC8 ? rampB : rampA, 0, 0, 0, GX_TX_WRAP,
                 GX_TX_CLAMP, 3, 6, 0, 0, 2, 2, 8, 40);
   if (D_8028BDCC != 0) {
     gDPSetEnvColor(D_8028A858++, D_8028BDD0, D_8028BDD4, D_8028BDD8, 0xff);
@@ -594,8 +494,8 @@ void BrTextEmitString(unsigned char *s)
         w = tbl[g + 1] - uls + 1;
         n = w * size / cell;
         /* the glyph's cell of the font's image */
-        gxBindTexture(D_8028A858++, 0, tex + row * texw + uls, G_IM_FMT_IA, G_IM_SIZ_8b, texw, 0, NULL, 0,
-                      GX_TX_CLAMP, GX_TX_CLAMP, 6, 6, 0, 0, 2, 2, w, cell);
+        gxBindTexture(D_8028A858++, 0, tex, uls, row, 0,
+                        GX_TX_CLAMP, GX_TX_CLAMP, 6, 6, 0, 0, 2, 2, w, cell);
         if (x < 0 || x + n > 320 || y < 0 || y + size > 240) {
           {
             Gfx *_g = (Gfx *)(D_8028A858++); gDPTextureRectangle(_g, MAX((s16)(x << 2), 0), MAX((s16)(y << 2), 0), MAX((s16)((x + n) << 2), 0), MAX((s16)((y + size) << 2), 0), 0);

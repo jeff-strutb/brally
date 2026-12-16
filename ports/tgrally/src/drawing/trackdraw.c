@@ -11,6 +11,7 @@ typedef struct BrDrawSortItem { /* sorted before drawing */
 /* -- end declarations -- */
 /* -- declarations: BrTrackDraw -- */
 #include "tgr/gbi.h"
+#include "tgr/textures.h"
 #include "tgr/season.h"
 #include "tgr/track.h"
 typedef struct BrLights1 {      /* a light block (0x18 bytes): ambient, then one light */
@@ -200,7 +201,7 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
     }
     gDPPipeSync(D_8028A858++);
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0);
-    gxBindTexture(D_8028A858++, 0, &D_802A3790, G_IM_FMT_I, G_IM_SIZ_8b, 64, 0, NULL, 0, GX_TX_CLAMP, GX_TX_CLAMP, 6, 6, 0xf,
+    gxBindTexture(D_8028A858++, 0, BrTex()->snow, 0, 0, 0, GX_TX_CLAMP, GX_TX_CLAMP, 6, 6, 0xf,
                   0xf, 0, 0, 64, 64);
     {
       Gfx *g_ = D_8028A858++;

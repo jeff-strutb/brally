@@ -3,6 +3,7 @@
 #include "tgr/common.h"
 #include "tgr/car.h"
 #include "tgr/gbi.h"
+#include "tgr/textures.h"
 
 /* -- declarations -- */
 typedef struct BrParticleSet {  /* 0xC3C bytes */
@@ -43,7 +44,6 @@ extern int D_8028A898;                  /* the texture filter mode */
 extern int D_8028A8A8;                  /* mirror flags: they differ when the view is mirrored */
 extern int D_8028A8AC;
 extern int D_802A3790;                  /* the snowflake texture */
-extern unsigned char D_80364A80[2][64][64];     /* each view's rain streak texture */
 extern float D_8031AB10[4][4];
 extern float D_8031AB50[4][4];
 extern float D_8031AA90[4][4];
@@ -54,6 +54,9 @@ void BrVec3Normalise(float v[3]);
 void BrPerfMark(int bar, int r, int g, int b, int a);
 void BrFill64(void *p, int n, int v);
 /* -- end declarations -- */
+
+/* a texel of the rain streak texture (an intensity texel of the value k makes) */
+#define RAINPX(y, x) (rain->rgba[(y) * 64 + (x)] = tgr_rgba((k << 4) | k, (k << 4) | k, (k << 4) | k, (k << 4) | k))
 
 /* WHAT IT DOES: Does nothing. An empty function the retail build kept just
  * before the weather particle code. */
@@ -269,9 +272,9 @@ void BrWeatherDraw(void)
   gDPSetCombine(D_8028A858++, 0xffffff, 0xfffdf2f9);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_L, 3, 29, 0x504240);
   {
-    const void *rain = D_8028AA8C != 0 ? GX_PTR(D_80364A80[D_8028AAEC]) : GX_PTR(&D_802A3790);
+    const TgrImage *rain = D_8028AA8C != 0 ? BrTex()->rain[D_8028AAEC] : BrTex()->snow;
 
-    gxBindTexture(D_8028A858++, 0, rain, G_IM_FMT_I, G_IM_SIZ_8b, 64, 0, NULL, 0, GX_TX_WRAP, GX_TX_WRAP, 6, 6, 0, 0,
+    gxBindTexture(D_8028A858++, 0, rain, 0, 0, 0, GX_TX_WRAP, GX_TX_WRAP, 6, 6, 0, 0,
                   0, 0, 64, 64);
   }
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
@@ -304,8 +307,9 @@ void BrWeatherDraw(void)
   BrMat4Mul(D_8031AB10, D_8031AB10, D_8031AB50);
   if (D_8028AA8C != 0) {
     float d[3];
+    TgrImage *rain = BrTexEdit()->rain[D_8028AAEC];
 
-    BrFill64(D_80364A80[D_8028AAEC], 0x1000, 0);
+    tgr_image_clear(rain);
     BrVec3Project(d, D_803634E0[D_8028AAEC], D_8031AB10);
     BrVec3Normalise(d);
     if (D_8028A8A8 ^ D_8028A8AC) {
@@ -320,30 +324,31 @@ void BrWeatherDraw(void)
       iy = (int)y;
       if (iy > 1 && iy < 62) {
         if (ix > 1 && ix < 62) {
-          D_80364A80[D_8028AAEC][iy - 2][ix - 1] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy - 2][ix] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy - 2][ix + 1] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy - 1][ix - 2] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy - 1][ix - 1] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy - 1][ix] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy - 1][ix + 1] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy - 1][ix + 2] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy][ix - 2] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy][ix - 1] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy][ix] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy][ix + 1] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy][ix + 2] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy + 1][ix - 2] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy + 1][ix - 1] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy + 1][ix] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy + 1][ix + 1] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy + 1][ix + 2] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy + 2][ix - 1] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy + 2][ix] = (k << 4) | k;
-          D_80364A80[D_8028AAEC][iy + 2][ix + 1] = (k << 4) | k;
+          RAINPX(iy - 2, ix - 1);
+          RAINPX(iy - 2, ix);
+          RAINPX(iy - 2, ix + 1);
+          RAINPX(iy - 1, ix - 2);
+          RAINPX(iy - 1, ix - 1);
+          RAINPX(iy - 1, ix);
+          RAINPX(iy - 1, ix + 1);
+          RAINPX(iy - 1, ix + 2);
+          RAINPX(iy, ix - 2);
+          RAINPX(iy, ix - 1);
+          RAINPX(iy, ix);
+          RAINPX(iy, ix + 1);
+          RAINPX(iy, ix + 2);
+          RAINPX(iy + 1, ix - 2);
+          RAINPX(iy + 1, ix - 1);
+          RAINPX(iy + 1, ix);
+          RAINPX(iy + 1, ix + 1);
+          RAINPX(iy + 1, ix + 2);
+          RAINPX(iy + 2, ix - 1);
+          RAINPX(iy + 2, ix);
+          RAINPX(iy + 2, ix + 1);
         }
       }
     }
+    tgr_image_touch(rain);
   }
   BrPerfMark(0, 0x80, 0xff, 0xff, 0xff);
   BrMat4Mul(D_8031AB10, D_8031AB10, D_8031AA90);

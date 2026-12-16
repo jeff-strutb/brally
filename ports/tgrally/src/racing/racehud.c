@@ -4,6 +4,7 @@
 #include "tgr/load.h"
 #include "tgr/car.h"
 #include "tgr/gbi.h"
+#include "tgr/textures.h"
 #include "tgr/romimage.h"
 
 /* -- declarations -- */
@@ -76,8 +77,6 @@ extern int D_8028A898;                 /* the texture filter mode */
 void BrTexSizeBits(int n, int *shift, int *mask);
 extern unsigned int D_8028C790[2];     /* the face loaded for each view: car | night << 8 */
 extern int D_8028C798[2];              /* the lamp frame loaded for each view */
-extern be16_t D_80361530[2][0x100];          /* each view's dial palette, as the RSP reads it */
-extern be16_t D_80361930[0x100];     /* a dial palette as read from ROM */
 extern Vtx D_80361B30[2][2][4];   /* the needle quad, per frame buffer and view */
 extern int D_8028A85C;                 /* the frame buffer being built */
 extern int D_8028AA80;                 /* night */
@@ -129,8 +128,6 @@ void BrHudDialDraw(void)
   float fx;
   float fy;
   int lit;
-  be16_t *src;
-  be16_t *dst;
   BrRomImage *img;
   int lx;
   int ly;
@@ -150,10 +147,8 @@ void BrHudDialDraw(void)
   if (key != D_8028C790[D_8028AAEC]) {
     BrHudDial[D_8028AAEC].w = D_8028AE0C[D_8028AAF0->kind].dialW;
     BrHudDial[D_8028AAEC].h = D_8028AE0C[D_8028AAF0->kind].dialH;
-    BrRomRead(BrHudDial[D_8028AAEC].file.data, D_8028AE0C[D_8028AAF0->kind].dialRom + 0x400,
-              BrHudDial[D_8028AAEC].w * BrHudDial[D_8028AAEC].h);
-    BrRomRead(D_80361530[D_8028AAEC], D_8028AE0C[D_8028AAF0->kind].dialRom + D_8028AA80 * 0x200,
-              0x200);
+    BrHudDial[D_8028AAEC].tex = BrTex()->dialFace[D_8028AAF0->kind];
+    tgr_palette_set(BrTexEdit()->dialPal[D_8028AAEC], BrTex()->dialBase[D_8028AAF0->kind][D_8028AA80 != 0]->c);
     BrHudLamp[D_8028AAEC].w = D_8028AE0C[D_8028AAF0->kind].lampW;
     BrHudLamp[D_8028AAEC].h = D_8028AE0C[D_8028AAF0->kind].lampH;
     D_8028C790[D_8028AAEC] = key;
@@ -161,14 +156,11 @@ void BrHudDialDraw(void)
   }
   if (frame != D_8028C798[D_8028AAEC]) {
   read:
-    BrRomRead(BrHudLamp[D_8028AAEC].file.data,
-              BrHudLamp[D_8028AAEC].h * BrHudLamp[D_8028AAEC].w * frame +
-                  (D_8028AE0C[D_8028AAF0->kind].dialRom + BrHudDial[D_8028AAEC].w * BrHudDial[D_8028AAEC].h) + 0x400,
-              BrHudLamp[D_8028AAEC].h * BrHudLamp[D_8028AAEC].w);
+    BrHudLamp[D_8028AAEC].tex = BrTex()->dialLamp[D_8028AAF0->kind][frame < BR_DIAL_FRAMES ? frame : BR_DIAL_FRAMES - 1];
     D_8028C798[D_8028AAEC] = frame;
   }
   gDPPipeSync(D_8028A858++);
-  gxPalette(D_8028A858++, 0, 256, D_80361530[D_8028AAEC]);       /* the dial's 256 colours */
+  gxPalette(D_8028A858++, 0, 256, BrTex()->dialPal[D_8028AAEC]);       /* the dial's 256 colours */
   gDPPipeSync(D_8028A858++);
   if (D_8028AB0C == 1) {
     img = &BrHudDial[D_8028AAEC];
@@ -259,10 +251,10 @@ void BrHudDialDraw(void)
       gDPPipeSync(D_8028A858++);
     } else if (D_8028AE0C[D_8028AAF0->kind].dialMode == 1 || D_8028AE0C[D_8028AAF0->kind].dialMode == 2) {
       int first;
+      const TgrPalette *base = BrTex()->dialBase[D_8028AAF0->kind][D_8028AA80 != 0];
+      TgrPalette *pal = BrTexEdit()->dialPal[D_8028AAEC];
 
       first = (0x100 - D_8028AE0C[D_8028AAF0->kind].needleX) & ~3;
-      BrRomRead(&D_80361930[first], D_8028AE0C[D_8028AAF0->kind].dialRom + D_8028AA80 * 0x200 + first * 2,
-                (0x100 - first) * 2);
       ly = D_8028AE0C[D_8028AAF0->kind].needleX;
       first = 0x100 - ly;
       ly = rev / 8000.0 * (float)(ly + 1) - 0.5f;
@@ -274,16 +266,19 @@ void BrHudDialDraw(void)
         ly = 0x100;
       }
       for (; first < ly; first++) {
-        D_80361530[D_8028AAEC][first] = D_80361930[first];
+        tgr_palette_put(pal, first, base->c[first]);
       }
       first = ly;
       if (D_8028AE0C[D_8028AAF0->kind].dialMode == 1) {
-        for (; first < 0x100; first++) {
-          SET16(D_80361530[D_8028AAEC][first], (BE16(D_80361930[first]) >> 3) & 0x18C6 | 1);
+        for (; first < 0x100; first++) {       /* the unlit colours dimmed: each channel's top two bits */
+          tgr_palette_put(pal, first, tgr_rgba(tgr_c5(tgr_c8to5(tgr_rgba_r(base->c[first])) >> 3),
+                                               tgr_c5(tgr_c8to5(tgr_rgba_g(base->c[first])) >> 3),
+                                               tgr_c5(tgr_c8to5(tgr_rgba_b(base->c[first])) >> 3), 255));
         }
       } else {
-        for (; first < 0x100; first++) {
-          SET16(D_80361530[D_8028AAEC][first], BE16(D_80361930[first]) & 0xFFFE);
+        for (; first < 0x100; first++) {       /* ... or ghosted: clear */
+          tgr_palette_put(pal, first, tgr_rgba(tgr_rgba_r(base->c[first]), tgr_rgba_g(base->c[first]),
+                                               tgr_rgba_b(base->c[first]), 0));
         }
       }
     }
@@ -766,7 +761,7 @@ void BrHudDraw(void)
  * from BrTexSizeBits, and perspective correction is off for the rectangle
  * and back on after it.  A negative w is taken as its size. */
 /* @implements 0x80239220 tgr BrTex4bFlipDraw */
-void BrTex4bFlipDraw(void *img, int tw, int th, int x, int y, int w, int h)
+void BrTex4bFlipDraw(const TgrImage *img, int tw, int th, int x, int y, int w, int h)
 {
   int ms;
   int mt;
@@ -785,7 +780,7 @@ void BrTex4bFlipDraw(void *img, int tw, int th, int x, int y, int w, int h)
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   gDPSetCombine(D_8028A858++, 0x309861, 0x5532ff7f);
   gDPSetRenderMode(D_8028A858++, 0xf0a4000, 0);
-  gxBindTexture(D_8028A858++, 0, img, G_IM_FMT_I, G_IM_SIZ_4b, (((tw >> 1) + 7) >> 3) * 8, 0, NULL, 0, GX_TX_WRAP,
+  gxBindTexture(D_8028A858++, 0, img, 0, 0, 0, GX_TX_WRAP,
                 GX_TX_WRAP, ms, mt, 0, 0, 0, 0, tw, th);
   gDPSetTextureLUT(D_8028A858++, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);
@@ -816,7 +811,7 @@ void BrTex4bFlipDraw(void *img, int tw, int th, int x, int y, int w, int h)
  * The mirror's s start and step are conditionals inside the two RDP half
  * words (IDO branches there, after the command word). */
 /* @implements 0x80239750 tgr BrTex4bFlipDrawRGB */
-void BrTex4bFlipDrawRGB(void *img, int tw, int th, int x, int y, int w, int h, int r, int g, int b)
+void BrTex4bFlipDrawRGB(const TgrImage *img, int tw, int th, int x, int y, int w, int h, int r, int g, int b)
 {
   int ms;
   int mt;
@@ -837,7 +832,7 @@ void BrTex4bFlipDrawRGB(void *img, int tw, int th, int x, int y, int w, int h, i
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   gDPSetCombine(D_8028A858++, 0xffffff, 0xfffdf2f9);
   gDPSetRenderMode(D_8028A858++, 0x504240, 0);
-  gxBindTexture(D_8028A858++, 0, img, G_IM_FMT_I, G_IM_SIZ_4b, (((tw >> 1) + 7) >> 3) * 8, 0, NULL, 0, GX_TX_WRAP,
+  gxBindTexture(D_8028A858++, 0, img, 0, 0, 0, GX_TX_WRAP,
                 GX_TX_WRAP, ms, mt, 0, 0, 0, 0, tw, th);
   gDPSetTextureLUT(D_8028A858++, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);

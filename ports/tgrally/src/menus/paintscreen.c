@@ -4,6 +4,7 @@
  * other paint-shop functions'.
  */
 #include "tgr/common.h"
+#include "tgr/textures.h"
 #include "tgr/paint.h"
 #include "tgr/load.h"
 #include "tgr/car.h"
@@ -44,7 +45,7 @@ extern unsigned char *D_8028DB78;       /* the decal texture */
 extern unsigned char *D_8028DB7C;       /* its paint mask */
 extern unsigned char D_8028DB88;        /* texture width */
 extern unsigned char D_8028DB8C;        /* texture height */
-extern unsigned short *D_8028DB90;      /* the decal palette */
+extern TgrPalette *D_8028DB90;         /* the decal palette (native) */
 extern unsigned char D_8028DBA8;
 extern unsigned char D_8028DBAC;
 extern unsigned char D_8028DBBC;        /* the controller */
@@ -109,11 +110,6 @@ void BrPaintOvalStyleSelect(void);
 void BrPaintMirrorMenu(void);
 void BrPaintClearMenu(void);
 void BrPaintExitPrompt(void);
-#if TGR_REGION_JPN
-extern unsigned char jpn_D_8028F020[0x20];   /* the decal swatches' palette (Japan) */
-#define jpn_D_001DC050 0x1DC050              /* its ROM range */
-#define jpn_D_001DC070 0x1DC070
-#endif
 /* -- end declarations -- */
 
 /* WHAT IT DOES: The paint shop screen, one frame.  The first time in: put
@@ -216,22 +212,19 @@ void BrPaintShopScreen(void)
     D_8031B760[D_8028DBBC].x2044 = 0;
     BrIfaceMemReset();
 #if !TGR_REGION_JPN
-    tgr_print("\nAllocating %d bytes (x2) for decal buffers...\n\n", 0x800);
+    tgr_print("\nAllocating %d bytes (x2) for decal buffers...\n\n", 0x1100);
 #endif
-    D_8028DB80 = BrIfaceMemAlloc(0x800);
-    D_8028DB84 = BrIfaceMemAlloc(0x800);
+    D_8028DB80 = BrIfaceMemAlloc(0x1100);
+    D_8028DB84 = BrIfaceMemAlloc(0x1100);
     BrAllocPaintShopGfxMem(&BrImg_CB40);
     BrAllocPaintShopGfxMem(&BrImg_CB70);
     BrAllocPaintShopGfxMem(&BrImg_CBA0);
     BrImg_CBA0.kind = 99;
     BrAllocPaintShopGfxMem(&BrImg_CBD0);
-    BrImg_CC00.data = BrImg_CBD0.data;
     BrAllocPaintShopGfxMem(&BrImg_CC30);
-    BrImg_CC60.data = BrImg_CC30.data;
     BrAllocPaintShopGfxMem(&BrImg_CC90);
     BrAllocPaintShopGfxMem(&BrImg_CCC0);
     BrAllocPaintShopGfxMem(&BrImg_CCF0);
-    BrImg_CD20.data = BrImg_CCF0.data;
     BrAllocPaintShopGfxMem(&BrImg_CD50);
     BrAllocPaintShopGfxMem(&BrImg_CD80);
     BrAllocPaintShopGfxMem(&BrImg_CDB0);
@@ -330,9 +323,6 @@ void BrPaintShopScreen(void)
       BrImgsTool[i]->kind = 0;
       BrAllocPaintShopGfxMem(BrImgsTool[i]);
     }
-#if TGR_REGION_JPN
-    BrRomRead(jpn_D_8028F020, jpn_D_001DC050, jpn_D_001DC070 - jpn_D_001DC050);
-#endif
     BrAllocPaintShopGfxMem(&BrImg_D110);
     BrAllocPaintShopGfxMem(&BrImg_D140);
     BrAllocPaintShopGfxMem(&BrImg_D170);
@@ -360,11 +350,11 @@ void BrPaintShopScreen(void)
       BrAllocPaintShopGfxMem(BrImgsStyleOval[i]);
     }
     tgr_dash_slot = 0x28;  /* BrRomUnpack saved s2, &BrImgsStyleOval (paintshop.c) */
-    D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].tex;
+    D_8028DB78 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].img->idx;
     D_8028DB7C = D_8028AB08->mask[D_8028DB68];
     D_8028DB88 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].w;
     D_8028DB8C = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].h;
-    D_8028DB90 = D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].pal;
+    D_8028DB90 = (TgrPalette *)D_8028AB08->parts[D_8028AB08->decal[D_8028DB68]].img->pal;
     D_8028DB08 = BrImgsDecal[D_8028DB68];
     D_8028D4F0[0].x = BrImg_CE10.x;
     D_8028D4F0[0].y = BrImg_CE10.y;
@@ -464,7 +454,7 @@ void BrPaintShopScreen(void)
     }
     BrFillRect(D_80369CD8[i].x + 4, D_80369CD8[i].y + 4, D_80369CD8[i].w - 8, D_80369CD8[i].h - 8, 0xff, 0xca, 0);
 #if TGR_REGION_JPN
-    BrImageDraw(BrImgsTool[i], jpn_D_8028F020);
+    BrImageDraw(BrImgsTool[i], (void *)BrTex()->jpSwatch);   /* the swatches' palette is in the image */
 #else
     BR_IMAGE_DRAW(BrImgsTool[i]);
 #endif
