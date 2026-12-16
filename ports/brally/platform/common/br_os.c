@@ -15,18 +15,25 @@
 
 int g_plat_log;
 
-/* ---- waitable objects ---------------------------------------------------------- */
-enum { K_EVENT = 0x4B45, K_MUTEX, K_THREAD };
+/* ---- mutexes, signals and threads ----------------------------------------------- */
+/* Every one shares one lock and one condition: a state change wakes every
+ * waiter, and each re-checks what it waits for.  The game waits on a handful
+ * of them at a time, so this is simple and enough.
+ *
+ * A handle is a small number (the object's place in a table, plus one),
+ * carried in a pointer-sized value: the game keeps them in fields of its
+ * records that are 32 bits wide in some records and pointers in others, so a
+ * real pointer would not fit every one.  A freed object's number is not
+ * handed out again, so a stale handle finds nothing. */
+enum { K_SIGNAL = 0x4B45, K_MUTEX, K_THREAD };
 
 typedef struct kobj {
     int        type;
-    int        signaled;       /* event: set; thread: finished */
-    int        manual;         /* event: manual reset */
+    int        signaled;       /* signal: set; thread: finished */
     uintptr_t  owner;          /* mutex: owning thread, 0 = free */
     int        depth;          /* mutex: recursion */
     uint32_t (*fn)(void *);    /* thread */
     void      *arg;
-    uint32_t   code;
 } kobj;
 
 static host_mutex *s_k;
@@ -40,9 +47,6 @@ static void kinit(void)
     }
 }
 
-/* Handles are small numbers, as on Windows (whose handles always fit in 32
- * bits): the game keeps them in 32-bit fields of its records. A handle is
- * (slot + 1) * 4 in a table of objects. */
 #define KMAX 4096
 static kobj *s_ktab[KMAX];
 static int   s_kn;
@@ -63,77 +67,77 @@ static void *khandle(kobj *o)
     if (i >= 0)
         s_ktab[i] = o;
     host_mutex_unlock(s_k);
-    return i < 0 ? NULL : (void *)(uintptr_t)((i + 1) * 4);
+    if (i < 0) {
+        free(o);
+        return NULL;
+    }
+    return (void *)(uintptr_t)(i + 1);
 }
 
 static kobj *kget(void *h)
 {
-    uint32_t v = (uint32_t)(uintptr_t)h;
-    if (v == 0 || (v & 3) != 0 || v / 4 > (uint32_t)s_kn)
+    uintptr_t v = (uintptr_t)h;
+    if (v == 0 || v > (uintptr_t)s_kn)
         return NULL;
-    return s_ktab[v / 4 - 1];
+    return s_ktab[v - 1];
 }
 
-void *br_os_event(int manual, int initial)
+static void kfree(void *h)
 {
-    kobj *o = knew(K_EVENT);
-    o->manual = manual;
-    o->signaled = initial;
-    return khandle(o);
+    kobj *o = kget(h);
+    if (!o)
+        return;
+    host_mutex_lock(s_k);
+    s_ktab[(uintptr_t)h - 1] = NULL;
+    host_mutex_unlock(s_k);
+    if (o->type != K_THREAD)       /* (a running thread still uses its own) */
+        free(o);
 }
 
-void *br_os_mutex(int owned)
-{
-    kobj *o = knew(K_MUTEX);
-    if (owned) {
-        o->owner = host_thread_self();
-        o->depth = 1;
-    }
-    return khandle(o);
-}
+BrSignal br_signal_new(void) { return khandle(knew(K_SIGNAL)); }
 
-int br_os_set(void *h)
+BrMutex br_mutex_new(void) { return khandle(knew(K_MUTEX)); }
+
+void br_signal_set(BrSignal h)
 {
     kobj *o;
     plat_vclock_import();
     o = kget(h);
-    if (!o || o->type != K_EVENT)
-        return 0;
+    if (!o || o->type != K_SIGNAL)
+        return;
     host_mutex_lock(s_k);
     o->signaled = 1;
     host_cond_broadcast(s_kc);
     host_mutex_unlock(s_k);
-    return 1;
 }
 
-int br_os_release(void *h)
+void br_mutex_unlock(BrMutex h)
 {
     kobj *o;
-    int ok = 0;
     plat_vclock_import();
     o = kget(h);
     if (!o || o->type != K_MUTEX)
-        return 0;
+        return;
     host_mutex_lock(s_k);
     if (o->owner == host_thread_self() && o->depth > 0) {
         if (--o->depth == 0)
             o->owner = 0;
         host_cond_broadcast(s_kc);
-        ok = 1;
     }
     host_mutex_unlock(s_k);
-    return ok;
 }
 
 /* can this thread take o now (and if so, take it) -- under s_k */
 static int ktake(kobj *o, int take)
 {
     uintptr_t self = host_thread_self();
+    if (!o)
+        return 0;
     switch (o->type) {
-    case K_EVENT:
+    case K_SIGNAL:               /* taking a signal clears it */
         if (!o->signaled)
             return 0;
-        if (take && !o->manual)
+        if (take)
             o->signaled = 0;
         return 1;
     case K_MUTEX:
@@ -150,18 +154,17 @@ static int ktake(kobj *o, int take)
     return 0;
 }
 
-uint32_t br_os_wait_many(uint32_t n, void *const *h, int all, uint32_t ms)
+/* wait until one of h[0..n) can be taken (all of them, when all) and take it:
+ * the index taken, or -1 when a handle is no object */
+static int kwait(int n, void *const *h, int all)
 {
-    uint64_t end;
-    uint32_t i, r = BR_OS_WAIT_TIMEOUT;
+    int i, r = -1;
     plat_vclock_import();
-    end = ms == BR_OS_FOREVER ? 0 : host_ticks_ns() + (uint64_t)ms * 1000000u;
     kinit();
-    /* an invalid handle fails the wait at once, as on Windows */
     for (i = 0; i < n; i++) {
         kobj *o = kget(h[i]);
-        if (!o || (o->type != K_EVENT && o->type != K_MUTEX && o->type != K_THREAD))
-            return BR_OS_WAIT_FAILED;
+        if (!o)
+            return -1;
     }
     host_mutex_lock(s_k);
     for (;;) {
@@ -171,7 +174,7 @@ uint32_t br_os_wait_many(uint32_t n, void *const *h, int all, uint32_t ms)
             if (i == n) {
                 for (i = 0; i < n; i++)
                     ktake(kget(h[i]), 1);
-                r = BR_OS_WAIT_OBJECT_0;
+                r = 0;
                 break;
             }
         } else {
@@ -179,41 +182,62 @@ uint32_t br_os_wait_many(uint32_t n, void *const *h, int all, uint32_t ms)
                 if (ktake(kget(h[i]), 1))
                     break;
             if (i < n) {
-                r = BR_OS_WAIT_OBJECT_0 + i;
+                r = i;
                 break;
             }
         }
-        if (ms == 0)
-            break;
-        if (ms == BR_OS_FOREVER) {
-            host_cond_wait(s_kc, s_k, BR_OS_FOREVER);
-        } else {
-            uint64_t now = host_ticks_ns();
-            if (now >= end)
-                break;
-            host_cond_wait(s_kc, s_k, (uint32_t)((end - now) / 1000000u) + 1);
-        }
+        host_cond_wait(s_kc, s_k, 0xFFFFFFFFu);
     }
     host_mutex_unlock(s_k);
     return r;
 }
 
-uint32_t br_os_wait(void *h, uint32_t ms)
+void br_mutex_lock(BrMutex m)
 {
-    plat_vclock_import();
-    if (!h)
-        return BR_OS_WAIT_FAILED;
-    return br_os_wait_many(1, &h, 0, ms);
+    void *h[1];
+    h[0] = m;
+    kwait(1, h, 0);
 }
 
-/* the thread object of the calling thread, for ExitThread */
+/* both at once: neither is held while the other is waited for */
+void br_mutex_lock2(BrMutex a, BrMutex b)
+{
+    void *h[2];
+    h[0] = a;
+    h[1] = b;
+    kwait(2, h, 1);
+}
+
+/* the mutex, unless quit is signalled first: 1 locked, 0 quit (not locked) */
+int br_mutex_lock_unless(BrMutex m, BrSignal quit)
+{
+    void *h[2];
+    h[0] = quit;
+    h[1] = m;
+    return kwait(2, h, 0) == 1;
+}
+
+/* waits for either signal and clears it: 0 the first, 1 the second */
+int br_signal_wait2(BrSignal first, BrSignal second)
+{
+    void *h[2];
+    int r;
+    h[0] = first;
+    h[1] = second;
+    r = kwait(2, h, 0);
+    return r == 0 ? 0 : 1;
+}
+
+void br_mutex_free(BrMutex m) { kfree(m); }
+void br_signal_free(BrSignal s) { kfree(s); }
+
+/* the thread object of the calling thread, for br_thread_exit */
 static _Thread_local kobj *s_kself;
 
-/* a thread finishing, by returning or by ExitThread: its handle signals */
-static void kthread_done(kobj *o, uint32_t code)
+/* a thread finishing, by returning or by br_thread_exit: its handle signals */
+static void kthread_done(kobj *o)
 {
     host_mutex_lock(s_k);
-    o->code = code;
     o->signaled = 1;
     host_cond_broadcast(s_kc);
     host_mutex_unlock(s_k);
@@ -223,11 +247,12 @@ static void *kthread_main(void *p)
 {
     kobj *o = (kobj *)p;
     s_kself = o;
-    kthread_done(o, o->fn(o->arg));
+    o->fn(o->arg);
+    kthread_done(o);
     return NULL;
 }
 
-void *br_os_thread(uint32_t (*fn)(void *), void *arg, uint32_t *id)
+BrThread br_thread_start(uint32_t (*fn)(void *), void *arg)
 {
     kobj *o = knew(K_THREAD);
     o->fn = fn;
@@ -236,26 +261,33 @@ void *br_os_thread(uint32_t (*fn)(void *), void *arg, uint32_t *id)
         free(o);
         return NULL;
     }
-    {
-        void *hT = khandle(o);
-        if (id)
-            *id = (uint32_t)(uintptr_t)hT;
-        return hT;
-    }
+    return khandle(o);
 }
 
-void br_os_thread_exit(uint32_t code)
+void br_thread_exit(void)
 {
     if (s_kself)
-        kthread_done(s_kself, code);
+        kthread_done(s_kself);
     host_thread_exit();
 }
 
-int br_os_close(void *h)
+/* waits for the thread to finish */
+void br_thread_join(BrThread t)
 {
-    /* Objects stay allocated: a thread may still signal one that the game
-     * has closed, and the game creates few of them. */
-    return kget(h) != NULL;
+    void *h[1];
+    h[0] = t;
+    kwait(1, h, 0);
+}
+
+/* a thread's handle lets go (the thread's own object stays until it ends) */
+void br_thread_free(BrThread t)
+{
+    kobj *o = kget(t);
+    if (o) {
+        host_mutex_lock(s_k);
+        s_ktab[(uintptr_t)t - 1] = NULL;
+        host_mutex_unlock(s_k);
+    }
 }
 
 void br_os_sleep(uint32_t ms)

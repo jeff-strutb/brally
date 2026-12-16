@@ -248,7 +248,7 @@ void FUN_100356b0(void)
       if (DAT_1027332c != (void *)0x0) {
         return;
       }
-      DAT_1027332c = br_os_event(0, 0);
+      DAT_1027332c = br_signal_new();
       if (DAT_1027332c != (void *)0x0) {
         return;
       }

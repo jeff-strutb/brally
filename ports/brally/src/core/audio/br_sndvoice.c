@@ -175,11 +175,11 @@ int BrSndThreadStop(void)
 
 {
   if ((*(int *)&g_fBrSndThread86) != 0) {
-    br_os_set(g_hBrSndWake86);
-    br_os_wait(g_hBrSndThread86, 0xffffffff);
-    br_os_close(g_hBrSndThread86);
+    br_signal_set(g_hBrSndWake86);
+    br_thread_join(g_hBrSndThread86);
+    br_thread_free(g_hBrSndThread86);
     g_hBrSndThread86 = (void *)0x0;
-    br_os_close(g_hBrSndWake86);
+    br_signal_free(g_hBrSndWake86);
     g_hBrSndWake86 = (void *)0x0;
     (*(int *)&g_fBrSndThread86) = 0;
   }

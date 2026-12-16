@@ -74,9 +74,9 @@ void BrNetPeerPump(void)
     for (i = 0; i < BR_PEERS; i++) {
         h1[0] = (void *)g_hBrSndWake86;
         h1[1] = g_aBrPeer71[i].hMutex;
-        wr = br_os_wait_many(2, h1, 0, 0xffffffff);
+        wr = br_mutex_lock_unless(h1[1], h1[0]);   /* 0: the thread is asked to stop */
         if (wr == 0) {
-            br_os_thread_exit(0);
+            br_thread_exit();
         }
         st = g_aBrPeer71[i].f02C & 0x3f;
         if (st >= 1) {
@@ -89,16 +89,16 @@ void BrNetPeerPump(void)
                     BrPeerRec *pj = &g_aBrPeer71[j];
                     h2[0] = (void *)g_hBrSndWake86;
                     h2[1] = pj->hMutex;
-                    wr = br_os_wait_many(2, h2, 0, 0xffffffff);
+                    wr = br_mutex_lock_unless(h2[1], h2[0]);   /* 0: the thread is asked to stop */
                     if (wr == 0) {
-                        br_os_thread_exit(0);
+                        br_thread_exit();
                     }
                     /* The second wait reuses the SAME pair; only the mutex
                      * slot is replaced. */
                     h2[1] = g_aBr178FEF8[i][j].hMutex;
-                    wr = br_os_wait_many(2, h2, 0, 0xffffffff);
+                    wr = br_mutex_lock_unless(h2[1], h2[0]);   /* 0: the thread is asked to stop */
                     if (wr == 0) {
-                        br_os_thread_exit(0);
+                        br_thread_exit();
                     }
                     st2 = pj->f02C;
                     id = pj->f030;
@@ -111,13 +111,13 @@ void BrNetPeerPump(void)
                         g_aBr178FEF8[i][j].f02C = st2;
                         changed = 0;
                     }
-                    br_os_release(g_aBr178FEF8[i][j].hMutex);
+                    br_mutex_unlock(g_aBr178FEF8[i][j].hMutex);
                     if (changed) {
                         BrNetWritePlayerRec((unsigned char *)&g_aBrPeerMsg[i], j, st2, id,
                                             b4, b5, b6, name,
                                             pj->f004);
                     }
-                    br_os_release(pj->hMutex);
+                    br_mutex_unlock(pj->hMutex);
                 }
             }
             BrNetWriteTag20((unsigned char *)&g_aBrPeerMsg[i], i);
@@ -134,9 +134,9 @@ void BrNetPeerPump(void)
                     if (i != k) {
                         h3[0] = (void *)g_hBrSndWake86;
                         h3[1] = g_aBrPeer71[k].hMutex;
-                        wr = br_os_wait_many(2, h3, 0, 0xffffffff);
+                        wr = br_mutex_lock_unless(h3[1], h3[0]);   /* 0: the thread is asked to stop */
                         if (wr == 0) {
-                            br_os_thread_exit(0);
+                            br_thread_exit();
                         }
                         if ((g_aBrPeer71[k].f02C & 0x3f) >= 1 &&
                             BrNetWriteTagC0((unsigned char *)&g_aBrPeerMsg[i], k,
@@ -144,13 +144,13 @@ void BrNetPeerPump(void)
                                           g_aBrPeer71[k].f964) == 0) {
                             k = BR_PEERS;
                         }
-                        br_os_release(h3[1]);
+                        br_mutex_unlock(h3[1]);
                     }
                 }
             }
             }
         }
-        br_os_release(g_aBrPeer71[i].hMutex);
+        br_mutex_unlock(g_aBrPeer71[i].hMutex);
     }
     if (didAny == 0) {
         DAT_117b3250 = 0;

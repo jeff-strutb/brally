@@ -52,7 +52,7 @@ void BrSessionReinitVideo(void)
         BrNetReset();
     }
     BrFlagInit_1002F690();
-    br_os_close((*(void * *)((char *)&g_aBrEntRecs + 0xB0)));
+    br_mutex_free((*(void * *)((char *)&g_aBrEntRecs + 0xB0)));
     (*(void * *)((char *)&g_aBrEntRecs + 0xB0)) = 0;
     BrRenderModeStart(3, 0x280, 0x1e0, 0x10, 0);
     FUN_1005a420();

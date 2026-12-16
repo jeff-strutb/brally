@@ -82,15 +82,15 @@ int BrNetSendCarStateDelta(void *pState, float * ref)
         pSlot = &g_aBrNetSlot[id];
         h[0] = g_hBrNetMutex;
         h[1] = (*(void * *)&((BrNetSlot *)(pSlot))->hMutex);
-        br_os_wait_many(2, h, 1, 0xFFFFFFFF);
+        br_mutex_lock2(h[0], h[1]);
         g_brNetPktTick = BrTicks30FromMs();
         if (++(*(int *)&((BrNetSlot *)(pSlot))->f55C) >= 8)
             (*(int *)&((BrNetSlot *)(pSlot))->f55C) = 0;
         (*(int (*)[8])&((BrNetSlot *)(pSlot))->f00C)[(*(int *)&((BrNetSlot *)(pSlot))->f55C)] = g_brNetPktTick;
         (*(int (*)[8])&((BrNetSlot *)(pSlot))->f038)[(*(int *)&((BrNetSlot *)(pSlot))->f55C)] = 0x80;
         (*(CarStateBlob *)&((BrNetSlot *)(pSlot))->cars[pSlot->f55C]) = *(const CarStateBlob *)pState;
-        br_os_release((*(void * *)&((BrNetSlot *)(pSlot))->hMutex));
-        br_os_release(g_hBrNetMutex);
+        br_mutex_unlock((*(void * *)&((BrNetSlot *)(pSlot))->hMutex));
+        br_mutex_unlock(g_hBrNetMutex);
     }
     {
         Pkt pkt;

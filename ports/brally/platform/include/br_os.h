@@ -1,10 +1,7 @@
 /* br_os.h: what the game asks of the system (platform/common/br_os.c).
  *
  * The game runs a few threads (the network's, the sound tick's) and guards
- * its shared records with mutexes and events, waiting on one or two at a
- * time. An object is a small number, as the game keeps it in a 32-bit field
- * of its records; a wait answers which object it got (BR_OS_WAIT_OBJECT_0
- * plus its index), BR_OS_WAIT_TIMEOUT or BR_OS_WAIT_FAILED.
+ * its shared records with mutexes.
  *
  * The clock is milliseconds and a counter since the start; under BR_VCLOCK
  * both are virtual and a read on the main thread moves them (br_os.c).
@@ -19,21 +16,33 @@
 extern "C" {
 #endif
 
-#define BR_OS_FOREVER        0xFFFFFFFFu
-#define BR_OS_WAIT_OBJECT_0  0u
-#define BR_OS_WAIT_TIMEOUT   0x102u
-#define BR_OS_WAIT_FAILED    0xFFFFFFFFu
+/* mutexes, signals and threads.  The game guards its shared records with
+ * mutexes (held by one thread at a time, taken again by that thread without
+ * waiting), wakes and stops its threads with signals (set by one thread, taken
+ * and cleared by the one that waits), and runs a few threads.  A handle is a
+ * small number carried in a pointer-sized value (br_os.c says why). */
+typedef void *BrMutex;
+typedef void *BrSignal;
+typedef void *BrThread;
 
-/* objects */
-void    *br_os_mutex(int owned);
-void    *br_os_event(int manual, int initial);
-void    *br_os_thread(uint32_t (*fn)(void *), void *arg, uint32_t *id);
-int      br_os_set(void *event);
-int      br_os_release(void *mutex);
-uint32_t br_os_wait(void *h, uint32_t ms);
-uint32_t br_os_wait_many(uint32_t n, void *const *h, int all, uint32_t ms);
-int      br_os_close(void *h);
-void     br_os_thread_exit(uint32_t code);
+BrMutex  br_mutex_new(void);
+void     br_mutex_lock(BrMutex m);
+void     br_mutex_unlock(BrMutex m);
+void     br_mutex_lock2(BrMutex a, BrMutex b);                /* both, at once */
+int      br_mutex_lock_unless(BrMutex m, BrSignal quit);      /* 1 locked; 0 quit was signalled, not locked */
+void     br_mutex_free(BrMutex m);
+BrSignal br_signal_new(void);
+void     br_signal_set(BrSignal s);
+int      br_signal_wait2(BrSignal first, BrSignal second);    /* waits for one, clears it: 0 first, 1 second */
+void     br_signal_free(BrSignal s);
+BrThread br_thread_start(uint32_t (*fn)(void *), void *arg);
+void     br_thread_join(BrThread t);
+void     br_thread_free(BrThread t);
+void     br_thread_exit(void);                                /* the calling thread ends */
+
+/* Remastered's patch to the network code still names these two */
+static inline void br_os_wait(BrMutex m, uint32_t ms) { (void)ms; br_mutex_lock(m); }
+static inline void br_os_release(BrMutex m) { br_mutex_unlock(m); }
 
 /* a lock kept in a block of the game's own (at least a pointer's size) */
 void br_os_lock_init(void *cs);

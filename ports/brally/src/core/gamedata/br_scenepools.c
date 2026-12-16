@@ -102,6 +102,6 @@ void FUN_1002dec3(void)
 next:
     ;
   }
-  (*(int *)((char *)&g_aBrEntRecs + 0xB0)) = br_os_mutex(0);
+  (*(int *)((char *)&g_aBrEntRecs + 0xB0)) = br_mutex_new();
   return;
 }

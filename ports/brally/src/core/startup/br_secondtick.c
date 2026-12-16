@@ -23,8 +23,8 @@
 void BrSecondTickStart(void)
 
 {
-  g_hBrSndWake86 = br_os_event(0, 0);
-  g_hBrSndThread86 = br_os_thread((uint32_t (*)(void *))BrSecondTickLoop, (void *)0x0, (uint32_t *)&DAT_11849e64);
+  g_hBrSndWake86 = br_signal_new();
+  g_hBrSndThread86 = br_thread_start((uint32_t (*)(void *))BrSecondTickLoop, (void *)0x0);
   DAT_11849ea8 = 1000;
   (*(int *)&g_fBrSndThread86) = 1;
   return;

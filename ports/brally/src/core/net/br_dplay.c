@@ -68,7 +68,6 @@ static const char g_szUnknown[] = "unknown";
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 #define DPS_hThread DAT_1027333c
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
-#define DPS_idThread DAT_10273340
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
 #define DPS_hQuit DAT_10273344
 /* 64-bit core: declared once, in br_globals.h or its struct's header */
@@ -324,12 +323,12 @@ uint32_t __stdcall BrDPlayThreadProc(void *pvCtx)
 
     ah[0] = pCtx->hRecvEvent;
     ah[1] = hQuit;
-    if (br_os_wait_many(2u, ah, 0, 0xffffffffu) == 0u) {
+    if (br_signal_wait2(ah[0], ah[1]) == 0) {
         do {
             BrDPlayPump(pCtx);
-        } while (br_os_wait_many(2u, ah, 0, 0xffffffffu) == 0u);
+        } while (br_signal_wait2(ah[0], ah[1]) == 0);
     }
-    br_os_thread_exit(0u);
+    br_thread_exit();
     return 0;
 }
 
@@ -372,14 +371,14 @@ int32_t BrDPlayShutdown(BrDPlayCtx *pCtx)
     }
 
     if (DPS_hThread != NULL) {
-        br_os_set(DPS_hQuit);
-        br_os_wait(DPS_hThread, 0xffffffffu);
-        br_os_close(DPS_hThread);
+        br_signal_set(DPS_hQuit);
+        br_thread_join(DPS_hThread);
+        br_thread_free(DPS_hThread);
         DPS_hThread = NULL;
     }
 
     if (DPS_hQuit != NULL) {
-        br_os_close(DPS_hQuit);
+        br_signal_free(DPS_hQuit);
         DPS_hQuit = NULL;
     }
 
@@ -397,7 +396,7 @@ int32_t BrDPlayShutdown(BrDPlayCtx *pCtx)
     /* Re-test: a nested `if (pCtx != NULL && ...)` inside the block above
      * is deleted as dead. A sibling if keeps the second cmp/je. */
     if (pCtx != NULL && pCtx->hRecvEvent != NULL) {
-        br_os_close(pCtx->hRecvEvent);
+        br_signal_free(pCtx->hRecvEvent);
         pCtx->hRecvEvent = NULL;
     }
 
@@ -425,13 +424,13 @@ int32_t BrDPlayStartup(void *pUnused, BrDPlayCtx *pCtx)
     }
     memset(pCtx, 0, sizeof *pCtx);
 
-    pCtx->hRecvEvent = br_os_event(0, 0);
+    pCtx->hRecvEvent = br_signal_new();
     if (pCtx->hRecvEvent == NULL)
         goto fail;
-    DPS_hQuit = br_os_event(0, 0);
+    DPS_hQuit = br_signal_new();
     if (DPS_hQuit == NULL)
         goto fail;
-    DPS_hThread = br_os_thread(BrDPlayThreadProc, pCtx, &DPS_idThread);
+    DPS_hThread = br_thread_start(BrDPlayThreadProc, pCtx);
     if (DPS_hThread == NULL)
         goto fail;
     return 0;

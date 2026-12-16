@@ -81,7 +81,7 @@ int BrNetReset(void)
     /* every player slot, under its own mutex */
     for (i = 0; i < 16; i++) {
         BrNetSlot *slot = &g_aBrNetSlot[i];
-        br_os_wait(slot->hMutex, 0xffffffff);
+        br_mutex_lock(slot->hMutex);
         slot->f008 = 0;
         memset(slot->f00C, 0, sizeof(slot->f00C));
         slot->f02C = 0;
@@ -93,46 +93,46 @@ int BrNetReset(void)
         slot->f56C = 0;
         slot->f564 = 0;
         slot->f974 = 0;
-        br_os_release(slot->hMutex);
+        br_mutex_unlock(slot->hMutex);
     }
 
-    br_os_wait((void *)DAT_10226a54, 0xffffffff);
+    br_mutex_lock((void *)DAT_10226a54);
     DAT_10226a28 = -1;
     DAT_10226a38 = 0;
     (DAT_1021c9b0[0]) = 0;
-    br_os_release((void *)DAT_10226a54);
+    br_mutex_unlock((void *)DAT_10226a54);
 
-    br_os_wait((void *)DAT_10226a58, 0xffffffff);
+    br_mutex_lock((void *)DAT_10226a58);
     memset(&(DAT_1021ce00[0]), 0, 64);
-    br_os_release((void *)DAT_10226a58);
+    br_mutex_unlock((void *)DAT_10226a58);
 
-    br_os_wait((void *)DAT_10226a5c, 0xffffffff);
+    br_mutex_lock((void *)DAT_10226a5c);
     DAT_1021c904 = -1;
-    br_os_release((void *)DAT_10226a5c);
+    br_mutex_unlock((void *)DAT_10226a5c);
 
-    br_os_wait((void *)g_h1022AF30, 0xffffffff);
+    br_mutex_lock((void *)g_h1022AF30);
     (*(int *)&(*(int *)&g_i10221318)) = -1;
-    br_os_release((void *)g_h1022AF30);
+    br_mutex_unlock((void *)g_h1022AF30);
 
-    br_os_wait((void *)g_brH221324, 0xffffffff);
+    br_mutex_lock((void *)g_brH221324);
     DAT_102265d8 = 0;
-    br_os_release((void *)g_brH221324);
+    br_mutex_unlock((void *)g_brH221324);
 
-    br_os_wait((void *)g_brH22AF04, 0xffffffff);
+    br_mutex_lock((void *)g_brH22AF04);
     (*(int *)&g_br22AAF4) = 0;
-    br_os_release((void *)g_brH22AF04);
+    br_mutex_unlock((void *)g_brH22AF04);
 
-    br_os_wait((void *)g_brH220DDC, 0xffffffff);
+    br_mutex_lock((void *)g_brH220DDC);
     DAT_1021ce44 = 0;
-    br_os_release((void *)g_brH220DDC);
+    br_mutex_unlock((void *)g_brH220DDC);
 
-    br_os_wait((void *)DAT_1021ce4c, 0xffffffff);
+    br_mutex_lock((void *)DAT_1021ce4c);
     DAT_1021c900 = 0;
-    br_os_release((void *)DAT_1021ce4c);
+    br_mutex_unlock((void *)DAT_1021ce4c);
 
-    br_os_wait((void *)DAT_1021c81c, 0xffffffff);
+    br_mutex_lock((void *)DAT_1021c81c);
     (*(int *)&DAT_10226a30) = -1;
-    br_os_release((void *)DAT_1021c81c);
+    br_mutex_unlock((void *)DAT_1021c81c);
 
     DAT_1021c908 = 0;
     (*(int *)&g_brPingBestRtt) = -1;
@@ -167,9 +167,9 @@ int BrNetReset(void)
 
 void BrNetSlotSetF02C(int param_1, int param_2)
 {
-    br_os_wait((void *)g_aBrNetSlot[param_1].hMutex, 0xffffffff);
+    br_mutex_lock((void *)g_aBrNetSlot[param_1].hMutex);
     g_aBrNetSlot[param_1].f02C = param_2;
-    br_os_release((void *)g_aBrNetSlot[param_1].hMutex);
+    br_mutex_unlock((void *)g_aBrNetSlot[param_1].hMutex);
 }
 
 /* 64-bit core: WaitForSingleObject is declared by the platform headers */
@@ -184,9 +184,9 @@ void BrNetSlotSetF02C(int param_1, int param_2)
 /* @implements 0x10004BB0 d3d BrNetLockSet22AAA8 */
 int BrNetLockSet22AAA8(void)
 {
-    br_os_wait(g_brH221324, (unsigned long)-1);
+    br_mutex_lock(g_brH221324);
     (*(int32_t *)&DAT_102265d8) = 1;
-    br_os_release(g_brH221324);
+    br_mutex_unlock(g_brH221324);
     return 1;
 }
 
@@ -194,10 +194,10 @@ int BrNetLockSet22AAA8(void)
 /* @implements 0x10004BE0 d3d BrNetLockSetIfZero22AAF4 */
 int BrNetLockSetIfZero22AAF4(void)
 {
-    br_os_wait(g_brH22AF04, (unsigned long)-1);
+    br_mutex_lock(g_brH22AF04);
     if (g_br22AAF4 == 0)
         g_br22AAF4 = 1;
-    br_os_release(g_brH22AF04);
+    br_mutex_unlock(g_brH22AF04);
     return 1;
 }
 
@@ -226,22 +226,22 @@ int BrNetMutexInit(void)
   int i;
   
   for (i = 0; i < 16; i++) {
-    pvVar1 = br_os_mutex(0);
+    pvVar1 = br_mutex_new();
     g_aBrNetSlot[i].hMutex = pvVar1;
   }
-  DAT_10226a54 = br_os_mutex(0);
-  DAT_10226a58 = br_os_mutex(0);
-  DAT_10226a5c = br_os_mutex(0);
-  g_h1022AF30 = br_os_mutex(0);
+  DAT_10226a54 = br_mutex_new();
+  DAT_10226a58 = br_mutex_new();
+  DAT_10226a5c = br_mutex_new();
+  g_h1022AF30 = br_mutex_new();
   g_brNetPktTick = 0;
   DAT_1021c908 = 0;
   BrTimeUpdate();
-  g_hBrNetMutex = br_os_mutex(0);
-  g_brH221324 = br_os_mutex(0);
-  g_brH22AF04 = br_os_mutex(0);
-  g_brH220DDC = br_os_mutex(0);
-  DAT_1021ce4c = br_os_mutex(0);
-  DAT_1021c81c = br_os_mutex(0);
+  g_hBrNetMutex = br_mutex_new();
+  g_brH221324 = br_mutex_new();
+  g_brH22AF04 = br_mutex_new();
+  g_brH220DDC = br_mutex_new();
+  DAT_1021ce4c = br_mutex_new();
+  DAT_1021c81c = br_mutex_new();
   ((int (*)())BrNetReset)();
   return 1;
 }
@@ -292,7 +292,7 @@ void BrNetBeaconTick(void)
 {
   int n;
 
-  br_os_wait((void *)g_brH22AF04, BR_OS_FOREVER);
+  br_mutex_lock((void *)g_brH22AF04);
   if ((*(int *)&g_br22AAF4) != 0) {
     (*(int *)&g_br22AAF4)++;
     if ((*(int *)&g_br22AAF4) >= 27) {
@@ -301,7 +301,7 @@ void BrNetBeaconTick(void)
     }
   }
   n = (*(int *)&g_br22AAF4);
-  br_os_release((void *)g_brH22AF04);
+  br_mutex_unlock((void *)g_brH22AF04);
   if (n != 0 && (*(int *)&g_brRaceNet) != 0 && (*(int *)&g_brRaceTick) != 0 && (*(int *)&DAT_105ccb68[8]) == 0
       && (*(int *)&g_aBrRaceCar[0].lap) < g_CBE8) {
     ((BrNetSend4AD0Int)BrNetSend4AD0)(g_brP277B40, g_id, g_226e7c, (*(unsigned char *)&g_aBrRaceCar[0].f29AC),
@@ -325,7 +325,7 @@ void BrNetSlotBroadcastTick(void)
 {
     int n;
 
-    br_os_wait((void *)g_brH220DDC, 0xffffffff);
+    br_mutex_lock((void *)g_brH220DDC);
     if (DAT_1021ce44 != 0) {
         DAT_1021ce44++;
         if (DAT_1021ce44 >= 0x64) {
@@ -334,7 +334,7 @@ void BrNetSlotBroadcastTick(void)
         }
     }
     n = DAT_1021ce44;
-    br_os_release((void *)g_brH220DDC);
+    br_mutex_unlock((void *)g_brH220DDC);
     if (n != 0) {
         ((BrNetSend4AD0Int)BrNetSend4AD0)(g_brP277B40, g_id, g_226e7c,
                       (*(unsigned char *)&g_aBrRaceCar[0].f29AC), (*(unsigned char *)&g_aBrRaceCar[0].f29AD), (*(unsigned char *)&g_aBrRaceCar[0].f29AE),
@@ -455,9 +455,9 @@ int BrNetSlotGetF004(int param_1)
 {
   int uVar1;
   
-  br_os_wait((void *)g_aBrNetSlot[param_1].hMutex, 0xffffffff);
+  br_mutex_lock((void *)g_aBrNetSlot[param_1].hMutex);
   uVar1 = g_aBrNetSlot[param_1].f004;
-  br_os_release((void *)g_aBrNetSlot[param_1].hMutex);
+  br_mutex_unlock((void *)g_aBrNetSlot[param_1].hMutex);
   return uVar1;
 }
 
@@ -479,7 +479,7 @@ int BrNetStackPop(void)
     int v;
     int n;
 
-    br_os_wait((void *)DAT_10226a5c, 0xffffffff);
+    br_mutex_lock((void *)DAT_10226a5c);
     n = DAT_1021c904;
     if (n >= 0) {
         v = DAT_1021c8c0[n];
@@ -487,7 +487,7 @@ int BrNetStackPop(void)
     } else {
         v = -1;
     }
-    br_os_release((void *)DAT_10226a5c);
+    br_mutex_unlock((void *)DAT_10226a5c);
     return v;
 }
 
@@ -505,12 +505,12 @@ int BrNetSlotGetF030(int i, unsigned char *pb34, unsigned char *pb35,
 {
     int v;
 
-    br_os_wait(g_aBrNetSlot[i].hMutex, 0xffffffff);
+    br_mutex_lock(g_aBrNetSlot[i].hMutex);
     v     = g_aBrNetSlot[i].f030;
     *pb34 = (unsigned char)g_aBrNetSlot[i].f034[0];
     *pb35 = (unsigned char)g_aBrNetSlot[i].f034[1];
     *pb36 = (unsigned char)g_aBrNetSlot[i].f034[2];
-    br_os_release(g_aBrNetSlot[i].hMutex);
+    br_mutex_unlock(g_aBrNetSlot[i].hMutex);
     return v;
 }
 
@@ -526,9 +526,9 @@ int BrNetGetA102212D0(int param_1)
 {
   int uVar1;
   
-  br_os_wait((void *)DAT_10226a58, 0xffffffff);
+  br_mutex_lock((void *)DAT_10226a58);
   uVar1 = (&(DAT_1021ce00[0]))[param_1];
-  br_os_release((void *)DAT_10226a58);
+  br_mutex_unlock((void *)DAT_10226a58);
   return uVar1;
 }
 
@@ -544,9 +544,9 @@ int BrNetGetA102212D0(int param_1)
 char *BrNetSlotName(int param_1)
 
 {
-  br_os_wait(g_aBrNetSlot[param_1].hMutex, 0xffffffff);
+  br_mutex_lock(g_aBrNetSlot[param_1].hMutex);
   strcpy(DAT_10226628, g_aBrNetSlot[param_1].szName);
-  br_os_release(g_aBrNetSlot[param_1].hMutex);
+  br_mutex_unlock(g_aBrNetSlot[param_1].hMutex);
   return DAT_10226628;
 }
 
@@ -560,9 +560,9 @@ char *BrNetSlotName(int param_1)
 void BrNetSlotSetName(int param_1,char *param_2)
 
 {
-  br_os_wait((void *)g_aBrNetSlot[param_1].hMutex, 0xffffffff);
+  br_mutex_lock((void *)g_aBrNetSlot[param_1].hMutex);
   strcpy((&g_aBrNetSlot[param_1].szName[0]), param_2);
-  br_os_release((void *)g_aBrNetSlot[param_1].hMutex);
+  br_mutex_unlock((void *)g_aBrNetSlot[param_1].hMutex);
   return;
 }
 
@@ -580,9 +580,9 @@ int BrNetSlotGetF02CBiased(int i)
 {
     int v;
 
-    br_os_wait((void *)g_aBrNetSlot[i].hMutex, 0xffffffff);
+    br_mutex_lock((void *)g_aBrNetSlot[i].hMutex);
     v = (BrNetSlotGetF02C(i) & 0x3f) - 4;
-    br_os_release((void *)g_aBrNetSlot[i].hMutex);
+    br_mutex_unlock((void *)g_aBrNetSlot[i].hMutex);
     return (v > 0) ? v : 0;
 }
 
@@ -598,9 +598,9 @@ int BrNetSlotGetF974(int param_1)
 {
   int iVar1;
   
-  br_os_wait((void *)g_aBrNetSlot[param_1].hMutex, 0xffffffff);
+  br_mutex_lock((void *)g_aBrNetSlot[param_1].hMutex);
   iVar1 = g_aBrNetSlot[param_1].f974;
-  br_os_release((void *)g_aBrNetSlot[param_1].hMutex);
+  br_mutex_unlock((void *)g_aBrNetSlot[param_1].hMutex);
   if (iVar1 < 0) {
     iVar1 = 0;
   }
@@ -641,10 +641,10 @@ void BrNetDropMatching(int key)
         if ((BrNetSlotGetF02C(i) & 0x3F) == 0)
             continue;
 
-        br_os_wait((void *)g_h1022AF30, 0xffffffff);
+        br_mutex_lock((void *)g_h1022AF30);
         (*(int *)&g_i10221318) = (*(int *)&g_i10221318) + 1;
         g_a10221288[(*(int *)&g_i10221318)] = i;
-        br_os_release((void *)g_h1022AF30);
+        br_mutex_unlock((void *)g_h1022AF30);
 
         BrNetSlotSetF02C(i, 0);
 
@@ -663,9 +663,9 @@ void BrNetDropMatching(int key)
 void BrNetSetF10220DD0(void)
 
 {
-  br_os_wait((void *)DAT_1021ce4c, 0xffffffff);
+  br_mutex_lock((void *)DAT_1021ce4c);
   DAT_1021c900 = 1;
-  br_os_release((void *)DAT_1021ce4c);
+  br_mutex_unlock((void *)DAT_1021ce4c);
   return;
 }
 
@@ -679,9 +679,9 @@ void BrNetSetF10220DD0(void)
 void BrNetClearF10220DD0(void)
 
 {
-  br_os_wait((void *)DAT_1021ce4c, 0xffffffff);
+  br_mutex_lock((void *)DAT_1021ce4c);
   DAT_1021c900 = 0;
-  br_os_release((void *)DAT_1021ce4c);
+  br_mutex_unlock((void *)DAT_1021ce4c);
   return;
 }
 
@@ -700,12 +700,12 @@ void BrNetCheckDeadline(void)
 {
   unsigned int uVar1;
   
-  br_os_wait((void *)DAT_1021c81c, 0xffffffff);
+  br_mutex_lock((void *)DAT_1021c81c);
   uVar1 = BrTicks30FromMs();
   if (uVar1 >= (unsigned int)(*(int *)&DAT_10226a30)) {
     (*(int *)&g_brRaceTick) = 1;
   }
-  br_os_release((void *)DAT_1021c81c);
+  br_mutex_unlock((void *)DAT_1021c81c);
   return;
 }
 
@@ -726,9 +726,9 @@ int BrNetSlotGetF02C(int param_1)
 {
   int uVar1;
   
-  br_os_wait((void *)g_aBrNetSlot[param_1].hMutex, 0xffffffff);
+  br_mutex_lock((void *)g_aBrNetSlot[param_1].hMutex);
   uVar1 = g_aBrNetSlot[param_1].f02C;
-  br_os_release((void *)g_aBrNetSlot[param_1].hMutex);
+  br_mutex_unlock((void *)g_aBrNetSlot[param_1].hMutex);
   return uVar1;
 }
 
