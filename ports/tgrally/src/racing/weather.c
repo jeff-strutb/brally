@@ -33,7 +33,7 @@ void BrVec3MulAdd(float out[3], float a[3], float b[3], float s);
 void BrVec3ScaleBy(float v[3], float s);
 void BrVec3AddTo(float out[3], float v[3]);
 #include "tgr/track.h"
-#define D_80025C60 BR_TRACKOBJS()          /* the track's objects (cartridge data) */
+#define D_80025C60 tgr_track.objs          /* the track's objects */
 extern unsigned short D_8031B248[];     /* the objects around the camera */
 extern int D_8028AB00;                  /* and how many */
 extern int D_8028AAEC;                  /* the view being drawn */

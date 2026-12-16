@@ -308,7 +308,7 @@ void tgr_exit_game(void);
  * ghost) and each player's recording of this lap */
 static unsigned char s_ghost[0xF000];
 static unsigned char s_rec[2][0xF000];
-#define OBJ(n) (&BR_TRACKOBJS()[n])
+#define OBJ(n) (&tgr_track.objs[n])
 #define LEFT PLANE->left        /* the plane's path */
 #define RIGHT PLANE->right
 
@@ -534,11 +534,11 @@ void BrRaceTick(void)
         switch (D_80025C00.specials[i].kind) {
         case 4:
           PLANE->count = D_80025C00.specials[i].arg.n;
-          tgr_print("airplanePathLeft = %p\n",
-                       PLANE->left = TGR_PTR(const BrVec3be *, D_80025C00.specials[i].obj));
+          PLANE->left = tgr_track.specials[i].path;
+          tgr_print("airplanePathLeft = %p\n", (const void *)PLANE->left);
           break;
         case 5:
-          PLANE->right = TGR_PTR(const BrVec3be *, D_80025C00.specials[i].obj);
+          PLANE->right = tgr_track.specials[i].path;
           tgr_print("airplanePathRight = %p\n", (const void *)PLANE->right);
           break;
         case 3:

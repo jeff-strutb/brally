@@ -8,15 +8,8 @@ extern unsigned short D_8037EA80[4];   /* the cell each slot holds (0 = none) */
 extern int D_8037EA90[4];              /* each slot's last-use stamp */
 extern short D_8037EA88[4];            /* each slot's triangle count */
 extern int D_8037EAA0;                 /* the use clock */
-/* A cached triangle (0x20 bytes): its plane and its three vertices. */
-typedef struct BrTri {
-    float plane[4];             /* 0x00  normal and distance */
-    TgrAddr v[3];                /* float * -- 0x10 */
-    short id;                   /* 0x1C */
-    unsigned char kind;         /* 0x1E */
-    char pad1f;
-} BrTri;
-extern BrTri D_80379F80[4][150];       /* each slot's triangles */
+#include "tgr/track.h"
+extern BrCollPlane D_80379F80[4][150]; /* each slot's triangles */
 extern int D_80379940[50][4][2];      /* 50 records of four pairs */
 extern void *D_802A4A20;
 extern void *D_802A4A24;
@@ -56,10 +49,10 @@ void BrTriCacheReset(void)
     D_8037EA90[i] = 0;
     D_8037EA88[i] = 0;
     for (j = 0; j < 150; j++) {
-      D_80379F80[i][j].plane[0] = 0.0f;
-      D_80379F80[i][j].plane[1] = 0.0f;
-      D_80379F80[i][j].plane[2] = 0.0f;
-      D_80379F80[i][j].plane[3] = 0.0f;
+      D_80379F80[i][j].n.x = 0.0f;
+      D_80379F80[i][j].n.y = 0.0f;
+      D_80379F80[i][j].n.z = 0.0f;
+      D_80379F80[i][j].d = 0.0f;
       D_80379F80[i][j].v[0] = 0;
       D_80379F80[i][j].v[1] = 0;
       D_80379F80[i][j].v[2] = 0;

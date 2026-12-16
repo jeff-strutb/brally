@@ -55,7 +55,7 @@ extern int D_8028B7F0;                  /* entries in D_803239A0 */
 extern int D_8028B7F4;                  /* cars in the race */
 extern int D_8028B940;                  /* the chosen track */
 extern int D_8028C800;                  /* the difficulty, 1-3 */
-#define D_80025C70 TGR_PTR(BrPathSeg *, D_80025C00.path)   /* the track's path */
+#define D_80025C70 tgr_track.path   /* the track's path */
 #define VEC3_COPY(d, s)                                                 \
 {                                                                       \
   float *_d = (float *)(d);                                             \
@@ -168,7 +168,7 @@ void BrCarGridStart(BrCar *car)
   car->xe70[2] = 0;
   car->xe70[3] = -180;
   BrCarSetVel(car, 0.0f, 0.0f, 0.0f);
-  if ((int)D_80025C00.path != 0) {
+  if (tgr_track.path != 0) {
     car->raceTime = 0.0f;
     car->lapTime = 0.0f;
     car->xf98 = 0.0f;
@@ -177,9 +177,9 @@ void BrCarGridStart(BrCar *car)
       k = 0;
     }
     car->xfa4 = D_80271D1C[D_8028B940]->limit[car->xe34][k].secs;
-    car->xf5c = TGR_PTR(BrPathSeg *, D_80025C00.path);
+    car->xf5c = tgr_track.path;
     car->xf60 = 0;
-    BrVec3Direction((BrVec3 *)&car->xf64, BRV(&TGR_PTR(BrPathSeg *, D_80025C00.path)->pt[0].pos), BRV(&TGR_PTR(BrPathSeg *, D_80025C00.path)->pt[1].pos));
+    BrVec3Direction((BrVec3 *)&car->xf64, &tgr_track.path->pt[0].pos, &tgr_track.path->pt[1].pos);
   } else {
     car->xf68 = 0.0f;
     car->xf6c = 0.0f;
@@ -321,7 +321,7 @@ void BrPathGates(BrPathSeg *seg, float d)
   for (;;) {
     if (seg != 0 && ((short)seg->flags & 1)) {
       do {
-        seg = TGR_PTR(BrPathSeg *, seg->alt);
+        seg = seg->alt;
       } while (seg != 0 && ((short)seg->flags & 1));
     }
     if (seg == 0) {
@@ -356,7 +356,7 @@ void BrPathGates(BrPathSeg *seg, float d)
         return;
       }
     }
-    seg = TGR_PTR(BrPathSeg *, seg->next);
+    seg = seg->next;
   }
 }
 
@@ -463,7 +463,7 @@ unsigned int BrAiScanCorridor(BrCar *car, int depth, int mid, BrPathSeg *seg)
   }
 tail:
   if (++mid == (short)seg->count) {
-    seg = TGR_PTR(BrPathSeg *, seg->next);
+    seg = seg->next;
     if (seg == 0) {
       seg = D_80025C70;
     }
@@ -471,7 +471,7 @@ tail:
       next = depth + 1;
       do {
         ret |= BrAiScanCorridor(car, next, 0, seg);
-        seg = TGR_PTR(BrPathSeg *, seg->alt);
+        seg = seg->alt;
       } while (seg != 0);
     }
   } else {
@@ -523,10 +523,10 @@ void BrCarLineFit(BrCar *car)
     i1 = car->xf60;
     seg2 = seg1;
     if (i1 + 1 == (short)seg1->count) {
-      seg2 = TGR_PTR(struct BrPathSeg *, seg1->next);
+      seg2 = seg1->next;
       if ((short)seg2->flags & 1) {
         do {
-          seg2 = TGR_PTR(struct BrPathSeg *, seg2->alt);
+          seg2 = seg2->alt;
         } while ((short)seg2->flags & 1);
       }
       i2 = 0;
@@ -659,9 +659,9 @@ void BrCtlAiBody(BrCar *car)
       t -= seg->pt[i].dist - seg->pt[i + 1].dist;
       i++;
       if (i == (short)seg->count) {
-        seg = TGR_PTR(BrPathSeg *, seg->next);
+        seg = seg->next;
         while ((short)seg->flags & 1) {
-          seg = TGR_PTR(BrPathSeg *, seg->alt);
+          seg = seg->alt;
         }
         i = 0;
       }
@@ -931,7 +931,7 @@ void BrCtlAiBody(BrCar *car)
     for (level = 0; level < D_8028B7F0; level++) {
       other = D_803239A0[level].car;
       if (other != 0 && other != car) {
-        lap = TGR_PTR(BrPathSeg *, D_80025C00.path)->pt[0].dist;
+        lap = tgr_track.path->pt[0].dist;
         d = other->xfa8 - car->xfa8;
         while (d > lap) {
           d -= lap;
@@ -1103,7 +1103,7 @@ void BrPathWalk(BrPathSeg *seg, int i, float frac, float d)
   for (;;) {
     if (seg != 0 && ((short)seg->flags & 1)) {
       do {
-        seg = TGR_PTR(BrPathSeg *, seg->alt);
+        seg = seg->alt;
       } while (seg != 0 && ((short)seg->flags & 1));
     }
     if (seg == 0) {
@@ -1121,7 +1121,7 @@ void BrPathWalk(BrPathSeg *seg, int i, float frac, float d)
         return;
       }
     }
-    seg = TGR_PTR(BrPathSeg *, seg->next);
+    seg = seg->next;
     i = 0;
   }
 }

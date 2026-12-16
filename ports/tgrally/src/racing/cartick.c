@@ -8,15 +8,6 @@
 extern int D_8026FF18;
 extern float D_8028AAD8;
 #include "tgr/track.h"
-typedef struct BrCollPlane {    /* a collision triangle's plane (0x20 bytes) */
-  BrVec3 n;                     /* its normal */
-  float d;
-  TgrAddr v0;                   /* BrVec3 * -- 0x10  its corners */
-  TgrAddr v1;  /* BrVec3 * */
-  TgrAddr v2;  /* BrVec3 * */
-  short tri;                    /* 0x1C  its triangle */
-  short x1e;
-} BrCollPlane;
 extern BrCollPlane D_80379F80[][150];   /* each grid cell's collision planes */
 extern unsigned short D_8037EA88[];     /* and how many */
 extern BrVec3 D_8028B318;               /* the default normals */
@@ -25,7 +16,7 @@ short BrCollGridCellAcquire(float, float);
 void BrVec3Negate(BrVec3 *out, BrVec3 *v);
 void BrVec3MulAdd(BrVec3 *out, BrVec3 *a, BrVec3 *b, float s);
 int BrTriContainsPoint(BrVec3 *pPt, BrVec3 *pA, BrVec3 *pB, BrVec3 *pC, BrVec3 *pRef);
-#define D_80025C70 TGR_PTR(BrPathSeg *, D_80025C00.path)   /* the track's path (0 before a track loads) */
+#define D_80025C70 tgr_track.path   /* the track's path (0 before a track loads) */
 int BrFloatToInt(float f);
 int BrCarTrackLocate(BrCar *car);
 int BrSeg2SideTest(float *a, float *b, float *c, float *d);
@@ -133,8 +124,8 @@ int BrCarTrackLocate(BrCar *car)
     bestD = D_80025C00.x2c - D_80025C00.x28;
     bestD *= bestD;
     for (k = 0; k < (int)D_80025C00.nSegs; k++) {
-      if (car->slot < D_8026FF08 || D_8026FF18 == 2 || !(TGR_PTR(BrPathSeg *, TGR_PTR(TgrAddr *, D_80025C00.segs)[k])->flags & 1)) {
-        seg = TGR_PTR(BrPathSeg *, TGR_PTR(TgrAddr *, D_80025C00.segs)[k]);
+      if (car->slot < D_8026FF08 || D_8026FF18 == 2 || !(tgr_track.segs[k]->flags & 1)) {
+        seg = tgr_track.segs[k];
         if (cx < seg->x0 || cx > seg->x1 || cy < seg->y0 || cy > seg->y1) {
           continue;
         }
@@ -171,7 +162,7 @@ int BrCarTrackLocate(BrCar *car)
     if (best == -1) {
       goto none;
     }
-    seg = TGR_PTR(BrPathSeg *, TGR_PTR(TgrAddr *, D_80025C00.segs)[bestSeg]);
+    seg = tgr_track.segs[bestSeg];
     j = best;
   }
   across.x = seg->pt[j].left.y - seg->pt[j].right.y;
@@ -319,10 +310,10 @@ int BrGroundRay(BrVec3 *pPosOut, BrVec3 *pNormOut, BrVec3 *pEye, unsigned short 
     if (dn == 0) {
       continue;
     }
-    BrVec3Sub(&tmpV, BRV(TGR_PTR(BrVec3be *, pP->v0)), &origin);
+    BrVec3Sub(&tmpV, pP->v[0], &origin);
     t = BrVec3Dot(&tmpV, &pP->n) / dn;
     BrVec3MulAdd(&hitPt, &origin, &dir, t);
-    if (!BrTriContainsPoint(&hitPt, BRV(TGR_PTR(BrVec3be *, pP->v0)), BRV(TGR_PTR(BrVec3be *, pP->v1)), BRV(TGR_PTR(BrVec3be *, pP->v2)), &pP->n)) {
+    if (!BrTriContainsPoint(&hitPt, pP->v[0], pP->v[1], pP->v[2], &pP->n)) {
       continue;
     }
     dist = pEye->z + 1.5f - hitPt.z;
@@ -342,30 +333,30 @@ int BrGroundRay(BrVec3 *pPosOut, BrVec3 *pNormOut, BrVec3 *pEye, unsigned short 
         if (nearCount < 32) {
           pNearIds[nearCount++] = pNearIds[0];
         }
-        pNearIds[0] = BES16(TGR_PTR(BrTrackTri *, D_80025C00.tris)[pP->tri].surface) + 1;
+        pNearIds[0] = (short)tgr_track.tris[pP->tri].surface + 1;
         if (dist < 5.0f) {
-          ci = BES16(TGR_PTR(be16_t *, D_80025C00.triTrigger)[pP->tri]);
-          if (BES16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]) != 0) {
+          ci = (short)tgr_track.triTrigger[pP->tri];
+          if ((short)tgr_track.triggers[ci] != 0) {
             do {
               if (farCount < 32) {
                 pFarIds[farCount++] = pFarIds[0];
               }
-              pFarIds[0] = BE16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]);
+              pFarIds[0] = tgr_track.triggers[ci];
               ci++;
-            } while (BES16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]) != 0);
+            } while ((short)tgr_track.triggers[ci] != 0);
           }
         }
       } else if (nearCount < 32) {
-        pNearIds[nearCount++] = BES16(TGR_PTR(BrTrackTri *, D_80025C00.tris)[pP->tri].surface) + 1;
+        pNearIds[nearCount++] = (short)tgr_track.tris[pP->tri].surface + 1;
         if (dist < 5.0f) {
-          ci = BES16(TGR_PTR(be16_t *, D_80025C00.triTrigger)[pP->tri]);
-          if (BES16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]) != 0) {
+          ci = (short)tgr_track.triTrigger[pP->tri];
+          if ((short)tgr_track.triggers[ci] != 0) {
             do {
               if (farCount < 32) {
-                pFarIds[farCount++] = BE16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]);
+                pFarIds[farCount++] = tgr_track.triggers[ci];
               }
               ci++;
-            } while (BES16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]) != 0);
+            } while ((short)tgr_track.triggers[ci] != 0);
           }
         }
       }
@@ -374,7 +365,7 @@ int BrGroundRay(BrVec3 *pPosOut, BrVec3 *pNormOut, BrVec3 *pEye, unsigned short 
     if (!(dist <= 0.0f && dist < bestFarDist)) {
       continue;
     }
-    farFaceVal = BES16(TGR_PTR(BrTrackTri *, D_80025C00.tris)[pP->tri].surface) + 1;
+    farFaceVal = (short)tgr_track.tris[pP->tri].surface + 1;
     if (-1.0f < dist) {
       bestFarDist = dist;
       farFaceIdx = pP->tri;
@@ -399,12 +390,12 @@ int BrGroundRay(BrVec3 *pPosOut, BrVec3 *pNormOut, BrVec3 *pEye, unsigned short 
       pNormOut->z = bestNearNorm.z;
     }
   } else {
-    ci = BES16(TGR_PTR(be16_t *, D_80025C00.triTrigger)[farFaceIdx]);
-    while (BES16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]) != 0) {
+    ci = (short)tgr_track.triTrigger[farFaceIdx];
+    while ((short)tgr_track.triggers[ci] != 0) {
       if (farCount < 32) {
-        pFarIds[farCount++] = BE16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]);
+        pFarIds[farCount++] = tgr_track.triggers[ci];
       } else {
-        pFarIds[31] = BE16(TGR_PTR(be16_t *, D_80025C00.triggers)[ci]);
+        pFarIds[31] = tgr_track.triggers[ci];
         break;
       }
       ci++;

@@ -23,7 +23,7 @@ extern int D_8026FF08;                  /* human players */
 extern int D_8026FF10;                  /* set: silence the channels */
 extern int D_8028AB0C;                  /* views on screen */
 extern unsigned int D_8028C800;         /* the weather */
-#define D_80025C60 BR_TRACKOBJS()          /* the track's objects (cartridge data) */
+#define D_80025C60 tgr_track.objs          /* the track's objects */
 extern BrSurfSnd D_8028BC04[];          /* the surface loops */
 extern short D_802A4BEC[2];             /* the rumble pulse per player: on, */
 extern short D_802A4BF0[2];

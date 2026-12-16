@@ -54,6 +54,8 @@ extern GfxData D_80271DB0[];            /* the menu ring and backdrop, */
 extern GfxData D_80271F28[];
 extern char D_8028A900[];               /* and the clip-ratio lists (0x28 bytes each, */
 extern GfxData D_8028A9C8[];            /* the last the car setup's) */
+/* where a music module is unpacked before the player takes it */
+static unsigned char s_modStage[BR_TRACK_BLOB];
 /* -- end declarations -- */
 
 /* The display lists the game's initialised data holds, read into native
@@ -120,8 +122,8 @@ void BrMainThread(void *arg)
   }
 #endif
   BrVolumesApply();
-  BrRomUnpack((unsigned char *)&D_80025C00, BR_ROM_MODULES, 0);
-  BrMusicInit((unsigned char *)&D_80025C00, (unsigned char *)D_802AC400);
+  BrRomUnpack(s_modStage, BR_ROM_MODULES, 0);
+  BrMusicInit(s_modStage, (unsigned char *)D_802AC400);
 #if !TGR_REGION_JPN
 #if TGR_REGION_EUR
   tgr_print("sizeof(OBJECT)=%d\n", 0x208);
@@ -139,8 +141,8 @@ void BrMainThread(void *arg)
 void BrMusicLoadTrack(void)
 {
   BrMusicStop();
-  BrRomUnpack((unsigned char *)&D_80025C00, D_8026FF24[D_8028B940], 0);
-  BrMusicStart((unsigned char *)&D_80025C00, (unsigned char *)D_802AC400);
+  BrRomUnpack(s_modStage, D_8026FF24[D_8028B940], 0);
+  BrMusicStart(s_modStage, (unsigned char *)D_802AC400);
 }
 
 /* WHAT IT DOES: Step the scene's animations, if it has any; when they are
@@ -177,8 +179,8 @@ void BrSceneModelDraw(void)
   BrPathSeg *seg;
 
   if (D_8026FF5C != 0) {
-    if (D_80025C00.path != 0) {
-      seg = TGR_PTR(BrPathSeg *, D_80025C00.path);
+    if (tgr_track.path != 0) {
+      seg = tgr_track.path;
       br_vec3_from(pos, &seg->pt[0].pos);          /* the segment at 0x4C and 0x58 */
       br_vec3_from(right, &seg->pt[0].right);
       m[0][3] = 0.0f;

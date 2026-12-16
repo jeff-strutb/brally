@@ -1,6 +1,7 @@
 /* tyre.c -- tyre grip, skids and surface effects
  */
 #include "tgr/common.h"
+#include "tgr/track.h"
 
 /* -- declarations -- */
 float sqrtf(float param_1);
@@ -26,7 +27,7 @@ typedef struct BrRbBody {       /* a rigid body with four attached wheels */
   char pad90[0xbc - 0x90];
   float m[4][4];                /* 0xBC  the body's matrix */
   char padfc[0x19c - 0xfc];
-  TgrAddr hit;                    /* void * -- 0x19C  on a wheel: the ground plane under it */
+  int hit;                        /* 0x19C  on a wheel: the ground plane under it, as its place in D_80379F80 plus one (0 for none) */
   unsigned char surface;        /* 0x1A0  on a wheel: what it is on */
   char pad1a1[0x1a4 - 0x1a1];
   float hitN[4];                /* 0x1A4  that plane's normal and constant */
@@ -43,7 +44,7 @@ float BrWheelGroundProbe(BrRbBody *b, BrRbBody *w);
 typedef struct { float v[3]; } BrTyreVec;
 extern BrTyreVec D_802A4B94;            /* (0, 0, -1): the body's down axis */
 extern unsigned short D_8037EA88[];     /* each grid cell's plane count */
-extern float D_80379F80[][150][8];      /* and its planes (normal, d, corners...) */
+extern BrCollPlane D_80379F80[][150];   /* and its planes */
 short BrCollGridCellAcquire(float, float);
 void BrMat3MulVecRows(float out[3], float m[4][4], float v[3]);
 void BrMat4RotateVecT(float out[3], float m[4][4], float v[3]);
@@ -105,7 +106,7 @@ float BrWheelGroundProbe(BrRbBody *b, BrRbBody *w)
 {
   float mount[3];
   float world[3];
-  float *pPl;
+  BrCollPlane *pPl;
   float best;
   float t;
   float h;
@@ -128,29 +129,29 @@ float BrWheelGroundProbe(BrRbBody *b, BrRbBody *w)
   BrMat4RotateVecT(dir, b->m, down.v);
   w->hit = 0;
   cell = BrCollGridCellAcquire(world[0], world[1]);
-  pPl = D_80379F80[cell][0];
+  pPl = D_80379F80[cell];
   n = D_8037EA88[cell];
-  for (i = 0; i < n; i++, pPl += 8) {
-    d = BrCrPlaneDist(pPl, pPl[3], world);
+  for (i = 0; i < n; i++, pPl++) {
+    d = BrCrPlaneDist(&pPl->n.x, pPl->d, world);
     if (d > -2.0 && d < 2.0) {
-      t = pPl[0] * dir[0] + pPl[1] * dir[1] + pPl[2] * dir[2];
+      t = pPl->n.x * dir[0] + pPl->n.y * dir[1] + pPl->n.z * dir[2];
       if ((t < 0.0f ? -t : t) > 0.001) {
-        e = pPl[0] * world[0] + pPl[1] * world[1] + pPl[2] * world[2];
-        h = -(pPl[3] + e) / t;
+        e = pPl->n.x * world[0] + pPl->n.y * world[1] + pPl->n.z * world[2];
+        h = -(pPl->d + e) / t;
         mount[0] = dir[0] * h;
         mount[1] = dir[1] * h;
         mount[2] = dir[2] * h;
         mount[0] = mount[0] + world[0];
         mount[1] = mount[1] + world[1];
         mount[2] = mount[2] + world[2];
-        if (h > -2.0 && h < 2.0 && h < best && pPl[2] > 0.2 && BrCrTriContainsPoint(pPl, mount) != 0) {
-          w->hit = tgr_addr32(pPl);
-          w->surface = ((unsigned char *)pPl)[0x1e];
+        if (h > -2.0 && h < 2.0 && h < best && pPl->n.z > 0.2 && BrCrTriContainsPoint(pPl, mount) != 0) {
+          w->hit = (int)(pPl - &D_80379F80[0][0]) + 1;
+          w->surface = pPl->kind;
           best = h;
-          w->hitN[0] = pPl[0];
-          w->hitN[1] = pPl[1];
-          w->hitN[2] = pPl[2];
-          w->hitN[3] = pPl[3];
+          w->hitN[0] = pPl->n.x;
+          w->hitN[1] = pPl->n.y;
+          w->hitN[2] = pPl->n.z;
+          w->hitN[3] = pPl->d;
         }
       }
     }

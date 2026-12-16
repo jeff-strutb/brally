@@ -13,7 +13,7 @@ extern int D_8026FF18;                  /* game mode */
 extern float D_8028AAD8;                /* the frame time */
 extern float D_802A9D54;
 extern float D_802A9D58;
-#define D_80025C70 TGR_PTR(BrPathSeg *, D_80025C00.path)
+#define D_80025C70 tgr_track.path
 extern BrCar D_8031B760[];
 extern BrPathSeg *D_8028B824;             /* the path walk's route and point */
 extern int D_8028B828;

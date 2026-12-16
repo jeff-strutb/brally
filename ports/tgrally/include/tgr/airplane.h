@@ -15,8 +15,8 @@ typedef struct BrAirplane {
     int point;                  /* the path point it is past */
     int count;                  /* path points */
     float scale;
-    const BrVec3be *left;       /* its path, the left and right edges, as the track holds them */
-    const BrVec3be *right;
+    const BrVec3 *left;         /* its path, the left and right edges (specials of the track) */
+    const BrVec3 *right;
     float dist;                 /* distance along the current path segment */
     float segLen;               /* the segment's length */
     BrVec3 prev;                /* the previous, current and next segment directions */

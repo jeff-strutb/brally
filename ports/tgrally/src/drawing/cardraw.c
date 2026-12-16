@@ -44,7 +44,7 @@ extern unsigned int D_8028A898;         /* the texture filter */
 extern int D_8028A8A8;
 extern int D_8028A8AC;
 extern Mtx *D_8028A878;                 /* the projection matrix */
-#define D_80025C50 D_80025C00.x50  /* the track's sky display list (an original address) */
+#define D_80025C50 tgr_track.sky  /* the track's sky display list */
 typedef struct BrSkyView { int x; int y; int w; int h; int car; } BrSkyView;
 extern BrSkyView D_8031B2C8[2];
 int BrRaceSplitScreen(void);
@@ -108,7 +108,7 @@ void BrSkyDraw(void)
   gDPSetTextureLOD(D_8028A858++, 0);
   gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
   gSPClearGeometryMode(D_8028A858++, 0xC0000);
-  gSPDisplayList(D_8028A858++, D_80025C50);
+  gSPCallList(D_8028A858++, D_80025C50);
   gDPPipeSync(D_8028A858++);
   gDPSetCycleType(D_8028A858++, G_CYC_1CYCLE);
   {
@@ -373,7 +373,7 @@ void BrCarDraw(BrCar *car, int lodBias)
     gDPSetFogColor(D_8028A858++, D_8028AB20, D_8028AB24, D_8028AB28, D_80351D00);
   }
   *(int *)car->pad1dc8 = 0;
-  if (car->x2000 != 0 && (BR_TRACKOBJS()[car->x1fc0[0]].flags & 0x10) != 0) {
+  if (car->x2000 != 0 && (tgr_track.objs[car->x1fc0[0]].flags & 0x10) != 0) {
     *(int *)car->pad1dc8 = 1;
     tunnel = 1;
   }

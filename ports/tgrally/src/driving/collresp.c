@@ -2,10 +2,11 @@
  */
 #include "tgr/common.h"
 #include "tgr/car.h"
+#include "tgr/track.h"
 
 /* -- declarations -- */
 typedef struct BrCrNode {       /* a contact-list node */
-  TgrAddr plane;  /* void * */
+  int plane;      /* the plane's place in the cache D_80379F80 (cells of 150 planes) */
   TgrAddr next;  /* struct BrCrNode * */
 } BrCrNode;
 extern BrCrNode *D_802A4A20;          /* the contact list */
@@ -60,15 +61,7 @@ void BrRbStateStep(void *out, void *in, float dt);
 int BrCrRespWalk(BrTipBody *b, float m[4][4]);
 int BrCollRespTipKick(BrTipBody *b);
 
-typedef struct BrCrPlane {      /* a collision triangle's plane (0x20 bytes) */
-  float n[3];
-  float d;
-  TgrAddr v0;                    /* float * -- 0x10  its corners */
-  TgrAddr v1;  /* float * */
-  TgrAddr v2;  /* float * */
-  int x1c;
-} BrCrPlane;
-extern BrCrPlane D_80379F80[][150];   /* each grid cell's collision planes */
+extern BrCollPlane D_80379F80[][150];   /* each grid cell's collision planes */
 extern unsigned short D_8037EA88[];   /* and how many */
 extern int D_802A4A30;                /* walk the cell backwards (flips every frame) */
 short BrCollGridCellAcquire(float x, float y);
@@ -101,7 +94,6 @@ extern unsigned int D_8037EA90[4];     /* when each slot was last used */
 extern unsigned int D_8037EAA0;        /* the use clock */
 typedef struct BrCrVtx { float x, y, z; } BrCrVtx;
 extern BrCrVtx D_802A4B70;             /* a zero vector */
-#include "tgr/track.h"
 unsigned int BrGridCellRangeAt(float x, float y);
 unsigned short BrU16QueuePop(unsigned short *q);
 
@@ -123,7 +115,7 @@ unsigned short BrU16QueuePop(unsigned short *q);
  * the bases.  The store a1 = 0.0f is dead, but it places a1 ahead of the
  * n[1] load, so |n1| takes f12 and the raw n1 f14 as in the ROM. */
 /* @implements 0x8025B3B0 tgr BrCrTriContainsPoint */
-short BrCrTriContainsPoint(BrCrPlane *pT, float *pP)
+short BrCrTriContainsPoint(BrCollPlane *pT, float *pP)
 {
   float a0;
   float a1;
@@ -142,20 +134,20 @@ short BrCrTriContainsPoint(BrCrPlane *pT, float *pP)
   int i;
   float u;
 
-  a0 = ABS(pT->n[0]);
+  a0 = ABS((&pT->n.x)[0]);
   a1 = 0.0f;
-  a1 = ABS(pT->n[1]);
+  a1 = ABS((&pT->n.x)[1]);
   if (a1 < a0) {
-    a0 = ABS(pT->n[0]);
-    a1 = ABS(pT->n[2]);
+    a0 = ABS((&pT->n.x)[0]);
+    a1 = ABS((&pT->n.x)[2]);
     if (a1 < a0) {
       c = 0;
     } else {
       c = 2;
     }
   } else {
-    a0 = ABS(pT->n[1]);
-    a1 = ABS(pT->n[2]);
+    a0 = ABS((&pT->n.x)[1]);
+    a1 = ABS((&pT->n.x)[2]);
     if (a1 < a0) {
       c = 1;
     } else {
@@ -164,14 +156,14 @@ short BrCrTriContainsPoint(BrCrPlane *pT, float *pP)
   }
   i1 = (c + 1) % 3;
   i2 = (c + 2) % 3;
-  d1 = pP[i1] - ((float *)BRV(TGR_PTR(BrVec3be *, pT->v0)))[i1];
-  d2 = pP[i2] - ((float *)BRV(TGR_PTR(BrVec3be *, pT->v0)))[i2];
+  d1 = pP[i1] - (&pT->v[0]->x)[i1];
+  d2 = pP[i2] - (&pT->v[0]->x)[i2];
   r = 0;
   i = 2;
-  b1 = ((float *)BRV(TGR_PTR(BrVec3be *, pT->v1)))[i1] - ((float *)BRV(TGR_PTR(BrVec3be *, pT->v0)))[i1];
-  b2 = ((float *)BRV(TGR_PTR(BrVec3be *, pT->v1)))[i2] - ((float *)BRV(TGR_PTR(BrVec3be *, pT->v0)))[i2];
-  c1 = ((float *)BRV(TGR_PTR(BrVec3be *, pT->v2)))[i1] - ((float *)BRV(TGR_PTR(BrVec3be *, pT->v0)))[i1];
-  c2 = ((float *)BRV(TGR_PTR(BrVec3be *, pT->v2)))[i2] - ((float *)BRV(TGR_PTR(BrVec3be *, pT->v0)))[i2];
+  b1 = (&pT->v[1]->x)[i1] - (&pT->v[0]->x)[i1];
+  b2 = (&pT->v[1]->x)[i2] - (&pT->v[0]->x)[i2];
+  c1 = (&pT->v[2]->x)[i1] - (&pT->v[0]->x)[i1];
+  c2 = (&pT->v[2]->x)[i2] - (&pT->v[0]->x)[i2];
   if (b1 == 0.0f) {
     u = d1 / c1;
     if (u >= 0.0f && u <= 1.0f) {
@@ -422,7 +414,7 @@ void BrCrListPush(void *plane)
 {
   BrCrNode *n = D_802A4A24++;
 
-  n->plane = tgr_addr32(plane);
+  n->plane = (int)((BrCollPlane *)plane - &D_80379F80[0][0]);
   n->next = tgr_addr32(D_802A4A20);
   D_802A4A20 = n;
 }
@@ -459,7 +451,7 @@ int BrCollRespBroadPhase(BrTipBody *b, float m[4][4])
   float nrm[3];
   float e1[3];
   float e2[3];
-  BrCrPlane *pP;
+  BrCollPlane *pP;
   int cell;
   int count;
   int i;
@@ -471,9 +463,9 @@ int BrCollRespBroadPhase(BrTipBody *b, float m[4][4])
   if (D_802A4A30 != 0) {
     pP = &D_80379F80[cell][count - 1];
     for (i = count - 1; i >= 0; i--, pP--) {
-      BrMat3MulVecRows(&v[0], m, ((float *)BRV(TGR_PTR(BrVec3be *, pP->v0))));
-      BrMat3MulVecRows(&v[3], m, ((float *)BRV(TGR_PTR(BrVec3be *, pP->v1))));
-      BrMat3MulVecRows(&v[6], m, ((float *)BRV(TGR_PTR(BrVec3be *, pP->v2))));
+      BrMat3MulVecRows(&v[0], m, (&pP->v[0]->x));
+      BrMat3MulVecRows(&v[3], m, (&pP->v[1]->x));
+      BrMat3MulVecRows(&v[6], m, (&pP->v[2]->x));
       e1[0] = v[3] - v[0];
       e1[1] = v[4] - v[1];
       e1[2] = v[5] - v[2];
@@ -491,9 +483,9 @@ int BrCollRespBroadPhase(BrTipBody *b, float m[4][4])
   } else {
     pP = D_80379F80[cell];
     for (i = 0; i < count; i++, pP++) {
-      BrMat3MulVecRows(&v[0], m, ((float *)BRV(TGR_PTR(BrVec3be *, pP->v0))));
-      BrMat3MulVecRows(&v[3], m, ((float *)BRV(TGR_PTR(BrVec3be *, pP->v1))));
-      BrMat3MulVecRows(&v[6], m, ((float *)BRV(TGR_PTR(BrVec3be *, pP->v2))));
+      BrMat3MulVecRows(&v[0], m, (&pP->v[0]->x));
+      BrMat3MulVecRows(&v[3], m, (&pP->v[1]->x));
+      BrMat3MulVecRows(&v[6], m, (&pP->v[2]->x));
       e1[0] = v[3] - v[0];
       e1[1] = v[4] - v[1];
       e1[2] = v[5] - v[2];
@@ -701,7 +693,7 @@ int BrCrRespWalk(BrTipBody *b, float m[4][4])
   float nrm[3];
   float e1[3];
   float e2[3];
-  BrCrPlane *pP;
+  BrCollPlane *pP;
   float planeD;
   int ret;
   short cnt;
@@ -718,10 +710,10 @@ int BrCrRespWalk(BrTipBody *b, float m[4][4])
   ret = 0;
   cnt = 0;
   for (node = D_802A4A20; node != 0; node = TGR_PTR(struct BrCrNode *, node->next)) {
-    pP = TGR_PTR(void *, node->plane);
-    BrMat3MulVecRows(&v[0], m, ((float *)BRV(TGR_PTR(BrVec3be *, pP->v0))));
-    BrMat3MulVecRows(&v[3], m, ((float *)BRV(TGR_PTR(BrVec3be *, pP->v1))));
-    BrMat3MulVecRows(&v[6], m, ((float *)BRV(TGR_PTR(BrVec3be *, pP->v2))));
+    pP = &D_80379F80[0][0] + node->plane;
+    BrMat3MulVecRows(&v[0], m, (&pP->v[0]->x));
+    BrMat3MulVecRows(&v[3], m, (&pP->v[1]->x));
+    BrMat3MulVecRows(&v[6], m, (&pP->v[2]->x));
     e1[0] = v[3] - v[0];
     e1[1] = v[4] - v[1];
     e1[2] = v[5] - v[2];
@@ -796,10 +788,10 @@ int BrCrRespWalk(BrTipBody *b, float m[4][4])
       dp[0] = b->cur[0] - b->state[0];
       dp[1] = b->cur[1] - b->state[1];
       dp[2] = b->cur[2] - b->state[2];
-      d = ((dp[0] * pP->n[0] + dp[1] * pP->n[1]) + dp[2] * pP->n[2]) * 1.1;
-      dp[0] = pP->n[0] * d;
-      dp[1] = pP->n[1] * d;
-      dp[2] = pP->n[2] * d;
+      d = ((dp[0] * (&pP->n.x)[0] + dp[1] * (&pP->n.x)[1]) + dp[2] * (&pP->n.x)[2]) * 1.1;
+      dp[0] = (&pP->n.x)[0] * d;
+      dp[1] = (&pP->n.x)[1] * d;
+      dp[2] = (&pP->n.x)[2] * d;
       b->cur[0] = b->cur[0] - dp[0];
       b->cur[1] = b->cur[1] - dp[1];
       b->cur[2] = b->cur[2] - dp[2];
@@ -907,19 +899,16 @@ void BrCarPhysAdvance(BrTipBody *b)
 /* @implements 0x8025F18C tgr BrCollGridCellAcquire */
 short BrCollGridCellAcquire(float x, float y)
 {
-  unsigned short *t0;
   BrVec3 *v0, *v1, *v2;
   int victim;
   unsigned int best;
   unsigned int packed;
-  unsigned short *t1;
   unsigned short cur[2];
   unsigned short tri;
   int n;
   float a[3];
   float b[3];
-  unsigned short *t2;
-  float *p;
+  BrCollPlane *p;
   short key;
   int i;
 
@@ -939,36 +928,33 @@ short BrCollGridCellAcquire(float x, float y)
   D_8037EA90[victim] = D_8037EAA0;
   D_8037EA80[victim] = key;
   n = 0;
-  p = D_80379F80[victim][0].n;
+  p = D_80379F80[victim];
   packed = BrGridCellRangeAt(x, y);
   cur[1] = (packed >> 16) & 0xffff;
   cur[0] = packed;
   if (packed != 0) {
     while ((tri = BrU16QueuePop(cur)) != 0) {
-      t0 = (unsigned short *)(TGR_PTR(char *, D_80025C00.tris) + tri * 8);
-      ((unsigned int *)p)[4] = tgr_addr32(&TGR_PTR(BrVec3be *, D_80025C00.verts)[tgr_rd16(&t0[0])]);
-      t1 = (unsigned short *)(TGR_PTR(char *, D_80025C00.tris) + tri * 8);
-      ((unsigned int *)p)[5] = tgr_addr32(&TGR_PTR(BrVec3be *, D_80025C00.verts)[tgr_rd16(&t1[1])]);
-      t2 = (unsigned short *)(TGR_PTR(char *, D_80025C00.tris) + tri * 8);
-      ((unsigned int *)p)[6] = tgr_addr32(&TGR_PTR(BrVec3be *, D_80025C00.verts)[tgr_rd16(&t2[2])]);
-      ((unsigned char *)p)[0x1e] = TGR_PTR(unsigned char *, D_80025C00.surf)[tri] & 7;
-      *(unsigned short *)(p + 7) = tri;
-      v0 = BRV(TGR_PTR(BrVec3be *, ((unsigned int *)p)[4]));   /* the corners natively */
-      v1 = BRV(TGR_PTR(BrVec3be *, ((unsigned int *)p)[5]));
-      v2 = BRV(TGR_PTR(BrVec3be *, ((unsigned int *)p)[6]));
+      p->v[0] = &tgr_track.verts[tgr_track.tris[tri].v[0]];
+      p->v[1] = &tgr_track.verts[tgr_track.tris[tri].v[1]];
+      p->v[2] = &tgr_track.verts[tgr_track.tris[tri].v[2]];
+      p->kind = tgr_track.surf[tri] & 7;
+      p->tri = tri;
+      v0 = p->v[0];                                  /* the corners */
+      v1 = p->v[1];
+      v2 = p->v[2];
       a[0] = v1->x - v0->x;
       a[1] = v1->y - v0->y;
       a[2] = v1->z - v0->z;
       b[0] = v2->x - v0->x;
       b[1] = v2->y - v0->y;
       b[2] = v2->z - v0->z;
-      p[0] = a[1] * b[2] - a[2] * b[1];
-      p[1] = a[2] * b[0] - a[0] * b[2];
-      p[2] = a[0] * b[1] - a[1] * b[0];
-      BrVec3NormaliseF(p);
+      p->n.x = a[1] * b[2] - a[2] * b[1];
+      p->n.y = a[2] * b[0] - a[0] * b[2];
+      p->n.z = a[0] * b[1] - a[1] * b[0];
+      BrVec3NormaliseF(&p->n.x);
       n++;
-      p[3] = -(p[0] * v0->x + p[1] * v0->y + p[2] * v0->z);
-      p += 8;
+      p->d = -(p->n.x * v0->x + p->n.y * v0->y + p->n.z * v0->z);
+      p++;
     }
   }
   D_8037EA88[victim] = n;

@@ -246,7 +246,7 @@ extern int D_8028A8AC;                  /* the picture is mirrored */
 extern int D_8028B7F8;                  /* frames the camera keeps its checkpoint target */
 extern int D_8028B7FC;
 extern int D_80270788;
-#define D_80025C84 TGR_PTR(BrVec3 *, D_80025C00.cams)   /* the camera checkpoints */
+#define D_80025C84 tgr_track.cams   /* the camera checkpoints */
 #define D_80025C88 ((int)D_80025C00.nCams)              /* and their count */
 void BrCarCamPlaceChase(BrCar *car);
 void BrVec3MulAddTo(BrVec3 *pV, float *pD, float t);

@@ -21,15 +21,7 @@ void BrVec3Scale(BrVec3 *out, BrVec3 *v, float s);
 void BrVec3ScaleBy(BrVec3 *v, float s);
 void BrVec3Lerp(BrVec3 *out, BrVec3 *a, BrVec3 *b, float t);
 extern int D_8028AB0C;                  /* the close camera mode */
-typedef struct BrCamPlane {     /* a collision triangle's plane (0x20 bytes) */
-  BrVec3 n;                     /* its normal */
-  float d;
-  TgrAddr v0;                   /* BrVec3 * -- 0x10  its corners */
-  TgrAddr v1;  /* BrVec3 * */
-  TgrAddr v2;  /* BrVec3 * */
-  int x1c;
-} BrCamPlane;
-extern BrCamPlane D_80379F80[][150];    /* each grid cell's collision planes */
+extern BrCollPlane D_80379F80[][150];    /* each grid cell's collision planes */
 extern unsigned short D_8037EA88[];     /* and how many */
 extern int D_8028B710;                  /* the camera was pushed out of a wall */
 short BrCollGridCellAcquire(float, float);
@@ -370,9 +362,9 @@ void BrCarCamWallPush(BrCar *car, BrCarCam *cam, BrVec3 *prev)
   int c;
   int cells[2];
   int nCells;
-  BrCamPlane *pPlane;
-  BrCamPlane *pEnd;
-  BrCamPlane *pBest;
+  BrCollPlane *pPlane;
+  BrCollPlane *pEnd;
+  BrCollPlane *pBest;
   float tBest;
   float denom;
   float t;
@@ -406,11 +398,11 @@ void BrCarCamWallPush(BrCar *car, BrCarCam *cam, BrVec3 *prev)
     for (; pPlane != pEnd; pPlane++) {
       denom = BrVec3Dot(&dir, &pPlane->n);
       if (denom < 0.0f) {
-        BrVec3Sub(&toV0, BRV(TGR_PTR(BrVec3be *, pPlane->v0)), &car->camTarget);
+        BrVec3Sub(&toV0, pPlane->v[0], &car->camTarget);
         t = BrVec3Dot(&toV0, &pPlane->n) / denom;
         if (t > 0.0f && t < tBest) {
           BrVec3MulAdd(&hit, &car->camTarget, &dir, t);
-          if (BrTriContainsPoint(&hit, BRV(TGR_PTR(BrVec3be *, pPlane->v0)), BRV(TGR_PTR(BrVec3be *, pPlane->v1)), BRV(TGR_PTR(BrVec3be *, pPlane->v2)), &pPlane->n)) {
+          if (BrTriContainsPoint(&hit, pPlane->v[0], pPlane->v[1], pPlane->v[2], &pPlane->n)) {
             tBest = t;
             pBest = pPlane;
             hitOut.x = hit.x;
@@ -433,11 +425,11 @@ void BrCarCamWallPush(BrCar *car, BrCarCam *cam, BrVec3 *prev)
     for (; pPlane != pEnd; pPlane++) {
       denom = BrVec3Dot(&dir, &pPlane->n);
       if (denom < 0.0f) {
-        BrVec3Sub(&toV0, BRV(TGR_PTR(BrVec3be *, pPlane->v0)), prev);
+        BrVec3Sub(&toV0, pPlane->v[0], prev);
         t = BrVec3Dot(&toV0, &pPlane->n) / denom;
         if (t > 0.0f && t < tBest) {
           BrVec3MulAdd(&hit, prev, &dir, t);
-          if (BrTriContainsPoint(&hit, BRV(TGR_PTR(BrVec3be *, pPlane->v0)), BRV(TGR_PTR(BrVec3be *, pPlane->v1)), BRV(TGR_PTR(BrVec3be *, pPlane->v2)), &pPlane->n)) {
+          if (BrTriContainsPoint(&hit, pPlane->v[0], pPlane->v[1], pPlane->v[2], &pPlane->n)) {
             tBest = t;
             pBest = pPlane;
             hitOut.x = hit.x;

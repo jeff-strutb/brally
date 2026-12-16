@@ -18,7 +18,7 @@ struct BrCarWheel {              /* a wheel's rigid body */
   int x1b4;                     /* 0x1B4 */
 };
 #include "tgr/track.h"
-#define D_80025C70 TGR_PTR(BrPathSeg *, D_80025C00.path)
+#define D_80025C70 tgr_track.path
 extern int D_8026FF08;                  /* players */
 extern int D_8026FF18;                  /* game mode */
 void tgr_print(const char *fmt, ...);
@@ -278,9 +278,9 @@ void BrCarSlotSwap(BrCar *me)
         car->colour[2] = ent->colour[2];
         BrEntPaintTexture(car->model, ent->colour[0] >> 3, ent->colour[1] >> 3, ent->colour[2] >> 3);
         pt = &car->xf5c->pt[car->xf60];
-        BrVec3Sub(&tA, BRV(&pt[0].left), BRV(&pt[0].pos));
-        BrVec3Sub(&tB, BRV(&pt[1].left), BRV(&pt[1].pos));
-        BrVec3Direction(car->mtx0[0], BRV(&pt[0].pos), BRV(&pt[1].pos));
+        BrVec3Sub(&tA, &pt[0].left, &pt[0].pos);
+        BrVec3Sub(&tB, &pt[1].left, &pt[1].pos);
+        BrVec3Direction(car->mtx0[0], &pt[0].pos, &pt[1].pos);
         BrVec3Midpoint(car->mtx0[1], &tA, &tB);
         BrVec3Cross(car->mtx0[2], car->mtx0[0], car->mtx0[1]);
         BrVec3Normalise(car->mtx0[2]);

@@ -110,7 +110,7 @@ void BrVec3ScaleBy(BrVec3 *pV, float s);
 float BrVec3DistSq(BrVec3 *pA, BrVec3 *pB);
 void BrVec3Lerp(BrVec3 *pOut, BrVec3 *pA, BrVec3 *pB, float t);
 #include "tgr/track.h"
-#define D_80025C60 BR_TRACKOBJS()          /* the track's objects (cartridge data) */
+#define D_80025C60 tgr_track.objs          /* the track's objects */
 float BrVec3Dot(BrVec3 *a, BrVec3 *b);
 void BrVec3Zero(BrVec3 *v);
 /* -- end declarations -- */

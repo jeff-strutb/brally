@@ -174,13 +174,13 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
   float k;
   Gfx *dl;
   BrTrackObj *obj;
-  const GfxData *start;
+  const Gfx *start;
 
   dl = D_8028C75C;
   gp = &D_8028A858;
   vtx = D_8028C764;
-  obj = &BR_TRACKOBJS()[idx];
-  start = TGR_PTR(const GfxData *, obj->dl);
+  obj = &tgr_track.objs[idx];
+  start = obj->dl;
   if (cars != 0 && D_8028AAF4 != &D_8028AAF0->cam4 && (obj->flags & 0x200) == 0) {
     BrPerfMark(0, 0x50, 0xFA, 0x50, 0xFF);
     {
@@ -196,7 +196,7 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
     {
       Gfx *g_ = D_8028A858++;
 
-      gSPDisplayList(g_, start);
+      gSPCallList(g_, start);
     }
     gDPPipeSync(D_8028A858++);
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 20, 2, 0);
@@ -300,7 +300,7 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
 
         gDPSetEnvColorRGBA(g_, (_SHIFTL(D_8028AB20, 24, 8) | _SHIFTL(D_8028AB24, 16, 8) | _SHIFTL(D_8028AB28, 8, 8) | _SHIFTL(BrFloatToInt(D_8031B760[i].fog * 255.0f), 0, 8)));
       }
-      cmd = gx_data_list(start);                     /* the model's commands */
+      cmd = start;                                   /* the model's commands */
       dl = p;
       D_8035D1C0.x = D_8031B760[i].mtx0[0][0];
       D_8035D1C0.y = D_8031B760[i].mtx0[0][1];
@@ -487,7 +487,7 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
 
       gSPTexture(g_, 0xffff, 0xffff, 2, 0, 1);
     }
-    gSPDisplayList(D_8028A858++, start);
+    gSPCallList(D_8028A858++, start);
     D_8028AA10 += obj->vtxs;
     D_8028AA08 += obj->tris;
     D_8028AA38 += obj->x52;
@@ -581,7 +581,7 @@ full:
     D_8035D1D0[i].dist = dx * dx + dy * dy;
   }
   BrQsort(D_8035D1D0, n, 4, BrDrawSortCmp);
-  BrFill64(D_80351D80, (int)D_80025C00.nObjs, -1);
+  BrFill64(D_80351D80, (int)tgr_track.nObjs, -1);
   D_8028C740 = 0;
   D_8028C778 = -1;
   D_8028C780 = -1;
@@ -607,7 +607,7 @@ full:
     }
     r = D_8035D1D0[n].row;
     if (D_8026FF64 != 0 && D_80351D80[D_8026FF64] != 0) {
-      pos = BR_TRACKOBJS()[D_8026FF64].m[3];
+      pos = tgr_track.objs[D_8026FF64].m[3];
       if (BrGridSpanHasPoint(pos[0], pos[1])) {
         D_80352580[D_8028C740++] = D_8026FF64;
         D_80351D80[D_8026FF64] = 0;
@@ -654,7 +654,7 @@ full:
   }
   D_8028C770 = 0;
   for (k = 0; k < D_8028AB00; k++) {
-    D_8028C770 |= BR_TRACKOBJS()[D_8031B248[k]].x4a;
+    D_8028C770 |= tgr_track.objs[D_8031B248[k]].x4a;
   }
   lx = D_8028AAF4->mtx[0][0];
   ly = D_8028AAF4->mtx[0][1];
@@ -903,7 +903,7 @@ void BrTrackDraw(int pass)
     if (i < split) {
       /* the first pass: an object flagged 8 is kept back for the second */
       obj = D_80352580[i];
-      o = &BR_TRACKOBJS()[obj];
+      o = &tgr_track.objs[obj];
       if ((o->hide & D_8028C770) || (D_8028C758 != 0 && D_8028C754 == obj)) {
         continue;
       }
@@ -920,7 +920,7 @@ void BrTrackDraw(int pass)
       }
     } else {
       obj = D_80352580[last - i + split];
-      o = &BR_TRACKOBJS()[obj];
+      o = &tgr_track.objs[obj];
       fl = o->flags;
     }
     if (fl & 0x2000) {
@@ -989,7 +989,7 @@ void BrTrackDraw(int pass)
 #if !TGR_REGION_JPN
         if (i == 1) {
           tgr_print("Bad Final Matrix: in=%d (%s), s=%f\n-------------\n%f %f %f %f\n%f %f %f %f\n%f %f %f %f\n%f %f %f %f\n-------------\n%f %f %f %f\n%f %f %f %f\n%f %f %f %f\n%f %f %f %f\n-------------\n%f %f %f %f\n%f %f %f %f\n%f %f %f %f\n%f %f %f %f\n-------------\n",
-                       obj, D_80025C00.names == 0 ? "???" : BEPTR(char *, TGR_PTR(be32_t *, D_80025C00.names)[obj]), s,
+                       obj, tgr_track.names == 0 ? "???" : tgr_track.names[obj], s,
                        o->m[0][0], o->m[0][1], o->m[0][2], o->m[0][3],
                        o->m[1][0], o->m[1][1], o->m[1][2], o->m[1][3],
                        o->m[2][0], o->m[2][1], o->m[2][2], o->m[2][3],
