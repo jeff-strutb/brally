@@ -54,10 +54,6 @@ static inline uint32_t tgr_addr32(const void *p)
 #define TGR_A32(p)     tgr_addr32(p)
 #define TGR_FA(f)      tgr_fnaddr((const void *)(f))
 
-/* a display-list word that may be an address: a pointer is translated, an
- * integer kept */
-#define TGR_W1(x) (__builtin_classify_type(x) == 5 ? tgr_addr32((const void *)(uintptr_t)(x)) \
-                                                    : (unsigned int)(uintptr_t)(x))
 #ifdef __cplusplus
 }
 #endif

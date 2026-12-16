@@ -105,7 +105,7 @@ void BrModelDraw(BrModel *model, float m[4][4])
         guTranslateF(D_8031AB10, BEF(model->dls[i].pos[0]), BEF(model->dls[i].pos[1]), BEF(model->dls[i].pos[2]));
         guMtxF2L(D_8031AB10, mtx);
         gSPMatrix(D_8028A858++, mtx, G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
-        gSPDisplayList(D_8028A858++, BE32(model->dls[i].dl));
+        gSPDisplayList(D_8028A858++, TGR_PTR(const GfxData *, BE32(model->dls[i].dl)));
         gSPPopMatrix(D_8028A858++, 0);
         if ((BES16(model->dls[i].flags) & 0x80) && D_8028AA48 != 0) {
           gSPSetGeometryMode(D_8028A858++, 0x200);

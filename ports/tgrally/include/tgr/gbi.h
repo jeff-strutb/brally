@@ -7,7 +7,8 @@
  * reads as it always did; what they build is a native record.
  *
  * Display lists that are the game's data (the cartridge's models and the
- * lists in its initialised data) are F3DEX words in the file, named GfxData.
+ * lists in its initialised data) are F3DEX words in the file, named GfxData;
+ * the addresses in them are the file's, not native pointers.
  * When the game loads a model it hands its lists and vertices to gx_mesh_*,
  * which read them once into native commands and native vertices (the texture
  * loads in one becoming texture bindings); the game finds a list's commands by
@@ -18,7 +19,6 @@
 #ifndef TGR_GBI_H
 #define TGR_GBI_H
 #include <stdint.h>
-#include "tgr_addr.h"
 
 /* ---- the commands ---------------------------------------------------------- */
 enum {
@@ -134,10 +134,8 @@ typedef union {
     long long force_structure_alignment;
 } Vp;
 
-/* a command's pointer operand: a pointer as it is, an integer (an original
- * address the game holds) as the native pointer it names */
-#define GX_PTR(x) (__builtin_classify_type(x) == 5 ? (const void *)(uintptr_t)(x) \
-                                                    : (const void *)tgr_ptr32((uint32_t)(uintptr_t)(x)))
+/* a command's pointer operand: a pointer */
+#define GX_PTR(x) ((const void *)(x))
 
 
 #define GX_CMD(pkt, o, xx, yy, zz, aa, bb, pp)                          \

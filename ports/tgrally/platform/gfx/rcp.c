@@ -23,14 +23,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include "plat.h"
-#include "tgr_addr.h"
 #include "tgr_core.h"
 #include "tgr/gbi.h"
 #include "../render/rdr.h"
 
 /* ---- debugging switches (environment, read once) ------------------------------ *
  *   TGR_RCPLOG=1         log each primitive's state to stderr
- *   TGR_RAMDUMP=FILE@N   write game memory at frame N (tools; 64 zero bytes first)
  *   TGR_WORLDDUMP=FILE   record the world-placed triangles, the camera and the textures (tools)
  *   TGR_TEXDUMP=DIR      write every decoded texture as a PNG
  *   TGR_ONLYTRIS=N / TGR_SKIPTRIS=N   draw only the first N / skip the first N
@@ -1483,15 +1481,21 @@ void gx_mesh_end(void)
     tgr_gfx_unlock();
 }
 
-/* an address a command word holds, as the native pointer it names (segment 0
- * is RAM from 0: the game sets no other) */
+/* an address a command word holds, as the native pointer it names.  The
+ * words are the cartridge's own file data: the addresses in a model the game
+ * loads are those it set them to (gx_mesh_base names where they lie), the
+ * addresses in the lists of its initialised data and the areas it keeps at
+ * fixed places are the cartridge's (generated tables: lift.c).  Segment 0
+ * is RAM from 0: the game sets no other. */
 static const void *word_ptr(uint32_t a)
 {
     int i;
     for (i = 0; i < s_nbase; i++)
         if (a - s_base[i].addr < s_base[i].size)
             return (const uint8_t *)s_base[i].mem + (a - s_base[i].addr);
-    return a ? tgr_ptr32(a < TGR_RDRAM_SIZE ? a | 0x80000000u : a) : NULL;
+    if (!a)
+        return NULL;
+    return tgr_data_ptr(a < 0x800000u ? a | 0x80000000u : a);
 }
 
 /* a matrix a model's list names, in the cartridge's s15.16 layout (16 integer
@@ -1947,22 +1951,6 @@ void tgr_rcp_task(const void *dl)
     for (i = 0; i < 8; i++)
         s_slot[i].hashed = 0;                         /* the images may have changed since */
     run((const Gfx *)dl);
-    if (getenv("TGR_RAMDUMP")) {                      /* FILE@FRAME: game memory, once */
-        static int done;
-        const char *e = getenv("TGR_RAMDUMP"), *at = strchr(e, '@');
-        if (!done && at && tgr_frame() >= (uint32_t)atoi(at + 1)) {
-            char path[512];
-            FILE *f;
-            uint32_t seg[16] = { 0 };
-            snprintf(path, sizeof path, "%.*s", (int)(at - e), e);
-            if ((f = fopen(path, "wb"))) {
-                fwrite(seg, 4, 16, f);
-                fwrite(tgr_rdram, 1, 0x800000, f);
-                fclose(f);
-            }
-            done = 1;
-        }
-    }
     if (s_frame_open) {
         frame_end();
         s_frame_open = 0;
