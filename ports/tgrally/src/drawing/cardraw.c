@@ -99,8 +99,7 @@ void BrSkyDraw(void)
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_SETOTHERMODE_L, 24, 8) | _SHIFTL(G_MDSFT_RENDERMODE, 8, 8) | _SHIFTL(29, 0, 8)));
-    tgr_wr32(&_g->words.w1, (unsigned int)(0x0F0A4200 | 0));
+    gx_words(_g, (_SHIFTL(G_SETOTHERMODE_L, 24, 8) | _SHIFTL(G_MDSFT_RENDERMODE, 8, 8) | _SHIFTL(29, 0, 8)), (unsigned int)(0x0F0A4200 | 0));
   }
   gDPSetTextureFilter(D_8028A858++, D_8028A898);
   gSPClearGeometryMode(D_8028A858++, 0xF0205);
@@ -119,8 +118,7 @@ void BrSkyDraw(void)
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, _SHIFTL(G_SETGEOMETRYMODE, 24, 8));
-    tgr_wr32(&_g->words.w1, (unsigned int)(0x20205));
+    gx_words(_g, _SHIFTL(G_SETGEOMETRYMODE, 24, 8), (unsigned int)(0x20205));
   }
   gSPPopMatrix(D_8028A858++, 0);
 }
@@ -245,7 +243,7 @@ void BrCarVisibility(BrCar *car)
 /* -- declarations: BrCarDrawBody -- */
 extern unsigned int D_80351CA0[];       /* per slot: the car's model matrix */
 extern unsigned int D_80351CB0[];       /* per slot: the car's lighting matrix */
-extern Gfx D_8028A9C8[];                /* the car setup display list */
+extern GfxData D_8028A9C8[];                /* the car setup display list */
 extern char D_8028A9F0[];               /* the two lights */
 extern char D_8028A9F8[];
 extern unsigned int D_8028A8A0;
@@ -303,7 +301,7 @@ typedef struct BrHilite { int x1, y1, x2, y2; } BrHilite;
   _d[1] = _s[1];                                                        \
   _d[2] = _s[2];                                                        \
 }
-#define G(a, b) { Gfx *g_ = D_8028A858++; tgr_wr32(&g_->words.w0, (unsigned int)(a)); tgr_wr32(&g_->words.w1, TGR_W1(b)); }
+#define G(a, b) gRaw(D_8028A858++, a, b)
 extern unsigned int D_80351C90[];       /* per slot: the level of detail drawn */
 extern int D_8028AA9C;                  /* the least detail to draw */
 extern int D_8028AB0C;                  /* views on screen */
@@ -562,8 +560,7 @@ void BrCarDraw(BrCar *car, int lodBias)
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, 0xB7000000);
-    tgr_wr32(&_g->words.w1, 0x20205);
+    gx_words(_g, 0xB7000000, 0x20205);
   }
   if (D_8028AA78 != 0) {
     gSPSetGeometryMode(D_8028A858++, 0x10000);
@@ -594,17 +591,15 @@ void BrCarDraw(BrCar *car, int lodBias)
   gDPSetTextureFilter(D_8028A858++, D_8028A898);
   gDPSetTextureLOD(D_8028A858++, 0);
   gSPClearGeometryMode(D_8028A858++, 0xC0000);
-  gMoveWd(D_8028A858++, 0x0A, 0x00, colA);
-  gMoveWd(D_8028A858++, 0x0A, 0x04, colA);
-  gMoveWd(D_8028A858++, 0x0A, 0x20, colB);
-  gMoveWd(D_8028A858++, 0x0A, 0x24, colB);
+  gSPLightColor(D_8028A858++, 1, colA);
+  gSPLightColor(D_8028A858++, 2, colB);
   if (car->colour[3] == 2) {
     BrCarDrawWheels(car);
   }
-  gDma1p(D_8028A858++, 0x03, D_80351CB0[car->slot], 0x10, 0x9E);
-  gDma1p(D_8028A858++, 0x03, D_80351CB0[car->slot] + 0x10, 0x10, 0x98);
-  gDma1p(D_8028A858++, 0x03, D_80351CB0[car->slot] + 0x20, 0x10, 0x9A);
-  gDma1p(D_8028A858++, 0x03, D_80351CB0[car->slot] + 0x30, 0x10, 0x9C);
+  gSPForceMatrixQuarter(D_8028A858++, 0x9E, D_80351CB0[car->slot]);
+  gSPForceMatrixQuarter(D_8028A858++, 0x98, D_80351CB0[car->slot] + 0x10);
+  gSPForceMatrixQuarter(D_8028A858++, 0x9A, D_80351CB0[car->slot] + 0x20);
+  gSPForceMatrixQuarter(D_8028A858++, 0x9C, D_80351CB0[car->slot] + 0x30);
   gDPSetTextureImage(D_8028A858++, 0, 2, 1, &D_8028C340);
   gDPTileSync(D_8028A858++);
   gDPSetTile(D_8028A858++, 0, 0, 0, 0x1E0, 7, 0, 0, 0, 0, 0, 0, 0);
@@ -625,10 +620,8 @@ void BrCarDraw(BrCar *car, int lodBias)
     gDPSetTextureLUT(D_8028A858++, 0);
     gDPSetCombine(D_8028A858++, 0x1219FF, 0xFFFFFE38);
     gSPClearGeometryMode(D_8028A858++, 0x40000);
-    gMoveWd(D_8028A858++, 0x0A, 0x00, colA);
-    gMoveWd(D_8028A858++, 0x0A, 0x04, colA);
-    gMoveWd(D_8028A858++, 0x0A, 0x20, colB);
-    gMoveWd(D_8028A858++, 0x0A, 0x24, colB);
+    gSPLightColor(D_8028A858++, 1, colA);
+    gSPLightColor(D_8028A858++, 2, colB);
     gDPSetTextureFilter(D_8028A858++, D_8028A898);
     if (BE32(D_8028AB08->dl[lod][8]) != 0) {
       gSPDisplayList(D_8028A858++, BE32(D_8028AB08->dl[lod][8]));
@@ -699,15 +692,12 @@ void BrCarDraw(BrCar *car, int lodBias)
       {
         Gfx *_g = (Gfx *)(D_8028A858++);
 
-        tgr_wr32(&_g->words.w0, 0xBA001402);
-        tgr_wr32(&_g->words.w1, 0x100000);
+        gx_words(_g, 0xBA001402, 0x100000);
       }
       gDPSetRenderMode(D_8028A858++, D_8028C300, D_8028C304);
       gDPSetCombine(D_8028A858++, 0x127FFF, 0xFFFFF838);
-      gMoveWd(D_8028A858++, 0x0A, 0x00, colA);
-      gMoveWd(D_8028A858++, 0x0A, 0x04, colA);
-      gMoveWd(D_8028A858++, 0x0A, 0x20, colB);
-      gMoveWd(D_8028A858++, 0x0A, 0x24, colB);
+      gSPLightColor(D_8028A858++, 1, colA);
+      gSPLightColor(D_8028A858++, 2, colB);
       gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
       gDPSetTile(D_8028A858++, 0, 2, 0, 0x0, 7, 0, 0, 0, 0, 0, 0, 0);
       gDPSetTile(D_8028A858++, 0, 0, 0, 0x1F0, 6, 0, 0, 0, 0, 0, 0, 0);
@@ -732,15 +722,12 @@ void BrCarDraw(BrCar *car, int lodBias)
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      tgr_wr32(&_g->words.w0, 0xBA001402);
-      tgr_wr32(&_g->words.w1, 0x100000);
+      gx_words(_g, 0xBA001402, 0x100000);
     }
     gDPSetRenderMode(D_8028A858++, D_8028C300, D_8028C304);
     gDPSetCombine(D_8028A858++, 0x127FFF, 0xFFFFF838);
-    gMoveWd(D_8028A858++, 0x0A, 0x00, colA);
-    gMoveWd(D_8028A858++, 0x0A, 0x04, colA);
-    gMoveWd(D_8028A858++, 0x0A, 0x20, colB);
-    gMoveWd(D_8028A858++, 0x0A, 0x24, colB);
+    gSPLightColor(D_8028A858++, 1, colA);
+    gSPLightColor(D_8028A858++, 2, colB);
     gSPTexture(D_8028A858++, 0xFFFF, 0xFFFF, 0, 0, 1);
     gDPSetTile(D_8028A858++, 0, 2, 0, 0x0, 7, 0, 0, 0, 0, 0, 0, 0);
     gDPSetTile(D_8028A858++, 0, 0, 0, 0x1F0, 6, 0, 0, 0, 0, 0, 0, 0);
@@ -762,8 +749,7 @@ void BrCarDraw(BrCar *car, int lodBias)
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      tgr_wr32(&_g->words.w0, 0xB900031D);
-      tgr_wr32(&_g->words.w1, 0x00504F50);
+      gx_words(_g, 0xB900031D, 0x00504F50);
     }
     gDPTileSync(D_8028A858++);
     gDPSetTextureLUT(D_8028A858++, 0);
@@ -771,8 +757,7 @@ void BrCarDraw(BrCar *car, int lodBias)
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      tgr_wr32(&_g->words.w0, 0xF5900000);
-      tgr_wr32(&_g->words.w1, 0x07018060);
+      gx_words(_g, 0xF5900000, 0x07018060);
     }
     gDPLoadSync(D_8028A858++);
     gDPLoadBlock(D_8028A858++, 7, 0, 0, (((tw) * (th) + 3) >> 2) - 1, CALC_DXT_4b(tw));
@@ -780,14 +765,12 @@ void BrCarDraw(BrCar *car, int lodBias)
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      tgr_wr32(&_g->words.w0, _SHIFTL(G_SETTILE, 24, 8) | _SHIFTL(4, 21, 3) | _SHIFTL(0, 19, 2) |
-                     _SHIFTL((((tw) >> 1) + 7) >> 3, 9, 9) | _SHIFTL(0, 0, 9));
-      tgr_wr32(&_g->words.w1, _SHIFTL(0, 24, 3) | _SHIFTL(0, 20, 4) | _SHIFTL(0, 18, 2) | _SHIFTL(6, 14, 4) |
+      gx_words(_g, _SHIFTL(G_SETTILE, 24, 8) | _SHIFTL(4, 21, 3) | _SHIFTL(0, 19, 2) |
+                     _SHIFTL((((tw) >> 1) + 7) >> 3, 9, 9) | _SHIFTL(0, 0, 9), _SHIFTL(0, 24, 3) | _SHIFTL(0, 20, 4) | _SHIFTL(0, 18, 2) | _SHIFTL(6, 14, 4) |
                      _SHIFTL(0, 10, 4) | _SHIFTL(0, 8, 2) | _SHIFTL(6, 4, 4) | _SHIFTL(0, 0, 4));
     }
     {
-      Gfx *_g = (Gfx *)(D_8028A858++); tgr_wr32(&_g->words.w0, _SHIFTL(G_SETTILESIZE, 24, 8) | _SHIFTL(0, 12, 12) | _SHIFTL(0, 0, 12));
-      tgr_wr32(&_g->words.w1, _SHIFTL(0, 24, 3) | _SHIFTL(((tw) - 1) << 2, 12, 12) | _SHIFTL(((th) - 1) << 2, 0, 12));
+      Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, _SHIFTL(G_SETTILESIZE, 24, 8) | _SHIFTL(0, 12, 12) | _SHIFTL(0, 0, 12), _SHIFTL(0, 24, 3) | _SHIFTL(((tw) - 1) << 2, 12, 12) | _SHIFTL(((th) - 1) << 2, 0, 12));
     }
     gDPSetColorDither(D_8028A858++, 0xC0);
     gDPSetHilite1Tile(D_8028A858++, 0, (BrHilite *)hilite, 64, 64);
@@ -802,8 +785,7 @@ void BrCarDraw(BrCar *car, int lodBias)
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, 0xBB000001);
-    tgr_wr32(&_g->words.w1, 0x08001000);
+    gx_words(_g, 0xBB000001, 0x08001000);
   }
   gDPSetTextureFilter(D_8028A858++, D_8028A898);
   gDPSetCombine(D_8028A858++, 0x167E2C, 0x55FEF379);
@@ -827,8 +809,7 @@ void BrCarDraw(BrCar *car, int lodBias)
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, 0xF5500000);
-    tgr_wr32(&_g->words.w1, 0x0701FC5F);
+    gx_words(_g, 0xF5500000, 0x0701FC5F);
   }
   gDPLoadSync(D_8028A858++);
   gDPLoadBlock(D_8028A858++, 7, 0, 0, (((tw) * (th) + 3) >> 2) - 1, CALC_DXT_4b(cw));
@@ -836,14 +817,12 @@ void BrCarDraw(BrCar *car, int lodBias)
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, _SHIFTL(G_SETTILE, 24, 8) | _SHIFTL(2, 21, 3) | _SHIFTL(0, 19, 2) |
-                   _SHIFTL((((cw) >> 1) + 7) >> 3, 9, 9) | _SHIFTL(0, 0, 9));
-    tgr_wr32(&_g->words.w1, _SHIFTL(0, 24, 3) | _SHIFTL(tpal, 20, 4) | _SHIFTL(0, 18, 2) | _SHIFTL(7, 14, 4) |
+    gx_words(_g, _SHIFTL(G_SETTILE, 24, 8) | _SHIFTL(2, 21, 3) | _SHIFTL(0, 19, 2) |
+                   _SHIFTL((((cw) >> 1) + 7) >> 3, 9, 9) | _SHIFTL(0, 0, 9), _SHIFTL(0, 24, 3) | _SHIFTL(tpal, 20, 4) | _SHIFTL(0, 18, 2) | _SHIFTL(7, 14, 4) |
                    _SHIFTL(15, 10, 4) | _SHIFTL(0, 8, 2) | _SHIFTL(5, 4, 4) | _SHIFTL(15, 0, 4));
   }
   {
-    Gfx *_g = (Gfx *)(D_8028A858++); tgr_wr32(&_g->words.w0, _SHIFTL(G_SETTILESIZE, 24, 8) | _SHIFTL(0, 12, 12) | _SHIFTL(0, 0, 12));
-    tgr_wr32(&_g->words.w1, _SHIFTL(0, 24, 3) | _SHIFTL(((cw) - 1) << 2, 12, 12) | _SHIFTL(((ch) - 1) << 2, 0, 12));
+    Gfx *_g = (Gfx *)(D_8028A858++); gx_words(_g, _SHIFTL(G_SETTILESIZE, 24, 8) | _SHIFTL(0, 12, 12) | _SHIFTL(0, 0, 12), _SHIFTL(0, 24, 3) | _SHIFTL(((cw) - 1) << 2, 12, 12) | _SHIFTL(((ch) - 1) << 2, 0, 12));
   }
   gDPLoadSync(D_8028A858++);
   gDPSetTextureImage(D_8028A858++, 0, 2, 1, D_8028C318[((unsigned char (*)[2])cls)[D_8028C328][*(int *)car->pad1dc8]]);
@@ -857,10 +836,8 @@ void BrCarDraw(BrCar *car, int lodBias)
   scroll = 0x1F - scroll;
   gDPSetTileSize(D_8028A858++, 0, scroll + 2, 2, scroll + 0x7E, 0x1FE);
   gDPPipeSync(D_8028A858++);
-  gMoveWd(D_8028A858++, 0x0A, 0x00, 0);
-  gMoveWd(D_8028A858++, 0x0A, 0x04, 0);
-  gMoveWd(D_8028A858++, 0x0A, 0x20, 0);
-  gMoveWd(D_8028A858++, 0x0A, 0x24, 0);
+  gSPLightColor(D_8028A858++, 1, 0);
+  gSPLightColor(D_8028A858++, 2, 0);
   gSPLookAtX(D_8028A858++, reflect);
   gSPLookAtY(D_8028A858++, reflect + 0x10);
   if (BE32(D_8028AB08->dl[lod][4]) != 0) {
@@ -871,10 +848,8 @@ void BrCarDraw(BrCar *car, int lodBias)
   }
   gSPPopMatrix(D_8028A858++, 0);
   gSPClearGeometryMode(D_8028A858++, 0x40000);
-  gMoveWd(D_8028A858++, 0x0A, 0x00, colA);
-  gMoveWd(D_8028A858++, 0x0A, 0x04, colA);
-  gMoveWd(D_8028A858++, 0x0A, 0x20, colB);
-  gMoveWd(D_8028A858++, 0x0A, 0x24, colB);
+  gSPLightColor(D_8028A858++, 1, colA);
+  gSPLightColor(D_8028A858++, 2, colB);
   gDPSetTextureFilter(D_8028A858++, D_8028A898);
   gDPSetTextureLUT(D_8028A858++, 0);
   if (car->colour[3] != 2) {
@@ -924,8 +899,7 @@ void BrCarDrawBody(BrCar *car)
     {
       Gfx *_g = D_8028A858++;
 
-      tgr_wr32(&_g->words.w0, 0xb900031d);
-      tgr_wr32(&_g->words.w1, 0x4049d8);
+      gx_words(_g, 0xb900031d, 0x4049d8);
     }
     gRaw(D_8028A858++, 0xba000602, 0x80);
     if (BE32(D_8028AB08->dl[0][5]) != 0) {

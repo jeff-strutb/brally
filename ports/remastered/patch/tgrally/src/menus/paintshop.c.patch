@@ -26,7 +26,7 @@
      y = 0xaf;
      if (mode == 1) {
        y = 0xdb;
-@@ -655,7 +656,7 @@
+@@ -654,7 +655,7 @@
        y = 285 - D_8028D0B0.w;
        bx = 361 - D_8028D0E0.w;
        BrBevelPanel(0xbf, 0xbb, 0x102, 0x6a, 3, 0, 0, 0x80, 0x80, 0x80);
@@ -35,7 +35,7 @@
        BrTextHighlightOff();
        BrTextSetColours(0xff, 0xff, 0xff, 0xff, 0xca, 0);
        BrTextAlignCentre();
-@@ -664,7 +665,7 @@
+@@ -663,7 +664,7 @@
        BrTextPrint("EXIT%jB6R1%%", D_8028AAB0 / 2, 123);
        BrTextAlignLeft();
  #else
@@ -44,7 +44,7 @@
        BrTextHighlightOff();
        BrTextSetColours(0xff, 0xff, 0xff, 0xff, 0xca, 0);
        BrTextAlignLeft();
-@@ -1004,6 +1005,8 @@
+@@ -1003,6 +1004,8 @@
    BrTextAlignLeft();
    BrTextPrint("%wwSELECT", (unsigned int)(D_8028D0B0.w + 222) >> 1, (y + 18) >> 1);
    BrTextPrint("%wwCANCEL", (unsigned int)(bx + D_8028D0E0.w + 6) >> 1, (y + 18) >> 1);
@@ -53,7 +53,7 @@
    BrPadStickToButtons(tgr_addr32(&PADS[D_8028DBBC]));
    if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c) & 5) {
      BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * 0x15c), 5);
-@@ -1242,6 +1245,9 @@
+@@ -1241,6 +1244,9 @@
    BrTextPrint("%wwCANCEL", (unsigned int)(bx + D_8028D0E0.w + 6) >> 1, (y + 18) >> 1);
    BrImageDrawAt(&D_8028D0B0, 213, y);
    BrImageDrawAt(&D_8028D0E0, bx, y);
@@ -63,7 +63,7 @@
    BrPadStickToButtons(tgr_addr32(&PADS[D_8028DBBC]));
    if (*(unsigned int *)(&D_8036A8E0 + D_8028DBBC * sizeof(BrPadRec)) & 4) {
      BrPadConsume((unsigned int *)(&D_8036A8E0 + D_8028DBBC * sizeof(BrPadRec)), 4);
-@@ -1784,6 +1790,9 @@
+@@ -1783,6 +1789,9 @@
    BrTextPrint("%wwCANCEL", (unsigned int)(bx + D_8028D0E0.w + 6) >> 1, (y + 18) >> 1);
    BrImageDrawAt(&D_8028D0B0, 214, y);
    BrImageDrawAt(&D_8028D0E0, bx, y);

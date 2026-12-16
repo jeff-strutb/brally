@@ -1,36 +1,38 @@
-/* rcp.c: the game's renderer.  It draws the game's display lists, which
- * stay the game's data in its own format (F3DEX 1.21 commands, RDP modes),
- * onto a renderer (render/rdr.h), giving each command the meaning the N64's
- * RSP and RDP gave it.
+/* rcp.c: the game's renderer.  It runs the list of drawing commands the
+ * game builds each frame (include/tgr/gbi.h: typed records with native
+ * pointers) onto a renderer (render/rdr.h).
  *
- * The RSP half keeps the microcode's state -- the matrix stacks, the 32
- * vertex slots, the lights and look-at directions, the segment table, the
- * geometry mode, fog and the viewport -- transforms and lights each vertex
- * as it loads, and turns triangles into clip-space vertices.  The RDP half
- * keeps the other modes, the combiner, the colour registers, the eight tiles
- * and a 4 KB TMEM filled by the loads exactly as the hardware fills it (odd
- * rows' words swapped), and decodes a tile's texels from TMEM when a
- * primitive uses it.
+ * The transform half keeps the matrix stacks, the 32 vertex slots, the
+ * lights and look-at directions, the geometry mode, fog and the viewport,
+ * transforms and lights each vertex as it is given, and turns triangles into
+ * clip-space vertices.  The pixel half keeps the other modes, the combiner,
+ * the colour registers and the eight tiles a primitive's texels come from.
  *
- * Display lists and everything they point at are big-endian in game memory
- * (the arena), read here as the RSP read them. */
+ * A texture is the game's own image, decoded where it lies: a load says
+ * which part of an image a tile's texels come from and how its rows are laid
+ * (load_texel), and the decoded texture is kept by that description and the
+ * bytes it covers.
+ *
+ * The game's data lists (the models on the cartridge: F3DEX words) are read
+ * into commands once each (gx_data_list), as a model file is read. */
 #include <math.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "plat.h"
 #include "tgr_addr.h"
+#include "tgr_core.h"
+#include "tgr/gbi.h"
 #include "../render/rdr.h"
 
 /* ---- debugging switches (environment, read once) ------------------------------ *
  *   TGR_RCPLOG=1         log each primitive's state to stderr
- *   TGR_RAMDUMP=FILE@N   write the segment table and game memory at frame N (tools)
+ *   TGR_RAMDUMP=FILE@N   write game memory at frame N (tools; 64 zero bytes first)
  *   TGR_WORLDDUMP=FILE   record the world-placed triangles, the camera and the textures (tools)
  *   TGR_HUDSTATE=FILE    record what the race HUD reads, each frame (tools)
  *   TGR_TEXDUMP=DIR      write every decoded texture as a PNG
- *   TGR_PIXEL=X,Y        (soft renderer) report each write to that pixel with
- *                        the triangle number the log gives
  *   TGR_ONLYTRIS=N / TGR_SKIPTRIS=N   draw only the first N / skip the first N
  *                        triangles of each frame (to find what draws a region) */
 static int s_log, s_only = -1, s_skip;
@@ -112,25 +114,18 @@ static void frame_end(void)
     tgr_rcp_end_ns += t;
     if (t > tgr_rcp_end_max_ns)
         tgr_rcp_end_max_ns = t;
-}                 /* the frame's triangle number (TGR_PIXEL reports it) */
-static const char *s_texdump;
-
-/* ---- memory ---------------------------------------------------------------- */
-static uint32_t s_seg[16];
-
-static uint32_t seg_addr(uint32_t a)
-{
-    return ((s_seg[(a >> 24) & 0xF] + (a & 0xFFFFFF)) & 0x7FFFFF);
 }
-static const uint8_t *mem(uint32_t phys) { return tgr_rdram + (phys & 0x7FFFFF); }
-static uint32_t rd32(uint32_t phys)
+static const char *s_texdump;
+static int s_wdump_on;                              /* TGR_WORLDDUMP (below) */
+
+/* ---- the game's data, as the cartridge lays it out (big-endian) ---------------- */
+static uint16_t be16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
+static uint32_t be32(const uint8_t *p)
 {
-    const uint8_t *p = mem(phys);
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
 }
-static uint16_t rd16(uint32_t phys) { const uint8_t *p = mem(phys); return (uint16_t)(p[0] << 8 | p[1]); }
 
-/* ---- the RSP's state ----------------------------------------------------------- */
+/* ---- the transform's state -------------------------------------------------------- */
 #define G_ZBUFFER            0x00000001
 #define G_SHADE              0x00000004
 #define G_SHADING_SMOOTH     0x00000200
@@ -155,8 +150,8 @@ static int8_t s_lookat[2][3];
 static int s_fog_mul, s_fog_ofs;
 static struct { int on, tile, level; uint16_t ss, ts; } s_tex;
 
-typedef struct { RdrVtx v; float nx, ny, nz; int clip; float wx, wy, wz, ww; int world; uint32_t addr; } Vtx;
-static Vtx s_vtx[32];
+typedef struct { RdrVtx v; int clip; float wx, wy, wz, ww; int world; uint32_t addr; } Vert;
+static Vert s_vtx[32];
 
 static void m4_mul(M4 *r, const M4 *a, const M4 *b)
 {
@@ -170,21 +165,19 @@ static void m4_mul(M4 *r, const M4 *a, const M4 *b)
 }
 
 /* a fixed-point Mtx (16 integer halves, then 16 fraction halves) */
-static void m4_load(M4 *r, uint32_t a)
+static void m4_load(M4 *r, const uint8_t *p)
 {
     int i, j;
     for (i = 0; i < 4; i++)
         for (j = 0; j < 4; j++) {
-            int32_t hi = (int16_t)rd16(a + (i * 4 + j) * 2);
-            uint32_t lo = rd16(a + 32 + (i * 4 + j) * 2);
+            int32_t hi = (int16_t)be16(p + (i * 4 + j) * 2);
+            uint32_t lo = be16(p + 32 + (i * 4 + j) * 2);
             r->m[i][j] = (float)((hi * 65536 + (int32_t)lo) / 65536.0);
         }
 }
 
-/* the RSP keeps the MVP in DMEM as s15.16 halves (integer parts, then
- * fractions), and a forced matrix overwrites those halves a quarter at a
- * time: kept here as the fixed-point words so a quarter replaces exactly
- * the halves it carries */
+/* the combined matrix as s15.16 numbers: a forced matrix replaces a quarter of
+ * its integer or fraction halves at a time (forced_quarter) */
 static int32_t s_mvp_fx[16];
 
 static void mvp_update(void)
@@ -197,6 +190,26 @@ static void mvp_update(void)
         double f = floor((double)s_mvp.m[i / 4][i % 4] * 65536.0);
         s_mvp_fx[i] = f >= 2147483647.0 ? INT32_MAX : f <= -2147483648.0 ? INT32_MIN : (int32_t)f;
     }
+}
+
+/* a quarter of a forced combined matrix (0x98, 0x9A, 0x9C, 0x9E: the integer
+ * halves of rows 0-1 come second, of rows 2-3 third, the fractions fourth and
+ * first): eight halves */
+static void forced_quarter(int idx, const uint8_t *p)
+{
+    static const int quarter[4] = { 1, 2, 3, 0 };
+    int q = quarter[((idx - 0x98) / 2) & 3], j;
+    for (j = 0; j < 8; j++) {
+        int e = q * 8 + j;
+        uint32_t h = be16(p + j * 2);
+        if (e < 16)
+            s_mvp_fx[e] = (int32_t)((uint32_t)s_mvp_fx[e] & 0xFFFF) | (int32_t)(h << 16);
+        else
+            s_mvp_fx[e - 16] = (int32_t)(((uint32_t)s_mvp_fx[e - 16] & 0xFFFF0000u) | h);
+    }
+    for (j = 0; j < 16; j++)
+        s_mvp.m[j / 4][j % 4] = (float)(s_mvp_fx[j] / 65536.0);
+    s_mvp_forced = 1;
 }
 
 /* a light's direction in model space (the modelview's transpose applied) */
@@ -215,7 +228,7 @@ static void model_dir(const int8_t d[3], float out[3])
     }
 }
 
-static void load_vertices(uint32_t a, int n, int v0)
+static void load_vertices(const uint8_t *src, int n, int v0)
 {
     float ldir[8][3], lk[2][3];
     int i, k;
@@ -226,11 +239,11 @@ static void load_vertices(uint32_t a, int n, int v0)
         model_dir(s_lookat[1], lk[1]);
     }
     for (i = 0; i < n && v0 + i < 32; i++) {
-        uint32_t p = a + i * 16;
-        float x = (int16_t)rd16(p), y = (int16_t)rd16(p + 2), z = (int16_t)rd16(p + 4);
-        float s = (int16_t)rd16(p + 8), t = (int16_t)rd16(p + 10);
-        const uint8_t *c = mem(p + 12);
-        Vtx *v = &s_vtx[v0 + i];
+        const uint8_t *p = src + i * 16;
+        float x = (int16_t)be16(p), y = (int16_t)be16(p + 2), z = (int16_t)be16(p + 4);
+        float s = (int16_t)be16(p + 8), t = (int16_t)be16(p + 10);
+        const uint8_t *c = p + 12;
+        Vert *v = &s_vtx[v0 + i];
         const M4 *m = &s_mvp;
         float cx = x * m->m[0][0] + y * m->m[1][0] + z * m->m[2][0] + m->m[3][0];
         float cy = x * m->m[0][1] + y * m->m[1][1] + z * m->m[2][1] + m->m[3][1];
@@ -242,7 +255,7 @@ static void load_vertices(uint32_t a, int n, int v0)
         v->v.w = cw;
         v->clip = (cx < -cw) | (cx > cw) << 1 | (cy < -cw) << 2 | (cy > cw) << 3 | (cw < 0.001f) << 4;
         v->world = !s_mvp_forced;                     /* the modelview places it in the world */
-        v->addr = p;
+        v->addr = s_wdump_on ? tgr_addr32(p) : 0;
         if (v->world) {
             const M4 *w = &s_mv[s_mvn];
             v->wx = x * w->m[0][0] + y * w->m[1][0] + z * w->m[2][0] + w->m[3][0];
@@ -256,10 +269,10 @@ static void load_vertices(uint32_t a, int n, int v0)
             v->ww = cw;
         }
         if (s_geom & G_LIGHTING) {
-            float n[3] = { (int8_t)c[0] / 127.0f, (int8_t)c[1] / 127.0f, (int8_t)c[2] / 127.0f };
+            float nv[3] = { (int8_t)c[0] / 127.0f, (int8_t)c[1] / 127.0f, (int8_t)c[2] / 127.0f };
             float r = s_light[s_nlights].col[0], g = s_light[s_nlights].col[1], b = s_light[s_nlights].col[2];
             for (k = 0; k < s_nlights; k++) {
-                float d = n[0] * ldir[k][0] + n[1] * ldir[k][1] + n[2] * ldir[k][2];
+                float d = nv[0] * ldir[k][0] + nv[1] * ldir[k][1] + nv[2] * ldir[k][2];
                 if (d > 0) {
                     r += d * s_light[k].col[0];
                     g += d * s_light[k].col[1];
@@ -270,9 +283,9 @@ static void load_vertices(uint32_t a, int n, int v0)
             v->v.g = (g > 255 ? 255 : g) / 255.0f;
             v->v.b = (b > 255 ? 255 : b) / 255.0f;
             if (s_geom & G_TEXTURE_GEN) {
-                float dx = n[0] * lk[0][0] + n[1] * lk[0][1] + n[2] * lk[0][2];
-                float dy = n[0] * lk[1][0] + n[1] * lk[1][1] + n[2] * lk[1][2];
-                if (s_geom & G_TEXTURE_GEN_LINEAR) {  /* the microcode's arc-cosine form */
+                float dx = nv[0] * lk[0][0] + nv[1] * lk[0][1] + nv[2] * lk[0][2];
+                float dy = nv[0] * lk[1][0] + nv[1] * lk[1][1] + nv[2] * lk[1][2];
+                if (s_geom & G_TEXTURE_GEN_LINEAR) {  /* the arc-cosine form */
                     dx = acosf(-(dx < -1 ? -1 : dx > 1 ? 1 : dx)) / 4.0f;
                     dy = acosf(-(dy < -1 ? -1 : dy > 1 ? 1 : dy)) / 4.0f;
                 } else {
@@ -301,20 +314,17 @@ static void load_vertices(uint32_t a, int n, int v0)
     }
 }
 
-/* ---- the RDP's state ------------------------------------------------------------ */
+/* ---- the pixel half's state --------------------------------------------------------- */
 static uint32_t s_omh, s_oml, s_fill;
-static uint32_t s_cimg, s_zimg, s_timg;
-static int s_cimg_w, s_timg_fmt, s_timg_siz, s_timg_w;
+static uint32_t s_cimg, s_zimg;
+static int s_cimg_w;
 static uint32_t s_cc0, s_cc1;
 static float s_prim[4], s_env[4], s_fogc[4], s_blendc[4], s_prim_lod;
 static int s_scissor[4];
-static uint8_t s_tmem[4096];
-static int s_tmem_dirty = 1;           /* written since its hash was taken (tile_texture) */
 static struct {
     int fmt, siz, line, tmem, pal, cmt, maskt, shiftt, cms, masks, shifts;
     int uls, ult, lrs, lrt;           /* 10.2 */
 } s_tile[8];
-static uint32_t s_half1, s_half2;
 static int s_fb_w, s_fb_h, s_frame_open;
 
 static void rgba32f(uint32_t c, float out[4])
@@ -325,66 +335,162 @@ static void rgba32f(uint32_t c, float out[4])
     out[3] = (c & 0xFF) / 255.0f;
 }
 
-/* TMEM loads, as the hardware does them: odd rows have their 32-bit words
- * swapped within each 64-bit word */
-static void tmem_put64(int addr, const uint8_t *src, int odd)
+/* ---- textures: the game's images, where the loads say -------------------------------- *
+ * The game describes a texture in two steps, as the cartridge does: a load
+ * names an image and the span of a 4 KB texel store it goes to (in 8-byte
+ * units), and a tile names a span of that store and how to read it (format,
+ * texel size, row length).  A tile's texel is found from the two: its place
+ * in the store, then the load that put it there and so the image byte it
+ * came from.  A block load lays its rows as given by its step (dxt): every
+ * odd row's two 4-byte halves exchanged, as a tile reading odd rows
+ * exchanges them back, so a matching tile reads the image as it is. */
+enum { LD_BLOCK, LD_TILE, LD_TLUT };
+typedef struct {
+    const uint8_t *img;       /* the image */
+    int kind, tmem, words;    /* where it went, in 8-byte units */
+    int siz, img_w;           /* the image's texel size and width */
+    int uls, ult, dxt;        /* block: the first texel and the step */
+    int line, x0, y0, rowbytes;   /* tile */
+    int hashed;
+    uint64_t hash;            /* the bytes it covers (texture_key) */
+} Load;
+#define LOADS 16
+static Load s_load[LOADS];            /* newest last */
+static int s_nload;
+static struct { const uint8_t *img; int fmt, siz, w; } s_timg;
+
+static uint64_t fnv(const uint8_t *p, size_t n, uint64_t h)
 {
-    int k;
-    s_tmem_dirty = 1;
-    for (k = 0; k < 8; k++)
-        s_tmem[((addr * 8) + (k ^ (odd ? 4 : 0))) & 0xFFF] = src[k];
+    size_t i;
+    for (i = 0; i < n; i++)
+        h = (h ^ p[i]) * 1099511628211ull;
+    return h;
+}
+
+/* the image bytes of a load: where they start and how many */
+static const uint8_t *load_span(const Load *l, size_t *n)
+{
+    switch (l->kind) {
+    case LD_BLOCK: {
+        int bpp = l->siz == 0 ? 4 : 4 << l->siz;
+        *n = (size_t)l->words * 8;
+        return l->img + (size_t)(l->ult * l->img_w + l->uls) * bpp / 8;
+    }
+    case LD_TILE: {
+        int rows = l->line ? l->words / l->line : 0, bpp = l->siz == 0 ? 4 : 4 << l->siz;
+        size_t row = (size_t)l->img_w * bpp / 8;
+        *n = rows ? (size_t)(rows - 1) * row + (size_t)((l->rowbytes + 7) & ~7) : 0;
+        return l->img + ((size_t)l->y0 * l->img_w + l->x0) * bpp / 8;
+    }
+    default:
+        *n = (size_t)l->words * 2;
+        return l->img;
+    }
+}
+
+static void add_load(const Load *nl)
+{
+    int i, j;
+    /* a load wholly under the new one is gone */
+    for (i = j = 0; i < s_nload; i++) {
+        const Load *o = &s_load[i];
+        if (o->tmem >= nl->tmem && o->tmem + o->words <= nl->tmem + nl->words)
+            continue;
+        s_load[j++] = *o;
+    }
+    s_nload = j;
+    if (s_nload == LOADS) {
+        memmove(s_load, s_load + 1, sizeof s_load[0] * (LOADS - 1));
+        s_nload--;
+    }
+    s_load[s_nload++] = *nl;
 }
 
 static void load_block(int tile, int uls, int ult, int lrs, int dxt)
 {
-    int bpp = s_timg_siz == 0 ? 0 : 4 << s_timg_siz;  /* bits per texel (4-bit: 0 -> handled) */
+    Load l;
     int texels = lrs - uls + 1;
-    int bytes = s_timg_siz == 0 ? (texels + 1) / 2 : texels * (bpp / 8);
-    int words = (bytes + 7) / 8, i;
-    uint32_t src = (s_timg & 0x7FFFFF) + (uint32_t)((ult * s_timg_w + uls) * (bpp ? bpp / 8 : 1) / (bpp ? 1 : 2));
-    int t = s_tile[tile].tmem;
-    for (i = 0; i < words; i++) {
-        int odd = ((dxt * i) >> 11) & 1;
-        tmem_put64(t + i, mem(src + i * 8), odd);
-    }
+    int bytes = s_timg.siz == 0 ? (texels + 1) / 2 : texels * ((4 << s_timg.siz) / 8);
+    memset(&l, 0, sizeof l);
+    l.img = s_timg.img;
+    l.kind = LD_BLOCK;
+    l.tmem = s_tile[tile].tmem;
+    l.words = (bytes + 7) / 8;
+    l.siz = s_timg.siz;
+    l.img_w = s_timg.w;
+    l.uls = uls;
+    l.ult = ult;
+    l.dxt = dxt;
+    if (l.img)
+        add_load(&l);
 }
 
 static void load_tile(int tile, int uls, int ult, int lrs, int lrt)
 {
-    int bps = s_timg_siz == 0 ? 0 : (1 << s_timg_siz) / 2;   /* bytes per texel: 4b handled apart */
-    int x0 = uls >> 2, y0 = ult >> 2, x1 = lrs >> 2, y1 = lrt >> 2, y;
-    int line = s_tile[tile].line;
-    for (y = y0; y <= y1; y++) {
-        int rowbytes = s_timg_siz == 0 ? (x1 - x0 + 2) / 2 : (x1 - x0 + 1) * bps;
-        uint32_t src = (s_timg & 0x7FFFFF) +
-                       (uint32_t)(s_timg_siz == 0 ? (y * s_timg_w + x0) / 2 : (y * s_timg_w + x0) * bps);
-        int w, words = (rowbytes + 7) / 8;
-        for (w = 0; w < words; w++) {
-            uint8_t buf[8];
-            memcpy(buf, mem(src + w * 8), 8);
-            tmem_put64(s_tile[tile].tmem + (y - y0) * line + w, buf, (y - y0) & 1);
-        }
-    }
+    Load l;
+    int bps = s_timg.siz == 0 ? 0 : (1 << s_timg.siz) / 2;   /* bytes per texel: 4-bit apart */
+    int x0 = uls >> 2, y0 = ult >> 2, x1 = lrs >> 2, y1 = lrt >> 2;
+    memset(&l, 0, sizeof l);
+    l.img = s_timg.img;
+    l.kind = LD_TILE;
+    l.tmem = s_tile[tile].tmem;
+    l.line = s_tile[tile].line;
+    l.rowbytes = s_timg.siz == 0 ? (x1 - x0 + 2) / 2 : (x1 - x0 + 1) * bps;
+    l.words = (y1 - y0 + 1) * l.line;
+    l.siz = s_timg.siz;
+    l.img_w = s_timg.w;
+    l.x0 = x0;
+    l.y0 = y0;
+    if (l.img && l.line > 0)
+        add_load(&l);
 }
 
 static void load_tlut(int tile, int lrs)
 {
-    int n = (lrs >> 2) + 1, i;
-    int t = s_tile[tile].tmem;               /* 0x100.. (the upper half) in 64-bit words */
-    s_tmem_dirty = 1;
-    for (i = 0; i < n; i++) {                /* each entry quadrupled: 64 bits an entry */
-        uint16_t c = rd16((s_timg & 0x7FFFFF) + i * 2);
-        int k;
-        for (k = 0; k < 4; k++) {
-            s_tmem[(t * 8 + i * 8 + k * 2) & 0xFFF] = (uint8_t)(c >> 8);
-            s_tmem[(t * 8 + i * 8 + k * 2 + 1) & 0xFFF] = (uint8_t)c;
-        }
-    }
+    Load l;
+    memset(&l, 0, sizeof l);
+    l.img = s_timg.img;
+    l.kind = LD_TLUT;
+    l.tmem = s_tile[tile].tmem;
+    l.words = (lrs >> 2) + 1;                 /* an entry in each 8-byte unit */
+    if (l.img)
+        add_load(&l);
 }
 
-/* a texel of tile t at (x, y) inside its line layout, as RGBA8 */
-static uint8_t tm8(int a) { return s_tmem[a & 0xFFF]; }
+/* the byte the store holds at a (0..4095): from the newest load there */
+static uint8_t load_byte(int a)
+{
+    int i, w;
+    a &= 0xFFF;
+    w = a >> 3;
+    for (i = s_nload - 1; i >= 0; i--) {
+        const Load *l = &s_load[i];
+        int u = (w - l->tmem) & 0x1FF;               /* the store wraps at 512 units */
+        if (u >= l->words)
+            continue;
+        switch (l->kind) {
+        case LD_BLOCK: {
+            int odd = ((l->dxt * u) >> 11) & 1, bpp = l->siz == 0 ? 4 : 4 << l->siz;
+            size_t at = (size_t)(l->ult * l->img_w + l->uls) * bpp / 8;
+            return l->img[at + (size_t)u * 8 + ((a & 7) ^ (odd ? 4 : 0))];
+        }
+        case LD_TILE: {
+            int row = u / l->line, unit = u % l->line, bpp = l->siz == 0 ? 4 : 4 << l->siz;
+            size_t at;
+            if (unit * 8 >= ((l->rowbytes + 7) & ~7))
+                continue;                            /* past the row: what was there before */
+            at = (((size_t)(l->y0 + row) * l->img_w + l->x0) * bpp / 8) + (size_t)unit * 8 +
+                 ((a & 7) ^ ((row & 1) ? 4 : 0));
+            return l->img[at];
+        }
+        default:                                     /* a palette entry, four times over */
+            return l->img[(size_t)u * 2 + (a & 1)];
+        }
+    }
+    return 0;
+}
 
+/* a texel of tile t at (x, y) inside its row layout, as RGBA8 */
 static void texel(int t, int x, int y, uint8_t out[4])
 {
     int fmt = s_tile[t].fmt, siz = s_tile[t].siz, line = s_tile[t].line * 8, base = s_tile[t].tmem * 8;
@@ -392,17 +498,17 @@ static void texel(int t, int x, int y, uint8_t out[4])
     if (siz == 3)
         swap = (y & 1) ? 8 : 0;
     switch (siz) {
-    case 0: a = base + y * line + x / 2; v = tm8(a ^ swap); v = (x & 1) ? v & 0xF : v >> 4; break;
-    case 1: a = base + y * line + x; v = tm8(a ^ swap); break;
-    case 2: a = base + y * line + x * 2; v = tm8(a ^ swap) << 8 | tm8((a ^ swap) + 1); break;
+    case 0: a = base + y * line + x / 2; v = load_byte(a ^ swap); v = (x & 1) ? v & 0xF : v >> 4; break;
+    case 1: a = base + y * line + x; v = load_byte(a ^ swap); break;
+    case 2: a = base + y * line + x * 2; v = load_byte(a ^ swap) << 8 | load_byte((a ^ swap) + 1); break;
     default: a = base + y * line + x * 2;   /* 32-bit: split across the halves */
-        out[0] = tm8(a ^ swap); out[1] = tm8((a ^ swap) + 1);
-        out[2] = tm8((a ^ swap) + 0x800); out[3] = tm8((a ^ swap) + 0x801);
+        out[0] = load_byte(a ^ swap); out[1] = load_byte((a ^ swap) + 1);
+        out[2] = load_byte((a ^ swap) + 0x800); out[3] = load_byte((a ^ swap) + 0x801);
         return;
     }
     if (fmt == 2 || (fmt == 0 && siz < 2) ) {      /* colour-indexed (and RGBA4/8, unused, read as CI) */
         int idx = siz == 0 ? (s_tile[t].pal << 4) | v : v;
-        uint16_t c = (uint16_t)(tm8(0x800 + idx * 8) << 8 | tm8(0x800 + idx * 8 + 1));
+        uint16_t c = (uint16_t)(load_byte(0x800 + idx * 8) << 8 | load_byte(0x800 + idx * 8 + 1));
         if ((s_omh >> 14 & 3) == 3) {        /* IA16 palette */
             out[0] = out[1] = out[2] = (uint8_t)(c >> 8);
             out[3] = (uint8_t)c;
@@ -443,24 +549,17 @@ static void texel(int t, int x, int y, uint8_t out[4])
     }
 }
 
-/* ---- decoded textures, cached by their TMEM contents -------------------------------- */
-#define TEXCACHE 512
+/* ---- decoded textures, kept by what they were decoded from ------------------------------ */
+#define TEXCACHE 1024                                 /* a power of two */
+#define TEXPROBE 8
 static struct { uint64_t key; int tex, w, h; uint32_t used; } s_cache[TEXCACHE];
 static uint32_t s_cache_clock;
 static uint64_t s_cur_key;                            /* the last texture looked up (TGR_WORLDDUMP) */
 static FILE *s_wdump;                                 /* TGR_WORLDDUMP: the world geometry, for tools */
 
-static uint64_t fnv(const uint8_t *p, int n, uint64_t h)
-{
-    int i;
-    for (i = 0; i < n; i++)
-        h = (h ^ p[i]) * 1099511628211ull;
-    return h;
-}
-
 static void tile_dims(int t, int *w, int *h)
 {
-    /* the RDP's tile coordinates are 12-bit 10.2: the size is the wrapped difference */
+    /* tile coordinates are 12-bit 10.2: the size is the wrapped difference */
     int ww = (((s_tile[t].lrs - s_tile[t].uls) & 0xFFF) >> 2) + 1, hh = (((s_tile[t].lrt - s_tile[t].ult) & 0xFFF) >> 2) + 1;
     if (s_tile[t].masks && (1 << s_tile[t].masks) < ww)
         ww = 1 << s_tile[t].masks;
@@ -478,38 +577,63 @@ static void tile_dims(int t, int *w, int *h)
     *h = hh;
 }
 
-static int tile_texture(int t, int *pw, int *ph)
+/* what tile t's texture is decoded from: the tile, the palette mode, and each
+ * load under the store's bytes it reads (and the palette's) with the image
+ * bytes it covers */
+static uint64_t texture_key(int t, int w, int h)
 {
-    int w, h, x, y, i, slot = 0;
     uint64_t key = 14695981039346656037ull;
-    uint32_t oldest = 0xFFFFFFFFu;
-    uint8_t *rgba;
-    tile_dims(t, &w, &h);
+    int lo = s_tile[t].tmem, hi = lo + (h * s_tile[t].line > 0 ? h * s_tile[t].line : (w + 7) / 8) + 1, i;
+    int ci = s_tile[t].fmt == 2 || (s_tile[t].fmt == 0 && s_tile[t].siz < 2);
+    if (s_tile[t].siz == 3)
+        hi += 0x100;                                  /* 32-bit: the upper half too */
     key = fnv((const uint8_t *)&s_tile[t], sizeof s_tile[t], key);
     key = fnv((const uint8_t *)&s_omh, 4, key);
-    /* TMEM hashed once a load, not once a primitive: a model of thousands of
-     * one-colour triangles hashed 4 KB for each */
-    {
-        static uint64_t tmem_hash;
-        if (s_tmem_dirty) {
-            tmem_hash = fnv(s_tmem, sizeof s_tmem, 14695981039346656037ull);
-            s_tmem_dirty = 0;
+    for (i = 0; i < s_nload; i++) {
+        Load *l = &s_load[i];
+        int a = l->tmem, b = l->tmem + l->words;
+        if (!(a < hi && b > lo) && !(ci && b > 0x100))
+            continue;
+        if (!l->hashed) {
+            size_t n;
+            const uint8_t *p = load_span(l, &n);
+            l->hash = fnv(p, n, 14695981039346656037ull);
+            l->hashed = 1;
         }
-        key = fnv((const uint8_t *)&tmem_hash, sizeof tmem_hash, key);
+        key = fnv((const uint8_t *)&l->img, sizeof l->img, key);
+        key = fnv((const uint8_t *)&l->kind, offsetof(Load, hashed) - offsetof(Load, kind), key);
+        key = fnv((const uint8_t *)&l->hash, sizeof l->hash, key);
     }
-    for (i = 0; i < TEXCACHE; i++) {
-        if (s_cache[i].tex && s_cache[i].key == key) {
-            s_cache[i].used = ++s_cache_clock;
+    return key;
+}
+
+static int tile_texture(int t, int *pw, int *ph)
+{
+    int w, h, x, y, i, slot, oldest_i = 0;
+    uint32_t oldest = 0xFFFFFFFFu;
+    uint64_t key;
+    uint8_t *rgba;
+    tile_dims(t, &w, &h);
+    key = texture_key(t, w, h);
+    slot = (int)(key & (TEXCACHE - 1));
+    for (i = 0; i < TEXPROBE; i++) {
+        int k = (slot + i) & (TEXCACHE - 1);
+        if (s_cache[k].tex && s_cache[k].key == key) {
+            s_cache[k].used = ++s_cache_clock;
             s_cur_key = key;
-            *pw = s_cache[i].w;
-            *ph = s_cache[i].h;
-            return s_cache[i].tex;
+            *pw = s_cache[k].w;
+            *ph = s_cache[k].h;
+            return s_cache[k].tex;
         }
-        if (s_cache[i].used < oldest) {
-            oldest = s_cache[i].used;
-            slot = i;
+        if (!s_cache[k].tex) {
+            oldest = 0;
+            oldest_i = k;
+        } else if (s_cache[k].used < oldest) {
+            oldest = s_cache[k].used;
+            oldest_i = k;
         }
     }
+    slot = oldest_i;
     rgba = (uint8_t *)malloc((size_t)w * h * 4);
     for (y = 0; y < h; y++)
         for (x = 0; x < w; x++)
@@ -622,7 +746,7 @@ static void state(RdrState *st, int tile0)
     st->cc.a[1][1] = AC_ABD[(s_cc1 >> 3) & 7];
     st->cc.a[1][2] = AC_C[(s_cc1 >> 18) & 7];
     st->cc.a[1][3] = AC_ABD[s_cc1 & 7];
-    if (st->cycle == 2) {                             /* the RDP's second cycle sees the texels
+    if (st->cycle == 2) {                             /* the second cycle sees the texels
                                                          swapped: its TEXEL0 is texel 1 and its
                                                          TEXEL1 texel 0 */
         static const uint8_t sw[] = { [RDR_CC_TEXEL0] = RDR_CC_TEXEL1, [RDR_CC_TEXEL1] = RDR_CC_TEXEL0,
@@ -720,15 +844,15 @@ static void frame_open(void)
     }
 }
 
-/* The RDP draws a pixel when any of its 8 coverage samples (4 sub-scanlines,
- * 2 across) falls inside the triangle, so a mesh seam narrower than a pixel
- * never opens.  A renderer that samples pixel centres covers the same pixels
- * with the triangle grown by half a pixel (its edges pushed out) and cut to
- * its bounding box grown by half a pixel (so a sharp corner cannot spike):
- * the result is a convex polygon, its attributes found perspective-correctly
- * from the triangle.  It is drawn just behind the triangle itself, so it fills
- * a seam but never paints over the neighbour sharing an edge.  Triangles of
- * under a pixel are left alone (the RDP's samples mostly miss them).
+/* A pixel is drawn when any of 8 coverage samples (4 sub-scanlines, 2 across)
+ * falls inside the triangle, so a mesh seam narrower than a pixel never
+ * opens.  A renderer that samples pixel centres covers the same pixels with
+ * the triangle grown by half a pixel (its edges pushed out) and cut to its
+ * bounding box grown by half a pixel (so a sharp corner cannot spike): the
+ * result is a convex polygon, its attributes found perspective-correctly from
+ * the triangle.  It is drawn just behind the triangle itself, so it fills a
+ * seam but never paints over the neighbour sharing an edge.  Triangles of
+ * under a pixel are left alone (the samples mostly miss them).
  * Returns the polygon's vertex count (0: not grown). */
 static int cover_like_rdp(const RdrVtx v[3], RdrVtx out[8])
 {
@@ -812,7 +936,7 @@ static int cover_like_rdp(const RdrVtx v[3], RdrVtx out[8])
 
 static void triangle(int a, int b, int c)
 {
-    Vtx *v[3];
+    Vert *v[3];
     RdrState st;
     RdrVtx out[3];
     int k, skip;
@@ -830,7 +954,7 @@ static void triangle(int a, int b, int c)
         /* the facing, from the homogeneous coordinates: det(x, y, w) is the
            screen-space cross product times w0 w1 w2, so it is the same test
            in front of the camera, and it still holds for a triangle reaching
-           behind it (what the RSP's clipper hands on keeps that facing) */
+           behind it */
         const RdrVtx *p = &v[0]->v, *q = &v[1]->v, *r = &v[2]->v;
         float det = p->x * (q->y * r->w - r->y * q->w) - p->y * (q->x * r->w - r->x * q->w) +
                     p->w * (q->x * r->y - r->x * q->y);
@@ -911,30 +1035,10 @@ static void triangle(int a, int b, int c)
         }
     }
     if (s_log)
-        fprintf(stderr, "tri #%d geom %08X omh %08X oml %08X cc %06X %08X tex %d %dx%d tex1 %d y %.2f %.2f %.2f w %.1f x %.1f %.1f %.1f zw %.3f %.3f %.3f w %.2f %.2f %.2f\n",
+        fprintf(stderr, "tri #%d geom %08X omh %08X oml %08X cc %06X %08X tex %d %dx%d tex1 %d x %.1f %.1f %.1f y %.2f %.2f %.2f w %.2f %.2f %.2f\n",
                 tgr_rcp_tri, s_geom, s_omh, s_oml, s_cc0, s_cc1, st.tile[0].tex, st.tile[0].w, st.tile[0].h, st.tile[1].tex,
-                v[0]->v.y / v[0]->v.w, v[1]->v.y / v[1]->v.w, v[2]->v.y / v[2]->v.w, v[0]->v.w,
                 v[0]->v.x / v[0]->v.w, v[1]->v.x / v[1]->v.w, v[2]->v.x / v[2]->v.w,
-                v[0]->v.z / v[0]->v.w, v[1]->v.z / v[1]->v.w, v[2]->v.z / v[2]->v.w, v[0]->v.w, v[1]->v.w, v[2]->v.w),
-        fprintf(stderr, "    tile%d fmt %d siz %d line %d tmem %d pal %d uls %d ult %d lrs %d lrt %d mask %d/%d shift %d/%d s %.1f t %.1f timg %X\n",
-                s_tex.tile, s_tile[s_tex.tile].fmt, s_tile[s_tex.tile].siz, s_tile[s_tex.tile].line,
-                s_tile[s_tex.tile].tmem, s_tile[s_tex.tile].pal, s_tile[s_tex.tile].uls, s_tile[s_tex.tile].ult,
-                s_tile[s_tex.tile].lrs, s_tile[s_tex.tile].lrt, s_tile[s_tex.tile].masks, s_tile[s_tex.tile].maskt,
-                s_tile[s_tex.tile].shifts, s_tile[s_tex.tile].shiftt, v[0]->v.s, v[0]->v.t, s_timg),
-        fprintf(stderr, "    tile%d+1 fmt %d siz %d line %d tmem %d pal %d uls %d ult %d lrs %d lrt %d mask %d/%d shift %d/%d tex1 %dx%d\n",
-                (s_tex.tile + 1) & 7, s_tile[(s_tex.tile + 1) & 7].fmt, s_tile[(s_tex.tile + 1) & 7].siz,
-                s_tile[(s_tex.tile + 1) & 7].line, s_tile[(s_tex.tile + 1) & 7].tmem, s_tile[(s_tex.tile + 1) & 7].pal,
-                s_tile[(s_tex.tile + 1) & 7].uls, s_tile[(s_tex.tile + 1) & 7].ult, s_tile[(s_tex.tile + 1) & 7].lrs,
-                s_tile[(s_tex.tile + 1) & 7].lrt, s_tile[(s_tex.tile + 1) & 7].masks, s_tile[(s_tex.tile + 1) & 7].maskt,
-                s_tile[(s_tex.tile + 1) & 7].shifts, s_tile[(s_tex.tile + 1) & 7].shiftt, st.tile[1].w, st.tile[1].h),
-        fprintf(stderr, "    fog %.2f %.2f %.2f %.2f blend %.2f\n", s_fogc[0], s_fogc[1], s_fogc[2], s_fogc[3], s_blendc[3]),
-        fprintf(stderr, "    shade %.2f %.2f %.2f %.2f | %.2f %.2f %.2f %.2f | %.2f %.2f %.2f %.2f\n",
-                v[0]->v.r, v[0]->v.g, v[0]->v.b, v[0]->v.a, v[1]->v.r, v[1]->v.g, v[1]->v.b, v[1]->v.a,
-                v[2]->v.r, v[2]->v.g, v[2]->v.b, v[2]->v.a),
-        fprintf(stderr, "    prim %.2f %.2f %.2f %.2f env %.2f %.2f %.2f %.2f texscale %04X %04X st %.1f,%.1f %.1f,%.1f %.1f,%.1f lookat %d %d %d / %d %d %d\n",
-                s_prim[0], s_prim[1], s_prim[2], s_prim[3], s_env[0], s_env[1], s_env[2], s_env[3], s_tex.ss, s_tex.ts,
-                v[0]->v.s, v[0]->v.t, v[1]->v.s, v[1]->v.t, v[2]->v.s, v[2]->v.t, s_lookat[0][0], s_lookat[0][1], s_lookat[0][2],
-                s_lookat[1][0], s_lookat[1][1], s_lookat[1][2]);
+                v[0]->v.y / v[0]->v.w, v[1]->v.y / v[1]->v.w, v[2]->v.y / v[2]->v.w, v[0]->v.w, v[1]->v.w, v[2]->v.w);
     for (k = 0; k < 3; k++) {
         out[k] = v[k]->v;
         if (!(s_geom & G_SHADING_SMOOTH)) {           /* flat: the first vertex's colour */
@@ -946,7 +1050,7 @@ static void triangle(int a, int b, int c)
     if (skip)
         return;
     if (!rdr_covers() && st.z_test && !st.z_decal && (st.blend_mode == RDR_BLEND_OPAQUE || st.alpha_compare == 4)) {
-        RdrVtx poly[8], fan[18];                      /* not translucent: the RDP's coverage first */
+        RdrVtx poly[8], fan[18];                      /* not translucent: the coverage first */
         int n = cover_like_rdp(out, poly), m = 0;
         for (k = 0; k < n; k++)
             poly[k].z += 2e-4f * poly[k].w;           /* a hair behind the triangle */
@@ -961,15 +1065,17 @@ static void triangle(int a, int b, int c)
     rdr_triangles(&st, out, 3);
 }
 
-/* ---- the display list ----------------------------------------------------------------- */
-static void rect_tex(uint32_t w0, uint32_t w1, uint32_t h2, uint32_t hc)
+/* ---- rectangles ------------------------------------------------------------------------ *
+ * corners in 10.2 (x0 y0 the upper left, x1 y1 the lower right); a textured
+ * one's s t in 10.5 and steps in 5.10 */
+static void rect_tex(int tile, uint32_t ul, uint32_t lr, uint32_t st0, uint32_t steps)
 {
     RdrState st;
-    float x1 = ((w0 >> 12) & 0xFFF) / 4.0f, y1 = (w0 & 0xFFF) / 4.0f;
-    float x0 = ((w1 >> 12) & 0xFFF) / 4.0f, y0 = (w1 & 0xFFF) / 4.0f;
-    int tile = (w1 >> 24) & 7, cyc = (s_omh >> 20) & 3;
-    float s = (int16_t)(h2 >> 16) / 32.0f, t = (int16_t)h2 / 32.0f;
-    float dsdx = (int16_t)(hc >> 16) / 1024.0f, dtdy = (int16_t)hc / 1024.0f;
+    float x0 = (ul & 0xFFF) / 4.0f, y0 = ((ul >> 16) & 0xFFF) / 4.0f;
+    float x1 = (lr & 0xFFF) / 4.0f, y1 = ((lr >> 16) & 0xFFF) / 4.0f;
+    int cyc = (s_omh >> 20) & 3;
+    float s = (int16_t)(st0 >> 16) / 32.0f, t = (int16_t)st0 / 32.0f;
+    float dsdx = (int16_t)(steps >> 16) / 1024.0f, dtdy = (int16_t)steps / 1024.0f;
     frame_open();
     state(&st, tile);
     if (s_log)
@@ -993,18 +1099,18 @@ static void rect_tex(uint32_t w0, uint32_t w1, uint32_t h2, uint32_t hc)
         st.filter = 0;                                /* copy mode does not filter */
         st.z_test = st.z_write = 0;
     } else {
-        st.z_test = st.z_test && 0;                   /* rectangles take the primitive depth: unused */
+        st.z_test = 0;                                /* rectangles take the primitive depth: unused */
         if (!st.tile[0].tex)
             fill_tile(&st.tile[0], tile);
     }
     rdr_rect(&st, x0, y0, x1, y1, s, t, dsdx, dtdy, 0, NULL);
 }
 
-static void rect_fill(uint32_t w0, uint32_t w1)
+static void rect_fill(uint32_t ul, uint32_t lr)
 {
     RdrState st;
-    float x1 = ((w0 >> 12) & 0xFFF) / 4.0f, y1 = (w0 & 0xFFF) / 4.0f;
-    float x0 = ((w1 >> 12) & 0xFFF) / 4.0f, y0 = (w1 & 0xFFF) / 4.0f;
+    float x0 = (ul & 0xFFF) / 4.0f, y0 = ((ul >> 16) & 0xFFF) / 4.0f;
+    float x1 = (lr & 0xFFF) / 4.0f, y1 = ((lr >> 16) & 0xFFF) / 4.0f;
     int cyc = (s_omh >> 20) & 3;
     frame_open();
     if (s_log)
@@ -1045,20 +1151,273 @@ static void rect_fill(uint32_t w0, uint32_t w1)
     rdr_rect(&st, x0, y0, x1, y1, 0, 0, 0, 0, 2, NULL);
 }
 
-static void run(uint32_t dl)
+/* ---- the game's data lists, read once into commands ------------------------------------ *
+ * A data list is F3DEX words (the cartridge's models, the lists in the game's
+ * initialised data).  Each is read into commands the first time it is drawn
+ * and kept by its address; the game patches some at load (the race's render
+ * modes: drawing/frameloop.c), so the words are compared with those kept
+ * before the commands are used. */
+typedef struct {
+    const GfxData *src;
+    uint32_t *words;          /* the words read, to compare */
+    Gfx *cmd;
+    int n;
+} DataList;
+static DataList *s_dl;
+static int s_ndl, s_capdl;
+
+static int dl_len(const GfxData *d)
 {
-    uint32_t stack[18];
+    int n = 0;
+    while (n < 65536 && (be32((const uint8_t *)&d[n]) >> 24) != 0xB8)
+        n++;
+    return n + 1;
+}
+
+static int dl_find(const GfxData *d)
+{
+    uintptr_t h = ((uintptr_t)d >> 3) * 0x9E3779B97F4A7C15ull;
+    int i;
+    if (!s_capdl) {
+        s_capdl = 4096;
+        s_dl = (DataList *)calloc((size_t)s_capdl, sizeof *s_dl);
+    }
+    for (i = (int)(h >> 40) & (s_capdl - 1);; i = (i + 1) & (s_capdl - 1))
+        if (s_dl[i].src == d || !s_dl[i].src)
+            return i;
+}
+
+static void dl_grow(void)
+{
+    DataList *old = s_dl;
+    int n = s_capdl, i;
+    s_capdl *= 2;
+    s_dl = (DataList *)calloc((size_t)s_capdl, sizeof *s_dl);
+    for (i = 0; i < n; i++)
+        if (old[i].src)
+            s_dl[dl_find(old[i].src)] = old[i];
+    free(old);
+}
+
+const Gfx *gx_data_list(const GfxData *d)
+{
+    DataList *e;
+    int n, i;
+    if (!d)
+        return NULL;
+    if (s_ndl * 2 >= s_capdl && s_capdl)
+        dl_grow();
+    i = dl_find(d);                                   /* (may make the table) */
+    e = &s_dl[i];
+    n = dl_len(d);
+    if (e->src == d && e->n == n) {
+        const uint8_t *p = (const uint8_t *)d;
+        for (i = 0; i < n * 2; i++)
+            if (be32(p + i * 4) != e->words[i])
+                break;
+        if (i == n * 2)
+            return e->cmd;
+    }
+    if (e->src != d) {
+        e->src = d;
+        s_ndl++;
+    }
+    e->words = (uint32_t *)realloc(e->words, (size_t)n * 8);
+    e->cmd = (Gfx *)realloc(e->cmd, (size_t)n * sizeof(Gfx));
+    e->n = n;
+    for (i = 0; i < n; i++) {
+        const uint8_t *p = (const uint8_t *)&d[i];
+        e->words[i * 2] = be32(p);
+        e->words[i * 2 + 1] = be32(p + 4);
+        gx_words(&e->cmd[i], e->words[i * 2], e->words[i * 2 + 1]);
+    }
+    return e->cmd;
+}
+
+/* an address a command word holds, as the native pointer it names (segment 0
+ * is RAM from 0: the game sets no other) */
+static const void *word_ptr(uint32_t a)
+{
+    return a ? tgr_ptr32(a < TGR_RDRAM_SIZE ? a | 0x80000000u : a) : NULL;
+}
+
+/* a command given as its two F3DEX words: what it says */
+void gx_words(Gfx *g, uint32_t w0, uint32_t w1)
+{
+    int op = (int)(w0 >> 24);
+    memset(g, 0, sizeof *g);
+    switch (op) {
+    case 0x01:
+        g->op = GX_MTX;
+        g->x = (uint8_t)(w0 >> 16);
+        g->p = word_ptr(w1);
+        break;
+    case 0x03: {
+        int idx = (w0 >> 16) & 0xFF;
+        g->p = word_ptr(w1);
+        if (idx == 0x80)
+            g->op = GX_VIEWPORT;
+        else if (idx == 0x82 || idx == 0x84) {
+            g->op = GX_LOOKAT;
+            g->x = idx == 0x82;
+        } else if (idx >= 0x86 && idx <= 0x94) {
+            g->op = GX_LIGHT;
+            g->x = (uint8_t)((idx - 0x86) / 2 + 1);
+        } else if (idx >= 0x98 && idx <= 0x9E) {
+            g->op = GX_FORCEMTX;
+            g->x = (uint8_t)idx;
+        }
+        break;
+    }
+    case 0x04:
+        g->op = GX_VTX;
+        g->x = (uint8_t)((w0 >> 10) & 0x3F);
+        g->y = (uint8_t)(((w0 >> 16) & 0xFF) / 2);
+        g->p = word_ptr(w1);
+        break;
+    case 0x06:
+        g->op = ((w0 >> 16) & 0xFF) == 1 ? GX_JUMP_DATA : GX_CALL_DATA;
+        g->p = word_ptr(w1);
+        break;
+    case 0xB1:
+        g->op = GX_TRI2;
+        g->x = (uint8_t)(((w0 >> 16) & 0xFF) / 2);
+        g->y = (uint8_t)(((w0 >> 8) & 0xFF) / 2);
+        g->z = (uint8_t)((w0 & 0xFF) / 2);
+        g->a = (((w1 >> 16) & 0xFF) / 2) << 16 | (((w1 >> 8) & 0xFF) / 2) << 8 | (w1 & 0xFF) / 2;
+        break;
+    case 0xBF:
+        g->op = GX_TRI1;
+        g->x = (uint8_t)(((w1 >> 16) & 0xFF) / 2);
+        g->y = (uint8_t)(((w1 >> 8) & 0xFF) / 2);
+        g->z = (uint8_t)((w1 & 0xFF) / 2);
+        break;
+    case 0xB3: g->op = GX_HALF2; g->a = w1; break;
+    case 0xB4: g->op = GX_HALF1; g->a = w1; break;
+    case 0xB6: g->op = GX_GEOM_CLEAR; g->a = w1; break;
+    case 0xB7: g->op = GX_GEOM_SET; g->a = w1; break;
+    case 0xB8: g->op = GX_END; break;
+    case 0xB9: case 0xBA:
+        g->op = op == 0xB9 ? GX_OTHERMODE_L : GX_OTHERMODE_H;
+        g->x = (uint8_t)(w0 >> 8);
+        g->y = (uint8_t)w0;
+        g->a = w1;
+        break;
+    case 0xBB:
+        g->op = GX_TEXTURE;
+        g->x = (uint8_t)(w0 & 0xFF);
+        g->y = (uint8_t)((w0 >> 8) & 7);
+        g->z = (uint8_t)((w0 >> 11) & 7);
+        g->a = w1;
+        break;
+    case 0xBC: {
+        int idx = w0 & 0xFF, ofs = (w0 >> 8) & 0xFFFF;
+        if (idx == 0x02) {
+            int n = (int)((w1 - 0x80000000u) / 32) - 1;
+            g->op = GX_NUMLIGHTS;
+            g->x = (uint8_t)(n < 0 ? 0 : n > 7 ? 7 : n);
+        } else if (idx == 0x08) {
+            g->op = GX_FOGFACTOR;
+            g->a = w1;
+        } else if (idx == 0x0A) {
+            g->op = GX_LIGHTCOL;
+            g->x = (uint8_t)(ofs / 0x20 + 1);
+            g->y = (uint8_t)(ofs & 0x1F);
+            g->a = w1;
+        }                                             /* the segment (0 only), clip ratio and
+                                                         perspective scale: nothing to draw by */
+        break;
+    }
+    case 0xBD: g->op = GX_POPMTX; break;
+    case 0xE4: case 0xE5:
+        g->op = GX_TEXRECT;
+        g->x = (uint8_t)((w1 >> 24) & 7);
+        g->a = ((w1 >> 12) & 0xFFF) | (w1 & 0xFFF) << 16;
+        g->b = ((w0 >> 12) & 0xFFF) | (w0 & 0xFFF) << 16;
+        break;
+    case 0xED:
+        g->op = GX_SCISSOR;
+        g->x = (uint8_t)((w1 >> 24) & 3);
+        g->a = ((w0 >> 12) & 0xFFF) | (w0 & 0xFFF) << 16;
+        g->b = ((w1 >> 12) & 0xFFF) | (w1 & 0xFFF) << 16;
+        break;
+    case 0xEE: g->op = GX_PRIMDEPTH; g->a = w1; break;
+    case 0xEF: g->op = GX_SETOTHERMODE; g->a = w0 & 0xFFFFFF; g->b = w1; break;
+    case 0xF0:
+        g->op = GX_LOADTLUT;
+        g->x = (uint8_t)((w1 >> 24) & 7);
+        g->a = (w1 >> 12) & 0xFFF;
+        break;
+    case 0xF2: case 0xF4:
+        g->op = op == 0xF2 ? GX_TILESIZE : GX_LOADTILE;
+        g->x = (uint8_t)((w1 >> 24) & 7);
+        g->a = ((w0 >> 12) & 0xFFF) | (w0 & 0xFFF) << 16;
+        g->b = ((w1 >> 12) & 0xFFF) | (w1 & 0xFFF) << 16;
+        break;
+    case 0xF3:
+        g->op = GX_LOADBLOCK;
+        g->x = (uint8_t)((w1 >> 24) & 7);
+        g->a = ((w0 >> 12) & 0xFFF) | (w0 & 0xFFF) << 16;
+        g->b = ((w1 >> 12) & 0xFFF) | (w1 & 0xFFF) << 16;
+        break;
+    case 0xF5:
+        g->op = GX_SETTILE;
+        g->x = (uint8_t)((w1 >> 24) & 7);
+        g->y = (uint8_t)((w0 >> 21) & 7);
+        g->z = (uint8_t)((w0 >> 19) & 3);
+        g->a = ((w0 >> 9) & 0x1FF) | (w0 & 0x1FF) << 16;
+        g->b = ((w1 >> 20) & 15) | ((w1 >> 18) & 3) << 4 | ((w1 >> 14) & 15) << 8 | ((w1 >> 10) & 15) << 12 |
+               ((w1 >> 8) & 3) << 16 | ((w1 >> 4) & 15) << 20 | (w1 & 15) << 24;
+        break;
+    case 0xF6:
+        g->op = GX_FILLRECT;
+        g->a = ((w1 >> 12) & 0xFFF) | (w1 & 0xFFF) << 16;
+        g->b = ((w0 >> 12) & 0xFFF) | (w0 & 0xFFF) << 16;
+        break;
+    case 0xF7: g->op = GX_FILLCOLOR; g->a = w1; break;
+    case 0xF8: g->op = GX_FOGCOLOR; g->a = w1; break;
+    case 0xF9: g->op = GX_BLENDCOLOR; g->a = w1; break;
+    case 0xFA:
+        g->op = GX_PRIMCOLOR;
+        g->x = (uint8_t)(w0 >> 8);
+        g->y = (uint8_t)w0;
+        g->a = w1;
+        break;
+    case 0xFB: g->op = GX_ENVCOLOR; g->a = w1; break;
+    case 0xFC: g->op = GX_COMBINE; g->a = w0 & 0xFFFFFF; g->b = w1; break;
+    case 0xFD:
+        g->op = GX_TIMG;
+        g->x = (uint8_t)((w0 >> 21) & 7);
+        g->y = (uint8_t)((w0 >> 19) & 3);
+        g->a = (w0 & 0xFFF) + 1;
+        g->p = word_ptr(w1);
+        break;
+    case 0xFE: g->op = GX_ZIMG; g->b = w1; break;
+    case 0xFF:
+        g->op = GX_CIMG;
+        g->x = (uint8_t)((w0 >> 21) & 7);
+        g->y = (uint8_t)((w0 >> 19) & 3);
+        g->a = (w0 & 0xFFF) + 1;
+        g->b = w1;
+        break;
+    default:
+        g->op = GX_NOP;                               /* the syncs: nothing to wait for */
+        break;
+    }
+}
+
+/* ---- the list ---------------------------------------------------------------------- */
+static void run(const Gfx *g)
+{
+    const Gfx *stack[18];
     int sp = 0, guard = 0;
-    uint32_t pc = seg_addr(dl);
-    while (guard++ < 400000) {
-        uint32_t w0 = rd32(pc), w1 = rd32(pc + 4);
-        int op = (int)(w0 >> 24);
-        pc += 8;
-        switch (op) {
-        case 0x01: {                                  /* G_MTX */
+    while (g && guard++ < 400000) {
+        const Gfx *c = g++;
+        switch (c->op) {
+        case GX_MTX: {
             M4 m;
-            int p = (w0 >> 16) & 0xFF;
-            m4_load(&m, seg_addr(w1));
+            int p = c->x;
+            m4_load(&m, (const uint8_t *)c->p);
             if (p & 1) {                              /* projection */
                 if (p & 2)
                     s_proj = m;
@@ -1082,110 +1441,97 @@ static void run(uint32_t dl)
                         m.m[2][0], m.m[2][1], m.m[2][2], m.m[2][3], m.m[3][0], m.m[3][1], m.m[3][2], m.m[3][3]);
             break;
         }
-        case 0x03: {                                  /* G_MOVEMEM */
-            int idx = (w0 >> 16) & 0xFF;
-            uint32_t a = seg_addr(w1);
-            if (idx == 0x80) {                        /* the viewport */
-                s_vp.sx = (int16_t)rd16(a) / 4.0f;
-                s_vp.sy = (int16_t)rd16(a + 2) / 4.0f;
-                s_vp.sz = (int16_t)rd16(a + 4) / 4.0f;
-                s_vp.tx = (int16_t)rd16(a + 8) / 4.0f;
-                s_vp.ty = (int16_t)rd16(a + 10) / 4.0f;
-                s_vp.tz = (int16_t)rd16(a + 12) / 4.0f;
-                if (s_log)
-                    fprintf(stderr, "viewport scale %g %g %g trans %g %g %g\n", s_vp.sx, s_vp.sy, s_vp.sz, s_vp.tx, s_vp.ty, s_vp.tz);
-            } else if (idx == 0x82 || idx == 0x84) {  /* look-at y, x */
-                int k = idx == 0x84 ? 0 : 1, j;
-                for (j = 0; j < 3; j++)
-                    s_lookat[k][j] = (int8_t)mem(a + 8)[j];
-            } else if (idx >= 0x86 && idx <= 0x94) {  /* light 1..8 */
-                int k = (idx - 0x86) / 2, j;
-                for (j = 0; j < 3; j++) {
-                    s_light[k].col[j] = mem(a)[j];
-                    s_light[k].dir[j] = (int8_t)mem(a + 8)[j];
-                }
-            } else if (idx >= 0x98 && idx <= 0x9E) {  /* a forced matrix, a quarter at a time */
-                static const int quarter[4] = { 1, 2, 3, 0 };     /* 0x98, 0x9A, 0x9C, 0x9E */
-                int q = quarter[(idx - 0x98) / 2], j;
-                for (j = 0; j < 8; j++) {
-                    int e = q * 8 + j;               /* element e of the 32 halves */
-                    uint32_t h = rd16(a + j * 2);
-                    if (e < 16)
-                        s_mvp_fx[e] = (int32_t)((uint32_t)s_mvp_fx[e] & 0xFFFF) | (int32_t)(h << 16);
-                    else
-                        s_mvp_fx[e - 16] = (int32_t)(((uint32_t)s_mvp_fx[e - 16] & 0xFFFF0000u) | h);
-                }
-                for (j = 0; j < 16; j++)
-                    s_mvp.m[j / 4][j % 4] = (float)(s_mvp_fx[j] / 65536.0);
-                s_mvp_forced = 1;
+        case GX_VIEWPORT: {
+            const uint8_t *a = (const uint8_t *)c->p;
+            s_vp.sx = (int16_t)be16(a) / 4.0f;
+            s_vp.sy = (int16_t)be16(a + 2) / 4.0f;
+            s_vp.sz = (int16_t)be16(a + 4) / 4.0f;
+            s_vp.tx = (int16_t)be16(a + 8) / 4.0f;
+            s_vp.ty = (int16_t)be16(a + 10) / 4.0f;
+            s_vp.tz = (int16_t)be16(a + 12) / 4.0f;
+            if (s_log)
+                fprintf(stderr, "viewport scale %g %g %g trans %g %g %g\n", s_vp.sx, s_vp.sy, s_vp.sz, s_vp.tx, s_vp.ty, s_vp.tz);
+            break;
+        }
+        case GX_LOOKAT: {
+            const int8_t *d = (const int8_t *)c->p + 8;
+            int j;
+            for (j = 0; j < 3; j++)
+                s_lookat[c->x & 1][j] = d[j];
+            break;
+        }
+        case GX_LIGHT: {
+            const uint8_t *l = (const uint8_t *)c->p;
+            int k = (c->x - 1) & 7, j;
+            for (j = 0; j < 3; j++) {
+                s_light[k].col[j] = l[j];
+                s_light[k].dir[j] = (int8_t)l[8 + j];
             }
             break;
         }
-        case 0x04:                                    /* G_VTX */
-            load_vertices(seg_addr(w1), (w0 >> 10) & 0x3F, ((w0 >> 16) & 0xFF) / 2);
+        case GX_FORCEMTX:
+            forced_quarter(c->x, (const uint8_t *)c->p);
             break;
-        case 0x06:                                    /* G_DL */
-            if (((w0 >> 16) & 0xFF) == 0 && sp < 18)
-                stack[sp++] = pc;
-            pc = seg_addr(w1);
+        case GX_VTX:
+            load_vertices((const uint8_t *)c->p, c->x, c->y);
             break;
-        case 0xB1:                                    /* G_TRI2 */
-            triangle(((w0 >> 16) & 0xFF) / 2, ((w0 >> 8) & 0xFF) / 2, (w0 & 0xFF) / 2);
-            triangle(((w1 >> 16) & 0xFF) / 2, ((w1 >> 8) & 0xFF) / 2, (w1 & 0xFF) / 2);
+        case GX_TRI2:
+            triangle(c->x, c->y, c->z);
+            triangle((c->a >> 16) & 0xFF, (c->a >> 8) & 0xFF, c->a & 0xFF);
             break;
-        case 0xBF:                                    /* G_TRI1 */
-            triangle(((w1 >> 16) & 0xFF) / 2, ((w1 >> 8) & 0xFF) / 2, (w1 & 0xFF) / 2);
+        case GX_TRI1:
+            triangle(c->x, c->y, c->z);
             break;
-        case 0xB3: s_half2 = w1; break;               /* G_RDPHALF_CONT */
-        case 0xB4: s_half1 = w1; break;               /* G_RDPHALF_2 */
-        case 0xB6: s_geom &= ~w1; break;              /* G_CLEARGEOMETRYMODE */
-        case 0xB7: s_geom |= w1; break;               /* G_SETGEOMETRYMODE */
-        case 0xB8:                                    /* G_ENDDL */
+        case GX_CALL:
+        case GX_CALL_DATA:
+            if (sp < 18)
+                stack[sp++] = g;
+            /* fall through */
+        case GX_JUMP_DATA:
+            g = c->op == GX_CALL ? (const Gfx *)c->p : gx_data_list((const GfxData *)c->p);
+            break;
+        case GX_END:
             if (sp == 0)
                 return;
-            pc = stack[--sp];
+            g = stack[--sp];
             break;
-        case 0xB9: case 0xBA: {                       /* G_SETOTHERMODE_L, _H */
-            int sh = (w0 >> 8) & 0xFF, len = w0 & 0xFF;
+        case GX_GEOM_SET: s_geom |= c->a; break;
+        case GX_GEOM_CLEAR: s_geom &= ~c->a; break;
+        case GX_OTHERMODE_L: case GX_OTHERMODE_H: {
+            int sh = c->x, len = c->y;
             uint32_t mask = (len >= 32 ? 0xFFFFFFFFu : ((1u << len) - 1)) << sh;
-            uint32_t *m = op == 0xB9 ? &s_oml : &s_omh;
-            /* F3DEX 1.x clears the field and ORs in the whole word: bits of
-               the data outside the field land too (the dust's render mode,
-               0x0F0A0233 at shift 3, sets dithered alpha compare that way) */
-            *m = (*m & ~mask) | w1;
+            uint32_t *m = c->op == GX_OTHERMODE_L ? &s_oml : &s_omh;
+            /* the field cleared and the whole value ORed in: bits of the value
+               outside the field land too (the dust's render mode, 0x0F0A0233
+               at shift 3, sets dithered alpha compare that way) */
+            *m = (*m & ~mask) | c->a;
             break;
         }
-        case 0xBB:                                    /* G_TEXTURE */
-            s_tex.on = w0 & 0xFF;
-            s_tex.tile = (w0 >> 8) & 7;
-            s_tex.level = (w0 >> 11) & 7;
-            s_tex.ss = (uint16_t)(w1 >> 16);
-            s_tex.ts = (uint16_t)w1;
+        case GX_SETOTHERMODE: s_omh = c->a; s_oml = c->b; break;
+        case GX_TEXTURE:
+            s_tex.on = c->x;
+            s_tex.tile = c->y;
+            s_tex.level = c->z;
+            s_tex.ss = (uint16_t)(c->a >> 16);
+            s_tex.ts = (uint16_t)c->a;
             break;
-        case 0xBC: {                                  /* G_MOVEWORD */
-            int idx = w0 & 0xFF, ofs = (w0 >> 8) & 0xFFFF;
-            if (idx == 0x02)                          /* G_MW_NUMLIGHT */
-                s_nlights = (int)((w1 - 0x80000000u) / 32) - 1;
-            else if (idx == 0x06)                     /* G_MW_SEGMENT */
-                s_seg[(ofs / 4) & 15] = w1 & 0x7FFFFF;
-            else if (idx == 0x08) {                   /* G_MW_FOG */
-                s_fog_mul = (int16_t)(w1 >> 16);
-                s_fog_ofs = (int16_t)w1;
-            } else if (idx == 0x0A) {                 /* G_MW_LIGHTCOL */
-                int k = ofs / 0x20;
-                if ((ofs & 0x1F) == 0 && k < 8) {
-                    s_light[k].col[0] = (uint8_t)(w1 >> 24);
-                    s_light[k].col[1] = (uint8_t)(w1 >> 16);
-                    s_light[k].col[2] = (uint8_t)(w1 >> 8);
-                }
+        case GX_NUMLIGHTS:
+            s_nlights = c->x > 7 ? 7 : c->x;
+            break;
+        case GX_FOGFACTOR:
+            s_fog_mul = (int16_t)(c->a >> 16);
+            s_fog_ofs = (int16_t)c->a;
+            break;
+        case GX_LIGHTCOL: {
+            int k = c->x - 1;
+            if (c->y == 0 && k >= 0 && k < 8) {
+                s_light[k].col[0] = (uint8_t)(c->a >> 24);
+                s_light[k].col[1] = (uint8_t)(c->a >> 16);
+                s_light[k].col[2] = (uint8_t)(c->a >> 8);
             }
-            if (s_nlights < 0)
-                s_nlights = 0;
-            if (s_nlights > 7)
-                s_nlights = 7;
             break;
         }
-        case 0xBD:                                    /* G_POPMTX */
+        case GX_POPMTX:
             if (s_mvn > 0)
                 s_mvn--;
             if (s_log)
@@ -1193,73 +1539,66 @@ static void run(uint32_t dl)
             s_mvp_forced = 0;
             mvp_update();
             break;
-        case 0xE4:                                    /* G_TEXRECT: the halves follow */
-        case 0xE5: {
-            uint32_t h2 = rd32(pc + 4), hc = rd32(pc + 12);
-            pc += 16;
-            rect_tex(w0, w1, h2, hc);
+        case GX_TEXRECT:                              /* its coordinates follow */
+            rect_tex(c->x, c->a, c->b, g[0].a, g[1].a);
+            g += 2;
+            break;
+        case GX_SCISSOR:
+            s_scissor[0] = (int)(c->a & 0xFFF) / 4;
+            s_scissor[1] = (int)((c->a >> 16) & 0xFFF) / 4;
+            s_scissor[2] = (int)(c->b & 0xFFF) / 4;
+            s_scissor[3] = (int)((c->b >> 16) & 0xFFF) / 4;
+            break;
+        case GX_LOADTLUT: load_tlut(c->x, c->a & 0xFFF); break;
+        case GX_TILESIZE: {
+            int t = c->x & 7;
+            s_tile[t].uls = c->a & 0xFFF;
+            s_tile[t].ult = (c->a >> 16) & 0xFFF;
+            s_tile[t].lrs = c->b & 0xFFF;
+            s_tile[t].lrt = (c->b >> 16) & 0xFFF;
             break;
         }
-        case 0xE6: case 0xE7: case 0xE8: case 0xE9: break;   /* syncs */
-        case 0xED:                                    /* G_SETSCISSOR */
-            s_scissor[0] = (int)((w0 >> 12) & 0xFFF) / 4;
-            s_scissor[1] = (int)(w0 & 0xFFF) / 4;
-            s_scissor[2] = (int)((w1 >> 12) & 0xFFF) / 4;
-            s_scissor[3] = (int)(w1 & 0xFFF) / 4;
+        case GX_LOADBLOCK:
+            load_block(c->x & 7, c->a & 0xFFF, (c->a >> 16) & 0xFFF, c->b & 0xFFF, (c->b >> 16) & 0xFFF);
             break;
-        case 0xEF: s_omh = w0 & 0xFFFFFF; s_oml = w1; break; /* G_RDPSETOTHERMODE */
-        case 0xF0:                                    /* G_LOADTLUT */
-            load_tlut((w1 >> 24) & 7, (w1 >> 12) & 0xFFF);
+        case GX_LOADTILE:
+            load_tile(c->x & 7, c->a & 0xFFF, (c->a >> 16) & 0xFFF, c->b & 0xFFF, (c->b >> 16) & 0xFFF);
             break;
-        case 0xF2: {                                  /* G_SETTILESIZE */
-            int t = (w1 >> 24) & 7;
-            s_tile[t].uls = (w0 >> 12) & 0xFFF;
-            s_tile[t].ult = w0 & 0xFFF;
-            s_tile[t].lrs = (w1 >> 12) & 0xFFF;
-            s_tile[t].lrt = w1 & 0xFFF;
-            break;
-        }
-        case 0xF3:                                    /* G_LOADBLOCK */
-            load_block((w1 >> 24) & 7, (w0 >> 12) & 0xFFF, w0 & 0xFFF, (w1 >> 12) & 0xFFF, w1 & 0xFFF);
-            break;
-        case 0xF4:                                    /* G_LOADTILE */
-            load_tile((w1 >> 24) & 7, (w0 >> 12) & 0xFFF, w0 & 0xFFF, (w1 >> 12) & 0xFFF, w1 & 0xFFF);
-            break;
-        case 0xF5: {                                  /* G_SETTILE */
-            int t = (w1 >> 24) & 7;
-            s_tile[t].fmt = (w0 >> 21) & 7;
-            s_tile[t].siz = (w0 >> 19) & 3;
-            s_tile[t].line = (w0 >> 9) & 0x1FF;
-            s_tile[t].tmem = w0 & 0x1FF;
-            s_tile[t].pal = (w1 >> 20) & 15;
-            s_tile[t].cmt = (w1 >> 18) & 3;
-            s_tile[t].maskt = (w1 >> 14) & 15;
-            s_tile[t].shiftt = (w1 >> 10) & 15;
-            s_tile[t].cms = (w1 >> 8) & 3;
-            s_tile[t].masks = (w1 >> 4) & 15;
-            s_tile[t].shifts = w1 & 15;
+        case GX_SETTILE: {
+            int t = c->x & 7;
+            s_tile[t].fmt = c->y;
+            s_tile[t].siz = c->z;
+            s_tile[t].line = c->a & 0x1FF;
+            s_tile[t].tmem = (c->a >> 16) & 0x1FF;
+            s_tile[t].pal = c->b & 15;
+            s_tile[t].cmt = (c->b >> 4) & 3;
+            s_tile[t].maskt = (c->b >> 8) & 15;
+            s_tile[t].shiftt = (c->b >> 12) & 15;
+            s_tile[t].cms = (c->b >> 16) & 3;
+            s_tile[t].masks = (c->b >> 20) & 15;
+            s_tile[t].shifts = (c->b >> 24) & 15;
             break;
         }
-        case 0xF6: rect_fill(w0, w1); break;          /* G_FILLRECT */
-        case 0xF7: s_fill = w1; break;                /* G_SETFILLCOLOR */
-        case 0xF8: rgba32f(w1, s_fogc); break;
-        case 0xF9: rgba32f(w1, s_blendc); break;
-        case 0xFA:
-            rgba32f(w1, s_prim);
-            s_prim_lod = (w0 & 0xFF) / 255.0f;
+        case GX_FILLRECT: rect_fill(c->a, c->b); break;
+        case GX_FILLCOLOR: s_fill = c->a; break;
+        case GX_FOGCOLOR: rgba32f(c->a, s_fogc); break;
+        case GX_BLENDCOLOR: rgba32f(c->a, s_blendc); break;
+        case GX_PRIMCOLOR:
+            rgba32f(c->a, s_prim);
+            s_prim_lod = c->y / 255.0f;
             break;
-        case 0xFB: rgba32f(w1, s_env); break;
-        case 0xFC: s_cc0 = w0 & 0xFFFFFF; s_cc1 = w1; break;
-        case 0xFD:                                    /* G_SETTIMG */
-            s_timg = seg_addr(w1);
-            s_timg_fmt = (w0 >> 21) & 7;
-            s_timg_siz = (w0 >> 19) & 3;
-            s_timg_w = (int)(w0 & 0xFFF) + 1;
+        case GX_ENVCOLOR: rgba32f(c->a, s_env); break;
+        case GX_COMBINE: s_cc0 = c->a & 0xFFFFFF; s_cc1 = c->b; break;
+        case GX_TIMG:
+            s_timg.img = (const uint8_t *)c->p;
+            s_timg.fmt = c->x;
+            s_timg.siz = c->y;
+            s_timg.w = (int)c->a;
             break;
-        case 0xFE: s_zimg = seg_addr(w1); break;      /* G_SETZIMG */
-        case 0xFF:                                    /* G_SETCIMG */
-            s_cimg = seg_addr(w1);
-            s_cimg_w = (int)(w0 & 0xFFF) + 1;
+        case GX_ZIMG: s_zimg = c->b & 0x7FFFFF; break;
+        case GX_CIMG:
+            s_cimg = c->b & 0x7FFFFF;
+            s_cimg_w = (int)c->a;
             if (s_cimg != s_zimg) {
                 int w = s_cimg_w, h = w * 3 / 4;
                 if (s_frame_open && (w != s_fb_w || h != s_fb_h)) {
@@ -1276,8 +1615,8 @@ static void run(uint32_t dl)
     }
 }
 
-/* one graphics task: its display list, then the frame it drew */
-void tgr_rcp_task(uint32_t dl)
+/* one frame's list: drawn, then the frame shown */
+void tgr_rcp_task(const void *dl)
 {
     static int inited;
     if (!inited) {
@@ -1285,6 +1624,7 @@ void tgr_rcp_task(uint32_t dl)
         s_texdump = getenv("TGR_TEXDUMP");
         if (getenv("TGR_WORLDDUMP"))
             s_wdump = fopen(getenv("TGR_WORLDDUMP"), "wb");
+        s_wdump_on = s_wdump != NULL;
         if (getenv("TGR_ONLYTRIS"))
             s_only = atoi(getenv("TGR_ONLYTRIS"));
         if (getenv("TGR_SKIPTRIS"))
@@ -1299,18 +1639,18 @@ void tgr_rcp_task(uint32_t dl)
         if (!inited)
             return;
     }
-    s_mvn = 0;                                        /* each task starts the matrix stack at the
-                                                         task's dram_stack base */
-    run(dl);
-    if (getenv("TGR_RAMDUMP")) {                      /* FILE@FRAME: game memory and the segments, once */
+    s_mvn = 0;                                        /* each frame starts the matrix stack empty */
+    run((const Gfx *)dl);
+    if (getenv("TGR_RAMDUMP")) {                      /* FILE@FRAME: game memory, once */
         static int done;
         const char *e = getenv("TGR_RAMDUMP"), *at = strchr(e, '@');
         if (!done && at && tgr_frame() >= (uint32_t)atoi(at + 1)) {
             char path[512];
             FILE *f;
+            uint32_t seg[16] = { 0 };
             snprintf(path, sizeof path, "%.*s", (int)(at - e), e);
             if ((f = fopen(path, "wb"))) {
-                fwrite(s_seg, 4, 16, f);
+                fwrite(seg, 4, 16, f);
                 fwrite(tgr_rdram, 1, 0x800000, f);
                 fclose(f);
             }

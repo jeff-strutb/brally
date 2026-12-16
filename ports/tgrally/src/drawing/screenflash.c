@@ -222,8 +222,7 @@ void BrFadeBarsDraw(void)
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      tgr_wr32(&_g->words.w0, 0xfa00ffff);
-      tgr_wr32(&_g->words.w1, 0);
+      gx_words(_g, 0xfa00ffff, 0);
     }
     if (D_8028B740 != 0) {
       l = D_8031B410[D_8028A85C ^ 1];

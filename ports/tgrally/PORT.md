@@ -120,7 +120,7 @@ its definition exactly (`tools/abicheck.py`, `tools/protofix.py`).
 | | |
 |---|---|
 | `platform/os/` | libultra's API, natively: threads (one runs at a time, scheduled at OS calls, as the VR4300 ran them), message queues and events, the video retrace, PI DMA from the cartridge's data built into the executable, the controllers and Controller Pak, timers, the audio interface, RCP tasks |
-| `platform/gfx/` | the RSP and RDP: an F3DEX 1.21 display-list interpreter (transform, lighting, clipping, the texture loads into TMEM) feeding a renderer with the RDP's combiner and blender state |
+| `platform/gfx/` | the drawer: it runs the list of typed drawing commands the game builds each frame (`include/tgr/gbi.h`: an operation and its operands, native pointers, no packed words), transforming and lighting the vertices and decoding each texture from the game's own image, onto a renderer with the combiner and blender state. The game's data lists (the cartridge's models, F3DEX words) are read into commands once each, as a model file is read |
 | `platform/render/` | renderers behind `rdr.h`: Metal (draws at the window's resolution: the frame scaled to the largest area of its shape the window holds, the N64's 4:3 or the whole window when a race fills it, `TGR_SCALE` without a window; 4x multisampling stands in for the RDP's coverage, alpha to coverage for texture edges, the VI's gamma), soft (the N64's own resolution, the reference: 8-sample coverage kept per pixel, 5-bit colour dithered as the RDP dithers, and the VI's anti-aliasing, dither filter, divot filter and gamma on each finished frame), null (headless) |
 | `platform/audio/` | the game's software mixer (`mixer.s` in the decomp) in C, and the audio interface's buffers out to the host |
 | host | `ports/brally/platform/host/` (window, input, audio out, time, files) |
@@ -185,7 +185,7 @@ by the RDP, stack residue in `BrTexLoad`) out of the display-list digest.
 | tool | |
 |---|---|
 | `tools/suite.py` | every `tools/tgrally/n64box_scripts` script through `streamcmp.py`, in parallel, on a snapshot of the binary; the original's streams are cached per script (`build/tgrally/null-null/boxcache`), so a full suite takes seconds |
-| `tools/streamcmp.py` | one script: every display list (with the data it names), frame-buffer swap and audio buffer of the port against the original, first difference reported |
+| `tools/streamcmp.py` | one script: every frame-buffer swap and audio buffer of the port against the original, first difference reported (the game builds native drawing commands, not the original's display lists, so the port writes no display-list digest to compare) |
 | `tools/lockstep.py` | the game's state and display list at the k-th graphics task, symbol by symbol and command by command |
 | `tools/fncheck.py` | the game's state at the k-th call of any game function |
 | `tools/watch.py` | which of the original's instructions write an address |
@@ -196,4 +196,5 @@ function to reach that stack address left there. The port keeps that byte
 (`tgr_dash_slot`, paintshop.c) and stores it where the ROM does: the paint
 shop's setup, `BrPaintFillRect`, the style menus' panels and `BrPakMessage`
 (each saves a word whose second byte lands there). Every script is identical
-to the original: display lists, swaps and audio.
+to the original in its display lists, swaps and audio up to the change that made the
+game draw through native commands; since then the swaps and audio are what compare.

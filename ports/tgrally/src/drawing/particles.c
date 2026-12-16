@@ -292,9 +292,8 @@ extern char D_802A2978[];       /* the skid-mark texture */
 {                                                                       \
     Gfx *_g = (Gfx *)(pkt);                                             \
                                                                         \
-    tgr_wr32(&_g->words.w0, (_SHIFTL((v00) * 2, 16, 8) | _SHIFTL((v01) * 2, 8, 8) | \
-                    _SHIFTL((v02) * 2, 0, 8) | _SHIFTL(0xb1, 24, 8)));   \
-    tgr_wr32(&_g->words.w1, (_SHIFTL((v10) * 2, 16, 8) | _SHIFTL((v11) * 2, 8, 8) | \
+    gx_words(_g, (_SHIFTL((v00) * 2, 16, 8) | _SHIFTL((v01) * 2, 8, 8) | \
+                    _SHIFTL((v02) * 2, 0, 8) | _SHIFTL(0xb1, 24, 8)), (_SHIFTL((v10) * 2, 16, 8) | _SHIFTL((v11) * 2, 8, 8) | \
                     _SHIFTL((v12) * 2, 0, 8)));                          \
 }
 /* -- end declarations -- */
@@ -325,52 +324,44 @@ void BrSkidDraw(void)
     {
       Gfx *_g = D_8028A858++;
 
-      tgr_wr32(&_g->words.w0, 0x1030040);
-      tgr_wr32(&_g->words.w1, tgr_addr32(D_8028A878));
+      gx_words(_g, 0x1030040, tgr_addr32(D_8028A878));
     }
     {
       Gfx *_g = D_8028A858++;
 
-      tgr_wr32(&_g->words.w0, 0xfd900000);
-      tgr_wr32(&_g->words.w1, tgr_addr32(D_802A2978));
+      gx_words(_g, 0xfd900000, tgr_addr32(D_802A2978));
     }
     {
       Gfx *_g = D_8028A858++;
 
-      tgr_wr32(&_g->words.w0, 0xf5900000);
-      tgr_wr32(&_g->words.w1, 0x7018050);
+      gx_words(_g, 0xf5900000, 0x7018050);
     }
     gDPLoadSync(D_8028A858++);
     {
       Gfx *_g = D_8028A858++;
 
-      tgr_wr32(&_g->words.w0, 0xf3000000);
-      tgr_wr32(&_g->words.w1, 0x71ff400);
+      gx_words(_g, 0xf3000000, 0x71ff400);
     }
     gDPPipeSync(D_8028A858++);
     {
       Gfx *_g = D_8028A858++;
 
-      tgr_wr32(&_g->words.w0, 0xf5800400);
-      tgr_wr32(&_g->words.w1, 0x18050);
+      gx_words(_g, 0xf5800400, 0x18050);
     }
     {
       Gfx *_g = D_8028A858++;
 
-      tgr_wr32(&_g->words.w0, 0xf2000000);
-      tgr_wr32(&_g->words.w1, 0x7c0fc);
+      gx_words(_g, 0xf2000000, 0x7c0fc);
     }
     {
       Gfx *_g = D_8028A858++;
 
-      tgr_wr32(&_g->words.w0, 0xf2002002);
-      tgr_wr32(&_g->words.w1, 0x7e0fe);
+      gx_words(_g, 0xf2002002, 0x7e0fe);
     }
     {
       Gfx *_g = D_8028A858++;
 
-      tgr_wr32(&_g->words.w0, 0xbb000001);
-      tgr_wr32(&_g->words.w1, 0xffffffff);
+      gx_words(_g, 0xbb000001, 0xffffffff);
     }
     for (i = 0; i < D_8028B7F0; i++) {
       if ((car = TGR_PTR(char *, D_803239A0[i].x60)) == 0) {
@@ -919,10 +910,9 @@ void BrParticleListDraw(int n, int r, int g, int b)
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      tgr_wr32(&_g->words.w0, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL(MAX((s16)(cx + hw), 0), 12, 12) | _SHIFTL(MAX((s16)(cy + hh), 0), 0, 12)));
-      tgr_wr32(&_g->words.w1, (_SHIFTL(0, 24, 3) | _SHIFTL(MAX((s16)(cx - hw), 0), 12, 12) | _SHIFTL(MAX((s16)(cy - hh), 0), 0, 12)));
-      gImmp1(D_8028A858++, G_RDPHALF_1, (_SHIFTL((0 - (((s16)(cx - hw) < 0) ? (((s16)(0x1f800 / hw) < 0) ? (MAX((((s16)(cx - hw) * (s16)(0x1f800 / hw)) >> 7), 0)) : (MIN((((s16)(cx - hw) * (s16)(0x1f800 / hw)) >> 7), 0))) : 0)), 16, 16) | _SHIFTL((0x7e0 - (((cy - hh) < 0) ? (((s16)(-0x1f800 / hh) < 0) ? (MAX((((s16)(cy - hh) * (s16)(-0x1f800 / hh)) >> 7), 0)) : (MIN((((s16)(cy - hh) * (s16)(-0x1f800 / hh)) >> 7), 0))) : 0)), 0, 16)));
-      gImmp1(D_8028A858++, G_RDPHALF_2, (_SHIFTL((0x1f800 / hw), 16, 16) | _SHIFTL((-0x1f800 / hh), 0, 16)));
+      gx_words(_g, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL(MAX((s16)(cx + hw), 0), 12, 12) | _SHIFTL(MAX((s16)(cy + hh), 0), 0, 12)), (_SHIFTL(0, 24, 3) | _SHIFTL(MAX((s16)(cx - hw), 0), 12, 12) | _SHIFTL(MAX((s16)(cy - hh), 0), 0, 12)));
+      gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_1) << 24, (_SHIFTL((0 - (((s16)(cx - hw) < 0) ? (((s16)(0x1f800 / hw) < 0) ? (MAX((((s16)(cx - hw) * (s16)(0x1f800 / hw)) >> 7), 0)) : (MIN((((s16)(cx - hw) * (s16)(0x1f800 / hw)) >> 7), 0))) : 0)), 16, 16) | _SHIFTL((0x7e0 - (((cy - hh) < 0) ? (((s16)(-0x1f800 / hh) < 0) ? (MAX((((s16)(cy - hh) * (s16)(-0x1f800 / hh)) >> 7), 0)) : (MIN((((s16)(cy - hh) * (s16)(-0x1f800 / hh)) >> 7), 0))) : 0)), 0, 16)));
+      gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_2) << 24, (_SHIFTL((0x1f800 / hw), 16, 16) | _SHIFTL((-0x1f800 / hh), 0, 16)));
     }
   }
 }
@@ -954,47 +944,40 @@ void BrParticleFallDraw(void)
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xbb000001);
-    tgr_wr32(&_g->words.w1, 0xffffffff);
+    gx_words(_g, 0xbb000001, 0xffffffff);
   }
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xba000c02);
-    tgr_wr32(&_g->words.w1, D_8028A898);
+    gx_words(_g, 0xba000c02, D_8028A898);
   }
   gDPSetCombine(D_8028A858++, 0xff97ff, 0xff2dfeff);
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xfd900000);
-    tgr_wr32(&_g->words.w1, TGR_W1(&D_802A3790));
+    gx_words(_g, 0xfd900000, TGR_W1(&D_802A3790));
   }
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xf5900000);
-    tgr_wr32(&_g->words.w1, 0x07018060);
+    gx_words(_g, 0xf5900000, 0x07018060);
   }
   gDPLoadSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xf3000000);
-    tgr_wr32(&_g->words.w1, 0x077ff100);
+    gx_words(_g, 0xf3000000, 0x077ff100);
   }
   gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xf5881000);
-    tgr_wr32(&_g->words.w1, 0x00018060);
+    gx_words(_g, 0xf5881000, 0x00018060);
   }
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xf2000000);
-    tgr_wr32(&_g->words.w1, 0x000fc0fc);
+    gx_words(_g, 0xf2000000, 0x000fc0fc);
   }
   gRaw(D_8028A858++, 0xba000e02, 0);
   gRaw(D_8028A858++, 0xba001301, 0);
@@ -1023,8 +1006,7 @@ void BrParticleFallDraw(void)
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xba000602);
-    tgr_wr32(&_g->words.w1, 0xc0);
+    gx_words(_g, 0xba000602, 0xc0);
   }
   if (D_8028AA80 == 0) {
     gRaw(D_8028A858++, 0xba000402, 0xc0);
@@ -1053,14 +1035,12 @@ void BrParticleFallDraw(void)
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xba000602);
-    tgr_wr32(&_g->words.w1, D_8028A8A0);
+    gx_words(_g, 0xba000602, D_8028A8A0);
   }
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xba000402);
-    tgr_wr32(&_g->words.w1, D_8028A89C);
+    gx_words(_g, 0xba000402, D_8028A89C);
   }
   gRaw(D_8028A858++, 0xb9000002, 1);
 }
@@ -1081,42 +1061,36 @@ void BrParticleDraw(void)
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xbb000001);
-    tgr_wr32(&_g->words.w1, 0xffffffff);
+    gx_words(_g, 0xbb000001, 0xffffffff);
   }
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   gDPSetCombine(D_8028A858++, 0xff97ff, 0xff2dfeff);
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xfd900000);
-    tgr_wr32(&_g->words.w1, TGR_W1(&D_802A3790));
+    gx_words(_g, 0xfd900000, TGR_W1(&D_802A3790));
   }
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xf5900000);
-    tgr_wr32(&_g->words.w1, 0x07018060);
+    gx_words(_g, 0xf5900000, 0x07018060);
   }
   gDPLoadSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xf3000000);
-    tgr_wr32(&_g->words.w1, 0x077ff100);
+    gx_words(_g, 0xf3000000, 0x077ff100);
   }
   gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xf5881000);
-    tgr_wr32(&_g->words.w1, 0x00018060);
+    gx_words(_g, 0xf5881000, 0x00018060);
   }
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xf2000000);
-    tgr_wr32(&_g->words.w1, 0x000fc0fc);
+    gx_words(_g, 0xf2000000, 0x000fc0fc);
   }
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0);
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 19, 1, 0);

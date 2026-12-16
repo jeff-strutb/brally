@@ -107,8 +107,8 @@ extern long long *D_8028A860[2];        /* the RDP FIFO: start and end */
 extern int D_8028AB84;                  /* FIFO words kept back */
 extern int D_8028AB70;                  /* display-list commands this frame */
 extern int D_8028AB7C;                  /* the most commands in one frame */
-extern int *D_8028C75C;                 /* matrix pool: next and start */
-extern int *D_8028C760;
+extern Gfx *D_8028C75C;                 /* the shadow display list: next and start */
+extern Gfx *D_8028C760;
 extern int D_8028AB74;                  /* the most matrices in one frame */
 typedef struct { char x[16]; } BrVtx16;
 extern BrVtx16 *D_8028C764;             /* vertex pool: next and start */
@@ -207,7 +207,7 @@ typedef struct BrContStatus {   /* an OSContStatus */
 } BrContStatus;
 typedef struct { char raw[0x68]; } BrPfs;   /* an OSPfs */
 void BrStub802607AC(void);
-extern char D_80272D68[];
+static Gfx s_lists[2][6000];            /* the two display lists, one a frame buffer */
 extern int D_80319F88[6];
 extern int D_80319FA0[32];
 extern int D_8031A350[1];
@@ -394,14 +394,12 @@ void BrFrameBegin(int hires)
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, 0xb6000000);
-    tgr_wr32(&_g->words.w1, TGR_W1((0x1f3204)));
+    gx_words(_g, 0xb6000000, TGR_W1((0x1f3204)));
   }
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, 0xb7000000);
-    tgr_wr32(&_g->words.w1, TGR_W1((0x2000)));
+    gx_words(_g, 0xb7000000, TGR_W1((0x2000)));
   }
   if (D_8028AA50 != 0) {
     gRaw(D_8028A858++, 0xb7000000, 0x800000);
@@ -414,8 +412,7 @@ void BrFrameBegin(int hires)
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, 0xfe000000);
-    tgr_wr32(&_g->words.w1, TGR_W1((D_00000400)));
+    gx_words(_g, 0xfe000000, TGR_W1((D_00000400)));
   }
   tgr_video_features(0x40);
   tgr_video_features(0x10);
@@ -573,18 +570,15 @@ void BrViewOutline(int x, int y, int w, int h)
   gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, 0xb900031d);         /* render mode */
-    tgr_wr32(&_g->words.w1, 0x55004240);
+    gx_words(_g, 0xb900031d, 0x55004240);         /* render mode */
   }
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, 0xba001402);         /* cycle type: one cycle */
-    tgr_wr32(&_g->words.w1, 0);
+    gx_words(_g, 0xba001402, 0);         /* cycle type: one cycle */
   }
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, 0xf8000000);         /* fog colour */
-    tgr_wr32(&_g->words.w1, 0xff);
+    gx_words(_g, 0xf8000000, 0xff);         /* fog colour */
   }
   gDPFillRectangle(D_8028A858++, x, y, x + w, y + 1);
   gDPFillRectangle(D_8028A858++, x, y + h - 1, x + w, y + h);
@@ -603,48 +597,40 @@ void BrViewFrame(int x, int y, int w, int h)
   gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, 0xb900031d);         /* render mode */
-    tgr_wr32(&_g->words.w1, 0x0f0a4000);
+    gx_words(_g, 0xb900031d, 0x0f0a4000);         /* render mode */
   }
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, 0xba001402);         /* cycle type: fill */
-    tgr_wr32(&_g->words.w1, 0x300000);
+    gx_words(_g, 0xba001402, 0x300000);         /* cycle type: fill */
   }
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, 0xf7000000);         /* fill colour */
-    tgr_wr32(&_g->words.w1, 0x10001);
+    gx_words(_g, 0xf7000000, 0x10001);         /* fill colour */
   }
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, 0xf8000000);         /* fog colour */
-    tgr_wr32(&_g->words.w1, 0xff);
+    gx_words(_g, 0xf8000000, 0xff);         /* fog colour */
   }
   gDPFillRectangle(D_8028A858++, x - 1, y - 2, x + w, y - 1);
   gDPFillRectangle(D_8028A858++, x - 1, y + h, x + w, y + h + 1);
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x - 1, 14, 10) |
-                    _SHIFTL(y + h, 2, 10)));
-    tgr_wr32(&_g->words.w1, (_SHIFTL(x - 2, 14, 10) | _SHIFTL(y - 1, 2, 10)));
+    gx_words(_g, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x - 1, 14, 10) |
+                    _SHIFTL(y + h, 2, 10)), (_SHIFTL(x - 2, 14, 10) | _SHIFTL(y - 1, 2, 10)));
   }
   gDPFillRectangle(D_8028A858++, x + w, y - 1, x + w + 1, y + h);
   gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, 0xb900031d);         /* render mode */
-    tgr_wr32(&_g->words.w1, 0x55004240);
+    gx_words(_g, 0xb900031d, 0x55004240);         /* render mode */
   }
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, 0xba001402);         /* cycle type: one cycle */
-    tgr_wr32(&_g->words.w1, 0);
+    gx_words(_g, 0xba001402, 0);         /* cycle type: one cycle */
   }
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, 0xf8000000);         /* fog colour */
-    tgr_wr32(&_g->words.w1, 0xff);
+    gx_words(_g, 0xf8000000, 0xff);         /* fog colour */
   }
   gDPFillRectangle(D_8028A858++, x, y, x + w, y + 1);
   gDPFillRectangle(D_8028A858++, x, y + h - 1, x + w, y + h);
@@ -652,27 +638,23 @@ void BrViewFrame(int x, int y, int w, int h)
   gDPFillRectangle(D_8028A858++, x + w - 1, y, x + w, y + h);
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x + w + 3, 14, 10) |
-                    _SHIFTL(y - 2, 2, 10)));
-    tgr_wr32(&_g->words.w1, (_SHIFTL(x - 3, 14, 10) | _SHIFTL(y - 3, 2, 10)));
+    gx_words(_g, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x + w + 3, 14, 10) |
+                    _SHIFTL(y - 2, 2, 10)), (_SHIFTL(x - 3, 14, 10) | _SHIFTL(y - 3, 2, 10)));
   }
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x + w + 3, 14, 10) |
-                    _SHIFTL(y + h + 3, 2, 10)));
-    tgr_wr32(&_g->words.w1, (_SHIFTL(x - 3, 14, 10) | _SHIFTL(y + h + 2, 2, 10)));
+    gx_words(_g, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x + w + 3, 14, 10) |
+                    _SHIFTL(y + h + 3, 2, 10)), (_SHIFTL(x - 3, 14, 10) | _SHIFTL(y + h + 2, 2, 10)));
   }
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x - 2, 14, 10) |
-                    _SHIFTL(y + h + 3, 2, 10)));
-    tgr_wr32(&_g->words.w1, (_SHIFTL(x - 3, 14, 10) | _SHIFTL(y - 3, 2, 10)));
+    gx_words(_g, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x - 2, 14, 10) |
+                    _SHIFTL(y + h + 3, 2, 10)), (_SHIFTL(x - 3, 14, 10) | _SHIFTL(y - 3, 2, 10)));
   }
   {
     Gfx *_g = D_8028A858++;
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x + w + 3, 14, 10) |
-                    _SHIFTL(y + h + 3, 2, 10)));
-    tgr_wr32(&_g->words.w1, (_SHIFTL(x + w + 2, 14, 10) | _SHIFTL(y - 3, 2, 10)));
+    gx_words(_g, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(x + w + 3, 14, 10) |
+                    _SHIFTL(y + h + 3, 2, 10)), (_SHIFTL(x + w + 2, 14, 10) | _SHIFTL(y - 3, 2, 10)));
   }
 }
 
@@ -984,7 +966,7 @@ void BrFrameEnd(void)
   if (D_8028AB7C < m) {
     D_8028AB7C = m;
   }
-  m = (D_8028C75C - D_8028C760) >> 1;
+  m = D_8028C75C - D_8028C760;
   if (D_8028AB74 < m) {
     D_8028AB74 = m;
   }
@@ -1461,7 +1443,7 @@ void BrSchedInit(void)
   unsigned char bits;
   int r;
 
-  D_8028A848 = D_80272D68;
+  D_8028A848 = s_lists;
   D_8031AA28[0] = tgr_addr32(D_801B5000);
   D_8031AA28[1] = tgr_addr32(D_801DA800);
   tgr_mq_init(D_80319F88, D_80319FA0, 32);

@@ -166,7 +166,7 @@
      BrTextPrint("TO CONTINUE.", 65, 157);
  #else
      BrBevelPanel(0xAA, 0xCC, 0x12C, 0x64, 3, 0, 0, 0x80, 0x80, 0x80);
-@@ -1671,6 +1677,7 @@
+@@ -1670,6 +1676,7 @@
        } else {
          BrTextSetColours(0x80, 0x78, 0, 100, 0, 0);
        }
@@ -174,7 +174,7 @@
        BrTextPrint(labels[i], 158, 87 + i * 18);
      }
      BrImageDrawAt(&D_8028D0B0, 202, 432);
-@@ -2058,7 +2065,7 @@
+@@ -2057,7 +2064,7 @@
        BrTextPrint("PLEASE REMOVE THE RUMBLE PAK", 68, 103);
        BrTextPrint("AND INSERT THE CONTROLLER PAK", 68, 116);
        BrTextPrint("INTO THE CONTROLLER.  PRESS", 68, 129);
@@ -183,7 +183,7 @@
        BrTextAlignLeft();
        BrTextSetFont(10);
        BrTextPrint("%wwOK", (D_8028D0B0.w + 0xE3U) >> 1, (y + 18) >> 1);
-@@ -2235,7 +2242,7 @@
+@@ -2234,7 +2241,7 @@
      BrTextPrint("IF THE RUMBLE PAK IS TO BE USED,", 65, 105);
      BrTextPrint("REMOVE THE CONTROLLER PAK AND", 65, 118);
      BrTextPrint("INSERT THE RUMBLE PAK INTO THE", 65, 131);

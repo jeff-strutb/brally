@@ -33,7 +33,7 @@ extern TgrMsgQueue D_80319F88;
 extern int D_80272D44;
 extern int D_80272D40;
 void BrDlRebaseWord(be32_t *slot, unsigned int lo, unsigned int hi, unsigned int base);
-void BrDlRebase(Gfx *dl, unsigned int lo, unsigned int hi, unsigned int base);
+void BrDlRebase(GfxData *dl, unsigned int lo, unsigned int hi, unsigned int base);
 extern TgrIoMsg D_8031A020[32];
 
 #include "tgr/car.h"
@@ -143,7 +143,7 @@ void BrDlRebaseWord(be32_t *slot, unsigned int lo, unsigned int hi, unsigned int
  * address in it that pointed into the old block (vertex and texture-image
  * commands) so it points at the new copy; stops at the end of the list. */
 /* @implements 0x8021D098 tgr BrDlRebase */
-void BrDlRebase(Gfx *dl, unsigned int lo, unsigned int hi, unsigned int base)
+void BrDlRebase(GfxData *dl, unsigned int lo, unsigned int hi, unsigned int base)
 {
   if (dl == 0) {
     return;
@@ -235,12 +235,12 @@ void BrEntRebaseModel(BrCarModel *m)
   for (i = 0; i < 3; i++) {
     for (j = 0; j < 10; j++) {
       BrDlRebaseWord(&m->dl[i][j], lo, hi, base);
-      BrDlRebase(BEPTR(Gfx *, m->dl[i][j]), lo, hi, base);
+      BrDlRebase(BEPTR(GfxData *, m->dl[i][j]), lo, hi, base);
     }
     for (j = 0; j < 3; j++) {
       if (BE32(m->dl2[i][j]) != 0) {
         BrDlRebaseWord(&m->dl2[i][j], lo, hi, base);
-        BrDlRebase(BEPTR(Gfx *, m->dl2[i][j]), lo, hi, base);
+        BrDlRebase(BEPTR(GfxData *, m->dl2[i][j]), lo, hi, base);
       }
     }
   }
@@ -533,7 +533,7 @@ void BrModelRebase(BrModel *m)
     BrDlRebaseWord(&m->dls[i].dl, 0, 0x7fffffff, base);
     if (BE32(m->dls[i].dl) != 0) {
       BrDlRebaseWord(&m->dls[i].dl, 0, 0x7fffffff, base);
-      BrDlRebase(BEPTR(Gfx *, m->dls[i].dl), 0, 0x7fffffff, base);
+      BrDlRebase(BEPTR(GfxData *, m->dls[i].dl), 0, 0x7fffffff, base);
     }
   }
 }

@@ -48,8 +48,7 @@ void BrImageDrawPart(BrImage *img, int s, int t, int sw, int th, int x, int y, i
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, 0xf5880000 | _SHIFTL((((lrs - s + 1) >> 1) + 7) >> 3, 9, 9));
-    tgr_wr32(&_g->words.w1, 0x7080200);
+    gx_words(_g, 0xf5880000 | _SHIFTL((((lrs - s + 1) >> 1) + 7) >> 3, 9, 9), 0x7080200);
   }
   gRaw(D_8028A858++, 0xe6000000, 0);
   gRaw(D_8028A858++, 0xf4000000 | _SHIFTL(s << 1, 12, 12) | _SHIFTL(t << 2, 0, 12),
@@ -58,8 +57,7 @@ void BrImageDrawPart(BrImage *img, int s, int t, int sw, int th, int x, int y, i
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, 0xf5800000 | _SHIFTL((((lrs - s + 1) >> 1) + 7) >> 3, 9, 9));
-    tgr_wr32(&_g->words.w1, 0x80200);
+    gx_words(_g, 0xf5800000 | _SHIFTL((((lrs - s + 1) >> 1) + 7) >> 3, 9, 9), 0x80200);
   }
   gRaw(D_8028A858++, 0xf2000000 | _SHIFTL(s << 2, 12, 12) | _SHIFTL(t << 2, 0, 12),
        _SHIFTL(lrs << 2, 12, 12) | _SHIFTL(lrt << 2, 0, 12));
@@ -75,16 +73,14 @@ void BrImageDrawPart(BrImage *img, int s, int t, int sw, int th, int x, int y, i
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, 0xe4000000 | _SHIFTL((x + w) << 2, 12, 12) | _SHIFTL((y + h) << 2, 0, 12));
-    tgr_wr32(&_g->words.w1, _SHIFTL(x << 2, 12, 12) | _SHIFTL(y << 2, 0, 12));
+    gx_words(_g, 0xe4000000 | _SHIFTL((x + w) << 2, 12, 12) | _SHIFTL((y + h) << 2, 0, 12), _SHIFTL(x << 2, 12, 12) | _SHIFTL(y << 2, 0, 12));
   }
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
 
-    tgr_wr32(&_g->words.w0, _SHIFTL(G_RDPHALF_1, 24, 8));
-    tgr_wr32(&_g->words.w1, _SHIFTL((s - 1) << 5, 16, 16) | _SHIFTL((lrt - 1) << 5, 0, 16));
+    gx_words(_g, _SHIFTL(G_RDPHALF_1, 24, 8), _SHIFTL((s - 1) << 5, 16, 16) | _SHIFTL((lrt - 1) << 5, 0, 16));
   }
-  gImmp1(D_8028A858++, G_RDPHALF_2, _SHIFTL(((sw << 10) - 0x400) / w, 16, 16) | _SHIFTL((1024 - th * 1024) / h, 0, 16));
+  gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_2) << 24, _SHIFTL(((sw << 10) - 0x400) / w, 16, 16) | _SHIFTL((1024 - th * 1024) / h, 0, 16));
   gRaw(D_8028A858++, 0xe7000000, 0);
   gRaw(D_8028A858++, 0xba001301, 0x80000);
 }
@@ -262,8 +258,7 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      tgr_wr32(&_g->words.w0, _SHIFTL(G_SETTILESIZE, 24, 8));
-      tgr_wr32(&_g->words.w1, _SHIFTL((w - 1) << 2, 12, 12) | _SHIFTL((h - 1) << 2, 0, 12));
+      gx_words(_g, _SHIFTL(G_SETTILESIZE, 24, 8), _SHIFTL((w - 1) << 2, 12, 12) | _SHIFTL((h - 1) << 2, 0, 12));
     }
     break;
   case 8:
@@ -283,8 +278,7 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      tgr_wr32(&_g->words.w0, _SHIFTL(G_SETTILESIZE, 24, 8));
-      tgr_wr32(&_g->words.w1, _SHIFTL((w - 1) << 2, 12, 12) | _SHIFTL((h - 1) << 2, 0, 12));
+      gx_words(_g, _SHIFTL(G_SETTILESIZE, 24, 8), _SHIFTL((w - 1) << 2, 12, 12) | _SHIFTL((h - 1) << 2, 0, 12));
     }
     break;
   case 16:
@@ -304,8 +298,7 @@ void BrImageStrip(BrImage *img, unsigned char *data, int w, int h, int x, int y,
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      tgr_wr32(&_g->words.w0, _SHIFTL(G_SETTILESIZE, 24, 8));
-      tgr_wr32(&_g->words.w1, _SHIFTL((w - 1) << 2, 12, 12) | _SHIFTL((h - 1) << 2, 0, 12));
+      gx_words(_g, _SHIFTL(G_SETTILESIZE, 24, 8), _SHIFTL((w - 1) << 2, 12, 12) | _SHIFTL((h - 1) << 2, 0, 12));
     }
     break;
   }

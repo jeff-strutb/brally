@@ -263,8 +263,7 @@ void BrWeatherDraw(void)
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xbb000001);
-    tgr_wr32(&_g->words.w1, 0xffffffff);
+    gx_words(_g, 0xbb000001, 0xffffffff);
   }
   gRaw(D_8028A858++, 0xba000c02, D_8028A898);
   gRaw(D_8028A858++, 0xfcffffff, 0xfffdf2f9);
@@ -272,38 +271,33 @@ void BrWeatherDraw(void)
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xfd900000);
     if (D_8028AA8C != 0) {
-      tgr_wr32(&_g->words.w1, TGR_W1(D_80364A80[D_8028AAEC]));
+      gx_words(_g, 0xfd900000, TGR_W1(D_80364A80[D_8028AAEC]));
     } else {
-      tgr_wr32(&_g->words.w1, TGR_W1(&D_802A3790));
+      gx_words(_g, 0xfd900000, TGR_W1(&D_802A3790));
     }
   }
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xf5900000);
-    tgr_wr32(&_g->words.w1, 0x07018060);
+    gx_words(_g, 0xf5900000, 0x07018060);
   }
   gDPLoadSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xf3000000);
-    tgr_wr32(&_g->words.w1, 0x077ff100);
+    gx_words(_g, 0xf3000000, 0x077ff100);
   }
   gDPPipeSync(D_8028A858++);
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xf5881000);
-    tgr_wr32(&_g->words.w1, 0x00018060);
+    gx_words(_g, 0xf5881000, 0x00018060);
   }
   {
     Gfx *_g = D_8028A858++;
 
-    tgr_wr32(&_g->words.w0, 0xf2000000);
-    tgr_wr32(&_g->words.w1, 0x000fc0fc);
+    gx_words(_g, 0xf2000000, 0x000fc0fc);
   }
   gRaw(D_8028A858++, 0xba000e02, 0);
   gRaw(D_8028A858++, 0xba001301, 0);
@@ -429,15 +423,12 @@ void BrWeatherDraw(void)
     }
     py = ty * 480.0f;
     g1 = D_8028A858++;                                                                      \
-    tgr_wr32(&g1->words.w0, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL(px + hw + 0x280, 12, 12) |          \
-                    _SHIFTL(py + hh + 0x1e0, 0, 12)));                                       \
-    tgr_wr32(&g1->words.w1, (_SHIFTL(0, 24, 3) | _SHIFTL(px + 0x280, 12, 12) | _SHIFTL(py + 0x1e0, 0, 12))); \
+    gx_words(g1, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL(px + hw + 0x280, 12, 12) |          \
+                    _SHIFTL(py + hh + 0x1e0, 0, 12)), (_SHIFTL(0, 24, 3) | _SHIFTL(px + 0x280, 12, 12) | _SHIFTL(py + 0x1e0, 0, 12))); \
     g2 = D_8028A858++;                                                                      \
-    tgr_wr32(&g2->words.w0, _SHIFTL(G_RDPHALF_1, 24, 8));                                             \
-    tgr_wr32(&g2->words.w1, (unsigned int)(_SHIFTL(0, 16, 16) | _SHIFTL(0x7e0, 0, 16)));              \
+    gx_words(g2, _SHIFTL(G_RDPHALF_1, 24, 8), (unsigned int)(_SHIFTL(0, 16, 16) | _SHIFTL(0x7e0, 0, 16)));              \
     g3 = D_8028A858++;                                                                      \
-    tgr_wr32(&g3->words.w0, _SHIFTL(G_RDPHALF_2, 24, 8));                                             \
-    tgr_wr32(&g3->words.w1, (unsigned int)(_SHIFTL(0x3f000 / hw, 16, 16) | _SHIFTL(-0x3f000 / hh, 0, 16)));
+    gx_words(g3, _SHIFTL(G_RDPHALF_2, 24, 8), (unsigned int)(_SHIFTL(0x3f000 / hw, 16, 16) | _SHIFTL(-0x3f000 / hh, 0, 16)));
 
   }
   gDPPipeSync(D_8028A858++);

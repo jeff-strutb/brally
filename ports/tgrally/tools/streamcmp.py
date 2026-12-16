@@ -14,7 +14,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 PY = os.path.join(ROOT, '.venv/bin/python')
-KINDS = ('gfx', 'swap', 'ai')
+KINDS = ('swap', 'ai')               # (the port draws native commands: no display lists to compare)
 
 
 # the cartridge compared (TGR_REGION, as the port was built: its build folder)

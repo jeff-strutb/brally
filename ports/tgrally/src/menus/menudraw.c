@@ -18,11 +18,11 @@ extern int D_8028A8AC;
 extern int D_8028AAB4;
 extern Mtx D_803161E0;
 extern Gfx *D_8028A858;
-extern Gfx D_80271F28[];
+extern GfxData D_80271F28[];
 extern int D_80271DAC;
 extern Vtx D_80315FF0[31];
 extern int D_8028AAB0;
-extern Gfx D_80271DB0[];
+extern GfxData D_80271DB0[];
 float sinf(float x);
 float cosf(float x);
 /* -- end declarations -- */

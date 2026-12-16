@@ -15,6 +15,6 @@
 +        tgr_os_lock();
 +        tgr_touch_built();                  /* the tap targets go with this frame */
 +        tgr_os_unlock();
-         tgr_gfx_task(task->t.data_ptr);
+         tgr_gfx_task(tgr_ptr32(task->t.data_ptr));   /* the game's list (native: gfx/rcp.c) */
          tgr_post_event(TGR_EVENT_SP);
          tgr_post_event(TGR_EVENT_DP);

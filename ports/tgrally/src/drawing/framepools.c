@@ -1,14 +1,15 @@
 /* framepools.c -- per-frame pools of matrices, lights and viewports for the display list
  */
 #include "tgr/common.h"
+#include "tgr/gbi.h"
 
 /* -- declarations -- */
 extern int D_8028DFB0;
 extern int D_8028DFB4;
 extern int D_8028DFB8;
 extern int D_8028A85C;
-extern int *D_8028C75C;                 /* matrix pool: next and start */
-extern int *D_8028C760;
+extern Gfx *D_8028C75C;                 /* the shadow display list: next and start */
+extern Gfx *D_8028C760;
 extern short *D_8028C764;               /* vertex pool: next and start */
 extern short *D_8028C768;
 typedef struct BrMtx { be32_t m[16]; } BrMtx;           /* an Mtx */
@@ -17,7 +18,6 @@ typedef struct BrVp { be16_t v[16]; } BrVp;            /* 32 bytes */
 extern BrMtx D_8036AE50[2][257];
 extern BrLight D_80372ED0[2][21];
 extern BrVp D_80373170[2][21];
-extern char D_80353580[2][4000];
 extern char D_803554C0[2][16000];
 /* -- end declarations -- */
 
@@ -32,12 +32,16 @@ void BrFramePoolsReset(void)
   D_8028DFB8 = 0;
 }
 
+/* the shadows' display lists, one a frame buffer (trackdraw.c keeps one
+   within 0x3C9 of the original's words, two a command) */
+static Gfx s_shadow_dl[2][512];
+
 /* WHAT IT DOES: Point the vertex pools for this frame buffer back at their
  * start. */
 /* @implements 0x80233FDC tgr BrVtxPoolsReset */
 void BrVtxPoolsReset(void)
 {
-  D_8028C75C = (int *)D_80353580[D_8028A85C];
+  D_8028C75C = s_shadow_dl[D_8028A85C];
   D_8028C760 = D_8028C75C;
   D_8028C764 = (short *)D_803554C0[D_8028A85C];
   D_8028C768 = D_8028C764;

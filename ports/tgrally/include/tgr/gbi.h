@@ -1,23 +1,92 @@
-/* gbi.h -- the display-list command words the game builds (F3DEX 1.x
- * encodings, as in libultra's gbi.h for the fast3D family), only the
- * macros matched code uses.
- */
+/* gbi.h -- how the game draws: a list of native drawing commands it builds
+ * each frame, run by the platform's drawer (platform/gfx/rcp.c).
+ *
+ * A command (Gfx) is a typed record in the host's byte order holding native
+ * pointers: an operation and its operands, nothing packed into words.  The
+ * macros keep libultra's names and arguments, so the game's drawing code
+ * reads as it always did; what they build is a native record.
+ *
+ * Display lists that are the game's data (the cartridge's models and the
+ * lists in its initialised data) stay as the cartridge has them, F3DEX
+ * words, and are named GfxData: the drawer reads one into native commands
+ * once and keeps that (gx_data_list), the way a model file is read.
+ *
+ * gx_words() builds a command from the two words of an F3DEX command, for
+ * the game's code that still writes words; each such place becomes a named
+ * macro in turn, and gx_words then goes. */
 #ifndef TGR_GBI_H
 #define TGR_GBI_H
+#include <stdint.h>
 #include "tgr_addr.h"
 
-/* RSP memory is big-endian (tgr_core.h): every command word, vertex,
- * matrix and viewport is stored as the cartridge stored it. */
+/* ---- the commands ---------------------------------------------------------- */
+enum {
+    GX_NOP,             /* nothing (a sync: the drawer has no pipeline to wait on) */
+    GX_MTX,             /* x: G_MTX_* flags; p: Mtx */
+    GX_VIEWPORT,        /* p: Vp */
+    GX_LOOKAT,          /* x: 0 x, 1 y; p: 16 bytes, the direction at +8 */
+    GX_LIGHT,           /* x: light 1..8; p: Light (colour, then direction at +8) */
+    GX_FORCEMTX,        /* x: which quarter (0x98, 0x9A, 0x9C, 0x9E: G_MV_MATRIX_*); p: 16 bytes */
+    GX_VTX,             /* x: count; y: first slot; p: Vtx[count] */
+    GX_TRI1,            /* x, y, z: vertex slots */
+    GX_TRI2,            /* x, y, z, then a: (u << 16 | v << 8 | w), two triangles */
+    GX_CALL,            /* p: a native list (Gfx) */
+    GX_CALL_DATA,       /* a or p: a data list (GfxData) */
+    GX_JUMP_DATA,       /* a or p: a data list, not returned from */
+    GX_END,
+    GX_GEOM_SET,        /* a: bits */
+    GX_GEOM_CLEAR,      /* a: bits */
+    GX_OTHERMODE_H,     /* x: shift; y: length; a: the field's value (in place) */
+    GX_OTHERMODE_L,
+    GX_SETOTHERMODE,    /* a: the high word (24 bits); b: the low */
+    GX_TEXTURE,         /* x: on; y: tile; z: level; a: s scale << 16 | t scale */
+    GX_NUMLIGHTS,       /* x: lights */
+    GX_FOGFACTOR,       /* a: multiplier (16 bits) << 16 | offset (16 bits) */
+    GX_LIGHTCOL,        /* x: light 1..8; y: 0 or 4 (which copy); a: colour */
+    GX_POPMTX,
+    GX_TEXRECT,         /* x: tile; a: x0 | y0 << 16; b: x1 | y1 << 16 (10.2); then two GX_HALF */
+    GX_HALF1,           /* a: a rectangle's s << 16 | t (texrect) */
+    GX_HALF2,           /* a: its dsdx << 16 | dtdy */
+    GX_SCISSOR,         /* x: mode; a: x0 | y0 << 16; b: x1 | y1 << 16 (10.2) */
+    GX_FILLRECT,        /* a: x0 | y0 << 16; b: x1 | y1 << 16 (10.2, the lower right inclusive) */
+    GX_FILLCOLOR,       /* a: colour (two RGBA5551 pixels) */
+    GX_FOGCOLOR,        /* a: RGBA */
+    GX_BLENDCOLOR,      /* a: RGBA */
+    GX_PRIMCOLOR,       /* x: min level; y: LOD fraction; a: RGBA */
+    GX_ENVCOLOR,        /* a: RGBA */
+    GX_COMBINE,         /* a: the mux's high 24 bits; b: its low word */
+    GX_PRIMDEPTH,       /* a: z << 16 | dz */
+    GX_TIMG,            /* x: format; y: texel size; a: width in texels; p: the image */
+    GX_CIMG,            /* x: format; y: texel size; a: width; b: address (the depth image's: a depth clear) */
+    GX_ZIMG,            /* b: address */
+    GX_SETTILE,         /* x: tile; y: format; z: texel size; a: line | tmem << 16;
+                           b: palette | cmt << 4 | maskt << 8 | shiftt << 12 | cms << 16 |
+                              masks << 20 | shifts << 24 */
+    GX_TILESIZE,        /* x: tile; a: uls | ult << 16; b: lrs | lrt << 16 (10.2) */
+    GX_LOADBLOCK,       /* x: tile; a: uls | ult << 16; b: lrs | dxt << 16 */
+    GX_LOADTILE,        /* x: tile; a: uls | ult << 16; b: lrs | lrt << 16 (10.2) */
+    GX_LOADTLUT,        /* x: tile; a: last entry (10.2, as G_LOADTLUT's lrs) */
+    GX_NOPS
+};
+
+typedef struct Gfx {
+    uint8_t  op;        /* GX_* */
+    uint8_t  x, y, z;
+    uint32_t a, b;
+    const void *p;      /* a native pointer, when the operand is one */
+} Gfx;
+
+/* a display list as data: the cartridge's F3DEX words (big-endian) */
 typedef struct {
     be32_t w0;
     be32_t w1;
 } Gwords;
-
 typedef union {
     Gwords words;
     long long force_structure_alignment;
-} Gfx;
+} GfxData;
 
+/* the data the commands point at, as the cartridge lays it out (big-endian) */
 typedef struct { be32_t m[16]; } Mtx;
 
 typedef struct {
@@ -42,6 +111,26 @@ typedef union {
     long long force_structure_alignment;
 } Vp;
 
+/* a command's pointer operand: a pointer as it is, an integer (an original
+ * address the game holds) as the native pointer it names */
+#define GX_PTR(x) (__builtin_classify_type(x) == 5 ? (const void *)(uintptr_t)(x) \
+                                                    : (const void *)tgr_ptr32((uint32_t)(uintptr_t)(x)))
+
+void gx_words(Gfx *g, uint32_t w0, uint32_t w1);   /* (platform/gfx/rcp.c) */
+
+#define GX_CMD(pkt, o, xx, yy, zz, aa, bb, pp)                          \
+{                                                                       \
+    Gfx *_g = (Gfx *)(pkt);                                             \
+    _g->op = (o);                                                       \
+    _g->x = (uint8_t)(xx);                                              \
+    _g->y = (uint8_t)(yy);                                              \
+    _g->z = (uint8_t)(zz);                                              \
+    _g->a = (uint32_t)(aa);                                             \
+    _g->b = (uint32_t)(bb);                                             \
+    _g->p = (pp);                                                       \
+}
+
+/* ---- libultra's constants the game uses ------------------------------------- */
 #define G_MTX               0x01
 #define G_MOVEMEM           0x03
 #define G_SETOTHERMODE_L    0xb9
@@ -110,183 +199,6 @@ typedef union {
 #define _SHIFTL(v, s, w) \
     ((unsigned int)(((unsigned int)(v) & ((0x01 << (w)) - 1)) << (s)))
 
-#define gDma1p(pkt, c, s, l, p)                                         \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, (_SHIFTL((c), 24, 8) | _SHIFTL((p), 16, 8) |         \
-                    _SHIFTL((l), 0, 16)));                               \
-    tgr_wr32(&_g->words.w1, TGR_W1(s));                                   \
-}
-
-#define gMoveWd(pkt, index, offset, data)                               \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_MOVEWORD, 24, 8) | _SHIFTL((offset), 8, 16) | \
-                    _SHIFTL((index), 0, 8)));                            \
-    tgr_wr32(&_g->words.w1, TGR_W1(data));                                \
-}
-
-#define gDPNoParam(pkt, cmd)                                            \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, _SHIFTL(cmd, 24, 8));                                 \
-    tgr_wr32(&_g->words.w1, 0);                                                   \
-}
-
-#define gSPSetOtherMode(pkt, cmd, sft, len, data)                       \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, (_SHIFTL(cmd, 24, 8) | _SHIFTL(sft, 8, 8) |          \
-                    _SHIFTL(len, 0, 8)));                                \
-    tgr_wr32(&_g->words.w1, TGR_W1(data));                                \
-}
-
-#define gDPSetCombine(pkt, muxs0, muxs1)                                \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, _SHIFTL(G_SETCOMBINE, 24, 8) | _SHIFTL(muxs0, 0, 24)); \
-    tgr_wr32(&_g->words.w1, (unsigned int)(muxs1));                               \
-}
-
-#define gDPSetColor(pkt, c, d)                                          \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, _SHIFTL(c, 24, 8));                                   \
-    tgr_wr32(&_g->words.w1, TGR_W1(d));                                   \
-}
-
-#define gDPSetPrimDepth(pkt, z, dz)                                     \
-    gDPSetColor(pkt, G_SETPRIMDEPTH,                                    \
-                _SHIFTL(z, 16, 16) | _SHIFTL(dz, 0, 16))
-
-#define gDPSetPrimColor(pkt, m, l, r, g, b, a)                          \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_SETPRIMCOLOR, 24, 8) | _SHIFTL(m, 8, 8) | \
-                    _SHIFTL(l, 0, 8)));                                  \
-    tgr_wr32(&_g->words.w1, (_SHIFTL(r, 24, 8) | _SHIFTL(g, 16, 8) |             \
-                    _SHIFTL(b, 8, 8) | _SHIFTL(a, 0, 8)));               \
-}
-
-#define gDPFillRectangle(pkt, ulx, uly, lrx, lry)                       \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL((lrx), 14, 10) | \
-                    _SHIFTL((lry), 2, 10)));                             \
-    tgr_wr32(&_g->words.w1, (_SHIFTL((ulx), 14, 10) | _SHIFTL((uly), 2, 10)));    \
-}
-
-#define gDPSetScissor(pkt, mode, ulx, uly, lrx, lry)                   \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, _SHIFTL(G_SETSCISSOR, 24, 8) |                       \
-                   _SHIFTL((int)((float)(ulx) * 4.0f), 12, 12) |        \
-                   _SHIFTL((int)((float)(uly) * 4.0f), 0, 12));          \
-    tgr_wr32(&_g->words.w1, _SHIFTL(mode, 24, 2) |                               \
-                   _SHIFTL((int)((float)(lrx) * 4.0f), 12, 12) |        \
-                   _SHIFTL((int)((float)(lry) * 4.0f), 0, 12));          \
-}
-
-#define gDPPipeSync(pkt)            gDPNoParam(pkt, G_RDPPIPESYNC)
-#define gDPSetFillColor(pkt, d)     gDPSetColor(pkt, G_SETFILLCOLOR, (d))
-#define gSetImage(pkt, cmd, fmt, siz, width, i)                         \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, _SHIFTL(cmd, 24, 8) | _SHIFTL(fmt, 21, 3) |          \
-                   _SHIFTL(siz, 19, 2) | _SHIFTL((width)-1, 0, 12));     \
-    tgr_wr32(&_g->words.w1, TGR_W1(i));                                   \
-}
-#define gDPSetColorImage(pkt, f, s, w, i)   gSetImage(pkt, G_SETCIMG, f, s, w, i)
-#define gDPSetTextureImage(pkt, f, s, w, i) gSetImage(pkt, G_SETTIMG, f, s, w, i)
-#define gDPLoadSync(pkt)    gDPNoParam(pkt, G_RDPLOADSYNC)
-#define gDPTileSync(pkt)    gDPNoParam(pkt, G_RDPTILESYNC)
-#define gDPSetTile(pkt, fmt, siz, line, tmem, tile, palette, cmt, maskt, shiftt, cms, masks, shifts) \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, _SHIFTL(G_SETTILE, 24, 8) | _SHIFTL(fmt, 21, 3) |    \
-                   _SHIFTL(siz, 19, 2) | _SHIFTL(line, 9, 9) |          \
-                   _SHIFTL(tmem, 0, 9));                                 \
-    tgr_wr32(&_g->words.w1, _SHIFTL(tile, 24, 3) | _SHIFTL(palette, 20, 4) |     \
-                   _SHIFTL(cmt, 18, 2) | _SHIFTL(maskt, 14, 4) |        \
-                   _SHIFTL(shiftt, 10, 4) | _SHIFTL(cms, 8, 2) |        \
-                   _SHIFTL(masks, 4, 4) | _SHIFTL(shifts, 0, 4));        \
-}
-#define gDPLoadBlock(pkt, tile, uls, ult, lrs, dxt)                     \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_LOADBLOCK, 24, 8) | _SHIFTL(uls, 12, 12) | \
-                    _SHIFTL(ult, 0, 12)));                               \
-    tgr_wr32(&_g->words.w1, (_SHIFTL(tile, 24, 3) |                              \
-                    _SHIFTL((MIN(lrs, G_TX_LDBLK_MAX_TXL)), 12, 12) |   \
-                    _SHIFTL(dxt, 0, 12)));                               \
-}
-#define gDPLoadTLUTCmd(pkt, tile, count)                                \
-{                                                                       \
-    Gfx *_g = (Gfx *)pkt;                                               \
-                                                                        \
-    tgr_wr32(&_g->words.w0, _SHIFTL(G_LOADTLUT, 24, 8));                          \
-    tgr_wr32(&_g->words.w1, _SHIFTL((tile), 24, 3) | _SHIFTL((count), 14, 10));   \
-}
-#define gDPLoadTileGeneric(pkt, c, tile, uls, ult, lrs, lrt)            \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, _SHIFTL(c, 24, 8) | _SHIFTL(uls, 12, 12) |           \
-                   _SHIFTL(ult, 0, 12));                                 \
-    tgr_wr32(&_g->words.w1, _SHIFTL(tile, 24, 3) | _SHIFTL(lrs, 12, 12) |        \
-                   _SHIFTL(lrt, 0, 12));                                 \
-}
-#define gDPSetTileSize(pkt, t, uls, ult, lrs, lrt)                      \
-    gDPLoadTileGeneric(pkt, G_SETTILESIZE, t, uls, ult, lrs, lrt)
-#define gSPTexture(pkt, s, t, level, tile, on)                          \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_TEXTURE, 24, 8) | _SHIFTL((level), 11, 3) | \
-                    _SHIFTL((tile), 8, 3) | _SHIFTL((on), 0, 8)));       \
-    tgr_wr32(&_g->words.w1, (_SHIFTL((s), 16, 16) | _SHIFTL((t), 0, 16)));        \
-}
-#define gImmp1(pkt, c, p0)                                              \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, _SHIFTL(c, 24, 8));                                   \
-    tgr_wr32(&_g->words.w1, TGR_W1(p0));                                  \
-}
-#define gDPSetCycleType(pkt, type)  \
-    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_CYCLETYPE, 2, type)
-#define gDPSetColorDither(pkt, mode) \
-    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_RGBDITHER, 2, mode)
-#define gDPSetRenderMode(pkt, c0, c1) \
-    gSPSetOtherMode(pkt, G_SETOTHERMODE_L, G_MDSFT_RENDERMODE, 29, (c0) | (c1))
-
-/* one command given as its two words (a machine-converted draft; named
- * macros replace these as each command is identified) */
-#define gRaw(pkt, a, b)                                                 \
-{                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, (unsigned int)(a));                                   \
-    tgr_wr32(&_g->words.w1, TGR_W1(b));                                   \
-}
-
-#define gSPMatrix(pkt, m, p)        gDma1p(pkt, G_MTX, m, sizeof(Mtx), p)
-#define gSPViewport(pkt, v)         gDma1p((pkt), G_MOVEMEM, (v), sizeof(Vp), G_MV_VIEWPORT)
-#define gSPDisplayList(pkt, dl)     gDma1p(pkt, G_DL, dl, 0, G_DL_PUSH)
-#define gSPPerspNormalize(pkt, s)   gMoveWd(pkt, G_MW_PERSPNORM, 0, (s))
-
 #define G_SETGEOMETRYMODE   0xb7
 #define G_CLEARGEOMETRYMODE 0xb6
 #define G_POPMTX            0xbd
@@ -300,67 +212,12 @@ typedef union {
 #define G_MDSFT_TEXTLUT     14
 #define G_MDSFT_TEXTLOD     16
 #define G_MDSFT_TEXTDETAIL  17
-
-#define gSPSetGeometryMode(pkt, word)   gImmp1(pkt, G_SETGEOMETRYMODE, word)
-#define gSPClearGeometryMode(pkt, word) gImmp1(pkt, G_CLEARGEOMETRYMODE, word)
-#define gSPPopMatrix(pkt, n)            gImmp1(pkt, G_POPMTX, n)
-#define gDPSetBlendColor(pkt, r, g, b, a) \
-    gDPSetColor(pkt, G_SETBLENDCOLOR, (_SHIFTL(r, 24, 8) | _SHIFTL(g, 16, 8) | _SHIFTL(b, 8, 8) | _SHIFTL(a, 0, 8)))
-/* a light's colour goes to both of its copies (0x20 bytes per light) */
-#define gSPLightColor(pkt, n, col)                                      \
-{                                                                       \
-    gMoveWd(pkt, G_MW_LIGHTCOL, ((n) - 1) * 0x20, col);                 \
-    gMoveWd(pkt, G_MW_LIGHTCOL, ((n) - 1) * 0x20 + 4, col);             \
-}
-#define gSPLookAtX(pkt, l)  gDma1p(pkt, G_MOVEMEM, l, 16, G_MV_LOOKATX)
-#define gSPLookAtY(pkt, l)  gDma1p(pkt, G_MOVEMEM, l, 16, G_MV_LOOKATY)
-#define gDPSetAlphaCompare(pkt, type) \
-    gSPSetOtherMode(pkt, G_SETOTHERMODE_L, G_MDSFT_ALPHACOMPARE, 2, type)
-#define gDPSetAlphaDither(pkt, mode) \
-    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_ALPHADITHER, 2, mode)
-#define gDPSetTextureFilter(pkt, type) \
-    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_TEXTFILT, 2, type)
-#define gDPSetTextureLUT(pkt, type) \
-    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_TEXTLUT, 2, type)
-#define gDPSetTextureLOD(pkt, type) \
-    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_TEXTLOD, 1, type)
-#define gDPSetTextureDetail(pkt, type) \
-    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_TEXTDETAIL, 2, type)
-
 #define G_MW_NUMLIGHT       0x02
 #define G_MV_L0             0x86
-#define NUMLIGHTS(n)        (0x80000000 | (((n) + 1) * 32))
-#define gSPNumLights(pkt, n) gMoveWd(pkt, G_MW_NUMLIGHT, 0, NUMLIGHTS(n))
-#define gSPLight(pkt, l, n) gDma1p(pkt, G_MOVEMEM, l, 16, ((n) - 1) * 2 + G_MV_L0)
-
 #define G_MW_FOG            0x08
 #define G_SETFOGCOLOR       0xf8
-#define gSPFogFactor(pkt, fm, fo) \
-    gMoveWd(pkt, G_MW_FOG, 0, (_SHIFTL(fm, 16, 16) | _SHIFTL(fo, 0, 16)))
-#define gSPFogPosition(pkt, min, max) \
-    gSPFogFactor(pkt, (500 * 0x100) / ((max) - (min)), (500 - (min)) * 0x100 / ((max) - (min)))
-#define gDPSetFogColor(pkt, r, g, b, a) \
-    gDPSetColor(pkt, G_SETFOGCOLOR, (_SHIFTL(r, 24, 8) | _SHIFTL(g, 16, 8) | _SHIFTL(b, 8, 8) | _SHIFTL(a, 0, 8)))
-
 #define G_MW_CLIP           0x04
 #define G_SETENVCOLOR       0xfb
-#define gSPClipRatio1(pkt)                                              \
-{                                                                       \
-    gMoveWd(pkt, G_MW_CLIP, 0x04, 1);                                   \
-    gMoveWd(pkt, G_MW_CLIP, 0x0c, 1);                                   \
-    gMoveWd(pkt, G_MW_CLIP, 0x14, 0xffff);                              \
-    gMoveWd(pkt, G_MW_CLIP, 0x1c, 0xffff);                              \
-}
-#define gSPClipRatio(pkt, r)                                            \
-{                                                                       \
-    gMoveWd(pkt, G_MW_CLIP, 0x04, r);                                   \
-    gMoveWd(pkt, G_MW_CLIP, 0x0c, r);                                   \
-    gMoveWd(pkt, G_MW_CLIP, 0x14, (unsigned short)-(r));                \
-    gMoveWd(pkt, G_MW_CLIP, 0x1c, (unsigned short)-(r));                \
-}
-#define gDPSetEnvColor(pkt, r, g, b, a) \
-    gDPSetColor(pkt, G_SETENVCOLOR, (_SHIFTL(r, 24, 8) | _SHIFTL(g, 16, 8) | _SHIFTL(b, 8, 8) | _SHIFTL(a, 0, 8)))
-
 #define G_LOADTILE          0xf4
 #define G_IM_FMT_IA         3
 #define G_IM_SIZ_8b         1
@@ -373,34 +230,137 @@ typedef union {
 #ifndef MAX
 #define MAX(a, b)           ((a) > (b) ? (a) : (b))
 #endif
+
+/* ---- the commands, by libultra's names -------------------------------------- */
+#define gDPPipeSync(pkt)            GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL)
+#define gDPLoadSync(pkt)            GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL)
+#define gDPTileSync(pkt)            GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL)
+#define gDPFullSync(pkt)            GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL)
+
+#define gSPMatrix(pkt, m, p)        GX_CMD(pkt, GX_MTX, p, 0, 0, 0, 0, GX_PTR(m))
+#define gSPViewport(pkt, v)         GX_CMD(pkt, GX_VIEWPORT, 0, 0, 0, 0, 0, GX_PTR(v))
+#define gSPDisplayList(pkt, dl)     GX_CMD(pkt, GX_CALL_DATA, 0, 0, 0, 0, 0, GX_PTR(dl))
+#define gSPCallList(pkt, list)      GX_CMD(pkt, GX_CALL, 0, 0, 0, 0, 0, (const Gfx *)(list))
+#define gSPEndDisplayList(pkt)      GX_CMD(pkt, GX_END, 0, 0, 0, 0, 0, NULL)
+#define gSPPerspNormalize(pkt, s)   GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL)
+#define gSPSetOtherMode(pkt, cmd, sft, len, data) \
+    GX_CMD(pkt, (cmd) == G_SETOTHERMODE_H ? GX_OTHERMODE_H : GX_OTHERMODE_L, sft, len, 0, data, 0, NULL)
+#define gDPSetCombine(pkt, muxs0, muxs1) \
+    GX_CMD(pkt, GX_COMBINE, 0, 0, 0, (muxs0) & 0xFFFFFF, muxs1, NULL)
+#define gDPSetPrimDepth(pkt, z, dz) \
+    GX_CMD(pkt, GX_PRIMDEPTH, 0, 0, 0, _SHIFTL(z, 16, 16) | _SHIFTL(dz, 0, 16), 0, NULL)
+#define gDPSetPrimColor(pkt, m, l, r, g, b, a)                          \
+    GX_CMD(pkt, GX_PRIMCOLOR, m, l, 0, _SHIFTL(r, 24, 8) | _SHIFTL(g, 16, 8) | \
+           _SHIFTL(b, 8, 8) | _SHIFTL(a, 0, 8), 0, NULL)
+#define gDPFillRectangle(pkt, ulx, uly, lrx, lry) \
+    GX_CMD(pkt, GX_FILLRECT, 0, 0, 0, _SHIFTL(ulx, 2, 10) | _SHIFTL(uly, 18, 10), \
+           _SHIFTL(lrx, 2, 10) | _SHIFTL(lry, 18, 10), NULL)
+#define gDPSetScissor(pkt, mode, ulx, uly, lrx, lry)                    \
+    GX_CMD(pkt, GX_SCISSOR, mode, 0, 0,                                 \
+           _SHIFTL((int)((float)(ulx) * 4.0f), 0, 12) | _SHIFTL((int)((float)(uly) * 4.0f), 16, 12), \
+           _SHIFTL((int)((float)(lrx) * 4.0f), 0, 12) | _SHIFTL((int)((float)(lry) * 4.0f), 16, 12), NULL)
+#define gDPSetFillColor(pkt, d)     GX_CMD(pkt, GX_FILLCOLOR, 0, 0, 0, d, 0, NULL)
+#define gDPSetColorImage(pkt, f, s, w, i) \
+    GX_CMD(pkt, GX_CIMG, f, s, 0, (((w) - 1) & 0xFFF) + 1, TGR_W1(i), NULL)
+#define gDPSetDepthImage(pkt, i)    GX_CMD(pkt, GX_ZIMG, 0, 0, 0, 0, TGR_W1(i), NULL)
+#define gDPSetTextureImage(pkt, f, s, w, i) \
+    GX_CMD(pkt, GX_TIMG, f, s, 0, (((w) - 1) & 0xFFF) + 1, 0, GX_PTR(i))
+#define gDPSetTile(pkt, fmt, siz, line, tmem, tile, palette, cmt, maskt, shiftt, cms, masks, shifts) \
+    GX_CMD(pkt, GX_SETTILE, (tile) & 7, (fmt) & 7, (siz) & 3,           \
+           _SHIFTL(line, 0, 9) | _SHIFTL(tmem, 16, 9),                  \
+           _SHIFTL(palette, 0, 4) | _SHIFTL(cmt, 4, 2) | _SHIFTL(maskt, 8, 4) | \
+           _SHIFTL(shiftt, 12, 4) | _SHIFTL(cms, 16, 2) | _SHIFTL(masks, 20, 4) | \
+           _SHIFTL(shifts, 24, 4), NULL)
+#define gDPLoadBlock(pkt, tile, uls, ult, lrs, dxt)                     \
+    GX_CMD(pkt, GX_LOADBLOCK, (tile) & 7, 0, 0, _SHIFTL(uls, 0, 12) | _SHIFTL(ult, 16, 12), \
+           _SHIFTL(MIN(lrs, G_TX_LDBLK_MAX_TXL), 0, 12) | _SHIFTL(dxt, 16, 12), NULL)
+#define gDPLoadTLUTCmd(pkt, tile, count) \
+    GX_CMD(pkt, GX_LOADTLUT, (tile) & 7, 0, 0, _SHIFTL(count, 0, 10) << 2, 0, NULL)
+#define gDPSetTileSize(pkt, t, uls, ult, lrs, lrt)                      \
+    GX_CMD(pkt, GX_TILESIZE, (t) & 7, 0, 0, _SHIFTL(uls, 0, 12) | _SHIFTL(ult, 16, 12), \
+           _SHIFTL(lrs, 0, 12) | _SHIFTL(lrt, 16, 12), NULL)
+#define gDPLoadTile(pkt, t, uls, ult, lrs, lrt)                         \
+    GX_CMD(pkt, GX_LOADTILE, (t) & 7, 0, 0, _SHIFTL(uls, 0, 12) | _SHIFTL(ult, 16, 12), \
+           _SHIFTL(lrs, 0, 12) | _SHIFTL(lrt, 16, 12), NULL)
+#define gSPTexture(pkt, s, t, level, tile, on)                          \
+    GX_CMD(pkt, GX_TEXTURE, on, (tile) & 7, (level) & 7, _SHIFTL(s, 16, 16) | _SHIFTL(t, 0, 16), 0, NULL)
+#define gDPSetCycleType(pkt, type)  \
+    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_CYCLETYPE, 2, type)
+#define gDPSetColorDither(pkt, mode) \
+    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_RGBDITHER, 2, mode)
+#define gDPSetRenderMode(pkt, c0, c1) \
+    gSPSetOtherMode(pkt, G_SETOTHERMODE_L, G_MDSFT_RENDERMODE, 29, (c0) | (c1))
+#define gSPSetGeometryMode(pkt, word)   GX_CMD(pkt, GX_GEOM_SET, 0, 0, 0, word, 0, NULL)
+#define gSPClearGeometryMode(pkt, word) GX_CMD(pkt, GX_GEOM_CLEAR, 0, 0, 0, word, 0, NULL)
+#define gSPPopMatrix(pkt, n)            GX_CMD(pkt, GX_POPMTX, 0, 0, 0, n, 0, NULL)
+#define gDPSetBlendColor(pkt, r, g, b, a) \
+    GX_CMD(pkt, GX_BLENDCOLOR, 0, 0, 0, _SHIFTL(r, 24, 8) | _SHIFTL(g, 16, 8) | _SHIFTL(b, 8, 8) | _SHIFTL(a, 0, 8), 0, NULL)
+/* a light's colour goes to both of its copies */
+#define gSPLightColor(pkt, n, col)                                      \
+{                                                                       \
+    GX_CMD(pkt, GX_LIGHTCOL, n, 0, 0, col, 0, NULL);                    \
+    GX_CMD(pkt, GX_LIGHTCOL, n, 4, 0, col, 0, NULL);                    \
+}
+/* a quarter of the combined matrix given outright (16 bytes of its fixed-point halves:
+   0x98, 0x9A, 0x9C, 0x9E) */
+#define gSPForceMatrixQuarter(pkt, q, p) GX_CMD(pkt, GX_FORCEMTX, q, 0, 0, 0, 0, GX_PTR(p))
+#define gSPLookAtX(pkt, l)  GX_CMD(pkt, GX_LOOKAT, 0, 0, 0, 0, 0, GX_PTR(l))
+#define gSPLookAtY(pkt, l)  GX_CMD(pkt, GX_LOOKAT, 1, 0, 0, 0, 0, GX_PTR(l))
+#define gDPSetAlphaCompare(pkt, type) \
+    gSPSetOtherMode(pkt, G_SETOTHERMODE_L, G_MDSFT_ALPHACOMPARE, 2, type)
+#define gDPSetAlphaDither(pkt, mode) \
+    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_ALPHADITHER, 2, mode)
+#define gDPSetTextureFilter(pkt, type) \
+    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_TEXTFILT, 2, type)
+#define gDPSetTextureLUT(pkt, type) \
+    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_TEXTLUT, 2, type)
+#define gDPSetTextureLOD(pkt, type) \
+    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_TEXTLOD, 1, type)
+#define gDPSetTextureDetail(pkt, type) \
+    gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_TEXTDETAIL, 2, type)
 #define gDPSetTexturePersp(pkt, type) \
     gSPSetOtherMode(pkt, G_SETOTHERMODE_H, G_MDSFT_TEXTPERSP, 1, type)
-#define gDPLoadTile(pkt, t, uls, ult, lrs, lrt) \
-    gDPLoadTileGeneric(pkt, G_LOADTILE, t, uls, ult, lrs, lrt)
+
+#define NUMLIGHTS(n)        (n)
+#define gSPNumLights(pkt, n) GX_CMD(pkt, GX_NUMLIGHTS, NUMLIGHTS(n), 0, 0, 0, 0, NULL)
+#define gSPLight(pkt, l, n) GX_CMD(pkt, GX_LIGHT, n, 0, 0, 0, 0, GX_PTR(l))
+
+#define gSPFogFactor(pkt, fm, fo) \
+    GX_CMD(pkt, GX_FOGFACTOR, 0, 0, 0, _SHIFTL(fm, 16, 16) | _SHIFTL(fo, 0, 16), 0, NULL)
+#define gSPFogPosition(pkt, min, max) \
+    gSPFogFactor(pkt, (500 * 0x100) / ((max) - (min)), (500 - (min)) * 0x100 / ((max) - (min)))
+#define gDPSetFogColor(pkt, r, g, b, a) \
+    GX_CMD(pkt, GX_FOGCOLOR, 0, 0, 0, _SHIFTL(r, 24, 8) | _SHIFTL(g, 16, 8) | _SHIFTL(b, 8, 8) | _SHIFTL(a, 0, 8), 0, NULL)
+#define gDPSetEnvColor(pkt, r, g, b, a) \
+    GX_CMD(pkt, GX_ENVCOLOR, 0, 0, 0, _SHIFTL(r, 24, 8) | _SHIFTL(g, 16, 8) | _SHIFTL(b, 8, 8) | _SHIFTL(a, 0, 8), 0, NULL)
+
+/* the clip ratio: the drawer clips at the screen's edges, whatever the ratio
+   (four commands still, as the game counts its list) */
+#define gSPClipRatio1(pkt)                                              \
+{                                                                       \
+    GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL);                           \
+    GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL);                           \
+    GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL);                           \
+    GX_CMD(pkt, GX_NOP, 0, 0, 0, 0, 0, NULL);                           \
+}
+#define gSPClipRatio(pkt, r) gSPClipRatio1(pkt)
+
+/* a rectangle: the command, then its texture coordinates and their steps */
 #define gSPTextureRectangle(pkt, xl, yl, xh, yh, tile, s, t, dsdx, dtdy) \
 {                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL(xh, 12, 12) |   \
-                    _SHIFTL(yh, 0, 12)));                                \
-    tgr_wr32(&_g->words.w1, (_SHIFTL(tile, 24, 3) | _SHIFTL(xl, 12, 12) |        \
-                    _SHIFTL(yl, 0, 12)));                                \
-    gImmp1(pkt, G_RDPHALF_1, (_SHIFTL(s, 16, 16) | _SHIFTL(t, 0, 16))); \
-    gImmp1(pkt, G_RDPHALF_2, (_SHIFTL(dsdx, 16, 16) | _SHIFTL(dtdy, 0, 16))); \
+    GX_CMD(pkt, GX_TEXRECT, (tile) & 7, 0, 0, _SHIFTL(xl, 0, 12) | _SHIFTL(yl, 16, 12), \
+           _SHIFTL(xh, 0, 12) | _SHIFTL(yh, 16, 12), NULL);             \
+    GX_CMD(pkt, GX_HALF1, 0, 0, 0, _SHIFTL(s, 16, 16) | _SHIFTL(t, 0, 16), 0, NULL); \
+    GX_CMD(pkt, GX_HALF2, 0, 0, 0, _SHIFTL(dsdx, 16, 16) | _SHIFTL(dtdy, 0, 16), 0, NULL); \
 }
 /* the rectangle clamped at the top-left edges, its texture coordinates
  * advanced by what the clamp cut off */
 #define gSPScisTextureRectangle(pkt, xl, yl, xh, yh, tile, s, t, dsdx, dtdy) \
 {                                                                       \
-    Gfx *_g = (Gfx *)(pkt);                                             \
-                                                                        \
-    tgr_wr32(&_g->words.w0, (_SHIFTL(G_TEXRECT, 24, 8) |                         \
-                    _SHIFTL(MAX((s16)(xh), 0), 12, 12) |                \
-                    _SHIFTL(MAX((s16)(yh), 0), 0, 12)));                 \
-    tgr_wr32(&_g->words.w1, (_SHIFTL((tile), 24, 3) |                            \
-                    _SHIFTL(MAX((s16)(xl), 0), 12, 12) |                \
-                    _SHIFTL(MAX((s16)(yl), 0), 0, 12)));                 \
-    gImmp1(pkt, G_RDPHALF_1,                                            \
+    GX_CMD(pkt, GX_TEXRECT, (tile) & 7, 0, 0,                           \
+           _SHIFTL(MAX((s16)(xl), 0), 0, 12) | _SHIFTL(MAX((s16)(yl), 0), 16, 12), \
+           _SHIFTL(MAX((s16)(xh), 0), 0, 12) | _SHIFTL(MAX((s16)(yh), 0), 16, 12), NULL); \
+    GX_CMD(pkt, GX_HALF1, 0, 0, 0,                                      \
            (_SHIFTL(((s) - (((s16)(xl) < 0) ?                           \
                             (((s16)(dsdx) < 0) ?                        \
                              (MAX((((s16)(xl) * (s16)(dsdx)) >> 7), 0)) : \
@@ -410,9 +370,12 @@ typedef union {
                             (((s16)(dtdy) < 0) ?                        \
                              (MAX((((s16)(yl) * (s16)(dtdy)) >> 7), 0)) : \
                              (MIN((((s16)(yl) * (s16)(dtdy)) >> 7), 0))) : 0)), \
-                    0, 16)));                                           \
-    gImmp1(pkt, G_RDPHALF_2, (_SHIFTL((dsdx), 16, 16) |                 \
-                              _SHIFTL((dtdy), 0, 16)));                 \
+                    0, 16)), 0, NULL);                                  \
+    GX_CMD(pkt, GX_HALF2, 0, 0, 0, _SHIFTL((dsdx), 16, 16) | _SHIFTL((dtdy), 0, 16), 0, NULL); \
 }
+
+/* one command given as its two F3DEX words (the game's code not yet written
+ * with the named macros) */
+#define gRaw(pkt, a, b)     gx_words((Gfx *)(pkt), (uint32_t)(a), TGR_W1(b))
 
 #endif

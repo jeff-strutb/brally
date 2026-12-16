@@ -106,7 +106,7 @@ int32_t tgr_rom_word(uint32_t devAddr, uint32_t *data)
 void tgr_task_load(TgrTask *task)
 {
     if (task->t.type == TGR_TASK_GFX) {
-        tgr_gfx_task(task->t.data_ptr);
+        tgr_gfx_task(tgr_ptr32(task->t.data_ptr));   /* the game's list (native: gfx/rcp.c) */
         tgr_post_event(TGR_EVENT_SP);
         tgr_post_event(TGR_EVENT_DP);
     } else {

@@ -1521,8 +1521,7 @@ void BrLoadSaveScreen(void)
   }
   {
     Gfx *g = D_8028A858++;
-    SET32(g->words.w1, 0);
-    SET32(g->words.w0, 0xE7000000);
+    gDPPipeSync(g);
   }
   BrFadeBarsDraw();
   BrFrameEnd();
@@ -2267,8 +2266,7 @@ void BrLoadSaveScreen(void)
   }
   {
     Gfx *g = D_8028A858++;
-    tgr_wr32(&g->words.w1, 0);
-    tgr_wr32(&g->words.w0, 0xE7000000);
+    gDPPipeSync(g);
   }
   BrFadeBarsDraw();
   BrFrameEnd();

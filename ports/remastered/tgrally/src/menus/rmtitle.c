@@ -247,11 +247,9 @@ static void side_draw(const Side *sd)
        none: clamped to its own top row, what lies past the picture unread */
     gDPSetTileSize(D_8028A858++, 0, 0, 0, (im->w - 1) << 2, (row + n < im->h ? n : n - 1) << 2);
     g = (Gfx *)(D_8028A858++);                           /* G_VTX: the strip's four corners at 0 */
-    SET32(g->words.w0, 0x04000000u | 4u << 10 | (4u * 16u - 1u));
-    SET32(g->words.w1, sd->vtx + 4u * 16u * (unsigned)k);
+    gx_words(g, 0x04000000u | 4u << 10 | (4u * 16u - 1u), sd->vtx + 4u * 16u * (unsigned)k);
     g = (Gfx *)(D_8028A858++);                           /* G_TRI2: 0 1 2, 0 2 3 */
-    SET32(g->words.w0, 0xB1000000u | 0u << 16 | 2u << 8 | 4u);
-    SET32(g->words.w1, 0u << 16 | 4u << 8 | 6u);
+    gx_words(g, 0xB1000000u | 0u << 16 | 2u << 8 | 4u, 0u << 16 | 4u << 8 | 6u);
   }
   gDPPipeSync(D_8028A858++);
   gSPPopMatrix(D_8028A858++, 0);

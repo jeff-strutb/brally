@@ -77,8 +77,8 @@ extern long long *D_8028A860[2];        /* the RDP FIFO: start and end */
 extern int D_8028AB84;                  /* FIFO words kept back */
 extern int D_8028AB70;                  /* display-list commands this frame */
 extern int D_8028AB7C;                  /* the most commands in one frame */
-extern int *D_8028C75C;                 /* matrix pool: next and start */
-extern int *D_8028C760;
+extern Gfx *D_8028C75C;                 /* the shadow display list: next and start */
+extern Gfx *D_8028C760;
 extern int D_8028AB74;                  /* the most matrices in one frame */
 typedef struct { char x[16]; } BrVtx16;
 extern BrVtx16 *D_8028C764;             /* vertex pool: next and start */

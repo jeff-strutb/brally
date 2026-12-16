@@ -1,8 +1,8 @@
 --- a/src/drawing/screenflash.c
 +++ b/src/drawing/screenflash.c
-@@ -225,34 +225,27 @@
-       tgr_wr32(&_g->words.w0, 0xfa00ffff);
-       tgr_wr32(&_g->words.w1, 0);
+@@ -224,34 +224,27 @@
+ 
+       gx_words(_g, 0xfa00ffff, 0);
      }
 -    if (D_8028B740 != 0) {
 -      l = D_8031B410[D_8028A85C ^ 1];

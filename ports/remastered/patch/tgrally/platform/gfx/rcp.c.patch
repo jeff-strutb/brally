@@ -1,16 +1,16 @@
 --- a/platform/gfx/rcp.c
 +++ b/platform/gfx/rcp.c
-@@ -20,7 +20,9 @@
+@@ -22,7 +22,9 @@
  #include <stdlib.h>
  #include <string.h>
  #include "plat.h"
 +#include "tgr_touch.h"
  #include "tgr_addr.h"
 +#include "tgr_view.h"
+ #include "tgr_core.h"
+ #include "tgr/gbi.h"
  #include "../render/rdr.h"
- 
- /* ---- debugging switches (environment, read once) ------------------------------ *
-@@ -101,10 +103,22 @@
+@@ -103,10 +105,22 @@
      }
  }
  
@@ -34,16 +34,16 @@
      rdr_vi(tgr_vi_ctrl());
      rdr_frame_end();
      t = host_ticks_ns() - t0;
-@@ -449,6 +463,8 @@
+@@ -556,6 +570,8 @@
  static uint32_t s_cache_clock;
  static uint64_t s_cur_key;                            /* the last texture looked up (TGR_WORLDDUMP) */
  static FILE *s_wdump;                                 /* TGR_WORLDDUMP: the world geometry, for tools */
 +
 +static void tex_free(int tex);
  
- static uint64_t fnv(const uint8_t *p, int n, uint64_t h)
+ static void tile_dims(int t, int *w, int *h)
  {
-@@ -523,7 +539,7 @@
+@@ -647,7 +663,7 @@
          fwrite(rgba, 4, (size_t)w * h, s_wdump);
      }
      if (s_cache[slot].tex)
@@ -52,12 +52,10 @@
      s_cache[slot].tex = rdr_texture(rgba, w, h);
      if (s_texdump) {
          static int n;
-@@ -710,12 +726,446 @@
-     st->scissor[1] = s_scissor[1];
-     st->scissor[2] = s_scissor[2];
+@@ -836,10 +852,444 @@
      st->scissor[3] = s_scissor[3];
-+}
-+
+ }
+ 
 +/* ---- a window of any shape (tgr_view.h) ---------------------------------------------------- *
 + * With TGR_FLAG_ANY_ASPECT on and a window of another shape than the N64's 4:3, a frame is
 + * recorded and drawn at its end, when what it was is known.  A race frame (one that loaded a
@@ -213,10 +211,10 @@
 +}
 +
 +/* a projection loaded: what it draws */
-+static void proj_loaded(uint32_t phys)
++static void proj_loaded(const void *mtx)
 +{
 +    float kx, ky;
-+    s_kind = tgr_view_proj_kind(mem(phys), &kx, &ky);
++    s_kind = tgr_view_proj_kind(mtx, &kx, &ky);
 +    if (s_kind == K_RACE) {                           /* (the frame may not have opened yet) */
 +        s_race = 1;
 +        s_kx = kx;
@@ -484,8 +482,8 @@
 +    s_race = 0;
 +    s_kx = s_ky = 1;
 +    s_mirror_ok = 0;
- }
- 
++}
++
  static void frame_open(void)
  {
      if (!s_frame_open) {
@@ -500,7 +498,7 @@
          s_frame_open = 1;
      }
  }
-@@ -956,11 +1406,113 @@
+@@ -1060,11 +1510,114 @@
              fan[m++] = poly[k + 1];
          }
          if (m)
@@ -509,8 +507,8 @@
      }
 -    rdr_triangles(&st, out, 3);
 +    put_tris(&st, out, 3);
-+}
-+
+ }
+ 
 +/* ---- Top Gear Rally Remastered: pictures between the game's frames ----------------------- *
 + * The menus run 60 frames a second (drawing/frameloop.c); the screen may take more.  Each
 + * frame's display list is kept (its address: the game builds the next in the other half of
@@ -532,7 +530,7 @@
 +    int nrect, caprect;
 +    float *scis;                /* x0, y0, x1, y1 a scissor */
 +    int nscis, capscis;
-+    uint32_t dl;                /* the frame's display list */
++    const Gfx *dl;              /* the frame's list */
 +    uint64_t t;
 +    int valid;
 +} TwFrame;
@@ -609,22 +607,23 @@
 +    *y0 = mixf(q[1], *y0, s_tw_k);
 +    *x1 = mixf(q[2], *x1, s_tw_k);
 +    *y1 = mixf(q[3], *y1, s_tw_k);
- }
- 
++}
++
 +static void tw_rect(float *x0, float *y0, float *x1, float *y1) { tw_quad(0, x0, y0, x1, y1); }
 +
- /* ---- the display list ----------------------------------------------------------------- */
- static void rect_tex(uint32_t w0, uint32_t w1, uint32_t h2, uint32_t hc)
- {
-@@ -970,6 +1522,7 @@
-     int tile = (w1 >> 24) & 7, cyc = (s_omh >> 20) & 3;
-     float s = (int16_t)(h2 >> 16) / 32.0f, t = (int16_t)h2 / 32.0f;
-     float dsdx = (int16_t)(hc >> 16) / 1024.0f, dtdy = (int16_t)hc / 1024.0f;
++
+ /* ---- rectangles ------------------------------------------------------------------------ *
+  * corners in 10.2 (x0 y0 the upper left, x1 y1 the lower right); a textured
+  * one's s t in 10.5 and steps in 5.10 */
+@@ -1076,6 +1629,7 @@
+     int cyc = (s_omh >> 20) & 3;
+     float s = (int16_t)(st0 >> 16) / 32.0f, t = (int16_t)st0 / 32.0f;
+     float dsdx = (int16_t)(steps >> 16) / 1024.0f, dtdy = (int16_t)steps / 1024.0f;
 +    tw_rect(&x0, &y0, &x1, &y1);                      /* Remastered: kept, or blended */
      frame_open();
      state(&st, tile);
      if (s_log)
-@@ -997,7 +1550,7 @@
+@@ -1103,7 +1657,7 @@
          if (!st.tile[0].tex)
              fill_tile(&st.tile[0], tile);
      }
@@ -632,10 +631,10 @@
 +    put_rect(&st, x0, y0, x1, y1, s, t, dsdx, dtdy, 0, NULL);
  }
  
- static void rect_fill(uint32_t w0, uint32_t w1)
-@@ -1006,12 +1559,13 @@
-     float x1 = ((w0 >> 12) & 0xFFF) / 4.0f, y1 = (w0 & 0xFFF) / 4.0f;
-     float x0 = ((w1 >> 12) & 0xFFF) / 4.0f, y0 = (w1 & 0xFFF) / 4.0f;
+ static void rect_fill(uint32_t ul, uint32_t lr)
+@@ -1112,12 +1666,13 @@
+     float x0 = (ul & 0xFFF) / 4.0f, y0 = ((ul >> 16) & 0xFFF) / 4.0f;
+     float x1 = (lr & 0xFFF) / 4.0f, y1 = ((lr >> 16) & 0xFFF) / 4.0f;
      int cyc = (s_omh >> 20) & 3;
 +    tw_rect(&x0, &y0, &x1, &y1);                      /* Remastered: kept, or blended */
      frame_open();
@@ -648,7 +647,7 @@
          return;
      }
      if (cyc == 3 && s_cimg != s_zimg) {
-@@ -1033,16 +1587,16 @@
+@@ -1139,16 +1694,16 @@
          st.scissor[2] = s_scissor[2];
          st.scissor[3] = s_scissor[3];
          if (hl[0] == hl[1]) {
@@ -667,18 +666,18 @@
 +    put_rect(&st, x0, y0, x1, y1, 0, 0, 0, 0, 2, NULL);
  }
  
- static void run(uint32_t dl)
-@@ -1059,11 +1613,15 @@
+ /* ---- the game's data lists, read once into commands ------------------------------------ *
+@@ -1418,11 +1973,15 @@
              M4 m;
-             int p = (w0 >> 16) & 0xFF;
-             m4_load(&m, seg_addr(w1));
+             int p = c->x;
+             m4_load(&m, (const uint8_t *)c->p);
 +            tw_mtx(&m);                               /* Remastered: kept, or blended */
              if (p & 1) {                              /* projection */
 -                if (p & 2)
 +                if (p & 2) {
                      s_proj = m;
 -                else
-+                    proj_loaded(seg_addr(w1));        /* a race view's? (a window of any shape) */
++                    proj_loaded(c->p);                /* a race view's? (a window of any shape) */
 +                } else {
                      m4_mul(&s_proj, &m, &s_proj);
 +                    s_kind = K_2D;
@@ -686,10 +685,10 @@
              } else {
                  if ((p & 4) && s_mvn < 9) {
                      s_mv[s_mvn + 1] = s_mv[s_mvn];
-@@ -1206,6 +1764,16 @@
-             s_scissor[1] = (int)(w0 & 0xFFF) / 4;
-             s_scissor[2] = (int)((w1 >> 12) & 0xFFF) / 4;
-             s_scissor[3] = (int)(w1 & 0xFFF) / 4;
+@@ -1548,6 +2107,16 @@
+             s_scissor[1] = (int)((c->a >> 16) & 0xFFF) / 4;
+             s_scissor[2] = (int)(c->b & 0xFFF) / 4;
+             s_scissor[3] = (int)((c->b >> 16) & 0xFFF) / 4;
 +            {                                         /* Remastered: kept, or blended (a wipe's edge) */
 +                float q[4] = { (float)s_scissor[0], (float)s_scissor[1], (float)s_scissor[2], (float)s_scissor[3] };
 +                tw_quad(1, &q[0], &q[1], &q[2], &q[3]);
@@ -701,12 +700,12 @@
 +                }
 +            }
              break;
-         case 0xEF: s_omh = w0 & 0xFFFFFF; s_oml = w1; break; /* G_RDPSETOTHERMODE */
-         case 0xF0:                                    /* G_LOADTLUT */
-@@ -1301,6 +1869,13 @@
+         case GX_LOADTLUT: load_tlut(c->x, c->a & 0xFFF); break;
+         case GX_TILESIZE: {
+@@ -1640,6 +2209,13 @@
+             return;
      }
-     s_mvn = 0;                                        /* each task starts the matrix stack at the
-                                                          task's dram_stack base */
+     s_mvn = 0;                                        /* each frame starts the matrix stack empty */
 +    s_kind = K_2D;
 +    if (tween_on()) {                                 /* Remastered: the frame kept (above) */
 +        TwFrame *f = &s_tw[s_tw_new ^ 1];
@@ -714,31 +713,27 @@
 +        f->valid = 0;
 +        s_tw_imtx = s_tw_irect = s_tw_iscis = 0;
 +    }
-     run(dl);
-     if (getenv("TGR_RAMDUMP")) {                      /* FILE@FRAME: game memory and the segments, once */
+     run((const Gfx *)dl);
+     if (getenv("TGR_RAMDUMP")) {                      /* FILE@FRAME: game memory, once */
          static int done;
-@@ -1316,9 +1891,136 @@
-             }
-             done = 1;
-         }
-+    }
-+    if (s_frame_open) {
-+        frame_end();
-+        s_frame_open = 0;
+@@ -1660,5 +2236,132 @@
+     if (s_frame_open) {
+         frame_end();
+         s_frame_open = 0;
 +        if (tween_on()) {                             /* Remastered: the newest, shown from here */
 +            TwFrame *f = &s_tw[s_tw_new ^ 1];
-+            f->dl = dl;
++            f->dl = (const Gfx *)dl;
 +            f->t = host_ticks_ns();
 +            f->valid = 1;
 +            if (getenv("RM_TWEEN_LOG"))
-+                fprintf(stderr, "TWEEN frame %u dl %08X mtx %d rect %d (other: dl %08X mtx %d rect %d)\n", tgr_frame(), dl,
-+                        f->nmtx, f->nrect, s_tw[s_tw_new].dl, s_tw[s_tw_new].nmtx, s_tw[s_tw_new].nrect);
++                fprintf(stderr, "TWEEN frame %u dl %p mtx %d rect %d (other: dl %p mtx %d rect %d)\n", tgr_frame(), dl,
++                        f->nmtx, f->nrect, (const void *)s_tw[s_tw_new].dl, s_tw[s_tw_new].nmtx, s_tw[s_tw_new].nrect);
 +            s_tw_new ^= 1;
 +            t_render = 1;
 +            tgr_tween_present();
 +        }
-+    }
-+}
+     }
+ }
 +
 +/* Top Gear Rally Remastered: a picture to the screen now, between the game's frames (above):
 + * 1 if one went.  The renderer's present keeps to the display's refresh (Metal's drawables,
@@ -769,7 +764,7 @@
 +    if (!g_tgr.headless && !host_window_visible()) {
 +        rdr_window_release();
 +        return 0;
-     }
++    }
 +#endif
 +    if (rm_overlay_on() && rm_overlay_owner() == 0) {   /* Remastered: the pause screen over the last picture,
 +                                           held here (tgr_pause_hold); a race's is Boss Rally's to show */
@@ -800,16 +795,16 @@
 +    s_mvn = 0;
 +    s_kind = K_2D;
 +    run(b->dl);
-     if (s_frame_open) {
-         frame_end();
-         s_frame_open = 0;
-     }
++    if (s_frame_open) {
++        frame_end();
++        s_frame_open = 0;
++    }
 +    s_replay = 0;
 +    s_tw_k = 1.0f;
 +    s_last_present = host_ticks_ns();
 +    tgr_tween_presents++;
 +    return 1;
- }
++}
 +
 +/* ---- Top Gear Rally Remastered: the game held under the pause screen ------------------ *
 + * (ports/remastered/platform/pause.h).  The frame's end asks each frame

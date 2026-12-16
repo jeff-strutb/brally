@@ -82,8 +82,7 @@ void BrRomImageDraw(BrRomImage *img, int x, int y, int w, int h, int pr, int pg,
   gDPSetCycleType(D_8028A858++, G_CYC_1CYCLE);
   {
     Gfx *_g = (Gfx *)(D_8028A858++);
-    SET32(_g->words.w0, 0xbb000001);
-    SET32(_g->words.w1, 0xffffffff);
+    gx_words(_g, 0xbb000001, 0xffffffff);
   }
   gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 12, 2, D_8028A898);
   switch (mode) {
@@ -188,10 +187,9 @@ void BrRomImageDraw(BrRomImage *img, int x, int y, int w, int h, int pr, int pg,
     {
       Gfx *_g = (Gfx *)(D_8028A858++);
 
-      SET32(_g->words.w0, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL((x + w) << 2, 12, 12) | _SHIFTL((yb + step) >> 8, 0, 12)));
-      SET32(_g->words.w1, (_SHIFTL(0, 24, 3) | _SHIFTL(x << 2, 12, 12) | _SHIFTL(yb >> 8, 0, 12)));
-      gImmp1(D_8028A858++, G_RDPHALF_1, (_SHIFTL(0, 16, 16) | _SHIFTL((lines - 1) << 5, 0, 16)));
-      gImmp1(D_8028A858++, G_RDPHALF_2, (_SHIFTL(dsdx, 16, 16) | _SHIFTL(-dtdy, 0, 16)));
+      gx_words(_g, (_SHIFTL(G_TEXRECT, 24, 8) | _SHIFTL((x + w) << 2, 12, 12) | _SHIFTL((yb + step) >> 8, 0, 12)), (_SHIFTL(0, 24, 3) | _SHIFTL(x << 2, 12, 12) | _SHIFTL(yb >> 8, 0, 12)));
+      gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_1) << 24, (_SHIFTL(0, 16, 16) | _SHIFTL((lines - 1) << 5, 0, 16)));
+      gRaw(D_8028A858++, (unsigned int)(G_RDPHALF_2) << 24, (_SHIFTL(dsdx, 16, 16) | _SHIFTL(-dtdy, 0, 16)));
     }
     row += lines;
   }

@@ -131,8 +131,8 @@ void guLookAtReflectF(float mf[4][4], void *l, float xEye, float yEye, float zEy
 void BrProjectExtent(BrVec3 *v, int n, short *min, short *max);
 /* -- end declarations -- */
 /* -- declarations: BrTrackShadowDraw -- */
-extern unsigned int *D_8028C75C;  /* the shadow display list: next command, */
-extern unsigned int *D_8028C760;  /* its start */
+extern Gfx *D_8028C75C;           /* the shadow display list: next command, */
+extern Gfx *D_8028C760;           /* its start */
 extern Vtx *D_8028C764;         /* the shadow vertices: next, */
 extern Vtx *D_8028C768;         /* and their start */
 extern int D_802A3790;          /* the shadow texture */
@@ -153,7 +153,7 @@ void BrCopy16(void *dst, unsigned int src);
 /* -- end declarations -- */
 
 
-#define G(a, b) { Gfx *g_ = D_8028A858++; tgr_wr32(&g_->words.w0, (a)); tgr_wr32(&g_->words.w1, TGR_W1(b)); }
+#define G(a, b) gRaw(D_8028A858++, a, b)
 
 /* WHAT IT DOES: Draw one track object.  Normally just its display list.  With
  * car shadows falling on it (cars is the object's cell's shadow mask, and not
@@ -170,8 +170,8 @@ void BrCopy16(void *dst, unsigned int src);
 /* @implements 0x80234050 tgr BrTrackShadowDraw */
 void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
 {
-  unsigned int *cmd;
-  unsigned int *save;
+  const GfxData *cmd;
+  Gfx *save;
   int c;
   unsigned int c2;
   int n;
@@ -183,95 +183,83 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
   Gfx **gp;
   BrCarModel *model;
   float k;
-  unsigned int *dl;
+  Gfx *dl;
   BrTrackObj *obj;
-  unsigned int *start;
+  const GfxData *start;
 
   dl = D_8028C75C;
   gp = &D_8028A858;
   vtx = D_8028C764;
   obj = &BR_TRACKOBJS()[idx];
-  start = BEPTR(unsigned int *, obj->dl);
+  start = BEPTR(const GfxData *, obj->dl);
   if (cars != 0 && D_8028AAF4 != &D_8028AAF0->cam4 && (BE16(obj->flags) & 0x200) == 0) {
     BrPerfMark(0, 0x50, 0xFA, 0x50, 0xFF);
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xBB001001);
-      tgr_wr32(&g_->words.w1, TGR_W1(0xFFFFFFFF));
+      gx_words(g_, 0xBB001001, TGR_W1(0xFFFFFFFF));
     }
     G(0xE8000000, 0);
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xFA001700);
-      tgr_wr32(&g_->words.w1, TGR_W1(0xFF0000FF));
+      gx_words(g_, 0xFA001700, TGR_W1(0xFF0000FF));
     }
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0x06000000);
-      tgr_wr32(&g_->words.w1, TGR_W1(start));
+      gx_words(g_, 0x06000000, TGR_W1(start));
     }
     G(0xE7000000, 0);
     G(0xBA001402, 0);
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xFD900000);
-      tgr_wr32(&g_->words.w1, TGR_W1(&D_802A3790));
+      gx_words(g_, 0xFD900000, TGR_W1(&D_802A3790));
     }
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xF5900000);
-      tgr_wr32(&g_->words.w1, TGR_W1(0x07018060));
+      gx_words(g_, 0xF5900000, TGR_W1(0x07018060));
     }
     G(0xE6000000, 0);
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xF3000000);
-      tgr_wr32(&g_->words.w1, TGR_W1(0x077FF100));
+      gx_words(g_, 0xF3000000, TGR_W1(0x077FF100));
     }
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xF5881000);
-      tgr_wr32(&g_->words.w1, TGR_W1(0x0009BE6F));
+      gx_words(g_, 0xF5881000, TGR_W1(0x0009BE6F));
     }
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xF2000000);
-      tgr_wr32(&g_->words.w1, TGR_W1(0x000FC0FC));
+      gx_words(g_, 0xF2000000, TGR_W1(0x000FC0FC));
     }
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xBB000001);
-      tgr_wr32(&g_->words.w1, TGR_W1(0xFFFFFFFF));
+      gx_words(g_, 0xBB000001, TGR_W1(0xFFFFFFFF));
     }
     G(0xBA001001, 0);
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xFA001700);
-      tgr_wr32(&g_->words.w1, TGR_W1(0xFF0000FF));
+      gx_words(g_, 0xFA001700, TGR_W1(0xFF0000FF));
     }
     if (pass != 0 && D_8028AA80 == 0 && D_8028AA8C == 0) {
       {
         Gfx *g_ = D_8028A858++;
 
-        tgr_wr32(&g_->words.w0, 0xB900031D);
-        tgr_wr32(&g_->words.w1, TGR_W1(0x00504B50));
+        gx_words(g_, 0xB900031D, TGR_W1(0x00504B50));
       }
     } else {
       {
         Gfx *g_ = D_8028A858++;
 
-        tgr_wr32(&g_->words.w0, 0xB900031D);
-        tgr_wr32(&g_->words.w1, TGR_W1(0x00504F50));
+        gx_words(g_, 0xB900031D, TGR_W1(0x00504F50));
       }
     }
     G(0xB9000002, 1);
@@ -279,7 +267,7 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
     G(0xFC567EAC, 0xFFFFF3F9);
     G(0xB6000000, 0x00070004);
     G(0xBA000602, 0xC0);
-    G(0x06000000, dl);
+    gSPCallList(D_8028A858++, dl);
     G(0xE7000000, 0);
     if (D_8028AA60 == 0) {
       BrScissorSet(D_8031B2C8[D_8028AAEC].x, D_8031B2C8[D_8028AAEC].y, D_8031B2C8[D_8028AAEC].w,
@@ -288,8 +276,7 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xBA000602);
-      tgr_wr32(&g_->words.w1, TGR_W1(D_8028A8A0));
+      gx_words(g_, 0xBA000602, TGR_W1(D_8028A8A0));
     }
     G(0xF9000000, 0);
     if (D_8028AA78 != 0) {
@@ -300,14 +287,12 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xBA001001);
-      tgr_wr32(&g_->words.w1, TGR_W1(D_8028AA44 != 0 ? 0x10000 : 0));
+      gx_words(g_, 0xBA001001, TGR_W1(D_8028AA44 != 0 ? 0x10000 : 0));
     }
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xFA001700);
-      tgr_wr32(&g_->words.w1, TGR_W1(0xFF0000FF));
+      gx_words(g_, 0xFA001700, TGR_W1(0xFF0000FF));
     }
     G(0xBA001402, 0x00100000);
     G(0xB900031D, D_8028C74C | D_8028C750);
@@ -317,12 +302,12 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
     D_8028AA38 += BE16(obj->x52) * 3;
     {
       unsigned char clip[32];
-      unsigned int *mark;
+      Gfx *mark;
       float s0;
       float s1;
       float a;
       Vtx *vtxBase;
-      unsigned int *p;
+      Gfx *p;
       float b;
       float d;
       float e;
@@ -345,15 +330,11 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
         continue;
       }
       p = dl;
-      tgr_wr32(&p[0], 0xE7000000);
-      tgr_wr32(&p[1], 0);
-      p += 2;
+      gDPPipeSync(p++);
       {
-        Gfx *g_ = (Gfx *)p;
+        Gfx *g_ = p++;
 
-        p += 2;
-        tgr_wr32(&g_->words.w0, 0xFB000000);
-        tgr_wr32(&g_->words.w1, TGR_W1((_SHIFTL(D_8028AB20, 24, 8) | _SHIFTL(D_8028AB24, 16, 8) | _SHIFTL(D_8028AB28, 8, 8) | _SHIFTL(BrFloatToInt(D_8031B760[i].fog * 255.0f), 0, 8))));
+        gx_words(g_, 0xFB000000, TGR_W1((_SHIFTL(D_8028AB20, 24, 8) | _SHIFTL(D_8028AB24, 16, 8) | _SHIFTL(D_8028AB28, 8, 8) | _SHIFTL(BrFloatToInt(D_8031B760[i].fog * 255.0f), 0, 8))));
       }
       cmd = start;
       dl = p;
@@ -417,33 +398,31 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
       D_8031AB10[2][1] *= k;
       D_8031AB10[3][1] *= k;
       if (D_8028AA60 == 0) {
-        save = (unsigned int *)*gp;
-        *gp = (Gfx *)p;
+        save = *gp;
+        *gp = p;
         BrScissorSet(((short *)D_8031B760[i].pad2050)[0], ((short *)D_8031B760[i].pad2050)[3], ((short *)D_8031B760[i].pad2050)[2] - ((short *)D_8031B760[i].pad2050)[0], ((short *)D_8031B760[i].pad2050)[1] - ((short *)D_8031B760[i].pad2050)[3]);
-        dl = (unsigned int *)D_8028A858;
-        D_8028A858 = (Gfx *)save;
+        dl = D_8028A858;
+        D_8028A858 = save;
       }
       for (;;) {
-        if ((dl - D_8028C760) >= 0x3C9) {
+        if ((dl - D_8028C760) * 2 >= 0x3C9) {     /* (in the original's words, two a command) */
           break;
         }
-        switch (tgr_rd32(&cmd[0]) >> 24) {
+        switch (BE32(cmd->words.w0) >> 24) {
         case 0xB1:
           if (D_8028AA60 != 0) {
-            tgr_wr32(&dl[0], tgr_rd32(&cmd[0]));
-            tgr_wr32(&dl[1], tgr_rd32(&cmd[1]));
-            dl += 2;
-            cmd += 2;
+            gx_words(dl++, BE32(cmd->words.w0), BE32(cmd->words.w1));
+            cmd++;
             break;
           }
-          c2 = tgr_rd32(&cmd[0]) >> 1;
+          c2 = BE32(cmd->words.w0) >> 1;
           f = cl[c2 & 0x1F];
           c2 >>= 8;
           f &= cl[c2 & 0x1F];
           c2 >>= 8;
           f &= cl[c2 & 0x1F];
           if (f) {
-            c2 = tgr_rd32(&cmd[1]);
+            c2 = BE32(cmd->words.w1);
             c2 >>= 1;
             f = cl[c2 & 0x1F];
             c2 >>= 8;
@@ -454,13 +433,11 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
               cmd += 2;
               break;
             }
-            tgr_wr32(&dl[0], 0xBF000000);
-            tgr_wr32(&dl[1], tgr_rd32(&cmd[1]) & 0xFFFFFF);
-            dl += 2;
-            cmd += 2;
+            gx_words(dl++, 0xBF000000, BE32(cmd->words.w1) & 0xFFFFFF);
+            cmd++;
             break;
           }
-          c2 = tgr_rd32(&cmd[1]);
+          c2 = BE32(cmd->words.w1);
           c2 >>= 1;
           f = cl[c2 & 0x1F];
           c2 >>= 8;
@@ -468,28 +445,22 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
           c2 >>= 8;
           f &= cl[c2 & 0x1F];
           if (f) {
-            tgr_wr32(&dl[0], 0xBF000000);
-            tgr_wr32(&dl[1], tgr_rd32(&cmd[0]) & 0xFFFFFF);
-            dl += 2;
-            cmd += 2;
+            gx_words(dl++, 0xBF000000, BE32(cmd->words.w0) & 0xFFFFFF);
+            cmd++;
             break;
           }
-          tgr_wr32(&dl[0], tgr_rd32(&cmd[0]));
-          tgr_wr32(&dl[1], tgr_rd32(&cmd[1]));
-          dl += 2;
-          cmd += 2;
+          gx_words(dl++, BE32(cmd->words.w0), BE32(cmd->words.w1));
+          cmd++;
           break;
         case 0xB8:
           goto done;
         case 0xBF:
           if (D_8028AA60 != 0) {
-            tgr_wr32(&dl[0], tgr_rd32(&cmd[0]));
-            tgr_wr32(&dl[1], tgr_rd32(&cmd[1]));
-            dl += 2;
-            cmd += 2;
+            gx_words(dl++, BE32(cmd->words.w0), BE32(cmd->words.w1));
+            cmd++;
             break;
           }
-          c2 = tgr_rd32(&cmd[1]);
+          c2 = BE32(cmd->words.w1);
           c2 >>= 1;
           f = cl[c2 & 0x1F];
           c2 >>= 8;
@@ -500,13 +471,11 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
             cmd += 2;
             break;
           }
-          tgr_wr32(&dl[0], tgr_rd32(&cmd[0]));
-          tgr_wr32(&dl[1], tgr_rd32(&cmd[1]));
-          dl += 2;
-          cmd += 2;
+          gx_words(dl++, BE32(cmd->words.w0), BE32(cmd->words.w1));
+          cmd++;
           break;
         case 0x04:
-          c = tgr_rd32(&cmd[0]) >> 10;
+          c = BE32(cmd->words.w0) >> 10;
           m00 = D_8031AB10[0][0];
           m10 = D_8031AB10[1][0];
           m20 = D_8031AB10[2][0];
@@ -517,14 +486,11 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
           m31 = D_8031AB10[3][1];
           if (dl == mark) {
             vtx = vtxBase;
-            dl -= 2;
+            dl--;
           }
           c &= 0x3F;
           n = c;
-          tgr_wr32(dl++, tgr_rd32(&cmd[0]));
-          cmd++;
           if (vtx + n - D_8028C768 > 1000) {
-            dl--;
             goto next;
           }
           fl = clip;
@@ -534,9 +500,9 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
               BrFatal("BAD VTX DL");
             }
           } while (0);
-          src = tgr_rd32(cmd++);
-          c = tgr_addr32(vtx);
-          tgr_wr32(dl++, c);
+          src = BE32(cmd->words.w1);
+          gx_words(dl++, BE32(cmd->words.w0), tgr_addr32(vtx));
+          cmd++;
           mark = dl;
           while (n--) {
             BrCopy16(vtx, src);
@@ -564,28 +530,25 @@ void BrTrackShadowDraw(int idx, unsigned int cars, int pass)
           }
           break;
         default:
-          cmd += 2;
+          cmd++;
           break;
         }
       }
     done:
       if (dl == mark) {
         vtx = vtxBase;
-        dl -= 2;
+        dl--;
       }
     next:;
     }
-      tgr_wr32(&dl[0], 0xB8000000);
-      tgr_wr32(&dl[1], 0);
-      dl += 2;
+      gSPEndDisplayList(dl++);
     }
     BrPerfMark(0, 0xFF, 0x80, 0x80, 0xFF);
   } else {
     {
       Gfx *g_ = D_8028A858++;
 
-      tgr_wr32(&g_->words.w0, 0xBB001001);
-      tgr_wr32(&g_->words.w1, TGR_W1(0xFFFFFFFF));
+      gx_words(g_, 0xBB001001, TGR_W1(0xFFFFFFFF));
     }
     G(0xE8000000, 0);
     G(0x06000000, start);
@@ -895,8 +858,7 @@ void BrTrackDraw(int pass)
   {
     Gfx *g_ = D_8028A858++;
 
-    tgr_wr32(&g_->words.w0, 0x01060040);
-    tgr_wr32(&g_->words.w1, TGR_VA(0028A8C0));
+    gx_words(g_, 0x01060040, TGR_VA(0028A8C0));
   }
   G(0xBC00000E, D_8028A874);
   G(0x03840010, D_8028C774);
@@ -928,8 +890,7 @@ void BrTrackDraw(int pass)
   {
     Gfx *g_ = D_8028A858++;
 
-    tgr_wr32(&g_->words.w0, 0xB6000000);
-    tgr_wr32(&g_->words.w1, 0x853200);
+    gx_words(g_, 0xB6000000, 0x853200);
   }
   G(0xB7000000, (D_8028AA78 != 0 ? 0x10000 : 0) | ((D_8028AA48 != 0 ? 0x200 : 0) | ((D_8028A8AC ^ D_8028A8A8 ? 0x1000 : 0x2000) | 0xA0005)));
   BrViewportApply();
@@ -949,8 +910,7 @@ void BrTrackDraw(int pass)
   {
     Gfx *g_ = D_8028A858++;
 
-    tgr_wr32(&g_->words.w0, 0xB6000000);
-    tgr_wr32(&g_->words.w1, 0x53200);
+    gx_words(g_, 0xB6000000, 0x53200);
   }
   G(0xB7000000, (D_8028AA78 != 0 ? 0x10000 : 0) | ((D_8028AA48 != 0 ? 0x200 : 0) | ((D_8028A8AC ^ D_8028A8A8 ? 0x1000 : 0x2000) | 0xA0005)));
   G(0xE7000000, 0);
@@ -960,8 +920,7 @@ void BrTrackDraw(int pass)
   {
     Gfx *g_ = D_8028A858++;
 
-    tgr_wr32(&g_->words.w0, 0xFA001700);
-    tgr_wr32(&g_->words.w1, 0xFF0000FF);
+    gx_words(g_, 0xFA001700, 0xFF0000FF);
   }
   G(0xBA001102, 0);
   G(0xBA001001, D_8028AA44 != 0 ? 0x10000 : 0);
@@ -1146,8 +1105,7 @@ void BrTrackDraw(int pass)
       br_mat4_from(om, (const bef_t (*)[4])o->m);   /* the cartridge's matrix, natively */
       guMtxF2L(&om[0][0], mtx);
       g = D_8028A858++;
-      tgr_wr32(&g->words.w0, 0x01020040);
-      tgr_wr32(&g->words.w1, tgr_addr32(mtx) - 0x80000000);
+      gx_words(g, 0x01020040, tgr_addr32(mtx) - 0x80000000);
     }
     /* the state the object's flags ask for */
     fl = BE16(o->flags);
@@ -1163,14 +1121,12 @@ void BrTrackDraw(int pass)
           {
             Gfx *g_ = D_8028A858++;
 
-            tgr_wr32(&g_->words.w0, 0xBC00000A);
-            tgr_wr32(&g_->words.w1, 0);
+            gx_words(g_, 0xBC00000A, 0);
           }
           {
             Gfx *g_ = D_8028A858++;
 
-            tgr_wr32(&g_->words.w0, 0xBC00040A);
-            tgr_wr32(&g_->words.w1, 0);
+            gx_words(g_, 0xBC00040A, 0);
           }
           G(0xBC00200A, D_8031B360[BE16(o->flags) & 3]);
           G(0xBC00240A, D_8031B360[BE16(o->flags) & 3]);

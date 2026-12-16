@@ -62,8 +62,8 @@ void tgr_input_frame(uint32_t frame);       /* the pads' state for this retrace 
 int  tgr_pads(void);                        /* controllers plugged in */
 
 /* ---- the RCP (gfx/) -------------------------------------------------------- */
-void tgr_gfx_task(uint32_t dl);             /* run a display list (original address) */
-void tgr_rcp_task(uint32_t dl);             /* draw it (gfx/rcp.c, onto render/rdr.h) */
+void tgr_gfx_task(const void *dl);          /* draw the game's list (include/tgr/gbi.h) */
+void tgr_rcp_task(const void *dl);          /* draw it (gfx/rcp.c, onto render/rdr.h) */
 void tgr_dump_state(const char *path, uint32_t dl);  /* game memory as the original holds it, to a file */
 void tgr_gfx_swap(uint32_t fb);             /* the framebuffer osViSwapBuffer shows */
 void tgr_gfx_present(void);                 /* the retrace: show it */
