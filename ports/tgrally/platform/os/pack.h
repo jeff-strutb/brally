@@ -11,6 +11,9 @@ void  tgr_pack_begin(uint32_t id);         /* convert: what is allocated from he
 void  tgr_pack_end(void *root);            /* convert: ... and root is the structure the game installs */
 void *tgr_pack_root(uint32_t id);          /* play: file id's root, NULL if the pack has none */
 void  tgr_pack_reset(uint32_t id);         /* play: file id's bytes back as converted, for data the game changes */
+void *tgr_pack_clone(uint32_t id, void **mem);   /* play: a private copy of file id's converted bytes, its internal pointers fixed; returns the copy's root.
+                                                    *mem is the caller's, reused or grown by each call */
+void  tgr_pack_clone_free(void *mem);      /* play: give a clone's memory back */
 void  tgr_conv_startup(void);              /* convert: each subsystem converts all of its files */
 void  tgr_conv_tracks(void);
 void  tgr_conv_cars(void);

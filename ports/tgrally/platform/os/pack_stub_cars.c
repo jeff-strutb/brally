@@ -14,3 +14,5 @@ void tgr_pack_begin(uint32_t id) { (void)id; }
 void tgr_pack_end(void *root) { (void)root; }
 void *tgr_pack_root(uint32_t id) { (void)id; return NULL; }
 void tgr_pack_reset(uint32_t id) { (void)id; }
+void *tgr_pack_clone(uint32_t id, void **mem) { (void)id; (void)mem; return NULL; }
+void tgr_pack_clone_free(void *mem) { (void)mem; }

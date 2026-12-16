@@ -292,19 +292,18 @@ void tgr_conv_cars(void)
   }
 }
 
-/* WHAT IT DOES: Put car n's model into a slot -- the model the builder
- * converted, as the pack has it again as converted (the paint shop's and a
- * livery's palette writes, the race-kind patch and the dents are the last
- * race's no more) -- and record which car the slot holds.  The slot takes
- * the model's header; what it points to is the pack's. */
+/* each slot's private copy of its car's model (grown by the pack as needed) */
+static void *s_slotMem[4];
+
+/* WHAT IT DOES: Put car n's model into a slot -- a private copy of the model
+ * the builder converted, so that the slot's paint, palette writes, race-kind
+ * patch and dents are its own -- and record which car the slot holds.  The
+ * slot takes the copy's header; what it points to is the copy's. */
 /* @implements 0x8021D5E4 tgr BrCarModelInstall */
 void BrCarModelInstall(int slot, int car)
 {
-  uint32_t id = TGR_PK(TGR_PK_CAR, car);
-  BrCarModel *m;
+  BrCarModel *m = (BrCarModel *)tgr_pack_clone(TGR_PK(TGR_PK_CAR, car), &s_slotMem[slot]);
 
-  tgr_pack_reset(id);
-  m = (BrCarModel *)tgr_pack_root(id);
   if (m == NULL) {
     BrFatal("Car model missing from the pack");
     return;
