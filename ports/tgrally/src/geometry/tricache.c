@@ -10,7 +10,7 @@ extern short D_8037EA88[4];            /* each slot's triangle count */
 extern int D_8037EAA0;                 /* the use clock */
 #include "tgr/track.h"
 extern BrCollPlane D_80379F80[4][150]; /* each slot's triangles */
-extern int D_80379940[50][4][2];      /* 50 records of four pairs */
+#include "tgr/coll.h"                 /* the contact-list nodes, D_80379940 */
 extern void *D_802A4A20;
 extern void *D_802A4A24;
 /* -- end declarations -- */
@@ -60,8 +60,8 @@ void BrTriCacheReset(void)
   }
   for (i = 0; i < 50; i++) {
     for (j = 0; j < 4; j++) {
-      D_80379940[i][j][0] = 0;
-      D_80379940[i][j][1] = 0;
+      D_80379940[i * 4 + j].plane = NULL;
+      D_80379940[i * 4 + j].next = NULL;
     }
   }
   D_802A4A20 = 0;
