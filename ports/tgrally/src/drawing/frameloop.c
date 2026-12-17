@@ -867,9 +867,7 @@ void BrFrameEnd(void)
       mul = D_8028A850 != 0 ? 4 : 1; n = mul * D_8028AAB0 * D_8028AAB4 >> 1;
       src = (int *)tgr_zbuffer;
       dst = (int *)D_8031AA28[D_8028A85C ^ 1];
-      for (i = 0; i < n; i++) {
-        dst[i] = src[i];
-      }
+      memcpy(dst, src, (size_t)n * sizeof *dst);   /* (the depth buffer to the frame's, a word at a time on the cartridge) */
     }
     if (D_8031B320 != 0) {
       D_8031B31C();
