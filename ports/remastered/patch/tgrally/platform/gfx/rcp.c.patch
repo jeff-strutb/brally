@@ -33,15 +33,15 @@
      rdr_vi(tgr_vi_ctrl());
      rdr_frame_end();
      t = host_ticks_ns() - t0;
-@@ -289,6 +303,8 @@
- static uint32_t s_cache_clock;
+@@ -290,6 +304,8 @@
  static uint64_t s_cur_key;                            /* the last texture looked up (TGR_WORLDDUMP) */
  static FILE *s_wdump;                                 /* TGR_WORLDDUMP: the world geometry, for tools */
-+
-+static void tex_free(int tex);
  
++static void tex_free(int tex);
++
  /* the size a slot's texture is made at: its window, cut to the wrap mask's period */
  static void tile_dims(int t, int *w, int *h)
+ {
 @@ -420,7 +436,7 @@
          fwrite(rgba, 4, (size_t)w * h, s_wdump);
      }
@@ -51,10 +51,12 @@
      s_cache[slot].tex = rdr_texture((const uint8_t *)rgba, w, h);
      if (s_texdump) {
          static int n;
-@@ -650,10 +666,444 @@
+@@ -648,12 +664,450 @@
+     st->scissor[1] = s_scissor[1];
+     st->scissor[2] = s_scissor[2];
      st->scissor[3] = s_scissor[3];
- }
- 
++}
++
 +/* ---- a window of any shape (tgr_view.h) ---------------------------------------------------- *
 + * With TGR_FLAG_ANY_ASPECT on and a window of another shape than the N64's 4:3, a frame is
 + * recorded and drawn at its end, when what it was is known.  A race frame (one that loaded a
@@ -139,8 +141,8 @@
 +        }
 +    }
 +    return r;
-+}
-+
+ }
+ 
 +static void put_tris(const RdrState *st, const RdrVtx *v, int n)
 +{
 +    Rec *r;
@@ -351,11 +353,15 @@
 +        int across = a->type != 2 && (band ? a->x1 - a->x0 : a->box[2] - a->box[0]) >= 0.9f * s_fb_w;
 +        int down = (band ? a->y1 - a->y0 : a->box[3] - a->box[1]) >= 0.9f * s_fb_h;
 +        int textured = a->type == 0 ? s_rst[a->st].tile[0].tex != 0 : a->fill == 0;
-+        int edge = a->box[0] <= 0 || a->box[2] >= s_fb_w;
-+        if (a->type == 1 && !textured && down && edge)
-+            map[i] = (XMap){ s_kx, 0, s_ky, 0 };      /* a screen change's bar (BrFadeBarsDraw), growing
-+                                                        from an edge at full height: across the window,
-+                                                        so the wipe covers all of it */
++        int tall = a->box[1] <= 0 && a->box[3] >= s_fb_h - 1;
++        if (a->type == 1 && !textured && tall)
++            map[i] = (XMap){ s_kx, 0, s_ky, 0 };      /* a screen change's bar (BrFadeBarsDraw), the
++                                                        screen's height: across the window, as its band
++                                                        is (map_scissor).  The left bar is drawn a strip
++                                                        a frame, from where the last frame's ended (the
++                                                        picture keeps the strips before), so a strip
++                                                        off the edge goes there too, or the wipe would
++                                                        black out the 4:3 alone */
 +        else if (a->type == 0 && a->kind == K_MENU3D)
 +            map[i] = (XMap){ s_kx, 0, s_ky, 0 };      /* 3D through the menus' widened lens: spread over
 +                                                        the window, its size kept at the centre */
@@ -497,7 +503,7 @@
          s_frame_open = 1;
      }
  }
-@@ -874,11 +1324,114 @@
+@@ -874,11 +1328,114 @@
              fan[m++] = poly[k + 1];
          }
          if (m)
@@ -614,7 +620,7 @@
  /* ---- rectangles ------------------------------------------------------------------------ *
   * corners in 10.2 (x0 y0 the upper left, x1 y1 the lower right); a textured
   * one's s t in 10.5 and steps in 5.10 */
-@@ -890,6 +1443,7 @@
+@@ -890,6 +1447,7 @@
      int cyc = (s_omh >> 20) & 3;
      float s = (int16_t)(st0 >> 16) / 32.0f, t = (int16_t)st0 / 32.0f;
      float dsdx = (int16_t)(steps >> 16) / 1024.0f, dtdy = (int16_t)steps / 1024.0f;
@@ -622,7 +628,7 @@
      frame_open();
      state(&st, tile);
      if (s_log)
-@@ -917,7 +1471,7 @@
+@@ -917,7 +1475,7 @@
          if (!st.tile[0].tex)
              fill_tile(&st.tile[0], tile);
      }
@@ -631,7 +637,7 @@
  }
  
  static void rect_fill(uint32_t ul, uint32_t lr)
-@@ -926,12 +1480,13 @@
+@@ -926,12 +1484,13 @@
      float x0 = (ul & 0xFFF) / 4.0f, y0 = ((ul >> 16) & 0xFFF) / 4.0f;
      float x1 = (lr & 0xFFF) / 4.0f, y1 = ((lr >> 16) & 0xFFF) / 4.0f;
      int cyc = (s_omh >> 20) & 3;
@@ -646,7 +652,7 @@
          return;
      }
      if (cyc == 3 && s_cimg != s_zimg) {
-@@ -953,16 +1508,16 @@
+@@ -953,16 +1512,16 @@
          st.scissor[2] = s_scissor[2];
          st.scissor[3] = s_scissor[3];
          if (hl[0] == hl[1]) {
@@ -666,16 +672,17 @@
  }
  
  /* ---- the game's models, read when they are loaded ----------------------------------- *
-@@ -1807,11 +2362,15 @@
+@@ -1807,11 +2366,15 @@
              M4 m;
              int p = c->x;
              m4_load(&m, (const Mtx *)c->p);
 +            tw_mtx(&m);                               /* Remastered: kept, or blended */
              if (p & 1) {                              /* projection */
 -                if (p & 2)
-+                if (p & 2) {
-                     s_proj = m;
+-                    s_proj = m;
 -                else
++                if (p & 2) {
++                    s_proj = m;
 +                    proj_loaded(c->p);                /* a race view's? (a window of any shape) */
 +                } else {
                      m4_mul(&s_proj, &m, &s_proj);
@@ -684,7 +691,7 @@
              } else {
                  if ((p & 4) && s_mvn < 9) {
                      s_mv[s_mvn + 1] = s_mv[s_mvn];
-@@ -1941,6 +2500,16 @@
+@@ -1941,6 +2504,16 @@
              s_scissor[1] = (int)((c->a >> 16) & 0xFFF) / 4;
              s_scissor[2] = (int)(c->b & 0xFFF) / 4;
              s_scissor[3] = (int)((c->b >> 16) & 0xFFF) / 4;
@@ -701,7 +708,7 @@
              break;
          case GX_BIND: bind_texture(c); break;
          case GX_BIND_WRAP: bind_wrap(c); break;
-@@ -2004,9 +2573,143 @@
+@@ -2004,9 +2577,143 @@
              return;
      }
      s_mvn = 0;                                        /* each frame starts the matrix stack empty */
@@ -713,9 +720,9 @@
 +        s_tw_imtx = s_tw_irect = s_tw_iscis = 0;
 +    }
      run((const Gfx *)dl);
-     if (s_frame_open) {
-         frame_end();
-         s_frame_open = 0;
++    if (s_frame_open) {
++        frame_end();
++        s_frame_open = 0;
 +        if (tween_on()) {                             /* Remastered: the newest, shown from here */
 +            TwFrame *f = &s_tw[s_tw_new ^ 1];
 +            f->dl = (const Gfx *)dl;
@@ -728,8 +735,8 @@
 +            t_render = 1;
 +            tgr_tween_present();
 +        }
-     }
- }
++    }
++}
 +
 +/* Top Gear Rally Remastered: a picture to the screen now, between the game's frames (above):
 + * 1 if one went.  The renderer's present keeps to the display's refresh (Metal's drawables,
@@ -791,16 +798,16 @@
 +    s_mvn = 0;
 +    s_kind = K_2D;
 +    run(b->dl);
-+    if (s_frame_open) {
-+        frame_end();
-+        s_frame_open = 0;
-+    }
+     if (s_frame_open) {
+         frame_end();
+         s_frame_open = 0;
+     }
 +    s_replay = 0;
 +    s_tw_k = 1.0f;
 +    s_last_present = host_ticks_ns();
 +    tgr_tween_presents++;
 +    return 1;
-+}
+ }
 +
 +/* ---- Top Gear Rally Remastered: the game held under the pause screen ------------------ *
 + * (ports/remastered/platform/pause.h).  The frame's end asks each frame

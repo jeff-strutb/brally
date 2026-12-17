@@ -260,6 +260,17 @@ static int choose(const sign *s, int idx)
     return pick;
 }
 
+/* 1: the picture with these bytes is one of the logo signs (br_gfx.c paints it
+   when it is first drawn) */
+int rm_sign_known(unsigned long long key)
+{
+    size_t i;
+    for (i = 0; i < sizeof k_signs / sizeof k_signs[0]; i++)
+        if (k_signs[i].key == key)
+            return 1;
+    return 0;
+}
+
 int rm_sign_paint(unsigned long long key, unsigned char *rgba, int w, int h, int texidx)
 {
     size_t i;

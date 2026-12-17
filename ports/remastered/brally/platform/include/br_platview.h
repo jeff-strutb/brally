@@ -13,6 +13,9 @@ void plat_glide_wide(void);
  * orthographic projection: the HUD, text), 2 the rear-view mirror.  Each
  * draw takes it and leaves 1, the default for what is not a display list. */
 void plat_glide_view(int view);
+/* the next frame starts from black over the whole target, not only the game's
+ * shape (the black frames before a race, br_boot.c) */
+void plat_glide_black(void);
 /* how far a race view is widened (kx) or heightened (ky) past the game's
  * shape to fill the window: 1, 1 when it is not (BR_FLAG_ANY_ASPECT off) */
 void plat_view_scale(float *kx, float *ky);

@@ -66,6 +66,8 @@ typedef struct {
 static skytex s_tex[MAXTEX];
 static int s_ntex;
 
+uint8_t *br_gfx_texture_rgba(BrGfxTexture t, int *w, int *h);   /* (br_gfx.c, Remastered) */
+
 static const skytex *tex_get(int idx)
 {
     int i, big;
@@ -84,7 +86,9 @@ static const skytex *tex_get(int idx)
     sl = &g_aBrTexSlot[DAT_106b7aa0[idx].hTex];
     if (!sl->bLive)
         return NULL;
-    t->rgba = br_gfx_image_rgba(&sl->info, &t->w, &t->h);
+    t->rgba = br_gfx_texture_rgba(sl->tex, &t->w, &t->h);   /* (the texels its texture was made from:
+                                                               the slot's own pointer is the load's
+                                                               buffer, another picture's by now) */
     if (!t->rgba)
         return NULL;
     big = t->w > t->h ? t->w : t->h;

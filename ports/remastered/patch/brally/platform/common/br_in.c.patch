@@ -41,3 +41,20 @@
  /* the device now, in the block the game reads: the keyboard's 256 scan
   * codes, the mouse's movement and buttons (x y z, 4 buttons), the
   * joystick's axes, POVs at 0x20 and buttons at 0x30 */
+@@ -105,10 +120,15 @@
+ /* a shake that is running: the time it ends, in the clock's milliseconds */
+ static uint32_t s_shake_end;
+ 
+-int br_in_can_rumble(void) { return host_pad_can_rumble(0); }
++/* Top Gear Rally Remastered: the pad's motor is Top Gear Rally's Rumble Pak's
++ * (rm_rumble.c, in Boss Rally's races too), so Boss Rally's force feedback is
++ * not offered: its effects would turn the motor on and off under it */
++int br_in_can_rumble(void) { return 0; }
+ 
+ void br_in_rumble(uint32_t us)
+ {
++    if (!br_in_can_rumble())            /* (Remastered: the motor is rm_rumble.c's, the stop at release too) */
++        return;
+     if (us == 0) {
+         s_shake_end = 0;
+         host_pad_rumble(0, 0);

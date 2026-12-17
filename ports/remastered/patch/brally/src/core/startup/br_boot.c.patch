@@ -1,14 +1,15 @@
 --- a/src/core/startup/br_boot.c
 +++ b/src/core/startup/br_boot.c
-@@ -13,6 +13,7 @@
+@@ -13,6 +13,8 @@
  
  #include <stddef.h>
  #include <string.h>   /* the inlined strcpy/strcat at 0x1001CCB5 */
 +#include "br_gfx.h"   /* (Remastered: the black screen) */
++#include "br_platview.h"   /* (Remastered: the black screen the whole window) */
  
  /* ------------------------------------------------------------------ *
   * The globals this module owns.
-@@ -159,7 +160,17 @@
+@@ -159,7 +161,18 @@
                              (*(int32_t *)&DAT_10b71a4c),
                              (*(int32_t *)&DAT_10b71a50),
                              (*(int32_t *)&DAT_10b71a54));
@@ -20,6 +21,7 @@
 +        int i;
 +        for (i = 0; i < 2; i++) {
 +            g_brGfx.clip = (BrGfxRect){ 0, 0, BrGbiRectG_A7514, BrGbiRectG_A7518 };
++            plat_glide_black();   /* the whole window, as the race after it fills it */
 +            br_gfx_clear(0, 0, 0xFFFF);
 +            (*(void (**)(void))&BrGlFlipHook)();
 +        }

@@ -12,7 +12,7 @@
  
  BrGfxState g_brGfx;                     /* the game's drawing state */
  
-@@ -121,22 +126,101 @@
+@@ -121,22 +126,104 @@
  }
  
  /* ---- the screen map ---------------------------------------------------------------- */
@@ -96,6 +96,9 @@
 +             (g_brMode0AA8B4 < 2 || plat_split_side());
 +}
 +void plat_glide_view(int view) { s_view = view; }
++/* the next frame starts from black over the whole target, not only the game's 4:3
++   (Remastered's black frames before a race, br_boot.c: the race after them fills it) */
++void plat_glide_black(void) { s_black = 1; }
 +
 +/* Top Gear Rally Remastered: the menus' picture as wide as the window, its
 + * height the game's (rm_menuwide.c), with BR_FLAG_ANY_ASPECT; else the game's
@@ -123,12 +126,10 @@
      int uw, uh;
      double tx, ty;
      plat_pointer_units(&uw, &uh);         /* (the window's units, not the game's resolution) */
-@@ -144,6 +228,57 @@
-     ty = (double)*y * s_rh / uh;
-     *x = (int)floor((tx - m.bx) / m.ax);
+@@ -146,6 +233,57 @@
      *y = (int)floor((ty - m.by) / m.ay);
-+}
-+
+ }
+ 
 +void plat_view_scale(float *kx, float *ky)
 +{
 +    double a = (double)s_rw / s_rh, g = (double)s_w / s_h;
@@ -178,10 +179,12 @@
 +    case XF_MIRROR: return (xmap){ u, s_rw * 0.5 - s_w * 0.5 * u, u, 0 };   /* its own shape, centred, from the top */
 +    default: return (xmap){ u, (s_rw - s_w * u) * 0.5, u, (s_rh - s_h * u) * 0.5 };
 +    }
- }
- 
++}
++
  static void map_ndc(xmap m, float *T)
-@@ -154,18 +289,133 @@
+ {
+     T[0] = (float)(2.0 * m.ax / s_rw);
+@@ -154,18 +292,133 @@
      T[3] = (float)(1.0 - 2.0 * m.by / s_rh);
  }
  
@@ -319,7 +322,7 @@
      px0 = lround(m.ax * x0 + m.bx); px1 = lround(m.ax * x1 + m.bx);
      py0 = lround(m.ay * y0 + m.by); py1 = lround(m.ay * y1 + m.by);
      if (px0 < 0) px0 = 0;
-@@ -178,12 +428,212 @@
+@@ -178,12 +431,212 @@
      s_st.sx1 = (int32_t)px1; s_st.sy1 = (int32_t)py1;
  }
  
@@ -533,7 +536,7 @@
      brr_clear(c, depth / 65536.0f, 1, s_st.depth_mode != 0, &s_st);
  }
  
-@@ -193,10 +643,19 @@
+@@ -193,10 +646,19 @@
  {
      gllog("present");
      plat_text_swap();
@@ -555,13 +558,36 @@
      plat_pump(0);
  }
  
-@@ -371,6 +830,24 @@
-             break;
-         }
+@@ -246,7 +708,14 @@
+  * bytes again take the texture already made.  Each is held by the handles
+  * made from it (refs) and goes, least recently used first, only when none
+  * holds it. */
+-typedef struct pkept { uint64_t key; int32_t fmt; int w, h; uint32_t id, used; int refs; } pkept;
++typedef struct pkept {
++    uint64_t key; int32_t fmt; int w, h; uint32_t id, used; int refs;
++    uint8_t *bytes;     /* Remastered: its texels as the game wrote them (the largest level), kept
++                           as the texture memory kept them: the stitched sky reads its panels'
++                           (rm_sky.c, br_gfx_texture_rgba) and a logo sign is painted from them */
++    uint64_t fnv;       /* Remastered: their FNV-1a, by which signlogos.c knows a logo sign */
++    int sign;           /* Remastered: a logo sign, painted when it is first drawn (tex_resolve) */
++} pkept;
+ #define PKEPT_MAX 1536
+ static pkept s_kept[PKEPT_MAX];
+ static uint32_t s_kept_clock;
+@@ -319,6 +788,7 @@
+         return -1;
+     kept_unlink(old);
+     brr_texture_free(s_kept[old].id);
++    free(s_kept[old].bytes);
+     memset(&s_kept[old], 0, sizeof s_kept[old]);
+     return old;
+ }
+@@ -373,6 +843,25 @@
      }
-+}
-+
+ }
+ 
 +int rm_sign_paint(unsigned long long key, unsigned char *rgba, int w, int h, int texidx);   /* Remastered (signlogos.c) */
++int rm_sign_known(unsigned long long key);
 +int g_rm_tex_index = -1;                /* Remastered: the track texture being bound (BrTex3dMakeCurrent) */
 +static uint32_t s_signid[16];           /* (a check, RM_SIGN_SHOTS: the logo signs' textures) */
 +static uint64_t s_signkey[16];
@@ -577,26 +603,89 @@
 +    for (i = 0; i < n; i++)
 +        h = (h ^ p[i]) * 1099511628211ull;
 +    return h;
- }
- 
++}
++
  uint8_t *br_gfx_image_rgba(const BrGfxTexInfo *info, int *w, int *h)
-@@ -415,8 +892,15 @@
-     if (k < 0) {
-         uint8_t *rgba = (uint8_t *)malloc((size_t)w * (size_t)h * 4);
-         if (rgba && (k = kept_slot()) >= 0) {
-+            uint64_t fnv = bytes_fnv(bytes, n);
-+            int sign;
-             decode(info->format, bytes, rgba, w * h);
-+            sign = rm_sign_paint((unsigned long long)fnv, rgba, w, h, g_rm_tex_index);   /* Remastered: a logo sign's logo (signlogos.c) */
-             s_kept[k].id = brr_texture(0, rgba, w, h);
-+            if (sign && s_kept[k].id && s_nsign < 16 && (s_signdir || (s_signdir = getenv("RM_SIGN_SHOTS")) != NULL)) {
-+                s_signid[s_nsign] = s_kept[k].id;
-+                s_signkey[s_nsign++] = fnv;
-+            }
+ {
+     uint8_t *rgba;
+@@ -420,6 +909,14 @@
              if (!s_kept[k].id)
                  k = -1;
              else {
-@@ -507,13 +991,32 @@
++                s_kept[k].bytes = (uint8_t *)malloc(n);
++                if (s_kept[k].bytes)
++                    memcpy(s_kept[k].bytes, bytes, n);
++                s_kept[k].fnv = bytes_fnv(bytes, n);
++                /* a logo sign is painted when it is drawn, as the game binds it from the
++                   track's lists (g_rm_tex_index): signlogos.c measures the sign on them,
++                   which the track's load is still putting together when it downloads */
++                s_kept[k].sign = s_kept[k].bytes && rm_sign_known((unsigned long long)s_kept[k].fnv);
+                 s_kept[k].key = key;
+                 s_kept[k].fmt = info->format;
+                 s_kept[k].w = w;
+@@ -453,6 +950,28 @@
+     s_obj[t - 1].used = 0;
+ }
+ 
++/* Remastered: a logo sign's picture with its logo painted in (signlogos.c),
++   the texture made again from it; once, at its first draw */
++static void sign_paint(pkept *e)
++{
++    uint8_t *rgba = (uint8_t *)malloc((size_t)e->w * (size_t)e->h * 4);
++    uint32_t id;
++    e->sign = 0;
++    if (!rgba)
++        return;
++    decode(e->fmt, e->bytes, rgba, e->w * e->h);
++    if (rm_sign_paint((unsigned long long)e->fnv, rgba, e->w, e->h, g_rm_tex_index) &&
++        (id = brr_texture(0, rgba, e->w, e->h)) != 0) {
++        brr_texture_free(e->id);
++        e->id = id;
++        if (s_nsign < 16 && (s_signdir || (s_signdir = getenv("RM_SIGN_SHOTS")) != NULL)) {
++            s_signid[s_nsign] = id;
++            s_signkey[s_nsign++] = e->fnv;
++        }
++    }
++    free(rgba);
++}
++
+ /* the renderer's texture for a handle, and its shape; 0 when it has none */
+ static uint32_t tex_resolve(BrGfxTexture t, int *w, int *h)
+ {
+@@ -466,9 +985,32 @@
+     if (o->k < 0)
+         return 0;
+     s_kept[o->k].used = ++s_kept_clock;
++    if (s_kept[o->k].sign)
++        sign_paint(&s_kept[o->k]);
+     return s_kept[o->k].id;
+ }
+ 
++/* Remastered: a kept texture's texels as RGBA8, malloc'd (the stitched sky's
++   panels, rm_sky.c); NULL when it has none */
++uint8_t *br_gfx_texture_rgba(BrGfxTexture t, int *w, int *h)
++{
++    const pkept *e;
++    uint8_t *rgba;
++    *w = *h = 0;
++    if (t == 0 || t > PTEX_MAX || !s_obj[t - 1].used || s_obj[t - 1].k < 0)
++        return NULL;
++    e = &s_kept[s_obj[t - 1].k];
++    if (!e->bytes)
++        return NULL;
++    rgba = (uint8_t *)malloc((size_t)e->w * (size_t)e->h * 4);
++    if (!rgba)
++        return NULL;
++    decode(e->fmt, e->bytes, rgba, e->w * e->h);
++    *w = e->w;
++    *h = e->h;
++    return rgba;
++}
++
+ /* ---- drawing ------------------------------------------------------------------------------ */
+ static void vert(brr_vertex *o, const BrGfxVertex *v)
+ {
+@@ -507,13 +1049,32 @@
      gllog_vtx(b);
      gllog_vtx(c);
      load_state(&g_brGfx);
@@ -632,7 +721,7 @@
  }
  
  void br_gfx_polygon(int n, const BrGfxVertex vl[])
-@@ -524,7 +1027,7 @@
+@@ -524,7 +1085,7 @@
  void br_gfx_draw(const BrGfxState *st, int n, const BrGfxVertex vl[])
  {
      brr_vertex v[3 * 64];
@@ -641,7 +730,7 @@
      gllog("polygon %d", n);
      for (i = 0; i < n && i < 16; i++)
          gllog_vtx(&vl[i]);
-@@ -533,8 +1036,9 @@
+@@ -533,8 +1094,9 @@
          if (culled(&vl[0], &vl[i], &vl[i + 1]))
              continue;
          if (k == 3 * 64) {
@@ -653,7 +742,7 @@
              k = 0;
          }
          vert(&v[k++], &vl[0]);
-@@ -542,19 +1046,24 @@
+@@ -542,19 +1104,24 @@
          vert(&v[k++], &vl[i + 1]);
      }
      if (k) {
