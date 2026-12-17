@@ -53,6 +53,7 @@ $(cat $NOTES.m2)
 \`\`\`
 
 ### In this release
+- **Fully native**: both games now run as their own code compiled for your machine, with nothing emulated. Top Gear Rally no longer goes through a model of the N64's graphics chip, operating system or memory, and Boss Rally no longer goes through Glide, DirectX or Windows messages: each draws with the system's own graphics (Metal, Direct3D, Vulkan or OpenGL) and reads its data as native objects.
 - **Windows, Direct3D**: on Windows the games now draw with Direct3D 12, or Direct3D 11 where 12 is not available, in place of Vulkan and OpenGL.
 - **All three games, faster**: the renderers gather each frame's drawing into far fewer draws and keep several frames in flight, and Top Gear Rally runs natively rather than through a model of the N64's graphics chip, operating system and memory.
 - **Top Gear Rally, converted once**: the cartridge's tracks, cars, models, textures, sounds and music are converted when the game is built, not each time the game loads them.
