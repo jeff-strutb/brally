@@ -216,3 +216,65 @@
    gSPMatrix(D_8028A858++, D_8028A878, G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
  }
  
+@@ -1261,6 +1395,13 @@
+   }
+ }
+ 
++/* Top Gear Rally Remastered: no warning screen at boot.  Its Controller Pak
++ * is a file in the save folder (platform/os/si.c) and the app has its own
++ * saves, so the pak is opened and read as the cartridge does it, and the
++ * screen the cartridge showed for no controller, no pak, or a pak holding
++ * other games' notes is not run. */
++#define BOOT_WARN(reason) ((void)0)
++
+ /* WHAT IT DOES: The boot-time controller check: with no first controller,
+  * or no controller pak in port 1, or a pak that will not initialise (one
+  * reporting "no pak file system" is set up as a rumble pak), or no valid
+@@ -1280,19 +1421,11 @@
+   BrPadPollAll();
+   D_802A4BE8 = 0;
+   if (D_8036A8E0[0].absent != 0) {
+-    BrModeSet(BrPakWarnScreen);
+-    D_80270840 = 0;
+-    while (D_8031B318 == BrPakWarnScreen) {
+-      BrPakWarnScreen();
+-    }
++    BOOT_WARN(0);   /* Remastered: no screen */
+   }
+   tgr_pak_present(&plugged);
+   if (!(plugged & 1)) {
+-    BrModeSet(BrPakWarnScreen);
+-    D_80270840 = 1;
+-    while (D_8031B318 == BrPakWarnScreen) {
+-      BrPakWarnScreen();
+-    }
++    BOOT_WARN(1);   /* Remastered: no screen */
+   } else {
+     if (D_8028ADF0 == 0) {
+       D_8028ADF0 = 1;
+@@ -1303,11 +1436,7 @@
+       if (D_802724F0 == 10) {
+         tgr_rumble_open(&D_8031A3F8[0], 0);
+       }
+-      BrModeSet(BrPakWarnScreen);
+-      D_80270840 = 1;
+-      while (D_8031B318 == BrPakWarnScreen) {
+-        BrPakWarnScreen();
+-      }
++      BOOT_WARN(1);   /* Remastered: no screen */
+     } else {
+       memcpy(D_803163E0, D_80369EC0[0].raw + 0xc, 0x20);
+       D_80316420 = 1;
+@@ -1332,11 +1461,7 @@
+     }
+   }
+   if (BrPakCheckFiles() == 0) {
+-    BrModeSet(BrPakWarnScreen);
+-    D_80270840 = 2;
+-    while (D_8031B318 == BrPakWarnScreen) {
+-      BrPakWarnScreen();
+-    }
++    BOOT_WARN(2);   /* Remastered: no screen */
+   }
+   D_802A4BE8 = 1;
+ }

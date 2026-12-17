@@ -149,6 +149,11 @@ car, course and weather (`tgrally/platform/os/rmcheat.c`); in a race, Gear Up,
 Gear Up, Steer Right, Accelerate, Change View, Steer Right finishes it there,
 the first player first and the second second (`race_handoff.c`, `finish_now`).
 
+**No pak warning.** The cartridge's WARNING screen at boot (no controller, no
+Controller Pak, a pak holding other games' notes) is not run: the pak is a
+file and the app has its own saves. The pak is still opened and read at boot
+as the cartridge does it (`src/drawing/frameloop.c`, `BrBootCheck`, a patch).
+
 **Start screen.** The three games' logos side by side: Top Gear Rally's Japanese logo (the Japanese cartridge's title
 picture, carried in the USA library's extras: `tools/regionextras.py`, and
 Rally Builder's `build.c`), its USA logo (the cartridge's own title card, as high
