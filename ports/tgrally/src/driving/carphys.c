@@ -371,7 +371,7 @@ void BrCarDriveInput(BrCar *car)
     }
   }
   if (g != 0) {
-    car->xdf4 = (-(car->wheelBody[2].spin / 6.2831855f) * 60.0f * car->xe24) * car->xdf8[g];
+    car->xdf4 = (-(car->wheelBody[1].spin / 6.2831855f) * 60.0f * car->xe24) * car->xdf8[g];
   } else {
     if (car->pad->pressed & 0x10000) {
       car->xdf4 += 300.0f;

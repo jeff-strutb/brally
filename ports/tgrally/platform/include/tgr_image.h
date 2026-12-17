@@ -25,6 +25,11 @@ typedef struct TgrPalette {
     uint32_t  gen;          /* counts changes to the entries */
     int       n;            /* entries */
     uint32_t *c;            /* RGBA8: bytes r, g, b, a in memory */
+    /* another converted from some of the same cartridge bytes (a ring through them all;
+       NULL: none), and those bytes: a change is written back to them and the others
+       converted again from them, as on the console all read the same memory */
+    const uint8_t *src;
+    struct TgrPalette *alias;
 } TgrPalette;
 
 typedef struct TgrImage {
@@ -39,6 +44,11 @@ typedef struct TgrImage {
     const TgrPalette *pal;  /* indexed: its own palette; NULL: the banks' */
     uint8_t  *idx;          /* w * h indices (indexed) */
     uint32_t *rgba;         /* w * h colours (not indexed) */
+    /* as a palette's: another image converted from some of the same texels (the car's
+       lists bind its parts' texels as images of their own, the paint shop and a pak's
+       decal write the part's), and the texels */
+    const uint8_t *src;
+    struct TgrImage *alias;
 } TgrImage;
 
 /* a colour with its bytes in memory as r, g, b, a */

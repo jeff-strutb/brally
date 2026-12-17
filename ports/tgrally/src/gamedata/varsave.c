@@ -1,6 +1,10 @@
 /* varsave.c -- saving and restoring blocks of game variables: a list of
  * {address, size} entries copied into or out of a buffer
  */
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
 #include "tgr/common.h"
 #include "tgr/car.h"
 #include "tgr/pad.h"
@@ -209,6 +213,9 @@ extern BrVarRomEnt eur_D_8028E2CC[];
 #define DEMO_VARS_A eur_D_8028E2CC
 #define DEMO_VARS_B eur_D_8028E22C
 #define DEMO_VARS_C eur_D_8028DEC4
+#define DEMO_VA_A 0x8028E2CCu              /* (their original addresses: the builder reads them) */
+#define DEMO_VA_B 0x8028E22Cu
+#define DEMO_VA_C 0x8028DEC4u
 #else
 extern int jpn_D_8028D8F0;              /* demo frames played */
 extern BrVarRomEnt jpn_D_8028D8F4[];    /* the demo's resync lists */
@@ -218,62 +225,105 @@ extern BrVarRomEnt jpn_D_8028DCFC[];
 #define DEMO_VARS_A jpn_D_8028DCFC
 #define DEMO_VARS_B jpn_D_8028DC5C
 #define DEMO_VARS_C jpn_D_8028D8F4
+#define DEMO_VA_A 0x8028DCFCu
+#define DEMO_VA_B 0x8028DC5Cu
+#define DEMO_VA_C 0x8028D8F4u
 #endif
 extern int D_8026FF1C;                  /* which demo */
 void BrCamTracksidePick(BrCar *car);
 void BrCamTracksideAim(BrCar *car, BrCarCam *cam);
 
-/* port: a resync list is the cartridge's own table (its pointers are native
- * once the data is lifted); the recording holds the variables as the builder
- * left them (BrDemoVarsConvert: native): each one is copied there */
-static int DemoVarsLoad(BrVarRomEnt *e, char *src, int off)
+/* port: a resync list is the cartridge's own table (its pointers are native once the data
+ * is lifted), naming fields inside records the port lays out its own way (the cars, the
+ * entities, the pads), with the cartridge's sizes.  So the builder stores each variable's
+ * bytes from the recording where the port has them (tgr_data_store: unit by unit) and keeps
+ * the native bytes after the recording, one run a resync; the recording's own copy, which
+ * the game passes over, holds where that run is (its distance from the recording's start).
+ * A variable in the run: its native length, the padding before its bytes (they keep their
+ * place's alignment, so a pointer among them is one), the bytes. */
+typedef struct { uint32_t len, skip; } DemoVar;
+
+/* the cartridge bytes a list takes in a recording */
+static int DemoVarsBytes(BrVarRomEnt *e)
 {
   int i, n = 0;
 
   for (i = 0; e[i].ptr != NULL; i++) {
-    memcpy((char *)e[i].ptr + off, src + n, e[i].size);
     n += e[i].size;
   }
   return n;
 }
 
-/* BUILDER (tgr --convert): turn one resync list's variables in a recording from the
- * cartridge's byte order to native, each as its own variable's layout says (the recording's
- * bytes go to the variable, are turned there, and come back out; the variable is put back).
- * Answers the bytes the list takes. */
-static int DemoVarsConvert(BrVarRomEnt *e, char *src)
+/* a resync's run of one list copied in */
+static void DemoVarsLoad(BrVarRomEnt *e, const unsigned char **run)
 {
-  static char save[0x10000];
-  int i, n = 0;
+  DemoVar v;
+  int i;
 
   for (i = 0; e[i].ptr != NULL; i++) {
-    memcpy(save, e[i].ptr, e[i].size);
-    memcpy(e[i].ptr, src + n, e[i].size);
-    tgr_be_to_native(e[i].ptr, e[i].size);
-    memcpy(src + n, e[i].ptr, e[i].size);
-    memcpy(e[i].ptr, save, e[i].size);
+    memcpy(&v, *run, sizeof v);
+    memcpy(e[i].ptr, *run + sizeof v + v.skip, v.len);
+    *run += (sizeof v + v.skip + v.len + 7) & ~(size_t)7;
+  }
+}
+
+/* BUILDER (tgr --convert): one list of a resync, from the recording's bytes (src) to the
+ * run's (at *at in blob, NULL: only counted); each variable is put back.  Answers the
+ * recording's bytes the list takes. */
+static int DemoVarsConvert(BrVarRomEnt *e, uint32_t va, const unsigned char *src, unsigned char *blob, size_t *at)
+{
+  static unsigned char save[0x10000];
+  DemoVar v;
+  int i, n = 0;
+  uint32_t a;
+  unsigned char *p;
+
+  for (i = 0; e[i].ptr != NULL; i++) {
+    a = tgr_data_word(va + i * 8);
+    p = (unsigned char *)tgr_data_store(a, NULL, e[i].size, &v.len);
+    if (p == NULL || p != (unsigned char *)e[i].ptr || v.len > sizeof save) {
+      fprintf(stderr, "tgr: the demo's resync variable at %08X is not where its list says\n", a);
+      exit(1);
+    }
+    v.skip = (uint32_t)(((uintptr_t)p - (*at + sizeof v)) & 7);
+    if (blob != NULL) {
+      memcpy(save, p, v.len);
+      tgr_data_store(a, src + n, e[i].size, &v.len);
+      memcpy(blob + *at, &v, sizeof v);
+      memcpy(blob + *at + sizeof v + v.skip, p, v.len);
+      memcpy(p, save, v.len);
+    }
+    *at += (sizeof v + v.skip + v.len + 7) & ~(size_t)7;
     n += e[i].size;
   }
   return n;
 }
 
-/* BUILDER: a demo's recording (len bytes, its first eight the header): wherever it holds
- * the 0xFF 0xFF marker the three variable lists follow, and they are turned native. */
-void BrDemoVarsConvert(unsigned char *ghost, int len)
+/* BUILDER: a demo's recording (len bytes, its first eight the header): wherever it holds the
+ * 0xFF 0xFF marker the three variable lists follow; their runs go to blob (8-aligned; NULL:
+ * only counted) and each resync's copy holds where its run is.  Answers the runs' bytes. */
+size_t BrDemoVarsConvert(unsigned char *ghost, int len, unsigned char *blob)
 {
   int pos, n;
+  size_t at = 0;
+  long long rel;
 
   for (pos = 8; pos + 2 <= len;) {
     if (ghost[pos] == 0xff && ghost[pos + 1] == 0xff) {
       pos += 2;
-      n = DemoVarsConvert(DEMO_VARS_A, (char *)ghost + pos);
-      n += DemoVarsConvert(DEMO_VARS_B, (char *)ghost + pos + n);
-      n += DemoVarsConvert(DEMO_VARS_C, (char *)ghost + pos + n);
+      rel = blob != NULL ? (long long)((blob + at) - ghost) : 0;
+      n = DemoVarsConvert(DEMO_VARS_A, DEMO_VA_A, ghost + pos, blob, &at);
+      n += DemoVarsConvert(DEMO_VARS_B, DEMO_VA_B, ghost + pos + n, blob, &at);
+      n += DemoVarsConvert(DEMO_VARS_C, DEMO_VA_C, ghost + pos + n, blob, &at);
+      if (blob != NULL) {
+        memcpy(ghost + pos, &rel, sizeof rel);
+      }
       pos += (n + 1) & ~1;
     } else {
       pos += 2;
     }
   }
+  return at;
 }
 
 /* WHAT IT DOES: The intro demo (mode 4, demo 0; Europe and Japan) resyncs itself from
@@ -295,12 +345,17 @@ void BrDemoVarsLoad(void)
     if (p->ghostPos < p->ghostLen && p->ghost[p->ghostPos] == 0xff
         && p->ghost[p->ghostPos + 1] == 0xff) {
       p->ghostPos += 2;
-      p = D_8031B760[0].pad;
-      n = DemoVarsLoad(DEMO_VARS_A, p->ghostPos + (char *)p->ghost, 0);
-      p = D_8031B760[0].pad;
-      n += DemoVarsLoad(DEMO_VARS_B, p->ghostPos + (char *)p->ghost + n, 0);
-      p = D_8031B760[0].pad;
-      n += DemoVarsLoad(DEMO_VARS_C, p->ghostPos + (char *)p->ghost + n, 0);
+      {
+        long long rel;
+        const unsigned char *run;
+
+        memcpy(&rel, p->ghost + p->ghostPos, sizeof rel);     /* (the builder's: where its run is) */
+        run = p->ghost + rel;
+        DemoVarsLoad(DEMO_VARS_A, &run);
+        DemoVarsLoad(DEMO_VARS_B, &run);
+        DemoVarsLoad(DEMO_VARS_C, &run);
+      }
+      n = DemoVarsBytes(DEMO_VARS_A) + DemoVarsBytes(DEMO_VARS_B) + DemoVarsBytes(DEMO_VARS_C);
       p = D_8031B760[0].pad;
       p->ghostPos += (n + 1) & ~1;
       D_8031B760[0].xf48 = 1;

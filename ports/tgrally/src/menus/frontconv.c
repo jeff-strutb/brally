@@ -18,7 +18,7 @@
 #define BR_ROM_LOGO_A TGR_AT(001B5440)          /* the title's whoosh and hit */
 #define BR_ROM_LOGO_B TGR_AT(001B93C0)
 #if TGR_REGION_EUR || TGR_REGION_JPN
-void BrDemoVarsConvert(unsigned char *ghost, int len);
+size_t BrDemoVarsConvert(unsigned char *ghost, int len, unsigned char *blob);
 #endif
 /* -- end declarations -- */
 
@@ -77,8 +77,11 @@ static void FrontPack(unsigned int rom, int ghost)
   h->size = n;
   BrRomUnpack((unsigned char *)(h + 1), rom, 0);
 #if TGR_REGION_EUR || TGR_REGION_JPN
-  if (ghost) {
-    BrDemoVarsConvert((unsigned char *)(h + 1), n);
+  if (ghost) {                          /* the resyncs' variables, laid out natively after it */
+    size_t runs = BrDemoVarsConvert((unsigned char *)(h + 1), n, 0);
+    if (runs != 0) {
+      BrDemoVarsConvert((unsigned char *)(h + 1), n, (unsigned char *)tgr_pack_alloc(runs + 8));
+    }
   }
 #endif
   tgr_pack_end(h);

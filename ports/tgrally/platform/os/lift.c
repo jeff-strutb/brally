@@ -183,6 +183,7 @@ static void swap_runs(uint32_t addr, uint8_t *base, uint32_t run0, uint32_t nrun
 }
 
 static void *resolve(uint32_t a, uint32_t pt);
+void tgr_be_to_native(void *p, uint32_t size);
 
 /* a shifted object's units, each from the cartridge's bytes at addr to where the host has it */
 static void lift_runs(uint32_t addr, uint8_t *base, uint32_t run0, uint32_t nruns)
@@ -290,6 +291,63 @@ void *tgr_data_ptr(uint32_t a)
 {
     const Ent *e;
     return a ? locate(a, &e) : NULL;
+}
+
+/* the cartridge's word at original address a of its data (0 outside it) */
+uint32_t tgr_data_word(uint32_t a)
+{
+    return s_data && in_data(a, 4) ? be32_at(a) : 0;
+}
+
+/* n bytes in the cartridge's order (be) for original address a, stored where the host has
+ * them: each unit of the object there turned native, a pointer made the native one (the
+ * object's runs; a unit only partly in [a, a + n) is left).  Answers the native memory the
+ * bytes span, *len its length, or NULL when no object holds a (be NULL: the span only). */
+void *tgr_data_store(uint32_t a, const uint8_t *be, uint32_t n, uint32_t *len)
+{
+    const Ent *e;
+    uint8_t *p = (uint8_t *)locate(a, &e);
+    uint32_t d, lo = ~0u, hi = 0, j, k;
+    *len = 0;
+    if (!p)
+        return NULL;
+    if (!e || !e->o || !e->o->shifted) {          /* laid out as the cartridge has it */
+        if (be) {
+            memcpy(p, be, n);
+            tgr_be_to_native(p, n);
+        }
+        *len = n;
+        return p;
+    }
+    d = a - e->addr;
+    for (j = 0; j < e->o->nruns; j++) {
+        const TgrRun *r = &tgr_runs[e->o->run0 + j];
+        uint32_t z = r->size ? r->size : 4, nz = r->size ? r->size : (uint32_t)sizeof(void *);
+        for (k = 0; k < r->count; k++) {
+            uint32_t o = r->off + k * r->stride;
+            uint8_t *u = e->nat + r->aoff + k * r->astride;
+            const uint8_t *b = be ? be + (o - d) : NULL;
+            if (o < d || o + z > d + n)
+                continue;
+            if (!b)
+                ;
+            else if (r->size == 0) {
+                void *v = resolve((uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3], r->pt);
+                memcpy(u, &v, sizeof v);
+            } else {
+                memcpy(u, b, z);
+                swap_unit(u, z);
+            }
+            if ((uint32_t)(u - e->nat) < lo)
+                lo = (uint32_t)(u - e->nat);
+            if ((uint32_t)(u - e->nat) + nz > hi)
+                hi = (uint32_t)(u - e->nat) + nz;
+        }
+    }
+    if (lo >= hi)
+        return NULL;
+    *len = hi - lo;
+    return e->nat + lo;
 }
 
 void tgr_lift(void)

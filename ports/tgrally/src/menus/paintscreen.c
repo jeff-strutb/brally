@@ -372,7 +372,7 @@ void BrPaintShopScreen(void)
       D_80369B98[i].w = 0x10;
       D_80369B98[i].h = 0xe;
       D_80369B98[i].x = D_8028D490.x + 4 + (i - 2) * 0x10;
-      D_80369B98[i].y = (&D_8028D470)[2].y + 4;
+      D_80369B98[i].y = D_8028D490.y + 4;        /* (the cartridge: the frame's record two on, which is this one) */
     }
     BrPaintPaletteLoad();
     for (r = 0; r < 5; r++) {

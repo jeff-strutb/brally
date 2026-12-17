@@ -138,4 +138,9 @@ static inline uint64_t tgr_f2ull(double x)
 /* game memory [p, p + n) just written in the cartridge's byte order,
  * turned native by the symbols' layouts (os/lift.c) */
 void tgr_be_to_native(void *p, uint32_t n);
+/* the builder: the cartridge's word at an original address of its data; n bytes in the
+ * cartridge's order stored at an original address where the host has them, unit by unit
+ * (os/lift.c): the native memory they span and its length (be NULL: only that) */
+uint32_t tgr_data_word(uint32_t a);
+void *tgr_data_store(uint32_t a, const uint8_t *be, uint32_t n, uint32_t *len);
 #endif

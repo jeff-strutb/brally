@@ -71,12 +71,74 @@ static int made_add(Made **arr, int *n, int *cap, int *index, const Made *m)
     return *n - 1;
 }
 
+/* ---- change counts ----------------------------------------------------------------------- *
+ * Every count comes from one clock and is never given twice.  The drawer keeps a texture by
+ * its object's place and count, and a pack file put back (a car installed again, a track's
+ * reset) returns its objects to their counts as converted: those stand for the converted
+ * pixels only, and an object of another file at the same place has counts of its own.  The
+ * builder's counts are below the game's. */
+static uint32_t s_clock;
+static uint32_t next_gen(void)
+{
+    if (!s_clock && !tgr_converting)
+        s_clock = 0x80000000u;
+    return ++s_clock;
+}
+
+/* the bytes [src, src + n) and [s2, s2 + n2) share one */
+static int overlaps(const void *src, size_t n, const void *s2, size_t n2)
+{
+    const uint8_t *a = (const uint8_t *)src, *b = (const uint8_t *)s2;
+    return a < b + n2 && b < a + n;
+}
+
+/* ---- what reads the same bytes -------------------------------------------------------- *
+ * On the console a texture or a palette is its bytes: the car's lists load its parts'
+ * texels and palettes from the file, and the paint shop, a pak's decal and the paint
+ * colour write those bytes.  Converted, each bind is an object of its own, so the objects
+ * made from overlapping bytes in one file are rings (alias), each knowing its bytes (src):
+ * a change to one is written back to the bytes and the others are converted from them
+ * again. */
+#define RING_JOIN(T, a, b)                                                          \
+    do {                                                                            \
+        T *r_, *t_;                                                                 \
+        if ((a) == (b))                                                             \
+            break;                                                                  \
+        if (!(a)->alias)                                                            \
+            (a)->alias = (a);                                                       \
+        if (!(b)->alias)                                                            \
+            (b)->alias = (b);                                                       \
+        for (r_ = (a)->alias; r_ != (a) && r_ != (b); r_ = r_->alias)               \
+            ;                                                                       \
+        if (r_ == (b))                                                              \
+            break;                          /* already one ring */                  \
+        t_ = (a)->alias;                                                            \
+        (a)->alias = (b)->alias;                                                    \
+        (b)->alias = t_;                                                            \
+    } while (0)
+
+static void pal_changed(TgrPalette *p)
+{
+    TgrPalette *a;
+    int i;
+    p->gen = next_gen();
+    if (!p->alias || !p->src)
+        return;
+    tgr_palette_to_n64(p, (void *)p->src, p->n);
+    for (a = p->alias; a != p; a = a->alias) {
+        for (i = 0; i < a->n; i++)
+            a->c[i] = entry5551((unsigned)a->src[i * 2] << 8 | a->src[i * 2 + 1]);
+        a->gen = next_gen();
+    }
+}
+
 /* ---- palettes -------------------------------------------------------------------------- */
 TgrPalette *tgr_palette_new(int n)
 {
     TgrPalette *p = (TgrPalette *)tgr_pack_alloc(sizeof(TgrPalette) + (size_t)(n > 0 ? n : 1) * 4);
     p->n = n;
     p->c = (uint32_t *)(p + 1);
+    p->gen = next_gen();
     return p;
 }
 
@@ -104,7 +166,14 @@ TgrPalette *tgr_palette_n64(const void *be16, int n)
             return (TgrPalette *)s_pal[i - 1].obj;
     p = tgr_palette_new(n);
     tgr_palette_from_n64(p, be16, n);
-    p->gen = 0;
+    for (i = 0; i < s_npal; i++) {                  /* the others read from some of these bytes */
+        TgrPalette *o = (TgrPalette *)s_pal[i].obj;
+        if (overlaps(be16, (size_t)n * 2, s_pal[i].src, (size_t)s_pal[i].n * 2)) {
+            o->src = (const uint8_t *)s_pal[i].src;
+            p->src = (const uint8_t *)be16;
+            RING_JOIN(TgrPalette, p, o);
+        }
+    }
     memset(&m, 0, sizeof m);
     m.src = be16;
     m.n = n;
@@ -116,19 +185,19 @@ TgrPalette *tgr_palette_n64(const void *be16, int n)
 void tgr_palette_set(TgrPalette *p, const uint32_t *c)
 {
     memcpy(p->c, c, (size_t)p->n * 4);
-    p->gen++;
+    pal_changed(p);
 }
 
 void tgr_palette_touch(TgrPalette *p)
 {
-    p->gen++;
+    pal_changed(p);
 }
 
 void tgr_palette_put(TgrPalette *p, int i, uint32_t c)
 {
     if (i >= 0 && i < p->n && p->c[i] != c) {
         p->c[i] = c;
-        p->gen++;
+        pal_changed(p);
     }
 }
 
@@ -136,7 +205,7 @@ void tgr_palette_set5(TgrPalette *p, int i, int r5, int g5, int b5, int a)
 {
     unsigned al = (a == 0 || a == 1) ? (a ? 255u : 0u) : tgr_rgba_a(p->c[i]);
     p->c[i] = tgr_rgba(tgr_c5((unsigned)r5), tgr_c5((unsigned)g5), tgr_c5((unsigned)b5), al);
-    p->gen++;
+    pal_changed(p);
 }
 
 void tgr_palette_get5(const TgrPalette *p, int i, int *r5, int *g5, int *b5, int *a)
@@ -158,7 +227,7 @@ void tgr_palette_from_n64(TgrPalette *p, const void *be16, int n)
     int i;
     for (i = 0; i < n && i < p->n; i++)
         p->c[i] = entry5551((unsigned)b[i * 2] << 8 | b[i * 2 + 1]);
-    p->gen++;
+    pal_changed(p);
 }
 
 void tgr_palette_to_n64(const TgrPalette *p, void *be16, int n)
@@ -185,6 +254,7 @@ static TgrImage *image_alloc(int w, int h, int indexed)
     im->w = w;
     im->h = h;
     im->indexed = (uint8_t)indexed;
+    im->gen = next_gen();
     if (indexed)
         im->idx = (uint8_t *)(im + 1);
     else
@@ -276,6 +346,25 @@ static int is_ci(int fmt, int siz)
     return siz < 2 && (fmt == FMT_CI || fmt == FMT_RGBA);
 }
 
+/* the bytes an image's texels span */
+static size_t texel_span(int siz, int w, int h, int pitch)
+{
+    return (size_t)pitch * (size_t)(h - 1) + (size_t)((w * (4 << siz) + 63) / 64) * 8;
+}
+
+static void img_changed(TgrImage *im)
+{
+    TgrImage *a;
+    im->gen = next_gen();
+    if (!im->alias || !im->src || !im->indexed)
+        return;
+    tgr_image_to_n64(im, (void *)im->src);
+    for (a = im->alias; a != im; a = a->alias) {
+        convert(a->fmt, a->siz, a->w, a->h, a->pitch, a->swapped, a->src, a->indexed, a->idx, a->rgba);
+        a->gen = next_gen();
+    }
+}
+
 TgrImage *tgr_image_n64(int fmt, int siz, int w, int h, int pitch, int swapped, const void *texels,
                         const TgrPalette *pal)
 {
@@ -298,6 +387,15 @@ TgrImage *tgr_image_n64(int fmt, int siz, int w, int h, int pitch, int swapped, 
     im->swapped = (uint8_t)swapped;
     im->pitch = pitch;
     convert(fmt, siz, w, h, pitch, swapped, (const uint8_t *)texels, ci, im->idx, im->rgba);
+    for (i = 0; i < s_nimg; i++) {                  /* the others read from some of these texels */
+        const Made *o = &s_img[i];
+        TgrImage *oi = (TgrImage *)o->obj;
+        if (overlaps(texels, texel_span(siz, w, h, pitch), o->src, texel_span(o->siz, o->w, o->h, o->pitch))) {
+            oi->src = (const uint8_t *)o->src;
+            im->src = (const uint8_t *)texels;
+            RING_JOIN(TgrImage, im, oi);
+        }
+    }
     memset(&m, 0, sizeof m);
     m.src = texels;
     m.fmt = fmt;
@@ -339,18 +437,18 @@ void *tgr_image_frame(const TgrImage *im, const void *texels)
 void tgr_image_set(TgrImage *im, const void *pixels)
 {
     memcpy(im->indexed ? (void *)im->idx : (void *)im->rgba, pixels, tgr_image_bytes(im));
-    im->gen++;
+    img_changed(im);
 }
 
 void tgr_image_touch(TgrImage *im)
 {
-    im->gen++;
+    img_changed(im);
 }
 
 void tgr_image_clear(TgrImage *im)
 {
     memset(im->indexed ? (void *)im->idx : (void *)im->rgba, 0, tgr_image_bytes(im));
-    im->gen++;
+    img_changed(im);
 }
 
 /* a Controller Pak's decal: 4-bit (or 8-bit) indices as the cartridge lays them out */
@@ -363,7 +461,7 @@ void tgr_image_from_n64(TgrImage *im, const void *texels)
         for (x = 0; x < im->w; x++)
             im->idx[y * im->w + x] =
                 (uint8_t)texel_at((const uint8_t *)texels, im->pitch, im->swapped, im->siz, x, y);
-    im->gen++;
+    img_changed(im);
 }
 
 void tgr_image_to_n64(const TgrImage *im, void *texels)

@@ -205,6 +205,7 @@ void BrTexLoad(int n, const BrCarModelPart *tbl)
   }
   if (TEX_TYPE(tx) == 1) {
     pal = 15;
+    gxPalette(D_8028A858++, 0xF0, 16, BR_PART_PAL(tx));   /* its colours are palette 15 for what follows, as the load left them */
     gSPSetOtherMode(D_8028A858++, G_SETOTHERMODE_H, 14, 2, 0x8000);
   } else if (TEX_TYPE(tx) == 4) {
     cmt = cms = GX_TX_CLAMP;

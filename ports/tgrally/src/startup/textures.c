@@ -22,12 +22,12 @@
 #include "tgr/image.h"
 #include "tgr/romimage.h"
 /* the cartridge's textures, native objects the start-up lifts */
-extern int D_8028C340;                  /* the environment-map palette */
-extern int D_802A1968;                  /* the highlight textures: day, */
-extern int D_802A2170;                  /* and wet */
+extern unsigned char D_8028C340[];      /* the environment-map palette */
+extern unsigned char D_802A1968[];      /* the highlight textures: day, */
+extern unsigned char D_802A2170[];      /* and wet */
 extern const void *D_8028C308[];                /* the chrome textures per class, */
 extern const void *D_8028C318[];                /* and their palettes */
-extern int D_802A3790;                  /* the snowflake texture */
+extern unsigned char D_802A3790[];      /* the snowflake texture */
 extern char D_802A2978[];               /* the skid-mark texture */
 extern unsigned char D_8029DA00[];      /* the small font's glyph page */
 extern unsigned char D_8028FE00[];      /* the large font's */
@@ -376,9 +376,9 @@ void tgr_conv_textures(void)
 
     /* the cars' */
     tgr_image_scope();
-    t->carEnv = tgr_palette_n64(&D_8028C340, 16);
-    t->hilite[0] = conv_obj(G_IM_FMT_I, 0, 64, 64, 32, 0, &D_802A1968, 0);
-    t->hilite[1] = conv_obj(G_IM_FMT_I, 0, 64, 64, 32, 0, &D_802A2170, 0);
+    t->carEnv = tgr_palette_n64(D_8028C340, 16);
+    t->hilite[0] = conv_obj(G_IM_FMT_I, 0, 64, 64, 32, 0, D_802A1968, 0);
+    t->hilite[1] = conv_obj(G_IM_FMT_I, 0, 64, 64, 32, 0, D_802A2170, 0);
     for (i = 0; i < 4; i++) {
         const TgrPalette *pal;
 
@@ -388,7 +388,7 @@ void tgr_conv_textures(void)
     }
 
     /* the weather's and the particles' */
-    t->snow = conv_obj(G_IM_FMT_I, 1, 64, 64, 64, 0, &D_802A3790, 0);
+    t->snow = conv_obj(G_IM_FMT_I, 1, 64, 64, 64, 0, D_802A3790, 0);
     t->spark = conv_obj(G_IM_FMT_I, 0, 32, 64, 16, 0, D_802A2978, 0);
     for (i = 0; i < 2; i++) {
         t->rain[i] = tgr_image_new(64, 64);
