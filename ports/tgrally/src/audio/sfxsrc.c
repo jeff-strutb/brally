@@ -335,9 +335,13 @@ void BrCarSfxLoad(void)
       BrFatal("Car sound effect missing");
       continue;
     }
-    D_8028BC04[i].size = pk->size;
-    D_8028BC04[i].loop = pk->loop;
-    D_8028BC04[i].loopLen = pk->loopLen;
+    D_8028BC04[i].size = pk->size;               /* each entry's own loop; -1 is the size */
+    if (D_8028BC04[i].loop == -1) {
+      D_8028BC04[i].loop = pk->size;
+    }
+    if (D_8028BC04[i].loopLen == -1) {
+      D_8028BC04[i].loopLen = pk->size;
+    }
     D_8028BC04[i].data = (signed char *)(pk + 1);
   }
   s = D_8028BC04;

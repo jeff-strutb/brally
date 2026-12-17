@@ -1,6 +1,6 @@
 --- a/platform/audio/mixer.c
 +++ b/platform/audio/mixer.c
-@@ -32,6 +32,12 @@
+@@ -40,6 +40,12 @@
  static int s_sfx_odd;               /* the next output sample is the second of an effects step */
  static int32_t s_sfx_l, s_sfx_r;    /* the effects' current step */
  
@@ -13,7 +13,7 @@
  /* a voice's position moved on by its rate: whole samples into the pointer,
   * the fraction kept (the old 32.32 accumulator, with a pointer for its high word) */
  static inline void advance(const int8_t **p, uint32_t *f, uint64_t rate)
-@@ -56,7 +62,8 @@
+@@ -64,7 +70,8 @@
          vol = v[k].vol;
          for (i = 0; i < n; i++) {
              advance(&p, &f, v[k].rate);

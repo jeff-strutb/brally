@@ -36,12 +36,21 @@ void tgr_conv_sounds(void)
     done[ndone++] = rom;
     size = BrRomReadSize((int)rom);
     loop = D_8028BC04[i].loop;
-    loopLen = D_8028BC04[i].loopLen;
     if (loop == (unsigned int)-1) {
       loop = size;
     }
-    if (loopLen == (unsigned int)-1) {
-      loopLen = size;
+    loopLen = 0;                                  /* the copy after the end: the longest loop of */
+    for (k = i; k < 16; k++) {                    /* every entry naming this sample (each keeps its own) */
+      unsigned int l = (unsigned int)D_8028BC04[k].loopLen;
+      if ((unsigned int)D_8028BC04[k].rom != rom) {
+        continue;
+      }
+      if (l == (unsigned int)-1) {
+        l = size;
+      }
+      if (l > loopLen) {
+        loopLen = l;
+      }
     }
     tgr_pack_begin(TGR_PK(TGR_PK_FRONT, rom));
     pk = (BrSfxPk *)tgr_pack_alloc(sizeof(BrSfxPk) + size + loopLen);

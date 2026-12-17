@@ -20,12 +20,20 @@
 #include "tgr/mixer.h"
 
 #define MIX_RATE   21998            /* output samples a second: the rates in the voices are in these */
-#define MIX_CHUNK  1024             /* output samples mixed at a time */
+#define MIX_CHUNK  220              /* output samples mixed at a time: one of the mixer's 10 ms ticks
+                                       (music.c), so that however late its thread wakes, no voice runs
+                                       further past its sample's end before the loop checks than it did
+                                       on the console (its 0x100 bytes of silence after each sample);
+                                       a late wake-up mixed in one piece played the data after a sample
+                                       as a loud burst until the next check stopped it */
 #define MIX_MAX    8192             /* the longest stretch mixed in one go (a stall is not caught up) */
 #define MUSIC_MAX  16               /* the music voice table's size */
 #define SFX_VOICES 5                /* the effects voices that sound (a sixth is kept, unmixed) */
 
 typedef BrMixVoice Voice;
+
+void BrMusicLoopSamples(void);      /* the game's end-of-sample checks (src/audio/music.c) */
+void BrSfxLoopSamples(void);
 
 static uint32_t s_last;             /* the clock when the last block was mixed */
 static uint64_t s_owed;             /* ticks * MIX_RATE not yet made a whole sample */
@@ -136,6 +144,10 @@ void BrMixBlock(void *music, int count, void *sfx, int second)
         }
         tgr_audio_buffer(lr, n, MIX_RATE);
         frames -= n;
+        if (frames > 0) {           /* between ticks, as the thread does after each */
+            BrSfxLoopSamples();
+            BrMusicLoopSamples();
+        }
     }
 }
 

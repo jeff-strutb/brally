@@ -510,9 +510,11 @@ static struct {
     int rate;
     double pos;                         /* resampling: where between its samples */
     float last[2];                      /* its last sample of the chunk before */
+    int extra;                          /* 1: a sample made after it, not yet read along */
+    float next[2];                      /* that sample */
 } s_a[MUX_COUNT];
 static int s_rate;                      /* the output's */
-static float s_scratch[2 * (4 * CHUNK + 2)];
+static float s_scratch[2 * (4 * CHUNK + 3)];
 
 /* one game's mixer added into lr: at the output's rate as it is, else read
  * between its samples along a straight line */
@@ -525,12 +527,20 @@ static void add_game(int g, float *lr, int n)
             lr[i] += s_scratch[i];
     } else {
         double ratio = (double)s_a[g].rate / s_rate, end;
-        int need = (int)(s_a[g].pos + (n - 1) * ratio) + 1, used;
+        int need = (int)(s_a[g].pos + (n - 1) * ratio) + 1, used, k0 = s_a[g].extra;
         if (need + 1 > 4 * CHUNK)
             return;                     /* a rate more than four times the output's */
+        /* the samples in hand: the last one read along, the one made after it if
+           the chunk before stopped between them (made, so not to be made again:
+           dropping it put a step in the wave), then the game's next */
         s_scratch[0] = s_a[g].last[0];
         s_scratch[1] = s_a[g].last[1];
-        s_a[g].fn(s_scratch + 2, need, s_a[g].user);
+        if (k0) {
+            s_scratch[2] = s_a[g].next[0];
+            s_scratch[3] = s_a[g].next[1];
+        }
+        if (need > k0)
+            s_a[g].fn(s_scratch + 2 + 2 * k0, need - k0, s_a[g].user);
         for (i = 0; i < n; i++) {
             double x = s_a[g].pos + i * ratio;
             int k = (int)x;
@@ -542,6 +552,11 @@ static void add_game(int g, float *lr, int n)
         used = (int)end;
         s_a[g].last[0] = s_scratch[2 * used];
         s_a[g].last[1] = s_scratch[2 * used + 1];
+        s_a[g].extra = need > used;     /* (one at most: the rate is under the output's) */
+        if (s_a[g].extra) {
+            s_a[g].next[0] = s_scratch[2 * used + 2];
+            s_a[g].next[1] = s_scratch[2 * used + 3];
+        }
         s_a[g].pos = end - used;
     }
 }
@@ -664,6 +679,7 @@ static int audio_open(int g, int rate, host_audio_fn fn, void *user)
     s_a[g].rate = rate;
     s_a[g].pos = 0;
     s_a[g].last[0] = s_a[g].last[1] = 0;
+    s_a[g].extra = 0;
     s_a[g].fn = fn;
     if (s_rate)
         return 1;

@@ -30,7 +30,10 @@
 static float s_ring[RING][2];
 static volatile uint32_t s_w, s_r;
 static double s_pos, s_step = 1.0;
-static int s_open, s_devrate = 48000;
+static int s_open, s_devrate = 44100; /* the PC's own rate: Boss Rally's sound is mixed at it, so
+                                         sharing an output with it (Top Gear Rally Remastered) its
+                                         sound goes out unconverted; this game's 22 kHz goes through
+                                         the sinc to whatever rate the output is */
 static host_mutex *s_m;
 
 #define TAPS 32                     /* the sinc's taps: samples r - 15 .. r + 16 about position r + frac */
