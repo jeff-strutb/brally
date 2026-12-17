@@ -53,6 +53,15 @@ $(cat $NOTES.m2)
 \`\`\`
 
 ### In this release
+- **Windows, Direct3D**: on Windows the games now draw with Direct3D 12, or Direct3D 11 where 12 is not available, in place of Vulkan and OpenGL.
+- **All three games, faster**: the renderers gather each frame's drawing into far fewer draws and keep several frames in flight, and Top Gear Rally runs natively rather than through a model of the N64's graphics chip, operating system and memory.
+- **Top Gear Rally, converted once**: the cartridge's tracks, cars, models, textures, sounds and music are converted when the game is built, not each time the game loads them.
+- **Boss Rally, force feedback**: a controller with a motor rumbles where the game used a force-feedback wheel.
+- **Remastered, sound**: the game's sound goes out at 44.1 kHz, Boss Rally's own rate, unconverted. A sound restarted in a race no longer starts loud and cuts off.
+- **Remastered, race loading**: the black before a race fills the whole window from its first frame, not the 4:3 middle first.
+- **Remastered, start-up**: no Controller Pak warning screen; saves are the game's own.
+
+### Earlier, in 1.02
 - **Remastered, championship opponents**: the other cars in a championship race, and their pace, now follow your season and race, as Top Gear Rally's do. Every race had used the first season's field.
 - **Rally Builder, file checks**: each file is checked once, on its own, when you choose it, and its result stays. Choosing the build folder, moving between pages or choosing the other disc file no longer checks it again, so a good BIN no longer turns red; choose the .bin and the .cue each (issue #2).
 
@@ -96,7 +105,7 @@ $(cat $NOTES.m2)
 
 ### Download
 - **macOS** (12 or later, Apple silicon and Intel; the games it builds need the same): \`RallyBuilder-$VERSION-macOS.zip\`. Unzip and open Rally Builder. It is not notarized: if macOS refuses to open it, Control-click it and choose Open, or allow it in System Settings, Privacy & Security.
-- **Windows** (10 or later, 64-bit; the games it builds need the same, and a Vulkan driver or OpenGL 3.3): \`RallyBuilder-$VERSION-Windows.zip\`. Unzip it and run \`RallyBuilder.exe\` from the unzipped folder (the \`games\` folder beside it holds the games' code). It is not signed: if SmartScreen stops it, choose More info, then Run anyway.
+- **Windows** (10 or later, 64-bit; the games it builds need the same, and Direct3D 12 or 11): \`RallyBuilder-$VERSION-Windows.zip\`. Unzip it and run \`RallyBuilder.exe\` from the unzipped folder (the \`games\` folder beside it holds the games' code). It is not signed: if SmartScreen stops it, choose More info, then Run anyway.
 - **Linux** (x86-64, glibc 2.31 or later: Ubuntu 20.04, Debian 11, Fedora 32, SteamOS 3 or newer; GTK 3 for the builder; the games need a Vulkan driver or OpenGL 3.3): \`RallyBuilder-$VERSION-Linux-x86_64.AppImage\`. Make it executable (\`chmod +x\`, or Properties, Permissions) and run it. On a Steam Deck, do this in Desktop Mode. If your system has no FUSE, run it with \`--appimage-extract-and-run\`.
 
 ### What it needs
