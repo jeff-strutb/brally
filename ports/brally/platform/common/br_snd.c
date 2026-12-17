@@ -5,7 +5,11 @@
  * or looping), stop, seek and the playing test. The host's audio callback
  * (audio.c) sums the playing samples, resampled to the output rate by
  * 4-point Hermite interpolation; a volume or pan change ramps over one
- * block so continuous changes do not click.
+ * block so continuous changes do not click.  A sample started or restarted
+ * (br_snd_play, br_snd_seek: the game sets its volume and pan, then starts it,
+ * rewinding one that plays, as it did DirectSound's buffers) plays at that
+ * volume from its first sample, as DirectSound played it: not ramped from the
+ * level its last play stood at.
  *
  * While the host's mixer runs it is the play cursor: a one-shot stops when
  * its last sample has been played. Without one (no audio device, headless)
@@ -33,6 +37,7 @@ struct BrSnd {
     uint32_t freq;
     double   fpos;                 /* the mixer's cursor, frames */
     float    gl, gr;               /* gains at the end of the last block */
+    int      start;                /* started or restarted: its next block takes its gains at once */
 };
 
 static host_mutex *s_lock;
@@ -96,8 +101,17 @@ void br_snd_mix(float *lr, int n)
         float g = cb_gain(b->vol);
         float gl = g * (b->pan > 0 ? cb_gain(-b->pan) : 1.0f);
         float gr = g * (b->pan < 0 ? cb_gain(b->pan) : 1.0f);
-        float dl = (gl - b->gl) / (float)n, dr = (gr - b->gr) / (float)n, al = b->gl, ar = b->gr;
+        float dl, dr, al, ar;
         double step = (double)(b->freq ? b->freq : b->rate) / OUT_RATE, p = b->fpos;
+        if (b->start) {
+            b->start = 0;
+            b->gl = gl;
+            b->gr = gr;
+        }
+        dl = (gl - b->gl) / (float)n;
+        dr = (gr - b->gr) / (float)n;
+        al = b->gl;
+        ar = b->gr;
         if (!b->playing || !b->pcm || !b->frames) {
             b->live = 0;
             s_live[v--] = s_live[--s_nlive];
@@ -261,6 +275,7 @@ void br_snd_play(BrSnd *b, int loop)
     if (!b->playing) {
         b->playing = 1;
         b->t0 = br_os_ms();
+        b->start = 1;
     }
     b->looping = loop != 0;
     if (b->pcm && !b->live && s_nlive < (int)(sizeof s_live / sizeof s_live[0])) {
@@ -277,6 +292,7 @@ void br_snd_seek(BrSnd *b, uint32_t p)
     b->pos -= b->pos % b->align;
     b->t0 = br_os_ms();
     b->fpos = b->pos / b->align;
+    b->start = 1;
     unlock();
 }
 
