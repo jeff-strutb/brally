@@ -98,7 +98,11 @@ static int s_where;                     /* RM_PAUSE_* */
 static int s_pad_last;                  /* the device last used: 1 a controller */
 static unsigned s_pad_prev[2];          /* the controllers' buttons last frame */
 static unsigned s_mask[2];              /* buttons held back from the game until let go */
-static int s_stick_dir[2], s_stick_t[2];
+static int s_stick_dir;                 /* the direction held, 1 up; 0 none */
+static uint64_t s_stick_next;           /* and when it repeats (host_ticks_ns): by the clock, not by
+                                           frames, which an uncapped race shows hundreds of a second */
+#define REPEAT_FIRST 400000000ull
+#define REPEAT_NEXT  100000000ull
 
 static void init_once(void)
 {
@@ -710,15 +714,18 @@ int rm_pause_frame(void)
                 static const int dir_act[4] = { A_UP, A_RIGHT, A_DOWN, A_LEFT };
                 for (i = 0; i < 4; i++)
                     if (d & 1u << (PAD_UP + i)) {
-                        if (s_stick_dir[0] != i + 1) {
-                            s_stick_dir[0] = i + 1;
-                            s_stick_t[0] = 0;
-                        } else if (++s_stick_t[0] >= 24 && s_stick_t[0] % 6 == 0)
+                        uint64_t t = host_ticks_ns();
+                        if (s_stick_dir != i + 1) {
+                            s_stick_dir = i + 1;
+                            s_stick_next = t + REPEAT_FIRST;
+                        } else if (t >= s_stick_next) {
+                            s_stick_next = t + REPEAT_NEXT;
                             act = dir_act[i];
+                        }
                         break;
                     }
                 if (!d)
-                    s_stick_dir[0] = 0;
+                    s_stick_dir = 0;
             }
             if (act == A_NONE)
                 break;
