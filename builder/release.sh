@@ -53,6 +53,10 @@ $(cat $NOTES.m2)
 \`\`\`
 
 ### In this release
+- **Remastered, car colour and skin**: the car you set up is the car you race. The colour chosen on the car select, Japan's livery and decals loaded there now go with the car into the race; every race had used Boss Rally's own livery in its stock colour (issue #16). On a controller, hold the right stick left, up or right for red, green or blue and press up or down to change it.
+- **Remastered, pause screen**: a direction held in the menu repeats at the same speed at any frame rate. At several hundred frames a second the selection had run away (issue #13).
+
+### Earlier, in 1.03
 - **Fully native**: both games now run as their own code compiled for your machine, with nothing emulated. Top Gear Rally no longer goes through a model of the N64's graphics chip, operating system or memory, and Boss Rally no longer goes through Glide, DirectX or Windows messages: each draws with the system's own graphics (Metal, Direct3D, Vulkan or OpenGL) and reads its data as native objects.
 - **Windows, Direct3D**: on Windows the games now draw with Direct3D 12, or Direct3D 11 where 12 is not available, in place of Vulkan and OpenGL.
 - **All three games, faster**: the renderers gather each frame's drawing into far fewer draws and keep several frames in flight, and Top Gear Rally runs natively rather than through a model of the N64's graphics chip, operating system and memory.

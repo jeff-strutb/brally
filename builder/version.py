@@ -17,7 +17,8 @@ pad on Windows and the players' controllers on screen in Remastered, M2 still
 at 0.94; 0.991: Remastered's one save across its three menus, M2 still at
 0.94; 1.0: Remastered's pause screen, saved games and one set of menus, M2
 still at 0.94; 1.03: Direct3D on Windows, the games' speed-ups and Top Gear
-Rally's data converted when the game is built, M2 still at 0.94). It
+Rally's data converted when the game is built, M2 still at 0.94; 1.04: the
+players' car colours and skins in Remastered's races, M2 still at 0.94). It
 gives way to M2 once M2 passes it.
 
 The counts come from the same tools that draw the README's bars
@@ -34,7 +35,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'brally'))
 import progressbar  # noqa: E402
 
-RELEASE = '1.03'
+RELEASE = '1.04'
 
 
 def main():
