@@ -1,0 +1,22 @@
+--- a/src/core/gamedata/br_carload.c
++++ b/src/core/gamedata/br_carload.c
+@@ -13,6 +13,7 @@
+ #include "slice1_07.h"   /* br_globals: its objects */
+ #include "slice4_53.h"
+ #include "slice2_20.h"      /* BrFileReadInto, BrRcaLoadCar */
++#include "race_pads.h"      /* Remastered */
+ 
+ #include <stdio.h>
+ #include <string.h>
+@@ -65,6 +66,11 @@
+     strcat(szPath, DAT_100aa310);
+ 
+     BrFileReadInto(pCar, szPath, -1);
++
++    /* Remastered: the player's own livery in the file (race_handoff.c), drawn from
++       it and not from the car's bitmaps: those of car 12, which has none */
++    if (br_race_paint(pCar, (int)(((uint8_t *)pCar - (uint8_t *)&g_ab0C12A0[0]) / 0x15F88)))
++        (*(int *)((char *)&BrImgTintState + 0x4)) = 12;
+ 
+     if (BR_MEMCMP_IMP(pCar, DAT_100aa308, 4) != 0) {
+         sprintf(szMsg, DAT_100aa2f4, szMsg);

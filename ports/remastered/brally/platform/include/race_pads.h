@@ -9,6 +9,9 @@ int  br_race_car2(int car);     /* the second player's car (race_handoff.c; `car
 /* the second player's handling, transmission, tyres and suspension into its car's
    set-up (race_handoff.c; left as they are when there is none) */
 void br_race_setup2(int *handling, int *automatic, int *tires, int *suspension);
+/* a car's file, just read into model slot `slot` and still in the cartridge's byte order:
+   the player's own textures put in it (race_handoff.c); 1 when they were */
+int  br_race_paint(void *file, int slot);
 int  br_race_humans(void);      /* the people racing, 1 or 2 (BrPadTranslateAll's pads) */
 void br_race_pads(void);        /* BrPadFrameBegin, after the game's own: the players' records */
 /* split screen: the race step keeps the second view a snapshot slot (br_split_save),

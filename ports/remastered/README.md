@@ -123,8 +123,13 @@ as one car, unlocked with this cartridge's (`tgrally/src/menus/rmregion.c`):
 left and right step the cars, up and down turn a pair to its other version (a
 line under the car says which, naming the player's controls), and the version
 last chosen is kept for the next pair. They race as Boss Rally's own (its cars
-3, 6 and 9, and 13, 14 and 15; the other cars it has once, so either
-livery races as Boss Rally's one car). Boss Rally's own menus do the same on Car
+3, 6 and 9, and 13, 14 and 15). The other cars it has once, in the USA's
+livery, so each race takes the player's car as it is painted (`host_race.h`,
+`HostCarPaint`): its colour always, over Boss Rally's own textures, and its
+textures too where Boss Rally has none like them, Japan's liveries and the
+decals loaded on the car select (`rmregion.c`, `rm_car_paint`). Those go into
+the car's file as it is read (`race_handoff.c`, `br_race_paint`), the two
+games' models being the same part for part. Boss Rally's own menus do the same on Car
 Setup (`brally/src/core/menus/rm_carversion.cpp`): the CAR row steps the cars
 with each pair as one, and a VERSION row under it says USA or JAPAN and turns
 to the other, each version unlocked as Boss Rally unlocks it.
@@ -207,8 +212,10 @@ Defaults putting the player's back. Nothing else is mappable: the menus move
 and choose by their own keys (the arrows, Return and Backspace; any
 controller's d-pad or stick, bottom and right face buttons), the pause screen
 opens by Escape and Menu, and Up, Down, Start, Z and the C buttons are bound to
-nothing (in Top Gear Rally's menus Z only repeats A, the C buttons only the
-d-pad or the car select's colour, which no race shows). A second player
+nothing (in Top Gear Rally's menus Z only repeats A; the C buttons, the paint
+shop's d-pad and the car select's colour, are the first player's right stick:
+held left, up or right for red, green or blue, with up and down to change it,
+and the race shows the colour). A second player
 without a controller moves through the menus with their steering and gear keys,
 chooses with Accelerate and goes back with Brake. Defaults: player 1 Z
 accelerates, X brakes, C reverses, the arrows steer, W and Q change gear, I the

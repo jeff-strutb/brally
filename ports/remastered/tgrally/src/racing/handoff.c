@@ -6,6 +6,8 @@
  * set-up, the race the menus chose (track, mirror, weather, laps, car and
  * its set-up) is handed over and this thread waits.  The two games share
  * their tracks and number their cars, weather, tires and suspension alike.
+ * Each player's car goes over as it is painted: its colour, and its textures
+ * when Boss Rally has no such livery (rmregion.c, rm_car_paint).
  *
  * The music is this game's: the track's own, started as the race's set-up
  * does (BrMusicLoadTrack), at full level at once (the fade is stepped by the
@@ -39,6 +41,7 @@ int rm_car_br_code(int p, int kind);
 #include "tgr/season.h"
 #include "tgr_view.h"
 #include "host_race.h"
+void rm_car_paint(int p, const BrCar *car, HostCarPaint *out);   /* rmregion.c */
 
 /* -- declarations -- */
 extern int D_802707C8;                  /* the race is set up */
@@ -348,6 +351,11 @@ int BrRaceHandoff(void)
   r.race = season->race;
   r.players = D_8026FF18 <= 3 ? D_8026FF08 : 1;
   r.car2 = -1;
+  if (D_8026FF18 <= 3) {               /* (the demos and the ceremony have their own cars) */
+    for (p = 0; p < r.players; p++) {
+      rm_car_paint(p, &D_8031B760[p], &r.paint[p]);
+    }
+  }
   if (r.players == 2) {                /* the second player's car and set-up */
     BrSeason *s2 = D_8031B760[1].season;
     r.car2 = rm_car_br_code(1, D_8031B760[1].kind);

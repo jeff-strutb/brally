@@ -49,8 +49,8 @@ static const signed char k_pad_def[RM_ACT_COUNT] = { 0, 1, 2, 15, 13, 5, 4, 3, -
    Up, Down, Start, Z and the C buttons are bound to nothing and take nothing:
    the menus move and choose by their own keys (rm_player_menu), the pause
    screen opens by its own, and in Top Gear Rally's menus Z only repeats A and
-   the C buttons only the d-pad (the paint shop) or the car select's colour,
-   which no race shows (Boss Rally's engine races its own liveries) */
+   the C buttons, the paint shop's d-pad and the car select's colour, are the
+   first player's right stick (platform/os/si.c) */
 int rm_action_settable(int act)
 {
     return act == RM_ACT_ACCEL || act == RM_ACT_BRAKE || act == RM_ACT_REVERSE || act == RM_ACT_LEFT ||

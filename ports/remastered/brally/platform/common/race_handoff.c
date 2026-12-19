@@ -678,6 +678,151 @@ void br_race_setup2(int *handling, int *automatic, int *tires, int *suspension)
                 *automatic, *tires, *suspension);
 }
 
+/* ---- the players' cars as the caller's menus painted them (host_race.h) ----
+ * The colour is the car's own (+0x29AC, which the race's reset fills from the
+ * game's table of sixteen): the car's load tints its bitmaps with it and paints
+ * its palettes, and the HUD's dots and the damage read it after.
+ * The textures, when they come too, go into the car's file before it is fixed
+ * up.  It is the cartridge's model behind a 0x8000-byte header: a table of 0x24
+ * byte records (texels, palette, size, kind) and display lists that bind the
+ * same texels, each one's palette straight after it.  Cars here may share one
+ * palette among parts the caller paints apart (the Type-MT's body), so each of
+ * the caller's palettes gets a place of its own at the slot's end, which no car's
+ * file reaches, and the records and the lists are turned to it. */
+static void paint_colours(void)
+{
+    int i, n = s_req.players == 2 ? 2 : 1;
+    for (i = 0; i < n; i++) {
+        const HostCarPaint *c = &s_req.paint[i];
+        if (!c->coloured)
+            continue;
+        g_aBrRaceCar[i].f29AC = c->colour[0];
+        g_aBrRaceCar[i].f29AD = c->colour[1];
+        g_aBrRaceCar[i].f29AE = c->colour[2];
+    }
+}
+
+#define RCA_SLOT  0x15F88               /* a model slot */
+#define RCA_MODEL 0x8000                /* the model in the file */
+#define RCA_BASE  0x803C8000u           /* the address it was made for */
+#define RCA_PARTS 64
+
+static uint32_t rca_rd(const uint8_t *p)
+{
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+static void rca_wr(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);
+    p[3] = (uint8_t)v;
+}
+/* an address in the model as an offset in the file; 0: not `size' bytes of it */
+static uint32_t rca_at(uint32_t a, uint32_t size)
+{
+    uint32_t o = a - RCA_BASE;
+    return a >= RCA_BASE && o < RCA_SLOT - RCA_MODEL && size <= RCA_SLOT - RCA_MODEL - o ? o + RCA_MODEL : 0;
+}
+
+/* a part's indices as the cartridge keeps them, two to a byte; step 2: its half-size level */
+static void rca_texels(uint8_t *to, int pitch, const HostCarPart *p, int step)
+{
+    int x, y;
+    for (y = 0; y * step < p->h; y++) {
+        int xr = p->swapped && (y & 1) ? 4 : 0;
+        for (x = 0; x * step < p->w; x++) {
+            uint8_t *b = &to[y * pitch + ((x >> 1) ^ xr)];
+            int v = p->idx[y * step * p->stride + x * step] & 15;
+            *b = (uint8_t)(x & 1 ? (*b & 0xF0) | v : (*b & 0x0F) | v << 4);
+        }
+    }
+}
+
+int br_race_paint(void *file, int slot)
+{
+    uint8_t *f = file, *rec;
+    const HostCarPaint *c;
+    const unsigned int *pal[RCA_PARTS];
+    int use[RCA_PARTS];                 /* each part's palette among them; -1: the part stays as it is */
+    uint32_t tab, pals, a;
+    int n, np = 0, i, k, done = 0;
+
+    if (s_phase != RACE || PLAYBACK || slot < 0 || slot >= (s_req.players == 2 ? 2 : 1))
+        return 0;
+    c = &s_req.paint[slot];
+    n = (int)rca_rd(f + RCA_MODEL + 0x10);
+    if (c->nparts <= 0 || n != c->nparts || n > RCA_PARTS ||
+        !(tab = rca_at(rca_rd(f + RCA_MODEL + 0x14), (uint32_t)n * 0x24)))
+        return 0;
+    for (i = 0; i < n; i++) {
+        const HostCarPart *p = &c->part[i];
+        rec = f + tab + i * 0x24;
+        use[i] = -1;
+        /* (the few-pixel parts differ between the games, and hold no livery) */
+        if (!p->idx || p->w * p->h < 64 || (rca_rd(rec + 0x20) >> 24 & 15) != 1 || rca_rd(rec + 4) == 0 ||
+            (rec[0x0C] << 8 | rec[0x0D]) != p->w || (rec[0x0E] << 8 | rec[0x0F]) != p->h)
+            continue;
+        for (k = 0; k < np && pal[k] != p->pal; k++)
+            ;
+        if (k == np)
+            pal[np++] = p->pal;
+        use[i] = k;
+    }
+    pals = (RCA_SLOT - (uint32_t)np * 32) & ~31u;
+    for (k = 0; k < np; k++)
+        for (i = 0; i < 16; i++) {
+            const uint8_t *q = (const uint8_t *)&pal[k][i];
+            unsigned v = (q[0] * 31u + 127) / 255 << 11 | (q[1] * 31u + 127) / 255 << 6 |
+                         (q[2] * 31u + 127) / 255 << 1 | (q[3] >= 128);
+            f[pals + k * 32 + i * 2] = (uint8_t)(v >> 8);
+            f[pals + k * 32 + i * 2 + 1] = (uint8_t)v;
+        }
+    for (i = 0; i < n; i++) {
+        const HostCarPart *p = &c->part[i];
+        int pitch = (p->w / 2 + 7) & ~7, half = (p->w / 4 + 7) & ~7;
+        uint32_t base = (uint32_t)(pitch * p->h), mip = (uint32_t)(half * ((p->h + 1) / 2)), size;
+        if (use[i] < 0)
+            continue;
+        rec = f + tab + i * 0x24;
+        size = rca_rd(rec + 0x20) & 0x3FFFF;        /* (0: a part without texels, its address another's) */
+        if (size < base + mip)
+            mip = 0;
+        a = rca_at(rca_rd(rec), base + mip);
+        if (size < base || !a || a + base + mip > pals) {
+            use[i] = -1;
+            continue;
+        }
+        rca_texels(f + a, pitch, p, 1);
+        if (mip)
+            rca_texels(f + a + base, half, p, 2);
+        rca_wr(rec + 4, RCA_BASE + pals - RCA_MODEL + (uint32_t)use[i] * 32);
+        done++;
+    }
+    /* the display lists: three levels of ten at +0x18, the wheels' nine at +0xBC */
+    for (k = 0; k < 39; k++) {
+        uint32_t to = 0;
+        a = rca_at(rca_rd(f + RCA_MODEL + (k < 30 ? 0x18 + k * 4 : 0xBC + (k - 30) * 4)), 8);
+        for (; a && a + 8 <= RCA_SLOT && f[a] != 0xB8; a += 8) {
+            if (f[a] != 0xFD)
+                continue;
+            if (to) {                   /* the palette of the texture just bound */
+                rca_wr(f + a + 4, to);
+                to = 0;
+                continue;
+            }
+            for (i = 0; i < n; i++)
+                if (use[i] >= 0 && rca_rd(f + tab + i * 0x24) == rca_rd(f + a + 4)) {
+                    to = rca_rd(f + tab + i * 0x24 + 4);
+                    break;
+                }
+        }
+    }
+    if (getenv("RM_LOG"))
+        fprintf(stderr, "handoff: player %d's livery: %d of %d parts, %d palettes\n", slot + 1, done, n, np);
+    return done > 0;
+}
+
 /* a race the game's own menus started, while they are the app's: the players
    drive with the app's controls, as in the caller's races (race_pads.c; its
    recorded demos play themselves).  The pause menu's "quit game" closes the
@@ -1118,6 +1263,7 @@ void plat_race_frame(void)
             DAT_104b15e8 = s_req.weather;
             g_CBE8 = s_req.laps > 0 ? s_req.laps : 3;
             season_in(&s_req);       /* (the caller's season: the other cars and their pace) */
+            paint_colours();         /* (and the players' cars' colours, over the reset's) */
         }
         s_skip = 0;
         s_quit_req = 0;

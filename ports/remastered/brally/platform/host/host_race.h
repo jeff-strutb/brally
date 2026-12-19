@@ -22,6 +22,26 @@ enum {
     HOST_RACE_SEASON_END            /* the end-of-season ceremony (its own track) */
 };
 
+/* A player's car as the menus painted it.  The colour goes on any car; the
+ * textures come only with a car the race engine has no livery for (the other
+ * cartridge's, the paint shop's decals), and the two games' models match part
+ * for part.  What these point to is the caller's, and stays until the race
+ * has come back. */
+typedef struct HostCarPart {
+    int w, h;                       /* pixels */
+    int stride;                     /* indices a row */
+    int swapped;                    /* in the cartridge, the odd rows' 4-byte halves are exchanged */
+    const unsigned char *idx;       /* an index a pixel, 0..15; NULL: the race engine's own texture */
+    const unsigned int *pal;        /* its 16 colours, r g b a in memory; parts with the same one share it */
+} HostCarPart;
+
+typedef struct HostCarPaint {
+    int coloured;                   /* 1: colour is the body's */
+    unsigned char colour[3];        /* r g b */
+    int nparts;                     /* 0: the race engine's own livery */
+    const HostCarPart *part;
+} HostCarPaint;
+
 typedef struct HostRace {
     int mode;                       /* HOST_RACE_* */
     int track;                      /* 0 desert, 1 mountain, 2 coast, 3 strip mine, 4 jungle */
@@ -41,6 +61,7 @@ typedef struct HostRace {
     int round;                      /* HOST_RACE_CHAMPIONSHIP: the first player's season (0-5) */
     int race;                       /* and the race in it (0-3): with the season they choose the
                                        other cars and their pace, as in both games' own seasons */
+    HostCarPaint paint[2];          /* each player's car's colour and textures */
 } HostRace;
 
 enum {

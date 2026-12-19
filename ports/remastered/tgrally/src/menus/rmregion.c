@@ -90,11 +90,12 @@ void rm_menu_tune_follow(void)
  * cars that kind is.  The twin's record and model come from the other
  * cartridge (regionextras.py, ROM 0x840000).  Boss Rally, which runs the
  * races, has all six: Type-RS, M3 and the Helmet its cars 3, 6 and 9, Type-PJ,
- * TR and MN its 13, 14 and 15; the other cars it has once, and races the
- * same car for either cartridge's livery. */
+ * TR and MN its 13, 14 and 15; the other cars it has once, in the USA's
+ * livery, so Japan's goes over with the race (rm_car_paint). */
 #include "tgr/car.h"
 #include "tgr/gbi.h"
 #include "tgr/load.h"
+#include "host_race.h"
 
 extern BrCarModelRec D_8028AE0C[];      /* car n's record */
 extern int D_8028AE08;                  /* cars */
@@ -375,6 +376,65 @@ int rm_car_br_code(int p, int kind)
                rm_twin_car[p & 3] && twin_rec(kind);
 #endif
   return japans ? 13 + (kind / 3 - 1) : kind;
+}
+
+/* player p's car for the race's engine (host_race.h), as the car select shows
+ * it: its colour always; its textures only when Boss Rally has no such livery
+ * (Japan's of a car both cartridges have, or the decals the player loaded,
+ * car->xe58, which are in the player's model slot).  Otherwise Boss Rally's
+ * own textures, drawn at twice the size, take the colour.  The models are
+ * Boss Rally's part for part; its textures go over as the images the parts
+ * hold */
+void rm_car_paint(int p, const BrCar *car, HostCarPaint *out)
+{
+  static HostCarPart part[2][BR_CARPART_MAX];
+  const BrCarModel *m = NULL;
+  int twin, i;
+
+  p &= 1;
+  memset(out, 0, sizeof *out);
+  out->coloured = 1;
+  for (i = 0; i < 3; i++) {
+    out->colour[i] = car->colour[i];
+  }
+  twin = rm_twin_car[p] && twin_rec(car->kind);
+  if (car->xe58) {
+    m = &BrCarModels[p].hdr;
+  } else if (twin_is_livery(car->kind)) {
+#if TGR_REGION_JPN
+    if (!twin) {                        /* (the twin is the USA's) */
+      m = (const BrCarModel *)tgr_pack_root(TGR_PK(TGR_PK_CAR, car->kind));
+    }
+#else
+    if (twin) {                         /* (the twin is Japan's) */
+      m = (const BrCarModel *)tgr_pack_root(TGR_PK(TGR_PK_CAR, RM_TWIN_CAR + car->kind));
+    }
+#endif
+  }
+  tgr_print("car paint: player %d kind %d%s colour %d,%d,%d%s\n", p, car->kind, twin ? " (twin)" : "",
+            out->colour[0], out->colour[1], out->colour[2],
+            m == NULL ? "" : car->xe58 ? ", its decals" : ", Japan's livery");   /* (TGR_LOG) */
+  if (m == NULL || m->nParts > BR_CARPART_MAX) {
+    return;
+  }
+  for (i = 0; i < m->nParts; i++) {
+    const BrCarModelPart *s = &m->parts[i];
+    HostCarPart *d = &part[p][i];
+    const TgrPalette *pal = BR_PART_PAL(s);
+
+    memset(d, 0, sizeof *d);
+    if (BR_PART_TYPE(s) != 1 || pal == NULL || pal->n < 16 || s->img->w < s->w || s->img->h < s->h) {
+      continue;
+    }
+    d->w = s->w;
+    d->h = s->h;
+    d->stride = s->img->w;
+    d->swapped = s->img->swapped;
+    d->idx = s->img->idx;
+    d->pal = pal->c;
+  }
+  out->nparts = m->nParts;
+  out->part = part[p];
 }
 
 /* the name of Boss Rally's car `code` (its 0..9, and 13, 14 and 15 Japan's
