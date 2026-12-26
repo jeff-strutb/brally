@@ -1,0 +1,19 @@
+--- a/src/core/audio/br_sndpos.c
++++ b/src/core/audio/br_sndpos.c
+@@ -21,6 +21,7 @@
+ #include <stdio.h>
+ 
+ #include "slice3_41.h"
++#include "race_net.h"   /* Remastered: a race with other machines */
+ 
+ /* ---------------------------------------------------------------------
+  * Constants read out of BRD3D.dll .rdata with tools/brally/pe.py.  Do not
+@@ -390,7 +391,7 @@
+ 
+     if (g_BrCarCount == 0)
+         return;
+-    if (*(uint8_t *)&g_aBrRaceCar[0].pProfile->f68 & 1)    /* profile +0x68 in the original */
++    if (*(uint8_t *)&g_aBrRaceCar[br_net_on() ? g_aBrView[0].iCar : 0].pProfile->f68 & 1)    /* profile +0x68 in the original */
+         return;
+ 
+     if ((*(int32_t *)&g_BrSndAA3470) != -1) {

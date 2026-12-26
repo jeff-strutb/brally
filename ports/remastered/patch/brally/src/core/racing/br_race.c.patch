@@ -1,0 +1,78 @@
+--- a/src/core/racing/br_race.c
++++ b/src/core/racing/br_race.c
+@@ -73,6 +73,7 @@
+ #include "br_trkhdr.h"   /* g_brTrkHdr, the loaded track header */
+ #include "slice3_41.h"   /* br_globals: its objects */
+ #include "br_race.h"
++#include "race_net.h"   /* Remastered: a race with other machines */
+ #include "br_crt.h"     /* BrFtolTrunc -- 0x1007C8A0 / MSVCRT _ftol */
+ 
+ /* Float constants read out of BRGlide.dll rather than assumed, per
+@@ -368,7 +369,10 @@
+                 pDrv->f34 = tLap;               /* 0x1006017E */
+                 if (pDrv->f64 < g_brRaceNEntrant) {
+                     pDrv->pCar->lapBest = pDrv->f40;     /* 0x1006018D */
+-                    if (BR_FCOM_EQ0(
++                    if (br_net_on()) {                   /* Remastered: a network race keeps no records */
++                        if (pDrv->f40 != 0)
++                            pszMsg = BrStrGet(0x10A);
++                    } else if (BR_FCOM_EQ0(
+                             (*(BrRaceRecords * *)&g_aBrRaceCar[0].pEquip)->aBestLap[g_Br0B380C])
+                         || pDrv->f34
+                              < (*(BrRaceRecords * *)&g_aBrRaceCar[0].pEquip)->aBestLap[g_Br0B380C]) {
+@@ -422,7 +426,7 @@
+                         g_aBrRacePlaceMsg[g_brRaceNFinished]);
+                 pCar->f1000 = 5.0f;                      /* 0x100603BA */
+ 
+-                if (pDrv->f64 < g_brRaceNEntrant && (*(int32_t *)&g_CBE8) == 3) {
++                if (pDrv->f64 < g_brRaceNEntrant && (*(int32_t *)&g_CBE8) == 3 && !br_net_on()) {   /* Remastered */
+                     if (BR_FCOM_EQ0(
+                             (*(BrRaceRecords * *)&g_aBrRaceCar[0].pEquip)->aBestTotal[g_Br0B380C])
+                         || !(pCar->tFinal
+@@ -448,14 +452,23 @@
+         if (iMode == 1 || iMode == 6 || iMode == 2) {
+             if (pDrv->f64 >= g_brRaceNEntrant)  /* 0x1006046D */
+                 goto tail;
+-            if ((DAT_105ccb68[8]) == 0)            /* 0x1006047A */
++            if ((DAT_105ccb68[8]) == 0            /* 0x1006047A */
++                && !(br_net_on() && (br_net_again() || !br_net_own(pDrv->pCar))))   /* Remastered: this player's */
+                 BrSfxSrcBeep();
+ 
+             /* dGap is DELIBERATELY not initialised: when the field has one
+              * car, or when no entrant beats the running best, the original
+              * reads the slot as it stands (0x100604A8 / 0x100604D1 both
+              * `fld [esp+0x18]` with nothing having written it). */
+-            if ((*(int32_t *)&g_brRaceRules.mode) == 1) {            /* 0x10060481 */
++            if (br_net_on()) {          /* Remastered: to the first of the others */
++                iBest = 0xFF;
++                dGap = 0.0f;
++                for (i = 0; i < g_BrCarCount; i++)
++                    if (i != pDrv->f64 && iBest > g_aBrRaceCar[i].fFF8) {
++                        dGap  = pDrv->pCar->fFF4 - g_aBrRaceCar[i].fFF4;
++                        iBest = g_aBrRaceCar[i].fFF8;
++                    }
++            } else if ((*(int32_t *)&g_brRaceRules.mode) == 1) {            /* 0x10060481 */
+                 dGap = g_aBrRaceCar[0].fFF4 - g_aBrRaceCar[1].fFF4;
+             } else {
+                 iBest = 0xFF;                   /* 0x1006049E */
+@@ -482,6 +495,8 @@
+ 
+             for (i = 0; i < g_brRaceNEntrant; i++) {     /* 0x1006052D */
+                 pc = g_aBrRaceDriver[i].pCar;
++                if (br_net_on() && i != pDrv->f64)       /* Remastered: each player hears of their own */
++                    continue;
+ 
+                 if (pc->pszBanner != (char *)pc->sz100C) {   /* 0x1006055C */
+                     pc->pszBanner  = (char *)BrStrGet(0x122);
+@@ -531,7 +546,10 @@
+             pDrv->f34 = tLap;                   /* 0x10060727 */
+             if (pDrv->f64 < g_brRaceNEntrant) {
+                 pDrv->pCar->lapBest = pDrv->f40;         /* 0x10060737 */
+-                if (BR_FCOM_EQ0(
++                if (br_net_on()) {                       /* Remastered */
++                    if (pDrv->f40 != 0)
++                        pszMsg = BrStrGet(0x10A);
++                } else if (BR_FCOM_EQ0(
+                         (*(BrRaceRecords * *)&g_aBrRaceCar[0].pEquip)->aBestLap[g_Br0B380C])
+                     || pDrv->f34
+                          < (*(BrRaceRecords * *)&g_aBrRaceCar[0].pEquip)->aBestLap[g_Br0B380C]) {

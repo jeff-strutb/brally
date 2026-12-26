@@ -1,0 +1,39 @@
+--- a/src/core/drawing/br_hudentrants.c
++++ b/src/core/drawing/br_hudentrants.c
+@@ -8,6 +8,7 @@
+ #define _CRTIMP __declspec(dllimport)
+ #include <stdio.h>
+ #include "slice3_41.h"
++#include "race_net.h"   /* Remastered: a race with other machines */
+ 
+ /* BrSetGlobal_ABB30: prototype in br_funcs.h */
+ /* BrSub_10019280: prototype in br_funcs.h */
+@@ -64,6 +65,28 @@
+     int  c2;
+     int  v;
+ 
++    if (br_net_on()) {              /* Remastered: the players of a network race, each in the car's colour */
++        const char *mine = "%y1";   /* the line of this machine's */
++        BrTextFlag358Clear();
++        BrSub_10019280();
++        BrSetGlobal_ABB30(0xf);
++        x     = pScr[0] + 0x10;
++        yBase = pScr[1] + 0x31;
++        for (i = 0; i < g_BrCarCount; i++) {
++            car = cars + i;
++            if (car->pfnControl == 0)       /* gone */
++                continue;
++            y = yBase + car->fFF8 * 0x10;
++            if (i == g_aBrView[0].iCar)
++                sprintf(buf, "%s%d %s", mine, car->fFF8 + 1, car->szName);
++            else
++                sprintf(buf, "%%x%02x%02x%02x%d %s%s%s", car->f29AC / 2 + 0x7fu, car->f29AD / 2 + 0x7fu,
++                        car->f29AE / 2 + 0x7fu, car->fFF8 + 1, car->szName, BrHudFormatGapString((const void *)cars, i)[0] ? " " : "",
++                        (((BrDriver *)car->pProfile)->f68 & 3) == 0 ? BrHudFormatGapString((const void *)cars, i) : "");
++            BrTextDraw(buf, x, y);
++        }
++        return;
++    }
+     if (DAT_100bcc04 != 0) {
+         BrSetGlobal_ABB30(0xf);
+         BrSub_10019280();

@@ -24,6 +24,9 @@
  *     Restart Race    in a race: asks once more, then the race starts again
  *                     from the grid, as it was set up
  *     Quit Race       in a race: asks once more, then the race is left
+ *                     (in a race with other machines, which is not held under
+ *                     the screen and does not start again: the host's sends
+ *                     everybody back to the lobby, a guest's is Leave Game)
  *     Quit Game       asks once more, then the app closes (not on the iPhone)
  *
  *   CONTROLS  either player's (left and right on the Player row): each thing
@@ -54,6 +57,7 @@
 #include "overlay.h"
 #include "pause.h"
 #include "ui.h"
+#include "net/rm_net.h"
 
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 #define PHONE 1
@@ -207,8 +211,16 @@ static const int k_listed[] = { RM_ACT_ACCEL, RM_ACT_BRAKE, RM_ACT_REVERSE, RM_A
 #define C_DEFAULTS (NLISTED + 1)
 #define C_BACK (NLISTED + 2)
 
+/* the race is one with other machines */
+static int net_race(void)
+{
+    return s_where == RM_PAUSE_RACE && g_rm_net.state == RM_NET_IN_GAME;
+}
+
 static int row_shown(int r)
 {
+    if (r == R_RESTART && net_race())
+        return 0;
     if (r == R_FULLSCREEN || r == R_QUITGAME)
         return !PHONE;
     if (r == R_RESTART || r == R_QUITRACE)
@@ -302,8 +314,15 @@ static void main_input(int act)
             }
             if (s_row == R_QUITGAME) {
                 rm_option_set(RM_OPT_FULLSCREEN, host_window_fullscreen_now());   /* kept as it is */
+                rm_net_leave();         /* (the others need not wait to find out) */
                 rm_quit();
             } else {
+                if (net_race()) {
+                    if (g_rm_net.host)
+                        rm_net_call_off();      /* everybody's race ends */
+                    else
+                        rm_net_leave();
+                }
                 if (s_row == R_RESTART)
                     br_race_restart();
                 else
@@ -472,9 +491,11 @@ static void draw_main(UiCanvas *c)
         }
         if (s_confirm == r)
             ui_text(c, PW / 2, y, 20, UI_CENTRE, ink,
-                    r == R_RESTART ? "Really restart the race?" : r == R_QUITRACE ? "Really quit the race?" : "Really quit?");
+                    r == R_RESTART ? "Really restart the race?" : r != R_QUITRACE ? "Really quit?" :
+                    !net_race() ? "Really quit the race?" : g_rm_net.host ? "Really end everybody's race?" : "Really leave the game?");
         else if (r == R_RESUME || r == R_CONTROLS || r == R_RESTART || r == R_QUITRACE || r == R_QUITGAME)
-            ui_text(c, PW / 2, y, 20, UI_CENTRE, ink, label[r]);
+            ui_text(c, PW / 2, y, 20, UI_CENTRE, ink,
+                    r == R_QUITRACE && net_race() && !g_rm_net.host ? "Leave Game" : label[r]);
         else {
             ui_text(c, 96, y, 20, UI_LEFT, ink, label[r]);
             if (r == R_MUSICVOL || r == R_SFXVOL) {
@@ -595,6 +616,13 @@ static void shut(void)
 
 int rm_pause_open(void) { return s_open; }
 
+/* the race under it is over (race_handoff.c) */
+void rm_pause_shut(void)
+{
+    if (s_open)
+        shut();
+}
+
 /* a check without a window or keys: RM_PAUSE_SCRIPT="N:K,rN:K,..." presses key K
    (a DirectInput code, hex) at the N-th frame of the menus (or, rN, of the
    races) that asks or that the screen runs there (rm_pause_poll and
@@ -637,6 +665,8 @@ int rm_pause_poll(int where)
 {
     int i, ok;
     init_once();
+    if (where == RM_PAUSE_MENUS)
+        rm_net_step();                  /* the network's share of the menus' frame (rm_net.h) */
     script_tick(where == RM_PAUSE_RACE);
     for (i = 0; i < 2; i++) {           /* a controller's Menu, pressed */
         unsigned b = pad_now(i, &ok);
@@ -648,7 +678,7 @@ int rm_pause_poll(int where)
     if (s_unfocused && where == RM_PAUSE_RACE) {   /* only a race opens on it; the menus
                                                       hold themselves (tgr_paused) */
         s_unfocused = 0;
-        if (!s_open)
+        if (!s_open && !(s_where = where, net_race()))   /* (a network race goes on: no use) */
             open_screen(where);
     }
     if (!s_open && s_req) {
@@ -674,6 +704,8 @@ int rm_pause_frame(void)
     int i, ok, k, act, repeated = 0;
     if (!s_open)
         return 0;
+    if (s_where == RM_PAUSE_MENUS)
+        rm_net_step();
     script_tick(s_where == RM_PAUSE_RACE);
     for (i = 0; i < 2; i++) {
         now[i] = pad_now(i, &ok);

@@ -1,0 +1,19 @@
+--- a/src/core/geometry/br_sin.c
++++ b/src/core/geometry/br_sin.c
+@@ -8,6 +8,7 @@
+  * table (FF 15). */
+ #define _CRTIMP __declspec(dllimport)
+ #include <stdint.h>
++#include "race_net.h"   /* Remastered: a race with other machines */
+ 
+ 
+ 
+@@ -33,6 +34,8 @@
+      * set.  Off-MSVC this is libm's double `sin` narrowed to float, which
+      * shares the 53-bit working precision but not the 2^63 behaviour.  No
+      * call site approaches that limit. */
++    if (br_net_on())                /* Remastered: the same bits on every machine */
++        return (float)br_net_sin(x);
+     return (float)sin(x);
+ }
+ 

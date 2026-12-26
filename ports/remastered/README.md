@@ -10,15 +10,16 @@ Remastered adds laid over them (`tree.sh`).
 | piece | what |
 |---|---|
 | `tree.sh` | the two ports as Remastered builds them: each port, Remastered's own files over it (`brally/`, `tgrally/`, at the paths they take in the port), its changes to the port's files applied (`patch/brally`, `patch/tgrally`, one unified diff a file, no fuzz). `make ROOT` builds a tree, `save ROOT` turns an edited tree back into files and patches, `check ROOT` says whether it would. A patch that stops applying stops the build: the port moved under it |
-| `brally/`, `patch/brally` | Boss Rally as Remastered has it: the race that fills any window, the races run for Top Gear Rally's menus (`race_handoff.c`, `host_race.h`), split screen and the players' controls (`race_pads.c`), Top Gear Rally's Rumble Pak (`rm_rumble.c`), the pause menu's Remaster Options and frame rate (`pause_options.c`), its own menus as the app's (`race_handoff.c`, `br_menus_run`), their Remaster Options page (`src/core/menus/rm_menuopts.cpp`, `rm_menuicons.c`) and their 16:9 layout (`src/core/drawing/rm_menuwide.c`), the music hooks (`audio.c`) |
+| `brally/`, `patch/brally` | Boss Rally as Remastered has it: the race that fills any window, the races run for Top Gear Rally's menus (`race_handoff.c`, `host_race.h`), split screen and the players' controls (`race_pads.c`), Top Gear Rally's Rumble Pak (`rm_rumble.c`), the races with other machines (`race_net.c`), the pause menu's Remaster Options and frame rate (`pause_options.c`), its own menus as the app's (`race_handoff.c`, `br_menus_run`), their Remaster Options page (`src/core/menus/rm_menuopts.cpp`, `rm_menuicons.c`) and their 16:9 layout (`src/core/drawing/rm_menuwide.c`), the music hooks (`audio.c`) |
 | `tgrally/`, `patch/tgrally` | Top Gear Rally as Remastered has it: the race that fills any window (`view.c`, `gfx/rcp.c`), the hand-over of the races and of the menus (`src/racing/handoff.c`), touch (`os/touch.c`), the frame rate (`drawing/frameloop.c`), the music's mute (`audio/mixer.c`) |
 | `platform/options.c` | the settings the pause screen sets: kept in the save folder (`remaster.cfg`), applied to both games |
 | `platform/pause.c`, `ui.c` | the pause screen, over either game, and its panel's drawing in Top Gear Rally's letters |
 | `platform/overlay.c`, `ov_metal.m`, `ov_vulkan.c`, `ov_gl.c` | the pause screen over the held game's blurred picture, on the GPU, one module an API for both games' renderers |
 | `platform/saves.c`, `progress.c` | the saved games' slots, and the one save they hold |
 | `tools/menuicons.py` | Boss Rally's Remaster Options page's pictures of the three games' boxes (`boxicons.py`'s, still, seen from the left and above), into `brally/src/core/menus/rm_menuicons.c` |
+| `platform/net/` | the network game: finding one, the lobby, the race's controls, the links between iPhones |
 | `platform/controls.c` | the two players' controls: kept in the save folder (`controls.cfg`), read by both games |
-| `tools/handicons.py` | the options screen's monitor and console icons, built by hand in a few hundred triangles of flat colour as the game's own icons are, their sizes, heights and colours measured off renders of a monitor and a console model, into `tgrally/platform/os/rm_icons.c` |
+| `tools/handicons.py` | the options screen's monitor and console icons and Network Play's three, built by hand in a few hundred triangles of flat colour as the game's own icons are, their sizes, heights and colours measured off renders of a monitor and a console model, into `tgrally/platform/os/rm_icons.c` |
 | `tools/boxicons.py` | the games' boxes the options screen turns for Music and Menus: Top Gear Rally's USA and Japanese boxes and Boss Rally's, each of its front picture's proportions, its faces textured from `ports/common/assets/boxart` in tiles of TMEM's size (Boss Rally's back shows its front: there is no back picture), its edges the colour of the front's edge they meet, into `tgrally/platform/os/rm_boxes.c` |
 | `ports/tgrally/link.sh`, `HOST=lib` | Top Gear Rally as `libtgrally.a`, its `main()` as `tgr_main` |
 | `ports/brally/link64.sh`, `HOST=lib` | Boss Rally as `libbrally.a`, its `main()` as `br_main` |
@@ -174,8 +175,8 @@ disc's `Title.BMP` above its copyright line, read at start:
 (`tgrally/src/menus/rmtitle.c`). The row is wider than 4:3, so the side logos
 reach into a wide window's sides (a 4:3 window cuts their outer edges).
 
-**Main menu.** Titled RALLY REMASTERED. Championship, Arcade, Time Attack, Practice, Paint Shop and
-Saves (the cartridge's Load/Save row, its icon kept); no Options and no Quit,
+**Main menu.** Titled RALLY REMASTERED. Championship, Arcade, Time Attack, Practice, Paint Shop,
+Saves (the cartridge's Load/Save row, its icon kept) and Network Play; no Options and no Quit,
 both the pause screen's (`tgrally/src/menus/rmmainmenu.c`). The cartridge's
 prompts to save to the Controller Pak (after a round, after a ghost) are gone:
 the championship is kept as it goes (One save, above).
@@ -191,6 +192,45 @@ it in white the season and round and when it was saved, or EMPTY (no icon). A on
 saves there; on a used one it offers Load, Overwrite and Delete, each asked
 once more, the ring held while asking; B goes back. A load puts the saved game
 in for both games at once (`progress.c`, `rm_progress_blob_put`).
+
+**Network play.** Up to four players, each on their own machine, on one network
+or, on iPhones, from phone to phone without one. Network Play asks Host Game or
+Find Game; then comes the lobby (`tgrally/src/menus/rmnetwork.c`): what is raced, the players with the
+colour of their cars, and the rows Ready, Start Race (the host's, once two or
+more are there and all are ready), Car (the game's own car select: a player
+chooses one here and can not be ready without; another at any time until the race
+starts), Track (the host's, until then too: the game's own course
+and weather screens, the laps with up and down; everybody is ready anew after it), Catch-Up (the host's: the cars
+behind get more power, as in the split screen's races), Name and Leave Game.
+After a race come the results, then the lobby again. Any machine plays with any
+other of the same version. A car's colour goes over the network; its textures
+(Japan's liveries, loaded decals) do not, so only its own player sees those.
+
+Only the controls travel (`platform/net/`, `rm_net.h`): every machine drives all
+the cars itself, tick by tick, guesses the controls that have not come yet to go
+on as they were, and drives the ticks again where a guess was wrong
+(`brally/platform/common/race_net.c`: a moment of the race is kept for each of
+the last 64 ticks). A correction eases in on the screen instead of jumping. The
+host has the last word on everybody's controls, and tells how its cars stand
+every 32 ticks; a guest whose cars stand elsewhere takes the host's. So that the
+same ticks give the same cars on every system, the race's sines and powers are
+`race_net.c`'s own while it runs (a system's differ in the last bit), and
+nothing of the machine's, not its clock nor its kind of pad, is read in a tick.
+
+The race is not held under the pause screen: it goes on, this car with nobody at
+the wheel. Restart Race is not offered; Quit Race is the host's and sends
+everybody back to the lobby, a guest has Leave Game. A car whose player leaves,
+or is not heard of for five seconds, fades from the road. The others have a
+minute once the first car is home. No records, no season and no ghost come of a
+network race.
+
+On a network it is UDP, from port 47720 up (`net_sock.c`; the packets are
+`net_session.c`'s and `net_input.c`'s). From phone to phone it goes by Bluetooth
+(`near_ios.m`) and by Apple's Wi-Fi between two devices (`direct_ios.m`).
+The player's name is kept in `player.cfg` in the save folder.
+For a check, `RM_NETLOG=1` prints each compared tick's number and the cars'
+places, the same on every machine, and `RM_NETLAG="40 15 3"` holds what is sent
+back by 40 ms, up to 15 more, and loses 3 in 100.
 
 **Two players.** The 1P/2P screen offers two players on a desktop (a keyboard
 is there; the iPhone has no 1P/2P screen: Arcade and Practice go straight to

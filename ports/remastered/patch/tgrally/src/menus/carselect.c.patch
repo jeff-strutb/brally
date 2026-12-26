@@ -17,10 +17,11 @@
  void BrFrontPromptContinue(void);
  void BrFadeBarsDraw(void);
  void BrPerfMeterDraw(void);
-@@ -381,6 +384,19 @@
+@@ -381,6 +384,20 @@
  /* -- end declarations -- */
  
  #define CAR(i) (&D_8031B760[i])
++int rm_net_car_done(int ok);           /* Remastered: rmnetwork.c */
 +BrCarModelRec *rm_car_rec(int p, int kind);
 +void rm_car_rec_begin(int p, int kind, int slot);
 +void rm_car_rec_end(int p, int kind);
@@ -37,7 +38,7 @@
  /* the pad loop's car: Japan indexes the array outside the colour block */
  #if TGR_REGION_JPN
  #else
-@@ -534,7 +550,9 @@
+@@ -534,7 +551,9 @@
          }
          CAR(p)->kind = n;
          CAR(p)->x2058 = n;
@@ -47,7 +48,7 @@
        }
      }
      /* the two players' turntable frames and the camera that looks at them */
-@@ -926,7 +944,7 @@
+@@ -926,7 +945,7 @@
      if (D_8026FF08 == 2) {
        BrTextSetFont(17);
        if (D_803162B0[0] == 0) {
@@ -56,7 +57,7 @@
        } else if (D_803162B0[0] == 6) {
          sprintf(buf, "%%ryREADY!");
        } else {
-@@ -934,14 +952,14 @@
+@@ -934,14 +953,14 @@
        }
        BrTextPrint(buf, D_8028AAB0 / 2, D_8028AAB4 / 4);
        if (D_803162B0[1] == 0) {
@@ -73,7 +74,7 @@
        BrTextSetFont(14);
        BrTextAlignLeft();
        if (D_803162B0[0] == 5 && D_80316278[0] != 1 && D_80316260[0] == 0) {
-@@ -963,14 +981,14 @@
+@@ -963,14 +982,14 @@
          BrTextPrint("%wwthe Rumble Pak, you", D_8028AAB0 * 11 / 16, D_8028AAB4 / 4 + 28);
          BrTextPrint("%wwshould ensure that it", D_8028AAB0 * 11 / 16, D_8028AAB4 / 4 + 37);
          BrTextPrint("%wwis plugged in before", D_8028AAB0 * 11 / 16, D_8028AAB4 / 4 + 45);
@@ -90,7 +91,7 @@
        }
  #endif
        BrTextAlignRight();
-@@ -980,15 +998,18 @@
+@@ -980,15 +999,18 @@
          BrTextPrint("%wwAcceleration", D_8028AAB0 / 4 - 5, D_8028AAB4 / 4 + 2);
          BrTextPrint("%wwMax Speed", D_8028AAB0 / 4 - 5, D_8028AAB4 / 4 - 6);
          BrTextAlignCentre();
@@ -114,7 +115,7 @@
        }
        if (D_803162B0[1] == 0) {
          car = CAR(1);
-@@ -996,24 +1017,30 @@
+@@ -996,24 +1018,30 @@
          BrTextPrint("%wwAcceleration", D_8028AAB0 / 4 - 5, D_8028AAB4 * 3 / 5 + 2);
          BrTextPrint("%wwMax Speed", D_8028AAB0 / 4 - 5, D_8028AAB4 * 3 / 5 - 6);
          BrTextAlignCentre();
@@ -152,7 +153,7 @@
          } else if (D_803162B0[0] == 6) {
            sprintf(buf, "%%ryLET'S GO!");
          } else {
-@@ -1022,7 +1049,7 @@
+@@ -1022,7 +1050,7 @@
          BrTextPrint(buf, D_8028AAB0 / 2, D_8028AAB4 * 20 / 64);
          BrTextSetFont(8);
          BrTextAlignCentre();
@@ -161,7 +162,7 @@
          if (D_803162B0[0] == 5 && D_80316278[0] != 1 && D_80316260[0] == 0) {
            BrTextSetFont(14);
            BrTextPrint("%ww %j\xD2\xD3" "2b3@sA5'\xD2\xD3\x8D\x8F\xA1w2Bc\xDB" "2@&", D_8028AAB0 / 2,
-@@ -1033,7 +1060,7 @@
+@@ -1033,7 +1061,7 @@
          if (D_803162B0[0] == 5 && D_80316278[0] != 1 && D_80316260[0] == 0) {
            BrTextPrint("%wwIf you wish to use the Rumble Pak, you should", D_8028AAB0 / 2,
                        D_8028AAB4 * 3 / 8 - 6);
@@ -170,7 +171,7 @@
                        D_8028AAB4 * 3 / 8 + 2);
          }
  #endif
-@@ -1044,15 +1071,19 @@
+@@ -1044,15 +1072,19 @@
            BrTextPrint("%wwMax Speed", D_8028AAB0 * 3 / 8, D_8028AAB4 * 3 / 8 - 6);
            BrTextPrint("%wwAcceleration", D_8028AAB0 * 3 / 8, D_8028AAB4 * 3 / 8 + 2);
            BrTextAlignCentre();
@@ -195,7 +196,7 @@
          }
        }
      }
-@@ -1119,17 +1150,13 @@
+@@ -1119,22 +1151,18 @@
              D_80270850 = CAR(0)->season->race != 0;
              if (D_803162FC == CAR(0)->season->round) {
                BrSeasonPickRace();
@@ -215,7 +216,22 @@
              BrModeSet(BrMainMenu);
            }
          } else if (D_80272070 != 0) {
-@@ -1182,21 +1209,35 @@
+           BrModeSet(BrPaintShopScreen);
+-        } else {
++        } else if (!rm_net_car_done(1)) {   /* Remastered: a network game's car, back to its lobby (rmnetwork.c) */
+           BrScreenFlush2Layout0();
+           BrModeSet(BrRaceTick);
+         }
+@@ -1148,7 +1176,7 @@
+       } else if (D_8026FF18 == 0 || D_8026FF18 == 2) {
+         D_80270850 = 1;
+         BrModeSet(BrTrackSelectScreen);
+-      } else {
++      } else if (!rm_net_car_done(0)) { /* Remastered: as above */
+         BrModeSet(BrWeatherScreen);
+       }
+     }
+@@ -1182,21 +1210,35 @@
            /* the car (step 0): left and right pick the next selectable car */
            if (D_803162B0[p] == 0) {
              if (car->pad->pressed & 4) {
@@ -227,8 +243,8 @@
 +              if (rm_car_step(car, p, -1)) {
                  D_80316260[p] = 1.0f;
                  goto newcar;
-               }
-             }
++              }
++            }
 +            /* Remastered: up and down, the car in the other cartridge's
 +               livery (rmregion.c); not with a colour button held (up and
 +               down set the colour then) */
@@ -249,8 +265,8 @@
 +                rm_car_rec_end(p, car->x2058);
 +                while (BrEntLoadModel(STREAM(D_80316258[p])) != 0) {
 +                }
-+              }
-+            }
+               }
+             }
              if (car->pad->pressed & 1) {
 -              n = car->x2058;
 -              do {
@@ -261,7 +277,7 @@
                  D_80316260[p] = -1.0f;
                newcar:
                  v = BrSfxFreeVoice();
-@@ -1204,7 +1245,9 @@
+@@ -1204,7 +1246,9 @@
                    BrSfxVoiceStart(v, (const signed char *)D_8031629C, D_803162A0, 0);
                  }
                  D_80316258[p] ^= 2;
@@ -271,7 +287,7 @@
                }
              }
            }
-@@ -1542,10 +1585,14 @@
+@@ -1542,10 +1586,14 @@
                  BrSfxVoiceStart(v, (const signed char *)D_803162A4, D_803162A8, 0);
                }
                back = 0;

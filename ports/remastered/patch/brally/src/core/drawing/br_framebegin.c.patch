@@ -1,14 +1,15 @@
 --- a/src/core/drawing/br_framebegin.c
 +++ b/src/core/drawing/br_framebegin.c
-@@ -27,6 +27,7 @@
+@@ -27,6 +27,8 @@
  #include <stdint.h>
  
  #include "slice2_18.h"
++#include "race_net.h"   /* Remastered: a race with other machines */
 +int plat_split_side(void);   /* Remastered: glide.c, split screen side by side */
  
  /* 0x10032873 */
  /* WHAT IT DOES: starts a frame at normal resolution: it resets the drawing-
-@@ -104,6 +105,24 @@
+@@ -104,6 +106,24 @@
  typedef struct BrDlCmd { int op; int arg; } BrDlCmd;
  /* 64-bit core: declared once, in br_globals.h or its struct's header */
  
@@ -33,7 +34,7 @@
  #define BR_EMIT(c,a) { \
    BrDlCmd *p_ = (*(BrDlCmd * *)&g_BrGfxPtr)++; \
    p_->op = (c); \
-@@ -124,6 +143,17 @@
+@@ -124,6 +144,17 @@
      param_1[0].rect[3] = BrGbiRectG_A7518;
      break;
    case 2:
@@ -51,7 +52,7 @@
      param_1[1].rect[0] = 8;
      param_1[1].rect[1] = ((*(int *)&g_brRaceCueBase) >> 1) + 1;
      param_1[1].rect[2] = g_scrW4 + -0x60;
-@@ -136,7 +166,8 @@
+@@ -136,7 +167,8 @@
    }
    BrRenderCountersReset();
    BrGfx69580();
@@ -61,7 +62,7 @@
    (*(int *)&g_BrEnvOthermode) = DAT_100aa020 ? 0x2000 : 0;
    (*(int *)&BrG_6C0688) = 0x40;
    DAT_106e79b0 = 0;
-@@ -331,10 +362,10 @@
+@@ -331,10 +363,10 @@
      rec->f1C = 0x800;
      rec->f20 = (int *)(((uintptr_t)DAT_106e9d90 + 15) & ~(uintptr_t)15);
      rec->f24 = 0x400;
@@ -75,7 +76,7 @@
      if (len > (*(int *)((char *)&g_aBrEntRecs + 0xC0)))
          (*(int *)((char *)&g_aBrEntRecs + 0xC0)) = len;
      len = (DAT_1035f7d8 - DAT_102e16b0) >> 1;
-@@ -344,8 +375,8 @@
+@@ -344,8 +376,8 @@
      if (len > (*(int *)((char *)&g_aBrEntRecs + 0xBC)))
          (*(int *)((char *)&g_aBrEntRecs + 0xBC)) = len;
  
@@ -86,3 +87,39 @@
          BrLogSet(s_HUGE_GLIST_ERROR_100aa2d4);
      BrPodNop();
  
+@@ -452,7 +484,7 @@
+     if ((*(int *)((char *)&g_aBrEntRecs + 0x7C)) != 0) {
+         (*(unsigned char *)&BrG_6C0260) = (*(unsigned char *)&BrG_6C1614) = (*(unsigned char *)&BrG_6C0200) = 0;
+         (*(unsigned char *)&g_BrDrawByte78) = 0x40;
+-        if ((*(int *)&g_brRaceNEntrant) == 2) {
++        if ((*(int *)&g_brRaceNEntrant) == 2 && !br_net_on()) {
+             DAT_106ea428 = 0x3E0;
+             DAT_106ed568 = 0x3FC;
+         } else {
+@@ -464,7 +496,7 @@
+         (*(unsigned char *)&BrG_6C1614) = 0xB8;
+         (*(unsigned char *)&BrG_6C0200) = 0xD8;
+         (*(unsigned char *)&g_BrDrawByte78) = 0x40;
+-        if ((*(int *)&g_brRaceNEntrant) == 2) {
++        if ((*(int *)&g_brRaceNEntrant) == 2 && !br_net_on()) {
+             DAT_106ea428 = 0x3B6;
+             DAT_106ed568 = 0x3E8;
+         } else {
+@@ -482,7 +514,7 @@
+             (*(unsigned char *)&BrG_6C1614) = (unsigned char)(int)((float)(*(unsigned char *)&BrG_6C1614) * (DAT_100774b4 - f) + DAT_100774bc * f);
+             (*(unsigned char *)&BrG_6C0200) = (unsigned char)(int)((float)(*(unsigned char *)&BrG_6C0200) * (DAT_100774b4 - f) + DAT_100774c0 * f);
+         }
+-        if ((*(int *)&g_brRaceNEntrant) == 2) {
++        if ((*(int *)&g_brRaceNEntrant) == 2 && !br_net_on()) {
+             DAT_106ea428 = 0x3A2;
+             DAT_106ed568 = 0x3E8;
+         } else {
+@@ -509,7 +541,7 @@
+             (*(unsigned char *)&BrG_6C0200) = g_brTrkHdr.rgba[2];
+         }
+         (*(unsigned char *)&g_BrDrawByte78) = (unsigned char)i;
+-        if ((*(int *)&g_brRaceNEntrant) == 2) {
++        if ((*(int *)&g_brRaceNEntrant) == 2 && !br_net_on()) {
+             DAT_106ea428 = 0x3E3;
+             DAT_106ed568 = 0x3E8;
+         } else {

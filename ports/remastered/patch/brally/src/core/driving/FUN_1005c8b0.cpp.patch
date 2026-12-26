@@ -1,13 +1,14 @@
 --- a/src/core/driving/FUN_1005c8b0.cpp
 +++ b/src/core/driving/FUN_1005c8b0.cpp
-@@ -1,3 +1,6 @@
+@@ -1,3 +1,7 @@
 +#include "rm_tick.h"   /* Top Gear Rally Remastered: the races' tick rate */
++#include "race_net.h"   /* Remastered: a race with other machines */
 +extern "C" int br_race_reset_take(const void *car);   /* Remastered: its player's Reset Car (race_pads.c) */
 +extern "C" int br_race_horn(const void *car);         /* Remastered: its player's Horn, -1 the game's own key (race_pads.c) */
  #include "br_trkhdr.h"   /* g_brTrkHdr, the loaded track header */
  #include "br_race.h"   /* br_globals: its objects */
  #include "slice3_41.h"   /* BrDriverCar, the canonical record */
-@@ -275,7 +278,7 @@
+@@ -275,7 +279,7 @@
                  (*(float * *)&((BrDriverCar *)(this))->pMatA) = (*(float (*)[3])&((BrDriverCar *)(this))->aSnap[1].m[0][0]);
              else
                  (*(float * *)&((BrDriverCar *)(this))->pMatA) = (*(float (*)[3])&((BrDriverCar *)(this))->aSnap[0].m[0][0]);
@@ -16,7 +17,7 @@
              DAT_10b1cf18 = (DAT_10b1cf18 == 0);
          }
      }
-@@ -283,7 +286,7 @@
+@@ -283,7 +287,7 @@
          (*(int *)&g_BrCamHold2)--;
      }
      if ((*(In5C8B0 * *)&((BrDriverCar *)(this))->pCtl)->flags & 0xf000000)
@@ -25,7 +26,7 @@
  
  flags:
      if ((*(In5C8B0 * *)&((BrDriverCar *)(this))->pCtl)->flags & 0x1000000) {
-@@ -384,8 +387,11 @@
+@@ -384,8 +388,11 @@
          (*(char *)&((BrDriverCar *)(this))->aBody[0].f0204) = 0x80;
      if ((*(unsigned int *)&g_BrX18ABAD0) & 0x80000)
          (*(char *)&((BrDriverCar *)(this))->aBody[0].f0205) = 0x80;
@@ -39,7 +40,16 @@
      Poll6F170();
  
      if ((*(int *)&((BrDriverCar *)(this))->fF7C) == 0) {
-@@ -414,7 +420,7 @@
+@@ -405,7 +412,7 @@
+         dy = BrVec3Dist((const struct BrVec3 *)(pV), vecA);
+         dy = BrSqrtF(dy);
+         v = dy / (BrVec3Length((const struct BrVec3 *)(pB)) - DAT_100778e4);
+-        if (v > DAT_100778e8)
++        if (v > DAT_100778e8 && !br_net_on())   /* (nothing reads it: Remastered) */
+             BrAccumAddClamp((*(int *)&((BrDriverCar *)(this))->f140), v + v);
+         pA[0] = b[0];
+         pA[1] = b[1];
+@@ -414,7 +421,7 @@
          (*(float (*)[3])&((BrDriverCar *)(this))->f1040[1])[2] = (*(float (*)[3])&((BrDriverCar *)(this))->f1040[1])[2] - DAT_100778f0;
      }
  

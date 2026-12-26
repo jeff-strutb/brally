@@ -126,6 +126,8 @@ lump brally $T/$LIB/brally/libbrally.a br br_main br_race_serve br_race_run br_m
 
 # ---- the host and the process -----------------------------------------------------------
 SRCS="$R/mux.c $R/main.c $R/options.c $R/controls.c $R/progress.c $R/pause.c $R/saves.c $R/overlay.c $R/ui.c $R/brlogo.c $R/signlogos.c $T/ports/brally/platform/render/brr_png.c"
+# the network game (net/rm_net.h); a UDP socket for each system, the links between phones on the iPhone
+SRCS="$SRCS $R/net/net_session.c $R/net/net_input.c $R/net/net_sock.c $R/net/net_name.c"
 # the pause screen's overlay, in the renderers' API (overlay.h)
 case "$RENDER" in
   metal)  SRCS="$SRCS $R/ov_metal.m";;
@@ -135,9 +137,9 @@ case "$RENDER" in
           SRCS="$SRCS $R/ov_d3d12.c $R/ov_d3d11.c $D3DC";;
 esac
 case $OS in
-  windows) SRCS="$SRCS $H/win32/host_win32.c"; EXE=.exe; LDXX=${LDCXX:-x86_64-w64-mingw32-g++}
+  windows) SRCS="$SRCS $H/win32/host_win32.c $R/net/udp_win32.c"; EXE=.exe; LDXX=${LDCXX:-x86_64-w64-mingw32-g++}
            OSLIBS="-static -lws2_32";;
-  *)       SRCS="$SRCS $H/posix/host_posix.c"; EXE=; LDXX=${LDCXX:-clang++}; OSLIBS="-lz -lpthread"
+  *)       SRCS="$SRCS $H/posix/host_posix.c $R/net/udp_posix.c"; EXE=; LDXX=${LDCXX:-clang++}; OSLIBS="-lz -lpthread"
            if [ -n "$LINUX" ]; then         # (libstdc++, libgcc and zlib in it; the rest the system's)
              TL=tools/toolchains/linux; SL=$TL/sysroot/usr/lib/x86_64-linux-gnu
              LDXX=${LDCXX:-$CC --driver-mode=g++}
@@ -149,7 +151,7 @@ case "$HOST" in
   null)    SRCS="$SRCS $H/null/host_null.c"
            # headless Metal (frames drawn offscreen): the frameworks the renderer uses
            [ "$RENDER" = metal ] && LIBS="-framework Metal -weak_framework MetalFX -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework Foundation";;
-  ios)     ;;                                  # the app's Swift (ios/Sources)
+  ios)     SRCS="$SRCS $R/net/near.c $R/net/near_ios.m $R/net/direct_ios.m";;   # (the host: the app's Swift, ios/Sources)
   macos)   SRCS="$SRCS $H/macos/host_macos.m"
            LIBS="-framework Cocoa -framework AudioToolbox -framework CoreAudio -framework GameController -framework CoreHaptics -framework QuartzCore -framework Metal -weak_framework MetalFX -framework ImageIO -framework AVFoundation";;
   windows) TW=tools/toolchains/windows
@@ -206,7 +208,7 @@ for s in $SRCS; do
   elif [ "$s" = $R/ov_vulkan.c ] && [ -z "$LINUX" ]; then   # (Linux: the sysroot's headers)
     X="-I${VULKAN_SDK:-$(brew --prefix 2>/dev/null)}/include"
   fi
-  $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall $X -I$H -I$R $XFLAGS -c "$s" -o "$o"
+  $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall $X -I$H -I$R -I$R/net $XFLAGS -c "$s" -o "$o"
   OBJS="$OBJS $o"
 done
 if [ $OS = windows ]; then          # name, version and manifest

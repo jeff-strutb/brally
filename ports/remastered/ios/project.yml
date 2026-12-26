@@ -38,8 +38,8 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: "$(SRCROOT)/../../../ports/remastered/ios/Sources/Bridge.h"
         HEADER_SEARCH_PATHS: "$(SRCROOT)/tree/ports/brally/platform/host $(SRCROOT)/tree/ports/tgrally/platform/include $(SRCROOT)/../../../ports/remastered/platform"   # the ports as Remastered builds them (link.sh, tree.sh)
         LIBRARY_SEARCH_PATHS: "$(SRCROOT)"
-        OTHER_LDFLAGS: "-lgames -lz -lc++"
-        "OTHER_LDFLAGS[sdk=iphoneos*]": "-lgames -lz -lc++ -weak_framework MetalFX"   # the Simulator's SDK has no MetalFX (brr_metal_taa.m builds without it)
+        OTHER_LDFLAGS: "-lgames -lz -lc++ -framework CoreBluetooth -framework Network"
+        "OTHER_LDFLAGS[sdk=iphoneos*]": "-lgames -lz -lc++ -framework CoreBluetooth -framework Network -weak_framework MetalFX"   # the Simulator's SDK has no MetalFX (brr_metal_taa.m builds without it)
         ENABLE_BITCODE: NO
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: "$(SRCROOT)/Info.plist"
@@ -56,3 +56,6 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UIRequiredDeviceCapabilities: [arm64, metal]
+        NSLocalNetworkUsageDescription: "Finds other players of Top Gear Rally Remastered nearby."
+        NSBonjourServices: ["_tgremastered._udp"]
+        NSBluetoothAlwaysUsageDescription: "Races against players nearby when there is no Wi-Fi."

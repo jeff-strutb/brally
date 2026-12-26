@@ -10,18 +10,27 @@
  * iPhone, where an app does not close itself).  Nor a 1P/2P choice on the
  * iPhone (rm_two_players).
  *
+ * After Saves comes Network Play, the races with other machines
+ * (rmnetwork.c).
+ *
  * mainmenu.c (port) asks for the screen's items (rm_mainmenu_items); its row
- * 5 (Load/Save) opens the saves (rm_saves_screen). */
+ * 5 (Load/Save) opens the saves (rm_saves_screen), and ours come back here
+ * (rm_mainmenu_row). */
 #include "tgr/common.h"
 #include "tgr/menu.h"
+#include "tgr/model.h"
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #endif
 
 #define RM_SAVES_ROW 5                  /* the cartridge's Load/Save */
 #define RM_GAME_ROWS 6                  /* its rows but Options */
+#define RM_NET_ROW 6                    /* ours, after them */
 
-static MenuItem s_saves;
+BrModel *rm_options_icon_net(int which);        /* rmoptions.c */
+void rm_net_enter(void);                /* rmnetwork.c */
+
+static MenuItem s_saves, s_net;
 static char s_saves_label[] = "Saves";
 static MenuItem *s_items[16];
 
@@ -41,6 +50,11 @@ MenuItem **rm_mainmenu_items(MenuItem **game)
   if (n > RM_SAVES_ROW) {
     s_items[RM_SAVES_ROW] = &s_saves;
   }
+  if (!s_net.label) {
+    s_net.label = "Network Play";
+    s_net.icon = rm_options_icon_net(0);
+  }
+  s_items[n++] = &s_net;
   s_items[n] = 0;
   return s_items;
 }
@@ -52,7 +66,9 @@ int rm_menu_no_back;
 
 void rm_mainmenu_row(int row)
 {
-  (void)row;
+  if (row == RM_NET_ROW) {
+    rm_net_enter();
+  }
 }
 
 /* two players: not on the iPhone (one screen in one pair of hands), where

@@ -1,0 +1,17 @@
+--- a/src/core/racing/BrRaceDriverPost_100623E0.cpp
++++ b/src/core/racing/BrRaceDriverPost_100623E0.cpp
+@@ -1,4 +1,5 @@
+ #include "slice3_41.h"   /* BrDriverCar, the canonical record */
++#include "race_net.h"   /* Remastered: a race with other machines */
+ /* WHAT IT DOES: the per-driver end-of-step bookkeeping.  If the car left a
+  * skid this step it kicks the force-feedback wheel one way or the other by
+  * the skid's heading, drops a ripple for a long enough skid and clears it;
+@@ -73,7 +74,7 @@
+     if ((*(unsigned char *)&((BrDriverCar *)((*(Car_623E0 * *)&((BrDriver *)(this))->pCar)))->aBody[0].f01FC) != 0) {
+         {
+             unsigned char n = (*(unsigned char *)&((BrDriverCar *)((*(Car_623E0 * *)&((BrDriver *)(this))->pCar)))->aBody[0].f01FC);
+-            if (n >= 10)
++            if (n >= 10 && !br_net_again())   /* Remastered: once, when a network race drives a tick again */
+                 (*(Car_623E0 * *)&((BrDriver *)(this))->pCar)->m_1000C4E0((*(float (*)[2])&((BrDriverCar *)((*(Car_623E0 * *)&((BrDriver *)(this))->pCar)))->aBody[0].f01EC), (short)n);
+         }
+         (*(unsigned char *)&((BrDriverCar *)((*(Car_623E0 * *)&((BrDriver *)(this))->pCar)))->aBody[0].f01FC) = 0;

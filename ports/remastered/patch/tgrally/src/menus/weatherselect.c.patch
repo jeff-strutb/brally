@@ -1,0 +1,22 @@
+--- a/src/menus/weatherselect.c
++++ b/src/menus/weatherselect.c
+@@ -17,6 +17,8 @@
+ extern int D_8028AE04;
+ /* -- end declarations -- */
+ 
++int rm_net_track_done(int ok);          /* Remastered: rmnetwork.c */
++
+ /* WHAT IT DOES: Tell whether a weather row may be chosen: always when the
+  * caller allows it, otherwise only for one player on tracks other than the
+  * two that force their own weather. */
+@@ -49,7 +51,9 @@
+   switch (BrMenu("WEATHER SELECT", D_80316370, BrMenuWeather, &D_80316374, BrWeatherSelectable, 0, 0, 0, 0x20, 0, 0xa0)) {
+   case 1:
+     D_8028C800 = D_80316374;
+-    BrModeSet(BrCarSelect);
++    if (!rm_net_track_done(1)) {        /* Remastered: a network game's track, back to its lobby (rmnetwork.c) */
++      BrModeSet(BrCarSelect);
++    }
+     D_802722BC = -1;
+     break;
+   case 2:

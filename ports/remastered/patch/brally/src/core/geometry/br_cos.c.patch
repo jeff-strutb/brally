@@ -1,0 +1,19 @@
+--- a/src/core/geometry/br_cos.c
++++ b/src/core/geometry/br_cos.c
+@@ -8,6 +8,7 @@
+  * table (FF 15). */
+ #define _CRTIMP __declspec(dllimport)
+ #include <stdint.h>
++#include "race_net.h"   /* Remastered: a race with other machines */
+ 
+ 
+ 
+@@ -16,6 +17,8 @@
+ 
+ double BrCosF(float param_1)
+ {
++  if (br_net_on())                  /* Remastered: the same bits on every machine */
++    return br_net_cos((double)param_1);
+   return cos((double)param_1);
+ }
+ 

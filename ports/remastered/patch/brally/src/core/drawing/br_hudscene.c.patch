@@ -1,6 +1,14 @@
 --- a/src/core/drawing/br_hudscene.c
 +++ b/src/core/drawing/br_hudscene.c
-@@ -864,8 +864,9 @@
+@@ -53,6 +53,7 @@
+ #include <stdio.h>
+ 
+ #include "slice2_15.h"
++#include "race_net.h"   /* Remastered: a race with other machines */
+ /* initialised in the original source (restored: the 64-bit core keeps them
+  * private to this file; no Glide relocation places them elsewhere) */
+ static const float  kF304 = 1000.0f;
+@@ -864,8 +865,9 @@
          goto yes;
      if (g_brTrkHdr.aDl50 == 0)
          goto yes;
@@ -12,3 +20,12 @@
  yes:
      return 1;
  }
+@@ -1212,7 +1214,7 @@
+     g_BrEnvSegCount = 0x200 / (*(int32_t *)&g_brMode0AA8B4);
+     for (iView = 0; iView < (*(int32_t *)&g_brMode0AA8B4); iView++) {
+         short (*pl)[3] = DAT_104add50[iView];
+-        const BrCamBlock *pBlk = (*(const BrCamBlock * *)&g_aBrRaceCar[iView].pMatA);
++        const BrCamBlock *pBlk = (*(const BrCamBlock * *)&g_aBrRaceCar[br_net_on() ? g_aBrView[0].iCar : iView].pMatA);
+         BrVec3 pos, d;
+         float t, dx, dy, dz, j0, j1;
+         int cx, cy, D0, D1, D2, R1, R2, i;

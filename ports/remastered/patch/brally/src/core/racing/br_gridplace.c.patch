@@ -1,0 +1,19 @@
+--- a/src/core/racing/br_gridplace.c
++++ b/src/core/racing/br_gridplace.c
+@@ -15,6 +15,7 @@
+ #include "br_vec.h"   /* br_globals: its objects */
+ #include <stdint.h>
+ #include "slice3_41.h"
++#include "race_net.h"   /* Remastered: a race with other machines */
+ #include "br_match.h"
+ 
+ /* 64-bit core: declared once, in br_globals.h or its struct's header */             /* 0x100A9360 */
+@@ -80,7 +81,7 @@
+             else
+                 cap = 9999;
+         } else
+-            cap = 2;
++            cap = br_net_on() ? br_net_cars() : 2;   /* Remastered: a network race's players */
+     } else
+         cap = g_brRaceNEntrant;
+ 

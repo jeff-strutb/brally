@@ -8,7 +8,29 @@
  #include <stddef.h>
  #include <stdint.h>
  #include <string.h>
-@@ -167,7 +168,7 @@
+@@ -51,6 +52,7 @@
+ /* The 0x2B68-byte car record as this function sees it.  Only the fields it
+  * blends or re-targets are named; the rest travels through the struct copy. */
+ #include "slice3_41.h"
++#include "race_net.h"   /* Remastered: a race with other machines */
+ /* BrSnapCar: br_coretypes.h */   /* the same object as BrDriverCar */                                /* 0x2B68 */
+ 
+ /* The 0x80-byte driver record: the only field touched is its car pointer. */
+@@ -150,9 +152,10 @@
+         (*(int32_t *)&g_brRb6F44) = (*(int32_t *)&g_brRbB4EC);
+         (*(int32_t *)&g_brRbB4FC) = (*(int32_t *)&g_brRbB500);
+ 
+-        /* How far car 0's camera matrix moved between the two snapshots. */
+-        pA = g_aBrSnap[(*(int32_t *)&g_brRbB4EC)].car[0].pMatA;
+-        pB = g_aBrSnap[(*(int32_t *)&g_brRbB500)].car[0].pMatA;
++        /* How far car 0's camera matrix moved between the two snapshots (Remastered:
++         * in a network race the watched car's). */
++        pA = g_aBrSnap[(*(int32_t *)&g_brRbB4EC)].car[br_net_on() ? g_aBrView[0].iCar : 0].pMatA;
++        pB = g_aBrSnap[(*(int32_t *)&g_brRbB500)].car[br_net_on() ? g_aBrView[0].iCar : 0].pMatA;
+         dx = pA->m[3][0] - pB->m[3][0];
+         dy = pA->m[3][1] - pB->m[3][1];
+         dz = pA->m[3][2] - pB->m[3][2];
+@@ -167,7 +170,7 @@
          } else if ((*(int32_t *)&g_brRbB4F4) == 0) {
              t = 0.0f;
          } else {

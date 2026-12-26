@@ -1,0 +1,26 @@
+--- a/src/core/geometry/br_mat.c
++++ b/src/core/geometry/br_mat.c
+@@ -12,6 +12,7 @@
+ #include <math.h>
+ #include <stddef.h>
+ #include <stdio.h>
++#include "race_net.h"   /* Remastered: a race with other machines */
+ 
+ /* WHAT IT DOES: rotate a direction by a matrix -- the top-left 3x3 only, so
+  * the matrix's translation is IGNORED and this moves directions, not points.
+@@ -384,8 +385,13 @@
+             basisT.m[i][j] = basis.m[j][i];
+ 
+     ang = (double)degrees * BR_DEG_TO_RAD;
+-    s = (float)sin(ang);
+-    c = (float)cos(ang);
++    if (br_net_on()) {              /* Remastered: the same bits on every machine */
++        s = (float)br_net_sin(ang);
++        c = (float)br_net_cos(ang);
++    } else {
++        s = (float)sin(ang);
++        c = (float)cos(ang);
++    }
+ 
+     rot.m[0][0] =  c;    rot.m[0][1] = s;    rot.m[0][2] = 0.0f; rot.m[0][3] = 0.0f;
+     rot.m[1][0] = -s;    rot.m[1][1] = c;    rot.m[1][2] = 0.0f; rot.m[1][3] = 0.0f;

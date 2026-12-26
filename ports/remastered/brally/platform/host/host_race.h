@@ -62,6 +62,9 @@ typedef struct HostRace {
     int race;                       /* and the race in it (0-3): with the season they choose the
                                        other cars and their pace, as in both games' own seasons */
     HostCarPaint paint[2];          /* each player's car's colour and textures */
+    int net;                        /* 1: a race with other machines (ports/remastered/platform/net/rm_net.h):
+                                       the lobby says what is raced and in which cars; paint[0] is
+                                       this machine's.  Mode HOST_RACE_ARCADE */
 } HostRace;
 
 enum {
@@ -79,7 +82,8 @@ typedef struct HostRaceResult {
     float lap[12];                  /* each lap's time */
 } HostRaceResult;
 /* (two players: the engine's entry fills res[0], the first player's, and res[1], the
-   second's: the caller passes two) */
+   second's: the caller passes two.  With other machines: one for each of the lobby's
+   racers in their order, the caller passes four) */
 
 /* a key for the race engine's own menus (its pause menu) */
 enum { BR_KEY_UP, BR_KEY_DOWN, BR_KEY_LEFT, BR_KEY_RIGHT, BR_KEY_ENTER, BR_KEY_ESCAPE };

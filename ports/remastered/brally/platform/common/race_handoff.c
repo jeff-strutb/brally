@@ -58,6 +58,8 @@ void rm_progress_records_br(void *block);
 #include "pause_options.h"
 #include "race_pads.h"
 #include "rm_rumble.h"
+#include "race_net.h"
+#include "../../../remastered/platform/net/rm_net.h"
 
 typedef struct host_mutex host_mutex;   /* host.h (not includable beside the core's Win32 surface) */
 typedef struct host_cond host_cond;
@@ -88,6 +90,7 @@ static int s_menus;                 /* the menus are the app's (br_menus_run): t
 static int s_pending, s_done;
 static HostRace s_req;
 static HostRaceResult s_res, s_res2;   /* the first player's, the second's */
+static HostRaceResult s_net_res[RM_NET_PLAYERS];   /* a network race's, each of its cars' */
 static int s_phase = IDLE, s_got, s_test;
 static int s_skip;                   /* the demo or ceremony was skipped */
 static int s_frames;                 /* frames the race step ran (a check's report) */
@@ -217,6 +220,8 @@ int br_race_run(const HostRace *race, HostRaceResult *res)
     *res = s_res;
     if (race->players == 2)
         res[1] = s_res2;              /* (host_race.h: the second player's beside it) */
+    if (race->net)
+        memcpy(res, s_net_res, sizeof s_net_res);
     s_done = 0;
     host_mutex_unlock(s_m);
     return 1;
@@ -354,6 +359,8 @@ static void configure(const HostRace *r)
     g_7b328 = r->suspension;
     g_CBE8 = r->laps > 0 ? r->laps : 3;
     g_brRaceNEntrant = r->players == 2 && r->mode <= HOST_RACE_PRACTICE ? 2 : 1;
+    if (r->net)
+        g_brRaceRules.mode = HOST_RACE_ARCADE;    /* (its race of people: as many cars as the lobby has: race_net.c) */
     {   /* the speed in the app's units (the pause screen's), as the game's own
            setting has it: non-zero miles (br_hudscene.c, HUD_f0ADF60) */
         extern int DAT_100ad768;
@@ -491,6 +498,14 @@ static void result_of(int k, HostRaceResult *r)
    second human car) */
 static void result(void)
 {
+    if (br_net_on()) {
+        int k;
+        memset(s_net_res, 0, sizeof s_net_res);
+        for (k = 0; k < br_net_cars(); k++)
+            result_of(k, &s_net_res[k]);
+        s_res = s_net_res[br_net_me()];
+        return;
+    }
     result_of(0, &s_res);
     if (g_brRaceNEntrant > 1)
         result_of(1, &s_res2);
@@ -692,6 +707,10 @@ void br_race_setup2(int *handling, int *automatic, int *tires, int *suspension)
 static void paint_colours(void)
 {
     int i, n = s_req.players == 2 ? 2 : 1;
+    if (br_net_on()) {               /* (the lobby has everybody's) */
+        br_net_paint();
+        return;
+    }
     for (i = 0; i < n; i++) {
         const HostCarPaint *c = &s_req.paint[i];
         if (!c->coloured)
@@ -748,9 +767,10 @@ int br_race_paint(void *file, int slot)
     uint32_t tab, pals, a;
     int n, np = 0, i, k, done = 0;
 
-    if (s_phase != RACE || s_req.mode == HOST_RACE_ATTRACT || slot < 0 || slot >= (s_req.players == 2 ? 2 : 1))
+    if (s_phase != RACE || s_req.mode == HOST_RACE_ATTRACT || slot < 0 ||
+        (br_net_on() ? slot != br_net_me() : slot >= (s_req.players == 2 ? 2 : 1)))
         return 0;
-    c = &s_req.paint[slot];
+    c = &s_req.paint[br_net_on() ? 0 : slot];    /* (a network race: this machine's own car) */
     n = (int)rca_rd(f + RCA_MODEL + 0x10);
     if (c->nparts <= 0 || n != c->nparts || n > RCA_PARTS ||
         !(tab = rca_at(rca_rd(f + RCA_MODEL + 0x14), (uint32_t)n * 0x24)))
@@ -1011,12 +1031,15 @@ int rm_tick_hz(void)
 /* the step, seconds: 1/30 the game's own float */
 float rm_tick_dt(void) { return rm_tick_hz() == 30 ? 0.03333333507180214f : 0.016666667535901070f; }
 
+/* (a network race: the same bits on every machine, race_net.c) */
+#define POW(x, y) (br_net_on() ? br_net_pow(x, y) : pow(x, y))
+
 /* a fraction taken every tick, the same a second at this rate (rm_tick.h) */
 float rm_per_tick(float k)
 {
     if (rm_tick_hz() == 30)
         return k;
-    return (float)(1.0 - pow(1.0 - (double)k, 30.0 / rm_tick_hz()));
+    return (float)(1.0 - POW(1.0 - (double)k, 30.0 / rm_tick_hz()));
 }
 
 /* an amount added every tick, the same a second at this rate (rm_tick.h) */
@@ -1032,7 +1055,7 @@ float rm_per_tick_mul(float s)
 {
     if (rm_tick_hz() == 30 || !(s > 0.0f))
         return s;
-    return (float)pow((double)s, 30.0 / rm_tick_hz());
+    return (float)POW((double)s, 30.0 / rm_tick_hz());
 }
 
 /* milliseconds as ticks of the rate, and back: the game's own sums at 30
@@ -1054,13 +1077,19 @@ int rm_ticks_to_ms(int t)
 /* the race ticks counted (plat_race_frame), for rm_tick_whole */
 static unsigned s_ticks;
 
-int rm_tick_whole(void) { return s_ticks % (unsigned)(rm_tick_hz() / 30) == 0; }
+int rm_tick_whole(void)
+{
+    if (br_net_on())
+        return br_net_tick_whole(rm_tick_hz() / 30);
+    return s_ticks % (unsigned)(rm_tick_hz() / 30) == 0;
+}
 
 /* the tick clock's period, milliseconds, k = 0, 1, 2 in turn (the game's 33, 33, 34) */
 int rm_tick_ms(int k)
 {
     static const int t30[3] = { 33, 33, 34 }, t60[3] = { 17, 17, 16 };
-    return rm_tick_hz() == 30 ? t30[k] : t60[k];
+    int ms = rm_tick_hz() == 30 ? t30[k] : t60[k];
+    return br_net_on() ? br_net_tick_ms(ms) : ms;
 }
 
 /* BR_TICKLOG=1 (a check): on stderr, each race tick from the racing light on, the race
@@ -1144,6 +1173,7 @@ static void race_shots(void)
 int  rm_pause_poll(int where);
 int  rm_pause_frame(void);
 int  rm_pause_take(void);
+void rm_pause_shut(void);
 unsigned rm_br_presses(void);           /* the app's (mux.c): keys and buttons since this game came to the front */
 void br_os_clock_hold(int on);
 void host_sleep_ms(uint32_t ms);
@@ -1159,9 +1189,15 @@ static void pause_hold(void)
     if (!rm_pause_poll(1 /* RM_PAUSE_RACE */))
         return;
     br_os_clock_hold(1);
-    while (rm_pause_frame())
+    while (rm_pause_frame()) {
+        if (br_net_on()) {              /* a network race: it goes on under the screen, by its own clock */
+            br_net_held_frame();
+            if (br_net_left() || g_brRaceLights >= 5)
+                rm_pause_shut();        /* it is over */
+        }
         if (!brr_overlay_present())
             host_sleep_ms(16);          /* (no overlay: a check without a GPU) */
+    }
     br_os_clock_hold(0);
 }
 
@@ -1175,6 +1211,8 @@ void plat_race_frame(void)
     int state = DAT_105ccb68[21];
     int racing = g_pfnStep == (BrGameStepFn)BrRaceStep;
     init();
+    if (s_req.net && s_phase != IDLE)
+        rm_net_step();                  /* (while it loads and after it, too: the others must hear of this machine) */
     if (s_phase == RACE && racing && !PLAYBACK)
         pause_hold();
     else if (s_phase == RACE && racing && rm_pause_take())
@@ -1266,6 +1304,8 @@ void plat_race_frame(void)
         }
         if (s_req.mode == HOST_RACE_SEASON_END)   /* (the ceremony's car is whichever raced last: the caller's) */
             BrEntitySetIndex(&g_aBrRaceCar[0], s_req.car);
+        if (s_req.net)
+            br_net_begin();          /* the lobby's cars */
         if (s_req.mode != HOST_RACE_ATTRACT)
             paint_colours();         /* the players' cars' colours, over the reset's */
         s_skip = 0;
@@ -1324,6 +1364,8 @@ void plat_race_frame(void)
             race_shots();
             if (DAT_105ccb68[12] == 2)
                 DAT_105ccb68[12] = 1;   /* the pause menu's "quit game" ends the app's race, not the app */
+            if (br_net_left() && DAT_105ccb68[12] == 0)
+                s_quit_req = 1;      /* the others are gone, or the host called it off */
             if (s_quit_req && BrFadeIsClosing() == 0) {   /* the pause screen's Quit Race: as the game's
                                            own pause menu's quit (its fade out, then the menus) */
                 s_quit_req = 0;
@@ -1340,10 +1382,11 @@ void plat_race_frame(void)
             } else if ((AUTOPILOT || s_test) && s_underway && DAT_105ccb68[8] == 0 && g_brRaceLights < 5) {
                 s_ap_paused = 0;
                 static int n;
-                BrDriverCar *c = g_aBrRaceDriver[0].pCar;
+                int own = br_net_on() ? br_net_me() : 0;
+                BrDriverCar *c = g_aBrRaceDriver[own].pCar;
                 int rev = ENV("BR_HANDOFF_REVERSE_AT") ? atoi(ENV("BR_HANDOFF_REVERSE_AT")) : 0;
                 if (AUTOPILOT && !(rev && n >= rev)) {
-                    plat_script_autopilot_want(0, s_ap_want);   /* plat_script_autopilot's, kept */
+                    plat_script_autopilot_want(own, s_ap_want);   /* plat_script_autopilot's, kept */
                     plat_script_autopilot_keys(s_ap_want);
                     s_ap_driving = 1;
                 }
@@ -1369,7 +1412,7 @@ void plat_race_frame(void)
                     fprintf(stderr, "\n");
                 }
                 s_underway = 1;
-                if (g_BrX06909B4 == 0)       /* (not paused) */
+                if (g_BrX06909B4 == 0 && !br_net_on())       /* (not paused) */
                     finish_cheat();
             }
             if (!s_got && s_underway && DAT_105ccb68[8] == 0 && g_brRaceLights >= 5) {
@@ -1377,7 +1420,8 @@ void plat_race_frame(void)
                 s_got = 1;
                 /* the replay that follows is one view, the first player's: its set-up must
                    not look for the second car's equipment (the PC game never replayed two) */
-                g_brRaceNEntrant = 1;
+                if (!br_net_on())            /* (nor has a network race one: its cars go on till the end) */
+                    g_brRaceNEntrant = 1;
                 if (AUTOPILOT)
                     plat_script_autopilot_off();
             }
@@ -1410,6 +1454,12 @@ void plat_race_frame(void)
             memset(&s_res, 0, sizeof s_res);
             s_res.outcome = HOST_RACE_LEFT;
             s_res2 = s_res;
+            for (int k = 0; k < RM_NET_PLAYERS; k++)
+                s_net_res[k] = s_res;
+        }
+        if (br_net_on()) {
+            br_net_end();
+            g_brRaceNEntrant = 1;
         }
         season_back();               /* (Boss Rally's own season again) */
         s_phase = BACK;

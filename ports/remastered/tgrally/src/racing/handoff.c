@@ -119,7 +119,7 @@ static void done_wait(Done *d)
 /* the race, run on a host thread: the game thread waits for its end */
 static struct {
   HostRace race;
-  HostRaceResult res[2];              /* (host_race.h: the second player's beside the first's) */
+  HostRaceResult res[4];              /* (host_race.h: the second player's beside the first's; a network race's four) */
   int ok;
 } s_job;
 static Done s_done;
@@ -142,7 +142,7 @@ static int fake_engine(const HostRace *r, HostRaceResult *res)
   float total = 0, best = 0;
   sscanf(getenv("TGR_HANDOFF_FAKE"), "%d,%f,%f,%d", &place, &total, &best, &secs);
   host_sleep_ms((unsigned int)secs * 1000u);
-  memset(res, 0, sizeof *res * (r->players == 2 ? 2 : 1));
+  memset(res, 0, sizeof *res * (r->net ? 4 : r->players == 2 ? 2 : 1));
   res->outcome = r->mode == HOST_RACE_PRACTICE ? HOST_RACE_LEFT : HOST_RACE_FINISHED;
   res->place = place;
   res->laps = r->laps;
@@ -437,6 +437,31 @@ int BrRaceHandoff(void)
     BrModeSet(BrMainMenu);
   }
   return 1;
+}
+
+/* a race with other machines (menus/rmnetwork.c): run by the other engine, its
+ * results the lobby's racers' in their order; 0 when it could not be */
+int rm_net_handoff(const HostRace *race, HostRaceResult *res)
+{
+  if (getenv("TGR_HANDOFF_FAKE")) {
+    s_engine = fake_engine;
+  }
+  if (s_engine == 0) {
+    return 0;
+  }
+  D_8028B940 = race->track + (race->mirrored ? 5 : 0);   /* (its music) */
+  BrMusicLoadTrack();
+  D_8028B760 = D_8028B768 = 1.0f;
+  D_802A49C8 = 255;
+  s_job.race = *race;
+  done_reset(&s_done);
+  host_thread_start(race_thread, 0);
+  done_wait(&s_done);
+  clock_resume();
+  memcpy(res, s_job.res, sizeof s_job.res);
+  BrScreenFlush2Layout1();
+  D_8028A8AC = 0;
+  return s_job.ok;
 }
 
 /* the player's speed, km/h (negative backing up): what the speedometer reads

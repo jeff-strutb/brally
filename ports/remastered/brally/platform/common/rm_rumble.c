@@ -55,6 +55,7 @@
 #include "br_race.h"         /* g_brRaceRules, g_brRaceNEntrant */
 #include "br_gamestep.h"     /* g_pfnStep */
 #include "rm_rumble.h"
+#include "race_net.h"   /* Remastered: a race with other machines */
 
 typedef struct host_mutex host_mutex;   /* host.h (not includable beside the core's Win32 surface) */
 typedef struct host_thread host_thread;
@@ -116,7 +117,7 @@ static void start(int slot, int on, int off, int len)
 
 void rm_rumble_knocks(BrDriverCar *pCar)
 {
-    int slot = pCar->f140;
+    int slot = br_net_pad_slot(pCar);
     int level = pCar->f0F6C, prio = pCar->f0F70;
     int a = *(unsigned char *)&pCar->aBody[0].f01FE;
     int b = *(unsigned char *)&pCar->aBody[0].f01FF;
@@ -153,8 +154,8 @@ void rm_rumble_frame(void)
     int live[2] = { 0, 0 }, i;
     if (race)
         for (i = 0; i < g_BrCarCount; i++)
-            if (g_aBrRaceCar[i].f140 >= 0 && g_aBrRaceCar[i].f140 < 2)
-                live[g_aBrRaceCar[i].f140] = !played_back(&g_aBrRaceCar[i]);
+            if (br_net_pad_slot(&g_aBrRaceCar[i]) >= 0 && br_net_pad_slot(&g_aBrRaceCar[i]) < 2)
+                live[br_net_pad_slot(&g_aBrRaceCar[i])] = !played_back(&g_aBrRaceCar[i]);
     rm_rumble_lock();
     s_race = race;
     s_paused = g_BrX06909B4 != 0;

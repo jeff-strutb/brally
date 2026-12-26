@@ -1,6 +1,12 @@
 --- a/src/menus/seasonmenu.c
 +++ b/src/menus/seasonmenu.c
-@@ -68,6 +68,8 @@
+@@ -63,11 +63,14 @@
+ int BrTrackSelectable(int n);
+ int BrMenu(char *title, int n, MenuItem **items, int *sel, int (*ok)(int), int, int, int, int, int, int);
+ void BrModeSet(void (*fn)(void));
++int rm_net_track_done(int ok);          /* Remastered: rmnetwork.c */
+ void BrCarModelStream(BrStream *s, int slot, int car, int bufIdx);
+ void BrCarSelect(void);
  void BrWeatherScreen(void);
  void BrMainMenu(void);
  void BrPlayerSelectScreen(void);
@@ -9,7 +15,7 @@
  /* -- end declarations -- */
  
  static int loadPending = 0;     /* 0x80271D58: Load Season/Ghost Data was chosen; the help panel runs the load */
-@@ -114,7 +116,7 @@
+@@ -114,7 +117,7 @@
      BrTextSetFont(10);
      BrTextHighlightOff();
      BrTextAlignCentre();
@@ -18,12 +24,13 @@
    }
  #endif
    if (D_8026FF18 == 0 && row < D_8028AE04) {
-@@ -471,10 +473,16 @@
+@@ -471,10 +474,17 @@
      }
      break;
    case 2:
 -    if (D_8026FF18 == 2 || D_8026FF18 == 0) {
-+    if (D_8026FF18 == 0 && !D_80315EE0) {
++    if (rm_net_track_done(0)) {         /* Remastered: a network game's track, back to its lobby (rmnetwork.c) */
++    } else if (D_8026FF18 == 0 && !D_80315EE0) {
 +      BrModeSet(BrTrackSelectScreen);   /* port: from a Championship's race back to its season
 +                                           screen (the track screen opens on it), where the
 +                                           cartridge went on to the main menu */

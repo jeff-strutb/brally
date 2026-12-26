@@ -1,6 +1,6 @@
 --- a/src/core/driving/br_ctlinput.c
 +++ b/src/core/driving/br_ctlinput.c
-@@ -9,6 +9,7 @@
+@@ -9,9 +9,12 @@
  
  #define _CRTIMP __declspec(dllimport)
  
@@ -8,7 +8,20 @@
  #include "br_race.h"   /* br_globals: its objects */
  #include <math.h>
  #include "slice3_41.h"
-@@ -298,6 +299,7 @@
++#include "race_net.h"   /* Remastered: a race with other machines */
++#define RM_POW(x, y) (br_net_on() ? br_net_pow(x, y) : pow(x, y))   /* the same bits on every machine */
+ 
+ #include "br_match.h"
+ 
+@@ -120,6 +123,7 @@
+   double dX, dAcc, dM, dL; /* x87 registers the original never spills */
+   int l1Bits, limBits;     /* float images (32-bit int on every target) */
+ 
++  br_net_pad_mode(pCar);   /* Remastered: a network race: this car's player's pad or keys */
+   fVar1 = *(float *)(*(unsigned char * *)&pCar->pCtl + 0x20);
+   if ((((*(unsigned short * *)&g_BrPadModeBytes)[0] & 0x8000) == 0) && (((*(unsigned short * *)&g_BrPadModeBytes)[3] & 0x8000) == 0)) {
+     if (fVar1 > DAT_10077780) {
+@@ -298,6 +302,7 @@
      if (dX < DAT_10077780) {
        dX = -dX;
      }
@@ -16,7 +29,43 @@
      if (dX < local[2]) {
        pCar->f0E20 = (float)dL;
      }
-@@ -433,7 +435,11 @@
+@@ -341,7 +346,7 @@
+       }
+     }
+     pCar->f0E20 =
+-         (float)((pow(DAT_10077810, (double)local[1]) - (double)DAT_10077784) *
++         (float)((RM_POW(DAT_10077810, (double)local[1]) - (double)DAT_10077784) *
+                  (double)local[2] * (double)DAT_10077818 *
+                  (double)local[0] * (double)DAT_1007781c);
+     break;
+@@ -355,7 +360,7 @@
+         local[2] = -1.0f;
+       }
+     }
+-    local[4] = (float)((pow(DAT_10077810, (double)local[1]) - (double)DAT_10077784) *
++    local[4] = (float)((RM_POW(DAT_10077810, (double)local[1]) - (double)DAT_10077784) *
+                     (double)local[2] * (double)DAT_10077818);
+     goto LAB_1005b6f3;
+   case 2:
+@@ -368,7 +373,7 @@
+         local[2] = -1.0f;
+       }
+     }
+-    local[4] = (float)((pow(DAT_10077828, (double)local[1]) - (double)DAT_10077784) *
++    local[4] = (float)((RM_POW(DAT_10077828, (double)local[1]) - (double)DAT_10077784) *
+                     (double)local[2]);
+ LAB_1005b6f3:
+     pCar->f0E20 = local[4] * local[0] * DAT_10077820;
+@@ -384,7 +389,7 @@
+       }
+     }
+     pCar->f0E20 =
+-         (float)((pow(DAT_10077828, (double)local[1]) - (double)DAT_10077784) *
++         (float)((RM_POW(DAT_10077828, (double)local[1]) - (double)DAT_10077784) *
+                  (double)local[2] * (double)local[0] * (double)DAT_10077830);
+     break;
+   case 4:
+@@ -433,7 +438,11 @@
        local[4] = local[2] - DAT_10077854;
      }
      iVar9 = pCar->fE70;
@@ -29,7 +78,16 @@
        if ((iVar9 < pCar->f0E58) &&
           ((local[2] < pCar->f0E24 &&
            ((**(unsigned int * *)&pCar->pCtl & 0x20000) == 0)))) {
-@@ -516,7 +522,7 @@
+@@ -447,7 +456,7 @@
+ LAB_1005b92f:
+   local[4] = DAT_10077780;
+   if ((*(int *)&g_brRaceRules.mode) == 1) {
+-    if (pCar->fFF8 == 0) goto LAB_1005b9e9;
++    if (pCar->fFF8 == 0 || (br_net_on() && !br_net_catch_up())) goto LAB_1005b9e9;   /* Remastered: the lobby's choice */
+     local[5] = DAT_10077780;
+     if (0 < (*(int *)&g_brRaceNDriver)) {
+       piVar8 = g_aBrRaceDriver;   /* the walker addresses whole driver records */
+@@ -516,7 +525,7 @@
      if ((*puVar5 & 0x10000) != 0) {
        local[4] = DAT_10077878;
      }
@@ -38,7 +96,7 @@
      *(int *)&pCar->fE68 = 0;
    }
    else {
-@@ -557,12 +563,12 @@
+@@ -557,12 +566,12 @@
    if (local[4] < DAT_10077780) {
      local[5] = -local[4];
    }

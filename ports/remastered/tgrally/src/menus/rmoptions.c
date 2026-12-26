@@ -54,6 +54,8 @@ int  rm_option(int which);              /* the app's (ports/remastered/platform/
 void rm_option_set(int which, int value);
 extern const unsigned char rm_icon_crt[], rm_icon_n64[];
 extern const unsigned int rm_icon_crt_len, rm_icon_n64_len;
+extern const unsigned char rm_icon_net[], rm_icon_host[], rm_icon_find[];
+extern const unsigned int rm_icon_net_len, rm_icon_host_len, rm_icon_find_len;
 extern const unsigned char rm_box_usa[], rm_box_jpn[], rm_box_br[];
 extern const unsigned int rm_box_usa_len, rm_box_jpn_len, rm_box_br_len;
 extern float D_80316228;                /* the ring's icon spin (BrMenu) */
@@ -75,7 +77,7 @@ void rm_menu_tune_restart(void);        /* rmregion.c */
 
 #define RM_FIRST 3                      /* our rows: after BGM, SFX and Units */
 #define RM_ROWS 5
-enum { RM_M_CRT, RM_M_WIDE, RM_M_N64, RM_M_COURSE, RM_M_COURSECUT, RM_M_BOX, RM_M_COUNT = RM_M_BOX + 3 };
+enum { RM_M_CRT, RM_M_WIDE, RM_M_N64, RM_M_COURSE, RM_M_COURSECUT, RM_M_BOX, RM_M_NET = RM_M_BOX + 3, RM_M_COUNT = RM_M_NET + 3 };
 
 static const int k_opt[RM_ROWS] = { RM_OPT_WIDESCREEN, RM_OPT_MUSIC, RM_OPT_FPS, RM_OPT_VIEWDIST, RM_OPT_MENUS };
 static MenuItem s_row[RM_ROWS];
@@ -210,6 +212,9 @@ void rm_conv_options(void)
   place(RM_M_BOX + RM_MENUS_TGR, rm_box_usa, rm_box_usa_len, 1.0f);
   place(RM_M_BOX + RM_MENUS_BR, rm_box_br, rm_box_br_len, 1.0f);
   place(RM_M_BOX + RM_MENUS_TGR_PAL, rm_box_jpn, rm_box_jpn_len, 1.0f);
+  place(RM_M_NET, rm_icon_net, rm_icon_net_len, 1.0f);
+  place(RM_M_NET + 1, rm_icon_host, rm_icon_host_len, 1.0f);
+  place(RM_M_NET + 2, rm_icon_find, rm_icon_find_len, 1.0f);
 }
 
 /* ---- play ------------------------------------------------------------------------------- */
@@ -294,6 +299,18 @@ BrModel *rm_options_icon_console(void)
 {
   icons(0);
   return s_n64;
+}
+
+/* the network game's icons (rmmainmenu.c, rmnetwork.c): 0 the main menu's row's, two monitors on
+ * a cable, 1 Host Game's, a mast that sends, 2 Find Game's, a magnifying glass */
+BrModel *rm_options_icon_net(int which)
+{
+  static BrModel *s_net[3];
+
+  if (s_net[which] == NULL) {
+    s_net[which] = model(RM_M_NET + which);
+  }
+  return s_net[which];
 }
 
 /* the screen's rows: the game's three, ours, the game's others (NULL-terminated) */

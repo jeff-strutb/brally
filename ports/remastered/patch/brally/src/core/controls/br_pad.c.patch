@@ -1,27 +1,30 @@
 --- a/src/core/controls/br_pad.c
 +++ b/src/core/controls/br_pad.c
-@@ -10,6 +10,7 @@
+@@ -10,6 +10,8 @@
  #include "slice1_05.h"   /* br_globals: its objects */
  #include "br_cartypes.h"   /* BrRaceCtl, the canonical record */
  #include "slice2_19.h"
 +#include "race_pads.h"       /* Remastered */
++#include "race_net.h"   /* Remastered: a race with other machines */
  
  /* 0x10019A70 is the (unclaimed, 11 KB) race step.  The original passes its
   * address as an IMMEDIATE, so the matching build needs a function symbol,
-@@ -196,9 +197,9 @@
+@@ -196,9 +198,11 @@
  {
    int i;
    BrPadFrameBegin();
 -  for (i = 0; i < 1; i++) {
 -    BrPadTranslate((BrPad *)((char *)&(*(char *)&g_aBrEnts) + i*0x15c));
 -    BrBitEdgeSplit((BrBitPair *)((char *)&(*(char *)&g_aBrEnts) + i*0x15c));
++  if (br_net_on())
++    return;                                  /* Remastered: a network race's cars have theirs tick by tick (race_net.c) */
 +  for (i = 0; i < br_race_humans(); i++) {   /* Remastered: each player's (race_pads.h) */
 +    BrPadTranslate((BrPad *)&g_aBrEnts[i]);
 +    BrBitEdgeSplit((BrBitPair *)&g_aBrEnts[i]);
    }
  }
  
-@@ -227,6 +228,7 @@
+@@ -227,6 +231,7 @@
    BrPadFrameInit();
    BrStubTrue();
    BrPadPackButtons(&(*(int *)&g_aBrEntRecs));

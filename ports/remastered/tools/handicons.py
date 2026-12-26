@@ -1,4 +1,5 @@
-"""handicons.py: the Remaster Options' monitor and console icons, built by hand: each a few
+"""handicons.py: the Remaster Options' monitor and console icons, and the network game's (two
+monitors on a cable, a mast that sends, a magnifying glass), built by hand: each a few
 hundred triangles of simple shapes in flat colours, as the game's own icons are (100 to 800
 triangles), their sizes, heights and colours measured off orthographic renders and probes of a
 monitor and a console model.  Units are those models' own: z up, the front toward -y.
@@ -216,6 +217,99 @@ def n64():
     return m, N64_COLOURS
 
 
+# ---- the network game's -------------------------------------------------------------------------
+CABLE, METAL, RED, YELLOW, GLASS, HANDLE = 3, 4, 5, 6, 7, 8
+NET_COLOURS = dict(CRT_COLOURS)
+NET_COLOURS.update({SCREEN: (0.10, 0.30, 0.62), CABLE: (0.16, 0.16, 0.17), METAL: (0.70, 0.71, 0.74), RED: (0.86, 0.10, 0.08),
+                    YELLOW: (0.95, 0.78, 0.10), GLASS: (0.62, 0.84, 0.94), HANDLE: (0.30, 0.17, 0.08)})
+
+
+def tube(m, points, radius, part, sides=6, closed=False):
+    """a round bar along points; its ends are flat"""
+    pts = [np.array(p, float) for p in points]
+    n = len(pts)
+    rings, up = [], None
+    for i, p in enumerate(pts):
+        a = pts[(i - 1) % n] if closed or i else p
+        b = pts[(i + 1) % n] if closed or i < n - 1 else p
+        d = (b - a) / np.linalg.norm(b - a)
+        if up is None:
+            up = np.array((0.0, 1.0, 0.0)) if abs(d[1]) < 0.9 else np.array((0.0, 0.0, 1.0))
+        u = up - d * (up @ d)
+        u /= np.linalg.norm(u)
+        w = np.cross(d, u)
+        up = u
+        r = radius[i] if isinstance(radius, (list, tuple)) else radius
+        rings.append([p + r * (math.cos(t) * u + math.sin(t) * w)
+                      for t in np.linspace(0, 2 * math.pi, sides + 1)[:-1]])
+    if closed:
+        rings.append(rings[0])
+    m.loft(rings, part, cap0=not closed, cap1=not closed)
+
+
+def add(m, other, scale, turn, at):
+    """another mesh, scaled, turned about z (degrees) and moved"""
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    base = len(m.v)
+    for (x, y, z) in other.v:
+        x, y, z = x * scale, y * scale, z * scale
+        m.vert((x * c - y * s + at[0], x * s + y * c + at[1], z + at[2]))
+    for (a, b, d, part, lit) in other.t:
+        m.tri(a + base, b + base, d + base, part, lit)
+
+
+def net():
+    m = Mesh()
+    one = crt()[0]
+    add(m, one, 0.62, 14, (-0.72, 0.0, 0.0))
+    add(m, one, 0.62, -14, (0.72, 0.0, 0.0))
+    # the cable, from the back of one to the back of the other
+    z = -0.50
+    tube(m, [(-0.86, 0.50, -0.10), (-0.88, 0.72, -0.16), (-0.80, 0.86, z + 0.10), (-0.55, 0.92, z), (0.0, 0.94, z),
+             (0.55, 0.92, z), (0.80, 0.86, z + 0.10), (0.88, 0.72, -0.16), (0.86, 0.50, -0.10)], 0.045, CABLE)
+    return m, NET_COLOURS
+
+
+def host():
+    m = Mesh()
+    # a mast on three legs' ring, its ball, and what it sends: two bows to either side
+    tube(m, [(0, 0, 0.0), (0, 0, 0.07)], 0.42, METAL, 14)
+    tube(m, [(0, 0, 0.07), (0, 0, 0.16)], [0.30, 0.16], METAL, 14)
+    tube(m, [(0, 0, 0.16), (0, 0, 1.18)], [0.075, 0.04], METAL, 8)
+    top = 1.26
+    tube(m, [(0, 0, top + 0.13 * math.sin(a)) for a in np.linspace(-1.35, 1.35, 7)],
+         [0.13 * math.cos(a) for a in np.linspace(-1.35, 1.35, 7)], RED, 10)
+    for side in (0, 180):
+        for r in (0.36, 0.62):
+            tube(m, [(r * math.cos(math.radians(side + a)), 0, top + r * math.sin(math.radians(side + a)))
+                     for a in np.linspace(-42, 42, 9)], 0.05, YELLOW, 6)
+    return m, NET_COLOURS
+
+
+def find():
+    m = Mesh()
+    cx, cz, r = -0.18, 0.95, 0.46
+    # the rim, the glass a little domed on both sides, and the handle, at a slant
+    tube(m, [(cx + r * math.cos(a), 0, cz + r * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 25)[:-1]], 0.075, METAL, 6,
+         closed=True)
+    for way in (-1, 1):
+        mid = m.vert((cx, way * 0.07, cz))
+        rim = [m.vert((cx + r * math.cos(a), way * 0.01, cz + r * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 25)[:-1]]
+        for k in range(24):
+            a, b = rim[k], rim[(k + 1) % 24]
+            if way < 0:
+                m.tri(mid, a, b, GLASS)
+            else:
+                m.tri(mid, b, a, GLASS)
+    d = math.sqrt(0.5)
+
+    def along(t):
+        return (cx + t * d, 0, cz - t * d)
+    tube(m, [along(0.52), along(0.68)], 0.055, METAL, 8)
+    tube(m, [along(0.66), along(0.74), along(1.18), along(1.26)], [0.075, 0.10, 0.11, 0.08], HANDLE, 10)
+    return m, NET_COLOURS
+
+
 # ---- the game's format --------------------------------------------------------------------------
 def corner_normals(m):
     P = np.array(m.v)
@@ -367,13 +461,15 @@ def shadow_dl(blob, ring):
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else 'ports/remastered/tgrally/platform/os/rm_icons.c'
     icons = []
-    for name, build, key, val in (('crt', crt, 'HEIGHT', 1160), ('n64', n64, 'WIDTH', 2080)):
+    for name, build, key, val in (('crt', crt, 'HEIGHT', 1160), ('n64', n64, 'WIDTH', 2080),
+                                  ('net', net, 'WIDTH', 2300), ('host', host, 'HEIGHT', 1500),
+                                  ('find', find, 'HEIGHT', 1450)):
         m, colours = build()
         b, ntri = model(m, colours, key, val)
         print(f'handicons: {name} {ntri} triangles, {len(b)} bytes')
         icons.append((name, b))
     with open(out, 'w') as f:
-        f.write("/* rm_icons.c: the Remaster Options' menu icons, built by ports/remastered/tools/handicons.py:\n")
+        f.write("/* rm_icons.c: the Remaster Options' and the network game's menu icons, built by ports/remastered/tools/handicons.py:\n")
         f.write(" * each in the game's own icon model format (tgr/model.h), big-endian, every address an\n")
         f.write(" * offset from its start (rmoptions.c places and rebases them).  Generated: do not edit. */\n")
         for name, b in icons:

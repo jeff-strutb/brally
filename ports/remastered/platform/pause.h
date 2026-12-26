@@ -20,6 +20,7 @@ int  rm_pause_poll(int where);
 int  rm_pause_frame(void);
 int  rm_pause_take(void);       /* Escape pressed, not yet answered: taken (a demo leaves on it) */
 int  rm_pause_open(void);
+void rm_pause_shut(void);       /* shuts it (a network race under it has ended) */
 
 /* the app's events (mux.c): 1 when the screen takes the event (open, or
  * Escape that opens it), so the game does not see it */

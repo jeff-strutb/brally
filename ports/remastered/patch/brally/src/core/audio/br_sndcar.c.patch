@@ -1,14 +1,36 @@
 --- a/src/core/audio/br_sndcar.c
 +++ b/src/core/audio/br_sndcar.c
-@@ -16,6 +16,7 @@
+@@ -16,6 +16,13 @@
  #include "slice3_41.h"
  
  #include "br_match.h"
 +#include "rm_rumble.h"   /* Top Gear Rally Remastered: its Rumble Pak */
++#include "race_net.h"    /* and its network races */
++
++/* the car whose skids and tunnels are heard: the first, in a network race this machine's */
++#define OWN (br_net_on() ? br_net_own(pCar) : pCar->f140 == 0)
++/* and the channel its skid is on is the first car's: twice a car's number, as iVar9 */
++#define SKID (br_net_on() ? (br_net_own(pCar) ? 0 : 2) : iVar9)
  
  #define BR_K_00778D8   0.0f
  #define BR_K_00778CC   0.5f
-@@ -217,6 +218,7 @@
+@@ -196,7 +203,7 @@
+   else if (fVar10 < BR_K_00778D8) {
+     fVar10 = BR_K_00778D8;
+   }
+-  if (pCar->f140 == 0) {
++  if (OWN) {
+     g_184C454 = (*(unsigned char *)(BR_PTR32(void *, g_brTrkHdr.aInstances) + 0x4c +
+                      (unsigned int)pCar->aNearIds[0] * 0x54) & 0x10)
+                     ? 11000 : 0;
+@@ -211,12 +218,13 @@
+     *(int *)((char *)&(*(int *)((char *)&g_aBrSfxChan + 0x14)) + local_20) = iVar4 + iVar5 * 0x10000;
+   }
+   local_20 = pCar->f0F68;
+-  if ((((*(int *)&g_aBrSfxChan[1 + iVar9].ratio) | (&(*(int *)((char *)&g_aBrSfxChan + 0x24)))[iVar9 * 6]) == 0) ||
++  if ((((*(int *)&g_aBrSfxChan[1 + SKID].ratio) | (&(*(int *)((char *)&g_aBrSfxChan + 0x24)))[SKID * 6]) == 0) ||
+      ((pCar->aBody[0].f0209 == '\0' && (local_20 >= 4) && (local_20 <= 7)))) {
+     pCar->f0F68 = 0;
      pCar->f0F6C = 0;
      pCar->f0F70 = 0;
    }
@@ -16,3 +38,82 @@
    if (0x7f < *(unsigned char *)&pCar->aBody[0].f01FE) {
      BrSndPan(pPos, pMat, &local_8, &local_c, (int *)&local_28, 0);
      dVar11 = (double)*(int *)&local_28;
+@@ -359,38 +367,38 @@
+       switch (iVar6) {
+       case 0:
+       case 3:
+-        iVar8 = pCar->f140;
++        iVar8 = br_net_pad_slot(pCar);   /* Remastered: the pad for it */
+         if ((iVar8 < (*(int *)&g_brRaceNEntrant)) && (DAT_117a5f08[iVar8] == 0)) {
+           DAT_117a5f18[iVar8] = 0;
+-          DAT_117a5f0c[pCar->f140] = 0;
+-          DAT_117a5f10[pCar->f140] = 1;
+-          DAT_117a5f14[pCar->f140] = 9;
+-          DAT_117a5f1c[pCar->f140] = 10;
+-          DAT_117a5f08[pCar->f140] = 1;
++          DAT_117a5f0c[iVar8] = 0;
++          DAT_117a5f10[iVar8] = 1;
++          DAT_117a5f14[iVar8] = 9;
++          DAT_117a5f1c[iVar8] = 10;
++          DAT_117a5f08[iVar8] = 1;
+         }
+         pCar->f0F68 = 7;
+         break;
+       case 1:
+-        iVar8 = pCar->f140;
++        iVar8 = br_net_pad_slot(pCar);   /* Remastered: the pad for it */
+         if ((iVar8 < (*(int *)&g_brRaceNEntrant)) && (DAT_117a5f08[iVar8] == 0)) {
+           DAT_117a5f18[iVar8] = 0;
+-          DAT_117a5f0c[pCar->f140] = 0;
+-          DAT_117a5f10[pCar->f140] = 1;
+-          DAT_117a5f14[pCar->f140] = 0xe;
+-          DAT_117a5f1c[pCar->f140] = 0xf;
+-          DAT_117a5f08[pCar->f140] = 1;
++          DAT_117a5f0c[iVar8] = 0;
++          DAT_117a5f10[iVar8] = 1;
++          DAT_117a5f14[iVar8] = 0xe;
++          DAT_117a5f1c[iVar8] = 0xf;
++          DAT_117a5f08[iVar8] = 1;
+         }
+         pCar->f0F68 = 5;
+         break;
+       case 2:
+-        iVar8 = pCar->f140;
++        iVar8 = br_net_pad_slot(pCar);   /* Remastered: the pad for it */
+         if ((iVar8 < (*(int *)&g_brRaceNEntrant)) && (DAT_117a5f08[iVar8] == 0)) {
+           DAT_117a5f18[iVar8] = 0;
+-          DAT_117a5f0c[pCar->f140] = 0;
+-          DAT_117a5f10[pCar->f140] = 1;
+-          DAT_117a5f14[pCar->f140] = 0xc;
+-          DAT_117a5f1c[pCar->f140] = 0xd;
+-          DAT_117a5f08[pCar->f140] = 1;
++          DAT_117a5f0c[iVar8] = 0;
++          DAT_117a5f10[iVar8] = 1;
++          DAT_117a5f14[iVar8] = 0xc;
++          DAT_117a5f1c[iVar8] = 0xd;
++          DAT_117a5f08[iVar8] = 1;
+         }
+         pCar->f0F68 = 4;
+         break;
+@@ -455,7 +463,7 @@
+ LAB_10061dc3:
+   iVar6 = pCar->f0F68;
+   if (iVar6 == 0) {
+-    if (iVar9 == 0) {
++    if (OWN) {
+       (*(int *)((char *)&g_aBrSfxChan + 0x2C)) = 0;
+       (*(int *)((char *)&g_aBrSfxChan + 0x20)) = 0;
+       (*(int *)((char *)&g_aBrSfxChan + 0x24)) = 0;
+@@ -466,10 +474,10 @@
+     if ((BR_K_0077A08 < local_28) || (local_28 < BR_K_00778D8)) {
+       local_28 = 0.0f;
+     }
+-    if ((iVar6 != local_20) && (iVar9 == 0)) {
++    if ((iVar6 != local_20) && (OWN)) {
+       BrSfxSrcPlaySilent(1, g_aBrSfxSrc[iVar6].group, g_aBrSfxSrc[iVar6].f0C, g_aBrSfxSrc[iVar6].loop);
+     }
+-    if ((local_24 == 0) && (iVar9 == 0)) {
++    if ((local_24 == 0) && (OWN)) {
+       iVar4 = pCar->f0F6C * local_1c >> 7;
+       *(__int64 *)&(*(int *)((char *)&g_aBrSfxChan + 0x20)) = (__int64)(local_28 * BR_K_00779E4 * BR_K_00779E8);
+       fVar10 = (float)iVar4;
