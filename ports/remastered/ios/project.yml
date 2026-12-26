@@ -29,12 +29,10 @@ targets:
       - path: music
         type: folder
         buildPhase: resources
-      - path: tgrdata.bin                 # Top Gear Rally's data; the release builder's payload has none
+      - path: tgrdata.bin                 # Top Gear Rally's data
         buildPhase: resources
-        optional: true
       - path: tgrdata-jpn.bin
         buildPhase: resources
-        optional: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.strutb.tgrally

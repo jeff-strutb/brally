@@ -113,16 +113,22 @@ cat > $IC/Contents.json <<EOF
 EOF
 
 # ---- the app ---------------------------------------------------------------------
-xcodegen generate --quiet --spec ports/remastered/ios/project.yml --project $OUT --project-root $OUT
+SPEC=ports/remastered/ios/project.yml
+if [ -n "$PAYLOAD" ]; then                              # (no tgrdata: the project cannot name a file that is not there)
+    awk '/- path: tgrdata/ { getline; next } { print }' $SPEC > $OUT/project.yml
+    SPEC=$OUT/project.yml
+fi
+xcodegen generate --quiet --spec $SPEC --project $OUT --project-root $OUT
 if [ -n "$PAYLOAD" ]; then
     SIGN="CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="
 else
     SIGN=-allowProvisioningUpdates
 fi
+APP="$OUT/derived/Build/Products/Release-$SDK/Top Gear Rally Remastered.app"
+rm -rf "$APP"                                           # (a failed build leaves no older app to be taken for it)
 xcodebuild -project $OUT/TopGearRallyRemastered.xcodeproj -scheme TopGearRallyRemastered -configuration Release \
     -destination "$DEST" -derivedDataPath $OUT/derived $SIGN \
     ARCHS=arm64 ONLY_ACTIVE_ARCH=NO -quiet build
-APP="$OUT/derived/Build/Products/Release-$SDK/Top Gear Rally Remastered.app"
 [ -n "$PAYLOAD" ] || for f in tgrdata.bin tgrdata-jpn.bin disc/BRGlide.dll; do
     [ -s "$APP/$f" ] || { echo "ios/build.sh: the app has no $f" >&2; exit 1; }
 done
