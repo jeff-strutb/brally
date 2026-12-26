@@ -748,7 +748,7 @@ int br_race_paint(void *file, int slot)
     uint32_t tab, pals, a;
     int n, np = 0, i, k, done = 0;
 
-    if (s_phase != RACE || PLAYBACK || slot < 0 || slot >= (s_req.players == 2 ? 2 : 1))
+    if (s_phase != RACE || s_req.mode == HOST_RACE_ATTRACT || slot < 0 || slot >= (s_req.players == 2 ? 2 : 1))
         return 0;
     c = &s_req.paint[slot];
     n = (int)rca_rd(f + RCA_MODEL + 0x10);
@@ -1263,8 +1263,11 @@ void plat_race_frame(void)
             DAT_104b15e8 = s_req.weather;
             g_CBE8 = s_req.laps > 0 ? s_req.laps : 3;
             season_in(&s_req);       /* (the caller's season: the other cars and their pace) */
-            paint_colours();         /* (and the players' cars' colours, over the reset's) */
         }
+        if (s_req.mode == HOST_RACE_SEASON_END)   /* (the ceremony's car is whichever raced last: the caller's) */
+            BrEntitySetIndex(&g_aBrRaceCar[0], s_req.car);
+        if (s_req.mode != HOST_RACE_ATTRACT)
+            paint_colours();         /* the players' cars' colours, over the reset's */
         s_skip = 0;
         s_quit_req = 0;
         s_restart_req = 0;

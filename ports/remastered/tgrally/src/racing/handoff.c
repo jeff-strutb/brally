@@ -351,7 +351,7 @@ int BrRaceHandoff(void)
   r.race = season->race;
   r.players = D_8026FF18 <= 3 ? D_8026FF08 : 1;
   r.car2 = -1;
-  if (D_8026FF18 <= 3) {               /* (the demos and the ceremony have their own cars) */
+  if (D_8026FF18 != 4) {               /* (the demos have their own cars; the ceremony shows the player's) */
     for (p = 0; p < r.players; p++) {
       rm_car_paint(p, &D_8031B760[p], &r.paint[p]);
     }

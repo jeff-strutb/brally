@@ -134,7 +134,8 @@ livery, so each race takes the player's car as it is painted (`host_race.h`,
 textures too where Boss Rally has none like them, Japan's liveries and the
 decals loaded on the car select (`rmregion.c`, `rm_car_paint`). Those go into
 the car's file as it is read (`race_handoff.c`, `br_race_paint`), the two
-games' models being the same part for part. Boss Rally's own menus do the same on Car
+games' models being the same part for part. The end-of-season ceremony shows the
+player's car the same way. Boss Rally's own menus do the same on Car
 Setup (`brally/src/core/menus/rm_carversion.cpp`): the CAR row steps the cars
 with each pair as one, and a VERSION row under it says USA or JAPAN and turns
 to the other, each version unlocked as Boss Rally unlocks it.
