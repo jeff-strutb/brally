@@ -53,6 +53,13 @@ $(cat $NOTES.m2)
 \`\`\`
 
 ### In this release
+- **Remastered, network play**: up to four players race each other, each on their own machine, from the main menu's new Network Play. Choose Host Game or Find Game, then meet in a lobby: each player picks a car and says when they are ready, and the host picks the track, the laps and the weather and starts the race. The results follow, then the lobby again. It works between machines on one network, any system with any other, and from iPhone to iPhone without a network, over Bluetooth or the phones' own Wi-Fi. Everybody needs this same version. A car's colour is seen by all; its livery and loaded decals only by its own player. This is new, so please report what you find.
+- **Remastered, dark lines on the road**: the thin dark lines across the track at high resolutions should be gone. The original game rounds each corner it draws to a quarter of a pixel, which opened gaps between the track's pieces; Remastered now rounds to 1/256 (issue #18).
+- **Remastered, celebration**: the end-of-season celebration shows your own car, in its colour and livery, not Boss Rally's stock one (issue #17).
+- **Remastered on the Mac**: the game keeps its pace while another window covers it; it had all but stopped.
+- **Top Gear Rally and Remastered, Direct3D 12 on Windows**: fixed a list of free textures that could be written past its end.
+
+### Earlier, in 1.04
 - **Remastered, car colour and skin**: the car you set up is the car you race. The colour chosen on the car select, Japan's livery and decals loaded there now go with the car into the race; every race had used Boss Rally's own livery in its stock colour (issue #16). On a controller, hold the right stick left, up or right for red, green or blue and press up or down to change it.
 - **Remastered, pause screen**: a direction held in the menu repeats at the same speed at any frame rate. At several hundred frames a second the selection had run away (issue #13).
 
