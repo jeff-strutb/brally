@@ -5,7 +5,7 @@
  #include "br_collrespsolve.h"   /* br_globals: its objects */
  /* br_cardrive.c -- 0x100645A0, the axle velocity constraint.
   *
-@@ -78,6 +79,13 @@
+@@ -78,6 +79,18 @@
  /* @implements 0x100645A0 glide BrCarPhysDriveMatch */
  void BrCarPhysDriveMatch(BrCarBody *param_1, float param_2, float *param_3, float *param_4, char *param_5, char *param_6)
  {
@@ -15,11 +15,34 @@
 +     last 30th left); it runs 30 times a second in its own terms
 +     (BrCarPhysStep, rm_tick_whole), the forces integrating every tick */
 +  const float dt30 = rm_tick_hz() == 30 ? param_2 : 0.033333335f;
++  /* Top Gear Rally Remastered: a brake part of the way down (br_ctlinput.c).
++     The game's was on or off: what it does to the car, the speed it takes
++     and the grip it costs, is worked out for all of it, as ever, and that
++     part of it taken; all of it is the game's own to the bit */
++  float brakeRear, brakeFront;
 +
    BrRbBody *pR_iVar5;
    BrRbBody *pR_iVar9;
    float fVar1;
-@@ -163,8 +171,8 @@
+@@ -145,6 +158,10 @@
+   } else {
+     fVar7 = DAT_10077a80;
+   }
++  brakeRear = fVar1 < 140000.0f ? fVar1 / 140000.0f : 1.0f;
++  if (brakeRear > 0.0f && brakeRear < 1.0f) {
++    fVar1 = 140000.0f;
++  }
+   fVar1 = fVar7 * fVar1 * DAT_10077a84;
+   fVar1 = fVar1 / (*(float *)&pR_iVar5->f1C8);
+   pR_iVar9 = param_1->rb.child[0];
+@@ -160,11 +177,15 @@
+   } else {
+     fVar6 = DAT_10077a80;
+   }
++  brakeFront = fVar2 < 140000.0f ? fVar2 / 140000.0f : 1.0f;
++  if (brakeFront > 0.0f && brakeFront < 1.0f) {
++    fVar2 = 140000.0f;
++  }
    fVar2 = fVar6 * fVar2 * DAT_10077a84;
    fVar2 = fVar2 / (*(float *)&pR_iVar9->f1C8);
    fVar8 = (*(float *)&param_1->rb.mass) * _DAT_10077a88;
@@ -30,16 +53,47 @@
    if (local_88 < BrCrK_Zero) {
      fVar1 = -local_88;
    } else {
-@@ -255,7 +263,7 @@
+@@ -195,6 +216,9 @@
+     }
+     local_8c = fVar1 * _DAT_10077a8c;
+   }
++  if (brakeFront > 0.0f && brakeFront < 1.0f) {
++    local_8c = local_8c * brakeFront;
++  }
+   pt[2] = 0.0f;
+   pt[1] = 0.0f;
+   pt[0] = (*(float *)&pR_iVar9->st.pos.x);
+@@ -245,6 +269,9 @@
+       }
+       local_84 = (fVar2 > _DAT_10077a98);
+       fVar2 = (float)local_84 * _DAT_10077aa4;
++      if (brakeFront > 0.0f && brakeFront < 1.0f) {
++        fVar2 = fVar2 * brakeFront;
++      }
+     }
+     else {
+       if (local_8c < BrCrK_Zero) {
+@@ -254,8 +281,11 @@
+       }
        local_84 = (fVar2 > _DAT_10077a98);
        fVar2 = (float)local_84 * _DAT_10077aa0;
++      if (brakeFront > 0.0f && brakeFront < 1.0f) {
++        fVar2 = fVar2 * brakeFront;
++      }
      }
 -    fVar8 = ((*(float *)&param_1->rb.mass) * fVar1) / param_2 + fVar7;
 +    fVar8 = ((*(float *)&param_1->rb.mass) * fVar1) / dt30 + fVar7;
      fVar2 = fVar8 - fVar2;
      if (*param_5 != '\0') {
        hold = _DAT_10077aa8;
-@@ -435,7 +443,7 @@
+@@ -431,11 +461,14 @@
+       local_88 = -local_88;
+     }
+     local_88 = (float)(int)(local_88 > _DAT_10077a98);
++    if (brakeRear > 0.0f && brakeRear < 1.0f) {
++      local_88 = local_88 * brakeRear;
++    }
+     /* The original stores the sum to its float slot (fstp at 0x10064E35)
       * and subtracts from the stored value; the int image forces that
       * rounding.  Whole-image run: 1 ulp in the speed, then in the grip
       * factor and the lateral velocity. */

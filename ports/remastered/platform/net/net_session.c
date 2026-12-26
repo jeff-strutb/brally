@@ -6,7 +6,7 @@
 
 /* VERSION goes up whenever a packet, the race's state or how the cars drive changes: machines that differ in one of
    them do not race each other. */
-enum { MAGIC = 0x4754, VERSION = 1 };
+enum { MAGIC = 0x4754, VERSION = 2 };
 
 #define SILENCE_MS      5000.0          /* after which a machine counts as gone */
 #define LOAD_MS         60000.0         /* the longest a race is waited for */

@@ -192,6 +192,8 @@ func hostPadReadN(_ i: Int32, _ p: UnsafeMutablePointer<host_pad>) -> Int32 {
     o.x = g.leftThumbstick.xAxis.value
     o.y = -g.leftThumbstick.yAxis.value
     o.z = g.rightTrigger.value - g.leftTrigger.value
+    o.lt = g.leftTrigger.value
+    o.rt = g.rightTrigger.value
     o.rx = g.rightThumbstick.xAxis.value
     o.ry = -g.rightThumbstick.yAxis.value
     var b: UInt32 = 0

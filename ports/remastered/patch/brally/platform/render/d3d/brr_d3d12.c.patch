@@ -1,6 +1,33 @@
 --- a/platform/render/d3d/brr_d3d12.c
 +++ b/platform/render/d3d/brr_d3d12.c
-@@ -898,9 +898,9 @@
+@@ -605,6 +605,16 @@
+ 
+ static int s_targets_fresh;             /* cleared before the next frame's first draw */
+ 
++static void targets_resize(int w, int h);
++/* the targets for the window's size (brrec_target_size) */
++static void targets_follow(void)
++{
++    int w = s_swap_w, h = s_swap_h;
++    brrec_target_size(&w, &h, 16384);
++    if (w != s_rw || h != s_rh)
++        targets_resize(w, h);
++}
++
+ static void targets_resize(int w, int h)
+ {
+     wait_idle();
+@@ -868,8 +878,7 @@
+             teardown();
+             return 0;
+         }
+-        if (s_swap_w != s_rw || s_swap_h != s_rh)
+-            targets_resize(s_swap_w, s_swap_h);
++        targets_follow();
+     }
+     e = getenv("BR_SHOT");
+     if (e && sscanf(e, "%ld:%1023s", &s_shot_frame, s_shot_path) != 2)
+@@ -898,9 +907,9 @@
  
  static void d12_lfb_write(int x, int y, int w, int h, const uint16_t *p, int stride, const int d[4])
  {
@@ -12,7 +39,7 @@
          /* placed anywhere but its own pixels: a texture of its own, drawn over
           * target rectangle d sharp bilinear */
          dtex t;
-@@ -914,6 +914,8 @@
+@@ -914,6 +923,8 @@
          tex_retire(&t);                             /* released once the frame is done */
          return;
      }
@@ -21,7 +48,25 @@
      brrec_lfb(x, y, w, h, p, stride);
  }
  
-@@ -1282,10 +1284,80 @@
+@@ -1259,13 +1270,12 @@
+     s_slot = (s_slot + 1) % NF;
+     s_frame++;
+     /* the next frame at the window's size */
+-    if (!s_offscreen && s_hwnd && !s_swap && host_window_visible() && swap_make() &&
+-        (s_swap_w != s_rw || s_swap_h != s_rh))
+-        targets_resize(s_swap_w, s_swap_h);
++    if (!s_offscreen && s_hwnd && !s_swap && host_window_visible() && swap_make())
++        targets_follow();
+     if (s_swap) {
+         swap_follow();
+-        if (s_swap && (s_swap_w != s_rw || s_swap_h != s_rh))
+-            targets_resize(s_swap_w, s_swap_h);
++        if (s_swap)
++            targets_follow();
+     }
+ }
+ 
+@@ -1282,10 +1292,80 @@
      if (!s_last)
          return 0;
      return brr_png_write(path, s_last, s_rw, s_rh, s_rw * 4, BRR_PNG_BGRA);

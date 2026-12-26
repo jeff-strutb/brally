@@ -65,6 +65,11 @@ enum {
 #define PAD_ANALOG_STEER 0x0008u
 #define PAD_ANALOG_GAS   0x1000u
 #define PAD_NOT_THE_GAMES 0x100Fu       /* the four C buttons and Start, which those stand in for */
+/* With PAD_ANALOG_GAS the stick's y is the two pedals, 0 to 15 each: the gas in its low half, the brake in its
+   high one (the stick's own y says nothing but Reverse, which is all of the gas and has the bit 0x0400). */
+#define PAD_REVERSE      0x0400u
+#define PAD_GAS(pad)     ((pad) >> 24 & 15u)
+#define PAD_BRAKE(pad)   ((pad) >> 28 & 15u)
 
 /* All of the race that a tick changes. */
 typedef struct Moment {
@@ -265,7 +270,8 @@ static const unsigned short k_mode[4][84] = {
 
 static void mode_of(unsigned pad)
 {
-    g_BrPadModeBytes = (const unsigned char *)k_mode[(pad & PAD_ANALOG_STEER ? 1 : 0) | (pad & PAD_ANALOG_GAS ? 2 : 0)];
+    int part = (pad & PAD_ANALOG_GAS) && PAD_GAS(pad) > 0 && PAD_GAS(pad) < 15;
+    g_BrPadModeBytes = (const unsigned char *)k_mode[(pad & PAD_ANALOG_STEER ? 1 : 0) | (part ? 2 : 0)];
 }
 
 void br_net_pad_mode(const void *car)
@@ -273,6 +279,13 @@ void br_net_pad_mode(const void *car)
     int k = car_index(car);
     if (s.on && k >= 0)
         mode_of(s.now[k]);
+}
+
+float br_net_brake(const void *car)
+{
+    int k = car_index(car);
+    unsigned pad = k >= 0 ? s.now[k] : 0;
+    return (pad & PAD_ANALOG_GAS) && PAD_BRAKE(pad) ? (float)PAD_BRAKE(pad) / 15.0f : 1.0f;
 }
 
 int br_net_reset_take(const void *car)
@@ -300,6 +313,8 @@ static void controls_of(int k)
     r[1] = (unsigned char)(b >> 8);
     r[2] = (unsigned char)(pad >> 16);
     r[3] = (unsigned char)(pad >> 24);
+    if (pad & PAD_ANALOG_GAS)               /* (the engine's gas axis: the stick up, 80 all of it) */
+        r[3] = (unsigned char)(PAD_GAS(pad) * 80u / 15u);
     r[4] = 0;
     mode_of(pad);
     BrPadTranslate((BrPad *)&g_aBrEnts[k]);
@@ -1067,14 +1082,21 @@ void br_net_held_frame(void)
 }
 
 /* ---- this player's controls ---- */
-void br_net_pad(unsigned buttons, int x, int y, int horn, int reset)
+/* a pedal's 15 steps: any of it is one at least */
+static unsigned steps(float v)
+{
+    int n = (int)(v * 15.0f + 0.5f);
+    return v <= 0.0f ? 0u : n < 1 ? 1u : n > 15 ? 15u : (unsigned)n;
+}
+
+void br_net_pad(unsigned buttons, int x, int y, float gas, float brake, int horn, int reset)
 {
     const unsigned short *m = (const unsigned short *)g_BrPadModeBytes;
     s.pad = (buttons & 0xFFFF & ~PAD_NOT_THE_GAMES) | (unsigned)(x & 0xFF) << 16 | (unsigned)(y & 0xFF) << 24;
     if (m && ((m[0] | m[3]) & 0x8000))
         s.pad |= PAD_ANALOG_STEER;
-    if (m && (m[6] & 0x8000))
-        s.pad |= PAD_ANALOG_GAS;
+    if (!(buttons & PAD_REVERSE) && ((gas > 0.0f && gas < 1.0f) || (brake > 0.0f && brake < 1.0f)))
+        s.pad = (s.pad & 0x00FFFFFFu) | PAD_ANALOG_GAS | steps(gas) << 24 | steps(brake) << 28;
     if (horn)
         s.pad |= RM_NET_HORN;
     if (reset)

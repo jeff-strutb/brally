@@ -34,11 +34,18 @@
          brrec_lfb(x, y, w, h, p, stride);         /* its own pixels: copied straight in */
      else
          brrec_lfb_placed(d, w, h, p, stride);     /* drawn over rectangle d, sharp bilinear */
-@@ -759,4 +766,27 @@
-         return 0;
+@@ -746,6 +753,7 @@
+             fprintf(stderr, "brr: frame %ld -> %s\n", s_shot_frame, s_shot_path);
+     }
+     s_frame++;
++    brrec_target_size(&ww, &wh, 16384);
+     if (!s_offscreen && host_window_visible() && (ww != s_rw || wh != s_rh)) {   /* the next frame at the window's size */
+         s_rw = ww;
+         s_rh = wh;
+@@ -760,3 +768,26 @@
      read_target();
      return brr_png_write(path, s_read, s_rw, s_rh, s_rw * 4, BRR_PNG_RGBA);
-+}
+ }
 +
 +/* Top Gear Rally Remastered: the pause screen over the last frame (its target,
 + * whole: the screen map placed the game on it), fitted to the window as
@@ -61,4 +68,4 @@
 +    if (drew)
 +        gl_ctx_swap();
 +    return drew;
- }
++}

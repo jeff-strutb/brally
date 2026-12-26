@@ -125,7 +125,7 @@ lump brally $T/$LIB/brally/libbrally.a br br_main br_race_serve br_race_run br_m
     br_race_restart rm_sign_texel_aspect
 
 # ---- the host and the process -----------------------------------------------------------
-SRCS="$R/mux.c $R/main.c $R/options.c $R/controls.c $R/progress.c $R/pause.c $R/saves.c $R/overlay.c $R/ui.c $R/brlogo.c $R/signlogos.c $T/ports/brally/platform/render/brr_png.c"
+SRCS="$R/mux.c $R/main.c $R/options.c $R/pace.c $R/controls.c $R/progress.c $R/pause.c $R/saves.c $R/overlay.c $R/ui.c $R/brlogo.c $R/signlogos.c $T/ports/brally/platform/render/brr_png.c"
 # the network game (net/rm_net.h); a UDP socket for each system, the links between phones on the iPhone
 SRCS="$SRCS $R/net/net_session.c $R/net/net_input.c $R/net/net_sock.c $R/net/net_name.c"
 # the pause screen's overlay, in the renderers' API (overlay.h)

@@ -1174,6 +1174,8 @@ int  rm_pause_poll(int where);
 int  rm_pause_frame(void);
 int  rm_pause_take(void);
 void rm_pause_shut(void);
+int  rm_fps_wait(unsigned long long ns);   /* the FPS cap (the app's pace.c) */
+void rm_fps_shown(void);
 unsigned rm_br_presses(void);           /* the app's (mux.c): keys and buttons since this game came to the front */
 void br_os_clock_hold(int on);
 void host_sleep_ms(uint32_t ms);
@@ -1195,8 +1197,10 @@ static void pause_hold(void)
             if (br_net_left() || g_brRaceLights >= 5)
                 rm_pause_shut();        /* it is over */
         }
+        rm_fps_wait(50000000u);
         if (!brr_overlay_present())
             host_sleep_ms(16);          /* (no overlay: a check without a GPU) */
+        rm_fps_shown();
     }
     br_os_clock_hold(0);
 }

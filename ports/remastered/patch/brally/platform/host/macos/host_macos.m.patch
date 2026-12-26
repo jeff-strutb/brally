@@ -80,7 +80,7 @@
  void host_window_close(void)
  {
      if (s_win) {
-@@ -609,113 +646,196 @@
+@@ -609,113 +646,198 @@
  
  /* ---- game controllers ------------------------------------------------------------- */
  /* any controller macOS knows (Xbox, PlayStation, MFi, Switch Pro) through
@@ -129,6 +129,8 @@
 +    o->x = g.leftThumbstick.xAxis.value;
 +    o->y = -g.leftThumbstick.yAxis.value;
 +    o->z = g.rightTrigger.value - g.leftTrigger.value;
++    o->lt = g.leftTrigger.value;
++    o->rt = g.rightTrigger.value;
 +    o->rx = g.rightThumbstick.xAxis.value;
 +    o->ry = -g.rightThumbstick.yAxis.value;
 +    if (g.buttonA.pressed) b |= 1u << 0;

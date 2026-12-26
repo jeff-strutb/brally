@@ -14,6 +14,15 @@
  *
  * Horn sounds the player's own car's horn (br_race_horn).
  *
+ * The gas and the brake go by how far a trigger is pressed (controls.h).  The PC
+ * game drove so with a joystick's axis as its accelerator: the axis comes as the
+ * record's stick up, and its bindings say it is one (g_BrPadModeBytes, which
+ * BrCtlInputApply asks: the engine's force and the automatic gearbox's shifts
+ * follow it).  So a trigger part of the way is given to it as that, for that
+ * player's car alone (br_race_pad_mode).  Its brake was on or off;
+ * BrCtlInputApply takes the part of it that is asked for (br_race_brake), and
+ * br_cardrive.c the part of what braking does to the car.
+ *
  * Reset Car puts the player's car back on the road as the game does a car stuck
  * on its roof: the race's reset (BrCarRespawn, 0x1005C6D0), asked for by that
  * car's player.  The PC game asked for it with a key of its own through one
@@ -50,6 +59,7 @@ extern uint8_t g_plat_dik[256];         /* br_os_window.c: scan codes held down 
 void plat_script_autopilot_want(int driver, int *want);   /* script_game.c (checks) */
 const int *br_handoff_autopilot_want(void);              /* race_handoff.c (checks) */
 unsigned rm_player_actions(int player, const unsigned char *dik, const host_pad *pad);   /* the app's */
+void rm_player_pedals(int player, const unsigned char *dik, const host_pad *pad, float *gas, float *brake);
 #define RM_ACT_RESET 15                 /* (controls.h: keep in step) */
 #define RM_ACT_HORN 16
 int br_race_driving(void);              /* race_handoff.c */
@@ -58,6 +68,7 @@ static int s_on;
 extern int g_brMode0AA8B4;              /* the views (1, or 2: split) */
 
 static unsigned char s_reset_held[2], s_reset[2];   /* Reset Car: held last frame; asked for */
+static float s_gas[2], s_brake[2];                  /* the pedals, 0..1 */
 static unsigned char s_horn[2];                     /* Horn: held this frame */
 static unsigned char s_reset_log[2];                /* (RM_LOG: the car after it, logged next frame) */
 
@@ -72,6 +83,8 @@ static void reset_log(int i, const char *when)
 void br_race_pads_on(int on)
 {
     s_on = on;
+    memset(s_gas, 0, sizeof s_gas);
+    memset(s_brake, 0, sizeof s_brake);
     memset(s_reset, 0, sizeof s_reset);
 }
 
@@ -92,6 +105,48 @@ int br_race_reset_take(const void *car)
             return 1;
         }
     return 0;
+}
+
+/* the player whose car it is, while the players drive with the app's controls; -1 */
+static int player_of(const void *car)
+{
+    int i;
+    if (s_on && !ENV("BR_RACE_PADS_OFF") && br_race_driving())
+        for (i = 0; i < br_race_humans(); i++)
+            if (car == &g_aBrRaceCar[i])
+                return g_aBrRaceDriver[i].f68 & 2 ? -1 : i;     /* (finished: the race stops the car itself) */
+    return -1;
+}
+
+/* the bindings BrCtlInputApply asks about a car: the race's own, with the
+   accelerator an axis while its player's is part of the way down */
+void br_race_pad_mode(const void *car)
+{
+    static const unsigned char *race;       /* the race's own, while ours are in their place */
+    static unsigned short part[84];
+    int i;
+    if (br_net_on()) {
+        br_net_pad_mode(car);
+        return;
+    }
+    if (g_BrPadModeBytes == (const unsigned char *)part)
+        g_BrPadModeBytes = race;
+    i = car ? player_of(car) : -1;
+    if (i >= 0 && g_BrPadModeBytes && s_gas[i] > 0.0f && s_gas[i] < 1.0f) {
+        race = g_BrPadModeBytes;
+        memcpy(part, race, sizeof part);
+        part[6] |= 0x8000;
+        g_BrPadModeBytes = (const unsigned char *)part;
+    }
+}
+
+float br_race_brake(const void *car)
+{
+    int i;
+    if (br_net_on())
+        return br_net_brake(car);
+    i = player_of(car);
+    return i >= 0 && s_brake[i] > 0.0f ? s_brake[i] : 1.0f;
 }
 
 /* the human step (FUN_1005c8b0): whether this car's horn sounds.  The PC game
@@ -179,6 +234,9 @@ void br_race_pads(void)
             }
         }
         rm_player_drive(i, g_plat_dik, has ? &p : 0, &b, &x, &y);
+        rm_player_pedals(i, g_plat_dik, has ? &p : 0, &s_gas[i], &s_brake[i]);
+        if (b & 0x0400)                         /* (Reverse: all of it, the stick back) */
+            s_gas[i] = 1.0f;
         if (s_reset_log[i]) {
             reset_log(i, "after");
             s_reset_log[i] = 0;
@@ -201,8 +259,9 @@ void br_race_pads(void)
                                      (want[3] ? 0x0100 : 0));
                 x = want[2] ? -80 : want[3] ? 80 : 0;
                 y = want[1] ? -80 : 0;
+                s_gas[0] = s_brake[0] = 1.0f;
             }
-            br_net_pad(b, x, y, s_horn[0] && br_race_driving(), s_reset[0]);
+            br_net_pad(b, x, y, s_gas[0], s_brake[0], s_horn[0] && br_race_driving(), s_reset[0]);
             s_reset[0] = 0;
             return;
         }
@@ -222,6 +281,11 @@ void br_race_pads(void)
                                  (want[3] ? 0x0100 : 0));
             x = want[2] ? -80 : want[3] ? 80 : 0;
             y = want[1] ? -80 : 0;
+            s_gas[i] = s_brake[i] = 1.0f;
+        }
+        if (s_gas[i] > 0.0f && s_gas[i] < 1.0f) {   /* the accelerator's axis: the stick up */
+            y = (int)(s_gas[i] * 80.0f + 0.5f);
+            y = y < 1 ? 1 : y;
         }
         r[0] = (unsigned char)(b & 0xFF);       /* the N64's word as the game reads it */
         r[1] = (unsigned char)(b >> 8);

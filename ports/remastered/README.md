@@ -19,6 +19,7 @@ Remastered adds laid over them (`tree.sh`).
 | `tools/menuicons.py` | Boss Rally's Remaster Options page's pictures of the three games' boxes (`boxicons.py`'s, still, seen from the left and above), into `brally/src/core/menus/rm_menuicons.c` |
 | `platform/net/` | the network game: finding one, the lobby, the race's controls, the links between iPhones |
 | `platform/controls.c` | the two players' controls: kept in the save folder (`controls.cfg`), read by both games |
+| `platform/pace.c` | the FPS cap, for whichever game is in front |
 | `tools/handicons.py` | the options screen's monitor and console icons and Network Play's three, built by hand in a few hundred triangles of flat colour as the game's own icons are, their sizes, heights and colours measured off renders of a monitor and a console model, into `tgrally/platform/os/rm_icons.c` |
 | `tools/boxicons.py` | the games' boxes the options screen turns for Music and Menus: Top Gear Rally's USA and Japanese boxes and Boss Rally's, each of its front picture's proportions, its faces textured from `ports/common/assets/boxart` in tiles of TMEM's size (Boss Rally's back shows its front: there is no back picture), its edges the colour of the front's edge they meet, into `tgrally/platform/os/rm_boxes.c` |
 | `ports/tgrally/link.sh`, `HOST=lib` | Top Gear Rally as `libtgrally.a`, its `main()` as `tgr_main` |
@@ -66,7 +67,7 @@ own letters and colours, its fonts read from the cartridge (`platform/ui.c`,
 `tgrally/platform/os/rmfont.c`), 640 x 480 of its own pixels laid on at a whole
 number of window pixels to one where the window allows (two at 1080p).
 
-Its rows: Resume; Controls (below); Full Screen (not on the iPhone); Show FPS;
+Its rows: Resume; Controls and Graphics (pages of their own, below);
 Music Volume and Sound Volume, 0 to 10 (Top Gear Rally's own steps, Boss
 Rally's CD and effects a tenth a step); Soundtrack, USA, Japan or PC; Units,
 mph or km/h (both games' speeds); Restart Race and Quit Race in a race (a
@@ -75,13 +76,17 @@ without going back to the menus) and Quit Game (not on the iPhone), each asked
 once more. Up and down move, left and right change a
 value, Return or a controller's bottom face button chooses, Backspace or its
 right face button goes back. What the screen took is held back from the game
-until let go. The choices are kept (`platform/options.c`, `remaster.cfg` in
+until let go. The Graphics page has Full Screen (not on the iPhone), Show FPS,
+FPS Cap, HUD Size and Anti-Aliasing. The choices are kept (`platform/options.c`, `remaster.cfg` in
 the save folder; `RM_OPT_<NAME>=N` sets one for a check):
 
 | option | choices | default |
 |---|---|---|
 | Full Screen | the window fills its screen, or not; a switch by the system's own keys is kept too | On |
 | Show FPS | the frames a second at the bottom centre, in either game | Off |
+| FPS Cap | Off, 30, 60, 75, 90, 120, 144, 165 or 240: the most frames a second shown, in the menus and in a race (`platform/pace.c`); Off shows as many as the display takes. The game's own speed is the same at any | Off |
+| HUD Size | 80% to 150%: a race's HUD and mirror, each piece from the edge or the centre it sits at and no larger than its view holds (`br_gfx.c`); not with the split screen one above the other | 100% |
+| Anti-Aliasing | a race drawn at twice the window's pixels each way and brought down four to one (`brr_rec.h`, `brrec_target_size`): four times the pixels to draw | Off |
 | Music Volume, Sound Volume | 0 .. 10 | 10, 10 (the USA cartridge's) |
 | Soundtrack | USA: Top Gear Rally's pieces with the USA cartridge's front-end tune; Japan: the same with Japan's; PC: Boss Rally's CD | USA |
 | Units | mph or km/h | mph (the USA cartridge's) |
@@ -268,7 +273,14 @@ accelerates, X brakes, C reverses, the arrows steer, W and Q change gear, I the
 view, Backspace resets the car, Left Shift the horn; player 2 A, S and D, F and
 H steer, R and E gears, V the view, Y resets, G the horn; on a controller A (cross) accelerates, B (circle)
 brakes, X reverses, the d-pad steers, RB and LB change gear, Y the view, View
-resets, the left stick pressed in the horn. A file of older defaults (before version 3) is set aside for these.
+resets, the left stick pressed in the horn. A controller's triggers are pedals
+beside those buttons: the right accelerates and the left brakes by how far each
+is pressed (`rm_player_pedals`), unless the player gives the trigger to an
+action; Accelerate or Brake set to a trigger reads it so too. The engine had the
+gas by degrees, for a joystick's axis (`br_race_pad_mode`); its brake was on or
+off, and now takes its part of the speed and of the grip (`br_ctlinput.c`,
+`br_cardrive.c`), a key, a button or the whole trigger braking as it always did.
+The touch controls are on or off. A file of older defaults (before version 3) is set aside for these.
 On the car select left and right step through every car of both cartridges,
 Japan's Type-PJ, Type-TR and Type-MN beside the cars they replaced, each
 unlocked with it (`rmregion.c`, `rm_car_step`); a car Japan's cartridge only

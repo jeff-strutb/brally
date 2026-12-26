@@ -14,8 +14,7 @@
  *   PAUSED
  *     Resume
  *     Controls        the controls page (below)
- *     Full Screen     On / Off (not on the iPhone: an app has the screen)
- *     Show FPS        On / Off
+ *     Graphics        the graphics page (below)
  *     Music Volume    0 .. 10
  *     Sound Volume    0 .. 10
  *     Soundtrack      USA / Japan / PC: Top Gear Rally's music with either
@@ -28,6 +27,14 @@
  *                     the screen and does not start again: the host's sends
  *                     everybody back to the lobby, a guest's is Leave Game)
  *     Quit Game       asks once more, then the app closes (not on the iPhone)
+ *
+ *   GRAPHICS
+ *     Full Screen     On / Off (not on the iPhone: an app has the screen)
+ *     Show FPS        On / Off
+ *     FPS Cap         Off, or the most frames a second shown (pace.c)
+ *     HUD Size        a race's, 80% .. 150%
+ *     Anti-Aliasing   On / Off, a race's
+ *     Back
  *
  *   CONTROLS  either player's (left and right on the Player row): each thing
  *     the car does a row (controls.c, rm_action_settable), its key and its
@@ -197,10 +204,12 @@ static int s_ask;                       /* a cell asks: 1 its key, 2 its button 
 static int s_ask_wait;                  /* what chose it not yet let go */
 
 /* ---- the pages ------------------------------------------------------------------------ */
-enum { P_MAIN, P_CONTROLS };
-enum { R_RESUME, R_CONTROLS, R_FULLSCREEN, R_FPS, R_MUSICVOL, R_SFXVOL, R_SOUNDTRACK, R_UNITS, R_RESTART,
+enum { P_MAIN, P_CONTROLS, P_GRAPHICS };
+enum { G_FULLSCREEN, G_FPS, G_FPSCAP, G_HUDSIZE, G_AA, G_BACK, G_COUNT };
+enum { R_RESUME, R_CONTROLS, R_GRAPHICS, R_MUSICVOL, R_SFXVOL, R_SOUNDTRACK, R_UNITS, R_RESTART,
        R_QUITRACE, R_QUITGAME, R_COUNT };
 static int s_page, s_row, s_confirm = -1, s_dirty = 1;
+static int s_grow;                      /* the graphics page's row */
 static int s_player, s_crow, s_ccol;    /* the controls page: whose, the row, the cell */
 
 /* the actions listed on the controls page: what the car does (rm_action_settable) */
@@ -221,7 +230,7 @@ static int row_shown(int r)
 {
     if (r == R_RESTART && net_race())
         return 0;
-    if (r == R_FULLSCREEN || r == R_QUITGAME)
+    if (r == R_QUITGAME)
         return !PHONE;
     if (r == R_RESTART || r == R_QUITRACE)
         return s_where == RM_PAUSE_RACE;
@@ -251,12 +260,6 @@ static const int k_track[3] = { RM_MUSIC_N64, RM_MUSIC_N64_PAL, RM_MUSIC_PC };
 static void main_change(int d)
 {
     switch (s_row) {
-    case R_FULLSCREEN:
-        rm_option_set(RM_OPT_FULLSCREEN, !host_window_fullscreen_now());
-        break;
-    case R_FPS:
-        opt_step(RM_OPT_FPS, d, 2);
-        break;
     case R_MUSICVOL:
     case R_SFXVOL: {
         int o = s_row == R_MUSICVOL ? RM_OPT_MUSICVOL : RM_OPT_SFXVOL, v = rm_option(o) + d;
@@ -285,7 +288,7 @@ static void main_input(int act)
     case A_UP: step_row(-1); break;
     case A_DOWN: step_row(1); break;
     case A_LEFT: case A_RIGHT:
-        if (s_row >= R_FULLSCREEN && s_row <= R_UNITS)
+        if (s_row >= R_MUSICVOL && s_row <= R_UNITS)
             main_change(act == A_LEFT ? -1 : 1);
         break;
     case A_BACK:
@@ -304,6 +307,10 @@ static void main_input(int act)
             s_player = 0;
             s_crow = 1;
             s_ccol = PHONE || s_pad_last ? 1 : 0;
+            break;
+        case R_GRAPHICS:
+            s_page = P_GRAPHICS;
+            s_grow = PHONE ? G_FPS : G_FULLSCREEN;
             break;
         case R_RESTART:
         case R_QUITRACE:
@@ -334,6 +341,54 @@ static void main_input(int act)
             main_change(1);
             break;
         }
+        break;
+    }
+}
+
+static const int k_cap[RM_FPS_NCAPS] = RM_FPS_CAPS;
+
+static void graphics_change(int d)
+{
+    switch (s_grow) {
+    case G_FULLSCREEN:
+        rm_option_set(RM_OPT_FULLSCREEN, !host_window_fullscreen_now());
+        break;
+    case G_FPS:
+        opt_step(RM_OPT_FPS, d, 2);
+        break;
+    case G_FPSCAP: {
+        int i, cur = 0;
+        for (i = 0; i < RM_FPS_NCAPS; i++)
+            if (k_cap[i] == rm_option(RM_OPT_FPSCAP))
+                cur = i;
+        rm_option_set(RM_OPT_FPSCAP, k_cap[(cur + d + RM_FPS_NCAPS) % RM_FPS_NCAPS]);
+        break;
+    }
+    case G_HUDSIZE: {
+        int v = rm_option(RM_OPT_HUDSIZE) + d * RM_HUD_STEP;
+        rm_option_set(RM_OPT_HUDSIZE, v < RM_HUD_MIN ? RM_HUD_MIN : v > RM_HUD_MAX ? RM_HUD_MAX : v);
+        break;
+    }
+    case G_AA:
+        opt_step(RM_OPT_AA, d, 2);
+        break;
+    }
+}
+
+static void graphics_input(int act)
+{
+    int first = PHONE ? G_FPS : G_FULLSCREEN;       /* (an app has the whole screen there) */
+    switch (act) {
+    case A_UP: s_grow = s_grow <= first ? G_BACK : s_grow - 1; break;
+    case A_DOWN: s_grow = s_grow >= G_BACK ? first : s_grow + 1; break;
+    case A_LEFT: graphics_change(-1); break;
+    case A_RIGHT: graphics_change(1); break;
+    case A_BACK: s_page = P_MAIN; break;
+    case A_OK:
+        if (s_grow == G_BACK)
+            s_page = P_MAIN;
+        else
+            graphics_change(1);
         break;
     }
 }
@@ -460,14 +515,14 @@ static void bar(UiCanvas *c, int x, int y, int v)
 
 static void draw_main(UiCanvas *c)
 {
-    static const char *const label[R_COUNT] = { "Resume", "Controls", "Full Screen", "Show FPS", "Music Volume",
+    static const char *const label[R_COUNT] = { "Resume", "Controls", "Graphics", "Music Volume",
                                                 "Sound Volume", "Soundtrack", "Units", "Restart Race", "Quit Race",
                                                 "Quit Game" };
     static const char *const track[3] = { "USA", "Japan", "PC" };
     int r, y = 112, n = 0, dy;
     for (r = 0; r < R_COUNT; r++)
         n += row_shown(r);
-    dy = n > 10 ? 30 : 33;              /* (eleven rows in a race: closer, clear of the hint) */
+    dy = n > 10 ? 30 : 33;              /* (more than ten rows: closer, clear of the hint) */
     ui_text(c, PW / 2, 62, 40, UI_CENTRE, &UI_INK_TITLE, "PAUSED");
     for (r = 0; r < R_COUNT; r++) {
         const UiInk *ink;
@@ -480,8 +535,6 @@ static void draw_main(UiCanvas *c)
             ui_fill(c, 72, y - 19, PW - 144, 26, CURSOR_BG);
         v[0] = 0;
         switch (r) {
-        case R_FULLSCREEN: snprintf(v, sizeof v, "%s", host_window_fullscreen_now() ? "On" : "Off"); break;
-        case R_FPS: snprintf(v, sizeof v, "%s", rm_option(RM_OPT_FPS) ? "On" : "Off"); break;
         case R_SOUNDTRACK:
             for (i = 0; i < 3; i++)
                 if (k_track[i] == rm_option(RM_OPT_MUSIC))
@@ -493,7 +546,7 @@ static void draw_main(UiCanvas *c)
             ui_text(c, PW / 2, y, 20, UI_CENTRE, ink,
                     r == R_RESTART ? "Really restart the race?" : r != R_QUITRACE ? "Really quit?" :
                     !net_race() ? "Really quit the race?" : g_rm_net.host ? "Really end everybody's race?" : "Really leave the game?");
-        else if (r == R_RESUME || r == R_CONTROLS || r == R_RESTART || r == R_QUITRACE || r == R_QUITGAME)
+        else if (r == R_RESUME || r == R_CONTROLS || r == R_GRAPHICS || r == R_RESTART || r == R_QUITRACE || r == R_QUITGAME)
             ui_text(c, PW / 2, y, 20, UI_CENTRE, ink,
                     r == R_QUITRACE && net_race() && !g_rm_net.host ? "Leave Game" : label[r]);
         else {
@@ -509,9 +562,46 @@ static void draw_main(UiCanvas *c)
     }
 }
 
+static void draw_graphics(UiCanvas *c)
+{
+    static const char *const label[G_COUNT] = { "Full Screen", "Show FPS", "FPS Cap", "HUD Size", "Anti-Aliasing",
+                                                "Back" };
+    int r, y = 128;
+    ui_text(c, PW / 2, 62, 40, UI_CENTRE, &UI_INK_TITLE, "GRAPHICS");
+    for (r = PHONE ? G_FPS : G_FULLSCREEN; r < G_COUNT; r++) {
+        const UiInk *ink = r == s_grow ? &UI_INK_CURSOR : &UI_INK_MENU;
+        char v[24];
+        v[0] = 0;
+        if (r == G_BACK)
+            y += 12;
+        if (r == s_grow)
+            ui_fill(c, 72, y - 19, PW - 144, 26, CURSOR_BG);
+        switch (r) {
+        case G_FULLSCREEN: snprintf(v, sizeof v, "%s", host_window_fullscreen_now() ? "On" : "Off"); break;
+        case G_FPS: snprintf(v, sizeof v, "%s", rm_option(RM_OPT_FPS) ? "On" : "Off"); break;
+        case G_FPSCAP:
+            if (rm_option(RM_OPT_FPSCAP) > 0)
+                snprintf(v, sizeof v, "%d", rm_option(RM_OPT_FPSCAP));
+            else
+                snprintf(v, sizeof v, "Off");
+            break;
+        case G_HUDSIZE: snprintf(v, sizeof v, "%d%%", rm_option(RM_OPT_HUDSIZE)); break;
+        case G_AA: snprintf(v, sizeof v, "%s", rm_option(RM_OPT_AA) ? "On" : "Off"); break;
+        }
+        if (r == G_BACK)
+            ui_text(c, PW / 2, y, 20, UI_CENTRE, ink, label[r]);
+        else {
+            ui_text(c, 96, y, 20, UI_LEFT, ink, label[r]);
+            ui_text(c, PW - 96, y, 20, UI_RIGHT, ink, v);
+        }
+        y += 36;
+    }
+    ui_text(c, PW / 2, y + 16, 16, UI_CENTRE, &UI_INK_GREY, "HUD SIZE AND ANTI-ALIASING ARE THE RACES'");
+}
+
 static void draw_controls(UiCanvas *c)
 {
-    char buf[48], k[32];
+    char buf[48], k[32], both[72];
     int i, y = 88, kx = PHONE ? 0 : 400, bx = PHONE ? 470 : 540;
     ui_text(c, PW / 2, 48, 40, UI_CENTRE, &UI_INK_TITLE, "CONTROLS");
     if (s_crow == C_PLAYER)
@@ -536,10 +626,19 @@ static void draw_controls(UiCanvas *c)
                 ui_fill(c, cx - 66, y - 17, 132, 23, CURSOR_BG);
             if (chosen && s_ask == col + 1)
                 ui_text(c, cx, y, 18, UI_CENTRE, &UI_INK_CURSOR, "PRESS");
-            else
-                ui_text(c, cx, y, 18, UI_CENTRE, ink,
-                        rm_bind_label(col ? RM_BIND_PAD : RM_BIND_KEY, rm_bind(s_player, a, col ? RM_BIND_PAD : RM_BIND_KEY),
-                                      k, sizeof k));
+            else {
+                int b = rm_bind(s_player, a, col ? RM_BIND_PAD : RM_BIND_KEY), t = col ? rm_pedal_trigger(s_player, a) : -1;
+                const char *l = rm_bind_label(col ? RM_BIND_PAD : RM_BIND_KEY, b, k, sizeof k);
+                if (t >= 0) {           /* the trigger that is its pedal too (controls.h) */
+                    char tk[32];
+                    snprintf(both, sizeof both, "%s / %s", l, rm_bind_label(RM_BIND_PAD, t, tk, sizeof tk));
+                    if (b < 0)
+                        l = rm_bind_label(RM_BIND_PAD, t, k, sizeof k);
+                    else if (ui_text_width(18, both) <= 150)
+                        l = both;
+                }
+                ui_text(c, cx, y, 18, UI_CENTRE, ink, l);
+            }
         }
         ui_text(c, 72, y, 18, UI_LEFT, cur ? &UI_INK_CURSOR : &UI_INK_MENU, rm_action_name(a));
         y += 27;
@@ -566,6 +665,8 @@ static void draw(void)
     ui_frame(&c, 0, 0, PW, PH, 3, EDGE);
     if (s_page == P_MAIN)
         draw_main(&c);
+    else if (s_page == P_GRAPHICS)
+        draw_graphics(&c);
     else
         draw_controls(&c);
     hint(h, sizeof h);
@@ -771,6 +872,8 @@ int rm_pause_frame(void)
         }
         if (s_page == P_MAIN)
             main_input(act);
+        else if (s_page == P_GRAPHICS)
+            graphics_input(act);
         else
             controls_input(act);
         if (!s_open)

@@ -17,7 +17,9 @@
  *             and LB change gear, Y the view, View resets the car, the left
  *             stick pressed in sounds the horn (the
  *             iPhone's touch controls send A, B and X: accelerator, brake,
- *             reverse)
+ *             reverse); the triggers are pedals, the right one the
+ *             accelerator's and the left one the brake's, by how far they are
+ *             pressed (rm_player_pedals)
  *
  * The file starts "version 3"; one without it holds older defaults (X
  * accelerating and choosing, Z braking and going back) and is set aside for
@@ -233,18 +235,61 @@ static int stick(float v)                    /* -1..1 to the pad's -80..80, past
     return (int)(v * 80.0f);
 }
 
+/* ---- the pedals (controls.h) ---- */
+#define PAD_LT 10
+#define PAD_RT 11
+
+int rm_pedal_trigger(int player, int act)
+{
+    int t = act == RM_ACT_ACCEL ? PAD_RT : act == RM_ACT_BRAKE ? PAD_LT : -1, a;
+    for (a = 0; a < RM_ACT_COUNT && t >= 0; a++)
+        if (rm_bind(player, a, RM_BIND_PAD) == t)
+            return -1;                       /* (given to an action: that action's alone) */
+    return t;
+}
+
+/* a trigger, past what a resting finger does and full a little before its end */
+static float trigger(const host_pad *pad, int which)
+{
+    const float lo = 0.06f, hi = 0.94f;
+    float v = !pad ? 0.0f : which == PAD_LT ? pad->lt : which == PAD_RT ? pad->rt : 0.0f;
+    v = (v - lo) / (hi - lo);
+    return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+}
+
+static float pedal(int player, int act, const unsigned char *dik, const host_pad *pad)
+{
+    int k = rm_bind(player, act, RM_BIND_KEY), b = rm_bind(player, act, RM_BIND_PAD), t;
+    if (dik && k > 0 && dik[k])
+        return 1.0f;
+    if (b == PAD_LT || b == PAD_RT)
+        return trigger(pad, b);
+    if (pad && b >= 0 && (pad->buttons >> b) & 1)
+        return 1.0f;
+    t = rm_pedal_trigger(player, act);
+    return t >= 0 ? trigger(pad, t) : 0.0f;
+}
+
+void rm_player_pedals(int player, const unsigned char *dik, const host_pad *pad, float *gas, float *brake)
+{
+    *gas = pedal(player, RM_ACT_ACCEL, dik, pad);
+    *brake = pedal(player, RM_ACT_BRAKE, dik, pad);
+}
+
 void rm_player_drive(int player, const unsigned char *dik, const host_pad *pad, unsigned short *buttons,
                      int *sx, int *sy)
 {
     unsigned short b = 0;
     int x = pad ? stick(pad->x) : 0, y = 0;
-    if (held(player, RM_ACT_ACCEL, dik, pad))
+    float gas, brake;
+    rm_player_pedals(player, dik, pad, &gas, &brake);
+    if (gas > 0.0f)
         b |= RM_N64_A | RM_N64_DU;
     if (held(player, RM_ACT_REVERSE, dik, pad)) {
         b |= RM_N64_A | RM_N64_DD;
         y = -80;
     }
-    if (held(player, RM_ACT_BRAKE, dik, pad))
+    if (brake > 0.0f)
         b |= RM_N64_B;
     if (held(player, RM_ACT_LEFT, dik, pad)) {
         b |= RM_N64_DL;
@@ -270,7 +315,8 @@ unsigned rm_player_actions(int player, const unsigned char *dik, const host_pad 
     unsigned m = 0;
     int a, x = pad ? stick(pad->x) : 0;
     for (a = 0; a < RM_ACT_COUNT; a++)
-        if (held(player, a, dik, pad))
+        if (held(player, a, dik, pad) ||
+            ((a == RM_ACT_ACCEL || a == RM_ACT_BRAKE) && pedal(player, a, dik, pad) > 0.5f))
             m |= 1u << a;
     if (x >= 60)
         m |= 1u << RM_ACT_RIGHT;

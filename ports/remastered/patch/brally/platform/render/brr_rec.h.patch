@@ -9,3 +9,21 @@
  } BrrU;
  
  /* a vertex as the shaders take it */
+@@ -72,6 +74,17 @@
+ 
+ /* BR_VSYNC=0: present without waiting for the display (measurement) */
+ int brrec_vsync(void);
++/* Remastered: the targets' size for a window of w x h pixels: that, or with
++ * Anti-Aliasing twice it each way (the sharp pass onto the window then takes the
++ * mean of each four), no more than `most`, the largest the device makes */
++int rm_option(int which);               /* the app's (options.h) */
++static inline void brrec_target_size(int *w, int *h, int most)   /* (here for Vulkan's, which keeps no record) */
++{
++    if (rm_option(11 /* RM_OPT_AA */) && *w * 2 <= most && *h * 2 <= most) {
++        *w *= 2;
++        *h *= 2;
++    }
++}
+ 
+ /* the record emptied, for the next frame */
+ void brrec_reset(void);

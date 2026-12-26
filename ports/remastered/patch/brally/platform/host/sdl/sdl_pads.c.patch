@@ -1,6 +1,15 @@
 --- a/platform/host/sdl/sdl_pads.c
 +++ b/platform/host/sdl/sdl_pads.c
-@@ -180,3 +180,20 @@
+@@ -129,6 +129,8 @@
+     lt = axis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+     rt = axis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+     o->z = rt - lt;
++    o->lt = lt > 0 ? lt : 0;
++    o->rt = rt > 0 ? rt : 0;
+     if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_SOUTH)) b |= 1u << 0;
+     if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_EAST)) b |= 1u << 1;
+     if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_WEST)) b |= 1u << 2;
+@@ -180,3 +182,20 @@
      SDL_UnlockMutex(s_m);
      return r;
  }

@@ -9,7 +9,11 @@
  * carry it; 0 none) and one gamepad button (host_pad's numbering, 0..15; -1
  * none).  A player drives with the keyboard and their own pad at once: the first
  * player's pad is the host's first (on the iPhone, the touch controls), the
- * second's the host's second.  The left stick always steers. */
+ * second's the host's second.  The left stick always steers, and the triggers
+ * are pedals: the right one accelerates and the left one brakes, beside the
+ * buttons, by how far they are pressed (rm_player_pedals), unless the player
+ * gave that trigger to an action; Accelerate or Brake given a trigger reads it
+ * so too. */
 #ifndef RM_CONTROLS_H
 #define RM_CONTROLS_H
 
@@ -70,6 +74,13 @@ const char *rm_bind_label(int kind, int code, char *buf, int n);
  * sides for a key: the race steers keys on a curve), gears R and L, the view C-up */
 void rm_player_drive(int player, const unsigned char *dik, const struct host_pad *pad,
                      unsigned short *buttons, int *sx, int *sy);
+/* how far the player's two pedals are down, 0..1: a key or a button all the way, a
+ * trigger as far as it is pressed.  rm_player_drive's A and B are held from the
+ * first of it */
+void rm_player_pedals(int player, const unsigned char *dik, const struct host_pad *pad, float *gas, float *brake);
+/* the trigger that is Accelerate's or Brake's pedal beside its button: 10 the left,
+ * 11 the right, -1 none (it is another action's, or the button is a trigger itself) */
+int  rm_pedal_trigger(int player, int act);
 /* the same player in a menu, by the menus' own keys, not the bindings: A
  * (Return, the controller's bottom face button), B (Backspace, its right one)
  * and the stick's four ways (the arrows, its d-pad and stick); a second player

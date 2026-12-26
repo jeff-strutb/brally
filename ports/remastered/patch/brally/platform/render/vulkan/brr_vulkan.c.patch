@@ -1,6 +1,14 @@
 --- a/platform/render/vulkan/brr_vulkan.c
 +++ b/platform/render/vulkan/brr_vulkan.c
-@@ -78,6 +78,8 @@
+@@ -41,6 +41,7 @@
+ 
+ #include "brr.h"
+ #include "brr_png.h"
++#include "brr_rec.h"    /* Remastered: brrec_target_size */
+ #include "host.h"
+ #include "glide_spv.h"
+ 
+@@ -78,6 +79,8 @@
      float atest_ref, vw, vh, xf;
      float konst[4], fog_color[4];
      float fog[64];
@@ -9,7 +17,15 @@
  } U;
  
  typedef struct V { float pos[2]; float z, oow; float col[4]; float st[2]; } V;
-@@ -885,6 +887,9 @@
+@@ -109,6 +112,7 @@
+ static uint32_t         s_qfam;
+ static VkPhysicalDeviceMemoryProperties s_memprops;
+ static VkDeviceSize     s_ubo_align;
++static int              s_max_dim = 4096;       /* the largest target the device makes */
+ 
+ static VkCommandPool    s_pool;
+ /* the frames in flight: slot s_slot records frame s_fno; a slot's fence
+@@ -885,6 +889,9 @@
      if (u.fog_mode == 2)                    /* (the table is read only for table fog) */
          for (i = 0; i < 64; i++)
              u.fog[i] = st->fog_table[i] / 255.0f;
@@ -19,7 +35,7 @@
      if (s_last_uo >= 0 && s_last_u_fno == s_fno && !memcmp(&u, &s_last_u, sizeof u))
          return s_last_uo;
      if ((uo = ring_take(&s_ubo, sizeof(U), s_ubo_align)) < 0)
-@@ -910,7 +915,10 @@
+@@ -910,7 +917,10 @@
          return;                                     /* (the frame's ring is full) */
      if (!(s_batch.on && s_batch.first + s_batch.count == (uint32_t)s_vtx.used &&
            !memcmp(st, &s_batch.st, sizeof *st))) {
@@ -31,7 +47,7 @@
          long uo;
          batch_flush();
          if (!p || (uo = uniforms(st)) < 0)
-@@ -1008,12 +1016,14 @@
+@@ -1008,12 +1018,14 @@
      uint32_t *px;
      int i, j;
      VkBufferImageCopy cp;
@@ -48,7 +64,23 @@
      frame_begin();
      so = ring_take(&s_stage, (VkDeviceSize)w * (VkDeviceSize)h * 4, 16);
      if (so < 0)
-@@ -1901,6 +1911,21 @@
+@@ -1235,6 +1247,7 @@
+         return 0;
+     vkGetPhysicalDeviceProperties(s_phys, &pr);
+     vkGetPhysicalDeviceMemoryProperties(s_phys, &s_memprops);
++    s_max_dim = (int)pr.limits.maxImageDimension2D;
+     s_ubo_align = pr.limits.minUniformBufferOffsetAlignment;
+     if (s_ubo_align < 16)
+         s_ubo_align = 16;
+@@ -1386,6 +1399,7 @@
+     *h = (int)lround(dh);
+     if (*w < 1) *w = 1;
+     if (*h < 1) *h = 1;
++    brrec_target_size(w, h, s_max_dim);
+ }
+ 
+ static void targets_resize(int w, int h)
+@@ -1901,6 +1915,21 @@
      return 1;
  }
  
@@ -70,7 +102,7 @@
  void brr_present(void)
  {
      uint32_t img = 0;
-@@ -1909,6 +1934,10 @@
+@@ -1909,6 +1938,10 @@
  
      frame_begin();                                  /* a frame with nothing drawn still presents */
      pass_end();
@@ -81,7 +113,7 @@
      if (s_surface && !s_offscreen && host_window_visible()) {
  #if defined(__APPLE__) || defined(__linux__)
          {                                           /* the swapchain follows the window's pixels */
-@@ -2010,3 +2039,99 @@
+@@ -2010,3 +2043,99 @@
      }
      return brr_png_write(path, s_read_map, s_rw, s_rh, s_rw * 4, BRR_PNG_BGRA);
  }

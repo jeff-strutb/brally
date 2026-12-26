@@ -30,9 +30,11 @@ void br_net_frame(void);
 void br_net_show(struct BrDriverCar *out, int i);
 
 /* ---- its ticks ---- */
-void br_net_pad(unsigned buttons, int x, int y, int horn, int reset);   /* race_pads.c: this player's controls */
+/* race_pads.c: this player's controls; gas and brake 0..1 */
+void br_net_pad(unsigned buttons, int x, int y, float gas, float brake, int horn, int reset);
 void br_net_view_next(void);    /* Change View */
 void br_net_pad_mode(const void *car);  /* the car's player's kind of controls (BrCtlInputApply) */
+float br_net_brake(const void *car);     /* how far its brake is down, 0..1 */
 int  br_net_reset_take(const void *car);
 int  br_net_horn(const void *car);
 int  br_net_catch_up(void);     /* the cars behind get more power */

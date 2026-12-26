@@ -12,7 +12,7 @@
  
  BrGfxState g_brGfx;                     /* the game's drawing state */
  
-@@ -121,22 +126,104 @@
+@@ -121,22 +126,112 @@
  }
  
  /* ---- the screen map ---------------------------------------------------------------- */
@@ -66,6 +66,14 @@
 +   what sat in the top half kept at the view's top, the rest at its bottom */
 +static struct { int on; float x, y, w, h; } s_hud;
 +
++/* the HUD Size (the app's options.h): the race's 2D and its mirror, of their own size */
++int rm_option(int which);
++static double hud_size(void)
++{
++    int v = rm_option(10 /* RM_OPT_HUDSIZE */);
++    return v > 0 ? v / 100.0 : 1.0;
++}
++
 +void plat_hud_view(int on, int x, int y, int w, int h)
 +{
 +    s_hud.on = on;
@@ -92,7 +100,7 @@
 +
 +void plat_glide_wide(void)
 +{
-+    s_wide = plat_flag(BR_FLAG_ANY_ASPECT) && (long)s_rw * s_h != (long)s_rh * s_w &&
++    s_wide = plat_flag(BR_FLAG_ANY_ASPECT) && ((long)s_rw * s_h != (long)s_rh * s_w || hud_size() != 1.0) &&
 +             (g_brMode0AA8B4 < 2 || plat_split_side());
 +}
 +void plat_glide_view(int view) { s_view = view; }
@@ -126,7 +134,7 @@
      int uw, uh;
      double tx, ty;
      plat_pointer_units(&uw, &uh);         /* (the window's units, not the game's resolution) */
-@@ -146,6 +233,57 @@
+@@ -146,6 +241,57 @@
      *y = (int)floor((ty - m.by) / m.ay);
  }
  
@@ -176,7 +184,7 @@
 +    double s = (double)s_rw / s_w, t = (double)s_rh / s_h, u = fmin(s, t);
 +    switch (which) {
 +    case XF_WIDE3D: case XF_STRETCH: return (xmap){ s, 0, t, 0 };
-+    case XF_MIRROR: return (xmap){ u, s_rw * 0.5 - s_w * 0.5 * u, u, 0 };   /* its own shape, centred, from the top */
++    case XF_MIRROR: u *= hud_size(); return (xmap){ u, s_rw * 0.5 - s_w * 0.5 * u, u, 0 };   /* its own shape, centred, from the top */
 +    default: return (xmap){ u, (s_rw - s_w * u) * 0.5, u, (s_rh - s_h * u) * 0.5 };
 +    }
 +}
@@ -184,7 +192,7 @@
  static void map_ndc(xmap m, float *T)
  {
      T[0] = (float)(2.0 * m.ax / s_rw);
-@@ -154,18 +292,133 @@
+@@ -154,18 +300,144 @@
      T[3] = (float)(1.0 - 2.0 * m.by / s_rh);
  }
  
@@ -220,6 +228,12 @@
 +    e->x0 = fminf(x0, x1); e->x1 = fmaxf(x0, x1);
 +    e->y0 = fminf(y0, y1); e->y1 = fmaxf(y0, y1);
 +    memcpy(e->r, r, sizeof r);
++    if (s_hud.on && hud_size() != 1.0) {    /* (side by side: sized about its own view's edges) */
++        e->r[0] = s_hud.x;
++        e->r[1] = s_hud.y;
++        e->r[2] = s_hud.x + s_hud.w;
++        e->r[3] = s_hud.y + s_hud.h;
++    }
 +    return XF_FIRST + s_nel++;
 +}
 +
@@ -252,7 +266,7 @@
 +{
 +    static int par[BRR_XF_MAX];
 +    static float gb[BRR_XF_MAX][4];
-+    double s = (double)s_rw / s_w, t = (double)s_rh / s_h, u = fmin(s, t);
++    double s = (double)s_rw / s_w, t = (double)s_rh / s_h, u = fmin(s, t), hud = hud_size();
 +    int i, j, n = s_nel;
 +    for (i = XF_BOX3D; i < XF_FIRST; i++)
 +        map_ndc(map_of(i), s_xt[i]);
@@ -290,8 +304,13 @@
 +    for (i = 0; i < n; i++) {
 +        const float *g = gb[el_root(par, i)], *r = s_el[i].r;
 +        xmap m;
-+        place(g[0], g[2], r[0], r[2], s, u, &m.ax, &m.bx);
-+        place(g[1], g[3], r[1], r[3], t, u, &m.ay, &m.by);
++        double k = u * hud;
++        if (hud > 1.0) {            /* the HUD Size, no larger than its window holds the piece */
++            k = fmin(k, 0.96 * (r[2] - r[0]) * s / fmax(g[2] - g[0], 1.0));
++            k = fmax(u, fmin(k, 0.96 * (r[3] - r[1]) * t / fmax(g[3] - g[1], 1.0)));
++        }
++        place(g[0], g[2], r[0], r[2], s, k, &m.ax, &m.bx);
++        place(g[1], g[3], r[1], r[3], t, k, &m.ay, &m.by);
 +        map_ndc(m, s_xt[XF_FIRST + i]);
 +    }
 +    brr_xf((const float (*)[4])s_xt, XF_FIRST + n);
@@ -322,10 +341,12 @@
      px0 = lround(m.ax * x0 + m.bx); px1 = lround(m.ax * x1 + m.bx);
      py0 = lround(m.ay * y0 + m.by); py1 = lround(m.ay * y1 + m.by);
      if (px0 < 0) px0 = 0;
-@@ -178,12 +431,212 @@
+@@ -176,27 +448,238 @@
+         px0 = py0 = px1 = py1 = 0;
+     s_st.sx0 = (int32_t)px0; s_st.sy0 = (int32_t)py0;
      s_st.sx1 = (int32_t)px1; s_st.sy1 = (int32_t)py1;
- }
- 
++}
++
 +/* after a race frame, which fills the target, a menu's picture at the
 + * game's shape must not leave the race showing beside it */
 +static void frame_start(void)
@@ -381,8 +402,8 @@
 +    s_st.fade_mode = mode;
 +    s_st.fade_near = d;
 +    s_st.fade_far = 1.25f * d;
-+}
-+
+ }
+ 
 +/* Top Gear Rally Remastered: the race sky as one picture (rm_sky.c).  A
 + * triangle of the sky's ring carries its place in the picture as its s and
 + * t, scaled as the game scales a texture's (by its factor, DAT_118ed1a4 and
@@ -536,7 +557,10 @@
      brr_clear(c, depth / 65536.0f, 1, s_st.depth_mode != 0, &s_st);
  }
  
-@@ -193,10 +646,19 @@
+ void plat_text_swap(void);         /* script_game.c */
++void rm_fps_shown(void);           /* Remastered: the FPS cap (the app's pace.c) */
+ 
+ void br_gfx_present(void)
  {
      gllog("present");
      plat_text_swap();
@@ -545,6 +569,7 @@
 +    frame_start();
 +    resolve();
      brr_present();
++    rm_fps_shown();
 +    if (s_signshot[0]) {                /* (a check: the frame a sign was drawn its largest yet, RM_SIGN_SHOTS) */
 +        brr_shot(s_signshot);
 +        s_signshot[0] = 0;
@@ -558,7 +583,7 @@
      plat_pump(0);
  }
  
-@@ -246,7 +708,14 @@
+@@ -246,7 +729,14 @@
   * bytes again take the texture already made.  Each is held by the handles
   * made from it (refs) and goes, least recently used first, only when none
   * holds it. */
@@ -574,7 +599,7 @@
  #define PKEPT_MAX 1536
  static pkept s_kept[PKEPT_MAX];
  static uint32_t s_kept_clock;
-@@ -319,6 +788,7 @@
+@@ -319,6 +809,7 @@
          return -1;
      kept_unlink(old);
      brr_texture_free(s_kept[old].id);
@@ -582,7 +607,7 @@
      memset(&s_kept[old], 0, sizeof s_kept[old]);
      return old;
  }
-@@ -373,6 +843,25 @@
+@@ -373,6 +864,25 @@
      }
  }
  
@@ -608,7 +633,7 @@
  uint8_t *br_gfx_image_rgba(const BrGfxTexInfo *info, int *w, int *h)
  {
      uint8_t *rgba;
-@@ -420,6 +909,14 @@
+@@ -420,6 +930,14 @@
              if (!s_kept[k].id)
                  k = -1;
              else {
@@ -623,10 +648,12 @@
                  s_kept[k].key = key;
                  s_kept[k].fmt = info->format;
                  s_kept[k].w = w;
-@@ -453,6 +950,28 @@
+@@ -451,6 +969,28 @@
+     if (s_obj[t - 1].k >= 0)
+         s_kept[s_obj[t - 1].k].refs--;
      s_obj[t - 1].used = 0;
- }
- 
++}
++
 +/* Remastered: a logo sign's picture with its logo painted in (signlogos.c),
 +   the texture made again from it; once, at its first draw */
 +static void sign_paint(pkept *e)
@@ -647,12 +674,10 @@
 +        }
 +    }
 +    free(rgba);
-+}
-+
+ }
+ 
  /* the renderer's texture for a handle, and its shape; 0 when it has none */
- static uint32_t tex_resolve(BrGfxTexture t, int *w, int *h)
- {
-@@ -466,9 +985,32 @@
+@@ -466,9 +1006,32 @@
      if (o->k < 0)
          return 0;
      s_kept[o->k].used = ++s_kept_clock;
@@ -685,7 +710,7 @@
  /* ---- drawing ------------------------------------------------------------------------------ */
  static void vert(brr_vertex *o, const BrGfxVertex *v)
  {
-@@ -507,13 +1049,32 @@
+@@ -507,13 +1070,32 @@
      gllog_vtx(b);
      gllog_vtx(c);
      load_state(&g_brGfx);
@@ -721,7 +746,7 @@
  }
  
  void br_gfx_polygon(int n, const BrGfxVertex vl[])
-@@ -524,7 +1085,7 @@
+@@ -524,7 +1106,7 @@
  void br_gfx_draw(const BrGfxState *st, int n, const BrGfxVertex vl[])
  {
      brr_vertex v[3 * 64];
@@ -730,7 +755,7 @@
      gllog("polygon %d", n);
      for (i = 0; i < n && i < 16; i++)
          gllog_vtx(&vl[i]);
-@@ -533,8 +1094,9 @@
+@@ -533,8 +1115,9 @@
          if (culled(&vl[0], &vl[i], &vl[i + 1]))
              continue;
          if (k == 3 * 64) {
@@ -742,7 +767,7 @@
              k = 0;
          }
          vert(&v[k++], &vl[0]);
-@@ -542,19 +1104,24 @@
+@@ -542,19 +1125,24 @@
          vert(&v[k++], &vl[i + 1]);
      }
      if (k) {

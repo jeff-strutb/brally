@@ -13,6 +13,10 @@ void br_race_setup2(int *handling, int *automatic, int *tires, int *suspension);
    the player's own textures put in it (race_handoff.c); 1 when they were */
 int  br_race_paint(void *file, int slot);
 int  br_race_humans(void);      /* the people racing, 1 or 2 (BrPadTranslateAll's pads) */
+/* the car's player's kind of controls (BrCtlInputApply): the steering and the gas digital or by how far */
+void br_race_pad_mode(const void *car);     /* 0: the race's own again */
+/* how far the car's player has the brake down, 0..1 (1: all the way, or not a player's) */
+float br_race_brake(const void *car);
 void br_race_pads(void);        /* BrPadFrameBegin, after the game's own: the players' records */
 /* split screen: the race step keeps the second view a snapshot slot (br_split_save),
    the frame is drawn from both (br_split_views: the snapshot's view, or the pair) */

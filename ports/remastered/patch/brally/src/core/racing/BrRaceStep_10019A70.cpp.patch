@@ -19,15 +19,16 @@
  #include <stdint.h>
  #include <string.h>
  #pragma intrinsic(memcpy)   /* original inlines the copies as rep movsd, not a call */
-@@ -58,6 +63,7 @@
+@@ -58,6 +63,8 @@
      return 0;
  }
  
++extern "C" int rm_fps_wait(unsigned long long ns);   /* Remastered: the FPS cap (the app's pace.c) */
 +extern "C" int rm_tick_ms(int k);        /* Remastered (race_handoff.c) */
  extern "C" void BrRaceStep(void)
  {
      int loc10, loc14, loc18;
-@@ -113,8 +119,16 @@
+@@ -113,8 +120,16 @@
          case 1:     /* 0x10019bf1 */
              (*(int *)&g_brRaceNDriver) = 2; (*(int *)&g_BrCarCount) = 2;
              BrEntitySetIndex(&g_aBrRaceCar[0], g_226e7c);
@@ -45,7 +46,7 @@
              goto Lcf3;
          case 6:     /* 0x10019c2a */
              if (DAT_105ccb68[8] != 0) goto Lcfb;
-@@ -249,6 +263,8 @@
+@@ -249,6 +264,8 @@
          default: Ldefault:      /* 0x1001a1ee (== case 3) */
          case 3:
              BrEntitySetIndex(&g_aBrRaceCar[0], g_226e7c);
@@ -54,7 +55,7 @@
              DAT_105ccb68[9] = 0;
              (*(int *)&g_brRaceNDriver) = (*(int *)&g_brRaceNEntrant);
              (*(int *)&g_BrCarCount) = (*(int *)&g_brRaceNEntrant);
-@@ -351,17 +367,27 @@
+@@ -351,17 +368,27 @@
          if (DAT_105ccb68[8] == 0) g_brMode0AA8B4 = (*(int *)&g_brRaceNEntrant);
          g_aBrView[0].iCar = DAT_105ccb68[8] ? (*(int *)&g_brRaceBeginBestCar) : 0;
          g_aBrView[1].iCar = (g_aBrView[0].iCar == 0);
@@ -83,7 +84,7 @@
                  pc->fE9C = *(const int32_t *)(pc->pEquip + 0xfc);
                  pc->fE94 = *(const int32_t *)(pc->pEquip + 0x104);
                  pc->fE90 = *(const int32_t *)(pc->pEquip + 0x100);
-@@ -372,6 +398,9 @@
+@@ -372,6 +399,9 @@
                      pc->pCtl->b25 = 2;
                  i++;
              } while (i < (*(int *)&g_brRaceNEntrant));
@@ -93,7 +94,7 @@
          }
          {
              int ecx = (*(int *)&g_brRaceNEntrant);                 /* 0x1001a4f1 */
-@@ -588,6 +617,12 @@
+@@ -588,6 +618,12 @@
  
      /* 0x1001ab93: per-frame tail (merge point) */
      g_17A5F20 = 0;
@@ -106,7 +107,7 @@
      if ((*(int *)&g_brRaceLights) == 4 && (*(int *)&g_brRaceNEntrant) > 0) {
          int i = 0;
          do { BrRaceSaveLastLapInfo(&g_aBrRaceCar[i]); i++; } while (i < (*(int *)&g_brRaceNEntrant));
-@@ -789,6 +824,7 @@
+@@ -789,6 +825,7 @@
          }
      }
      BrRankAssign();                               /* 0x1001b25c */
@@ -114,7 +115,7 @@
      if ((*(int *)&g_BrX06909B4) != 0) goto Lb887;
      if (DAT_105ccb68[8] == 2) goto Lb887;
      BrPodNop(0, 0x80, 0x80, 0, 0xff);
-@@ -926,7 +962,9 @@
+@@ -926,7 +963,9 @@
  Lb887:  /* 0x1001b887 */
      {
          int i;
@@ -124,7 +125,7 @@
      }
      BrSndNearestInvalidate();                               /* 0x1001b8ae */
      {
-@@ -961,6 +999,7 @@
+@@ -961,6 +1000,7 @@
          for (k = 0; k < ct; k++) {
              BrDriverCar *out = &ps->car[k];
              memcpy(out, &g_aBrRaceCar[k], sizeof(BrDriverCar));      /* rep movsd 0xada */
@@ -132,7 +133,7 @@
              if (g_aBrRaceCar[k].pMatA != 0)                          /* active-model fixup */
                  out->pMatA = BrRaceSnapMat(&g_aBrRaceCar[k], out, g_aBrRaceCar[k].pMatA);
              if (g_aBrRaceCar[k].pMatB != 0)
-@@ -977,6 +1016,7 @@
+@@ -977,6 +1017,7 @@
          }
          /* 0x1001bbcd: the first view's record, then the particle state */
          memcpy(&ps->tailA, &g_aBrView[0], 0x16 * 4);   /* rep movsd 0x16 */
@@ -140,7 +141,7 @@
          BrPfxSaveState((short *)&ps->tailC);
      }
      if ((*(int *)&g_brRaceBeginLimitOn) == 0) goto Lc583;                /* 0x1001bc04 -> replay-advance */
-@@ -985,6 +1025,8 @@
+@@ -985,6 +1026,8 @@
      (*(int *)&g_brRaceBeginLimitOn) = 0;
      DAT_105ccb68[14] = 0;
      GhostBody:  /* 0x1001bc37 */
@@ -149,7 +150,7 @@
          if ((*(int *)&g_BrX06909B4) == 2) {                      /* 0x1001bc44 */
              int f = (*(int *)&g_BrX18ABAD0);
              if (f & 0x8000) {
-@@ -1017,6 +1059,10 @@
+@@ -1017,6 +1060,10 @@
          }
          /* 0x1001bd72: g_5CCB5C != 2 main path */
          if ((*(int *)&g_BrX06909B4) == 0) goto Lc024;
@@ -160,7 +161,7 @@
          if ((*(int *)&g_brRaceNEntrant) > 0) {                       /* 0x1001bd7a per-driver replay */
              int i = 0;
              do {                                  /* loop top 0x1001bd94 */
-@@ -1030,7 +1076,7 @@
+@@ -1030,7 +1077,7 @@
                  if (!skip) {
                      if (DAT_105bc8dc != 0 || ((uint8_t)pCtl->ctl & 0x10) == 0)   /* 0x1001bdbf */
                          BrBitLatchTake((BrBitLatch *)pCtl, 0xc010);       /* 0x1001bdca */
@@ -169,7 +170,7 @@
                          switch (DAT_105bc8dc) {        /* jmp [.. 0x1001c688] */
                          case 0:  /* 0x1001bdec */
                              if ((*(int *)&g_brRaceNet) != 0 && (*(int *)&g_brRaceTick) != 0) BrNetLockSetIfZero221314();
-@@ -1043,7 +1089,10 @@
+@@ -1043,7 +1090,10 @@
                              DAT_105ccb68[12] = 0; DAT_105ccb68[9] = 0; DAT_105ccb68[11] = 0;
                              BrRaceDriverReset(); (*(int *)&g_brRaceTick) = 0; BrSndBankFree(); BrClearFlag_AB504();
                              break;
@@ -181,7 +182,7 @@
                              BrFadeSetTarget(0, 0.2f);
                              BrFadeSetTargetA(0, 0.2f);
                              BrFadeSetTargetB(0, 0.2f);
-@@ -1052,7 +1101,7 @@
+@@ -1052,7 +1102,7 @@
                                                   BrCdVolumeSet((unsigned char)(*(char *)&DAT_100bb2e0)); }
                              if (g_brRaceRules.mode == 6) { BrDPlayMsg6SendSelf(); BrNetClearF10220DD0(); }
                              break;
@@ -190,7 +191,7 @@
                              loc10 = 2; (*(int *)&g_BrX06909B4) = 2; DAT_105bc8dc = 1;
                              break;
                          case 2: case 3: default: break;   /* 0x1001befc */
-@@ -1068,12 +1117,12 @@
+@@ -1068,12 +1118,12 @@
                  }
                  f = (*(int *)&g_BrX18ABAD0);
                  if (f & 0x1000) {
@@ -207,7 +208,7 @@
                  }
                  if (f & 1) {
                      if (DAT_105bc8dc == 2)      BrUiSelADec();
-@@ -1145,7 +1194,7 @@
+@@ -1145,7 +1195,7 @@
                      do {
                          c->aCap[j] = c->aLen[j];
                          j++;
@@ -216,7 +217,7 @@
                  }
              }
              g_184C454 = 0;                        /* 0x1001c201 */
-@@ -1261,7 +1310,8 @@
+@@ -1261,7 +1311,8 @@
                      }
                  } else {                          /* 0x1001c4a5 */
                      BrWrap_10067980();
@@ -226,7 +227,7 @@
                      BrSndBankMute();
                      BrSndTableClear();
                  }
-@@ -1281,7 +1331,7 @@
+@@ -1281,7 +1332,7 @@
          return;                                   /* 0x1001c57b epilogue */
  
      Lc583:  /* 0x1001c583 replay-advance clock (after the ret; forward-goto only) */
@@ -235,3 +236,16 @@
          { int nx = g_5BC76C + 1; g_5BC76C = (nx <= 2) ? nx : 0; }
          DAT_105ccb68[14]++;
          if (DAT_105ccb68[14] > 3) {                       /* 0x1001c5c7 */
+@@ -1299,6 +1350,12 @@
+             if ((unsigned)t >= (unsigned)g_5BCAF0 &&
+                 (unsigned)t <= (unsigned)(ba4 + 0x14d)) goto GhostBody;
+             if (esi == 0) goto GhostBody;
++            /* Remastered: with an FPS cap the next frame is waited for, no longer than the tick */
++            if ((unsigned)t < (unsigned)g_5BCAF0 &&
++                !rm_fps_wait((unsigned long long)((unsigned)g_5BCAF0 - (unsigned)t) * 1000000u)) {
++                t = BrSub10075020();
++                goto Lc5f9;
++            }
+             {
+                 int arg = ((unsigned)(ba4 + 0x14d) < (unsigned)t) ? 1 : 0;
+                 esi = BrSnapInterpDraw(arg);

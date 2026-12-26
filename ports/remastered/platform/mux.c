@@ -462,11 +462,21 @@ int mux_br_host_poll_event(host_event *ev, uint32_t wait_ms)
 }
 
 /* ---- the pad: the front game's ----------------------------------------------------- */
+/* what the pause screen took is not the game's until let go: a trigger's pull with its button */
+static void pad_mask(host_pad *p, unsigned m)
+{
+    p->buttons &= ~m;
+    if (m >> 10 & 1)
+        p->lt = 0;
+    if (m >> 11 & 1)
+        p->rt = 0;
+}
+
 static int pad_read(int g, host_pad *p)
 {
     if (s_front == g) {
         int r = host_pad_read(p);
-        p->buttons &= ~rm_pause_pad_mask(0);
+        pad_mask(p, rm_pause_pad_mask(0));
         if (g == MUX_BR)
             br_pad_seen(r ? p->buttons : 0);
         return r;
@@ -483,7 +493,7 @@ static int pad_read_n(int g, int i, host_pad *p)
 {
     if (s_front == g) {
         int r = i == 0 ? host_pad_read(p) : host_pad_read_n(i, p);
-        p->buttons &= ~rm_pause_pad_mask(i);
+        pad_mask(p, rm_pause_pad_mask(i));
         if (g == MUX_BR && i == 0)
             br_pad_seen(r ? p->buttons : 0);
         return r;

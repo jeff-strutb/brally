@@ -2,7 +2,7 @@
  * folder, "remaster.cfg", one "name value" a line; a missing file or line is
  * the default (full screen, the N64's music at the USA cartridge's volumes,
  * 10 and 10, no frame rate shown, speeds in mph as the USA cartridge has
- * them).  Widescreen, Menus and View Distance are fixed (on,
+ * them; no FPS cap, the HUD at its own size, no anti-aliasing).  Widescreen, Menus and View Distance are fixed (on,
  * Top Gear Rally's, each track's own distance): a file's line for one is ignored.  Each game reads the frame
  * rate's switch itself (rm_option, from its own drawing). */
 #include <stdio.h>
@@ -26,6 +26,9 @@ static const struct { const char *name; int def, fixed; } k_opt[RM_OPT_COUNT] = 
     [RM_OPT_MUSICVOL]   = { "musicvol", 10, 0 },
     [RM_OPT_SFXVOL]     = { "sfxvol", 10, 0 },
     [RM_OPT_UNITS]      = { "units", RM_UNITS_MPH, 0 },
+    [RM_OPT_FPSCAP]     = { "fpscap", 0, 0 },
+    [RM_OPT_HUDSIZE]    = { "hudsize", 100, 0 },
+    [RM_OPT_AA]         = { "antialias", 0, 0 },
 };
 
 static volatile int s_val[RM_OPT_COUNT];
@@ -59,8 +62,8 @@ static void apply(int which)
 
 /* a choice as the option takes it: Music and Menus have three, the volumes
  * eleven steps, the View Distance the track's or a distance (a kept "1",
- * from when it was Original or Unlimited, is the track's), the others two; a
- * fixed one its one */
+ * from when it was Original or Unlimited, is the track's), the FPS cap those of
+ * RM_FPS_CAPS, the HUD's size its steps, the others two; a fixed one its one */
 static int clamp(int which, int v)
 {
     if (k_opt[which].fixed)
@@ -73,6 +76,16 @@ static int clamp(int which, int v)
         return v >= 0 && v < RM_MENUS_COUNT ? v : RM_MENUS_TGR;
     if (which == RM_OPT_VIEWDIST)
         return v >= RM_VIEW_MIN && v <= RM_VIEW_MAX && v % RM_VIEW_STEP == 0 ? v : RM_VIEW_TRACK;
+    if (which == RM_OPT_FPSCAP) {
+        static const int cap[RM_FPS_NCAPS] = RM_FPS_CAPS;
+        int i;
+        for (i = 0; i < RM_FPS_NCAPS; i++)
+            if (v == cap[i])
+                return v;
+        return 0;
+    }
+    if (which == RM_OPT_HUDSIZE)
+        return v >= RM_HUD_MIN && v <= RM_HUD_MAX && v % RM_HUD_STEP == 0 ? v : 100;
     return v != 0;
 }
 

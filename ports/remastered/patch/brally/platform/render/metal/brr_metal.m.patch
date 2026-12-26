@@ -19,7 +19,15 @@
  "  FO r; r.c = o;\n"
  "  r.d = (u.depth_mode == 2 || u.depth_mode == 4) ? float(wfloat(in.oow)) / 65536.0 : floor(clamp(in.z * 65535.0, 0.0, 65535.0)) / 65536.0;\n"
  "  return r;\n"
-@@ -762,6 +767,11 @@
+@@ -338,6 +343,7 @@
+     *h = (int)lround(dh);
+     if (*w < 1) *w = 1;
+     if (*h < 1) *h = 1;
++    brrec_target_size(w, h, 16384);
+ }
+ 
+ 
+@@ -762,6 +768,11 @@
          cb = frame();
          brrec_reset();
          [s_retired removeAllObjects];
@@ -31,14 +39,10 @@
          if (ml) {
              int fw, fh;
              host_macos_layer_fit(&fw, &fh);
-@@ -821,7 +831,63 @@
-             target_size(ds.width, ds.height, &w, &h);
-             if (w != s_rw || h != s_rh)
-                 targets(w, h);
-+        }
-+    }
-+}
-+
+@@ -825,6 +836,62 @@
+     }
+ }
+ 
 +/* Top Gear Rally Remastered: the pause screen over the last frame (its
 + * target, whole: the screen map placed the game on it), fitted to the drawable
 + * as brr_present fits it (ports/remastered/platform/ov_metal.m); without a
@@ -76,7 +80,7 @@
 +                s_off = [s_dev newTextureWithDescriptor:td];
 +            }
 +            target = s_off;
-         }
++        }
 +        dw = (double)target.width;
 +        dh = (double)target.height;
 +        k = fmin(dw / s_rw, dh / s_rh);
@@ -92,6 +96,9 @@
 +            rm_ov_metal_shot((__bridge void *)s_dev, (__bridge void *)target, getenv("RM_PAUSE_SHOTS"));
 +        }
 +        return drew;
-     }
- }
- 
++    }
++}
++
+ int brr_shot(const char *path)
+ {
+     @autoreleasepool {

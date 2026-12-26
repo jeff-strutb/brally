@@ -51,11 +51,10 @@
      s_cache[slot].tex = rdr_texture((const uint8_t *)rgba, w, h);
      if (s_texdump) {
          static int n;
-@@ -648,12 +664,450 @@
-     st->scissor[1] = s_scissor[1];
+@@ -649,11 +665,449 @@
      st->scissor[2] = s_scissor[2];
      st->scissor[3] = s_scissor[3];
-+}
+ }
 +
 +/* ---- a window of any shape (tgr_view.h) ---------------------------------------------------- *
 + * With TGR_FLAG_ANY_ASPECT on and a window of another shape than the N64's 4:3, a frame is
@@ -82,7 +81,7 @@
 +static int s_rec;               /* this frame is recorded */
 +static int s_race;              /* ... and a race view was drawn in it, its lens kx by ky */
 +static float s_kx = 1, s_ky = 1;
-+
+ 
 +/* the frame's tap targets are on the screen, in its shape (tgr_touch.h) */
 +static void touch_shown(void) { tgr_touch_shown((float)s_fb_w, (float)s_fb_h, s_rec && s_race, s_kx, s_ky); }
 +static float s_mirror_clip[4];
@@ -112,8 +111,8 @@
 +    }
 +    GROW(s_freed, s_nfreed, s_capfreed, 1);
 +    s_freed[s_nfreed++] = tex;
- }
- 
++}
++
 +static int full_clip(const float *r) { return r[0] <= 0 && r[1] <= 0 && r[2] >= s_fb_w && r[3] >= s_fb_h; }
 +
 +static Rec *rec_new(int type, const RdrState *st)
@@ -676,9 +675,10 @@
              M4 m;
              int p = c->x;
              m4_load(&m, (const Mtx *)c->p);
-+            tw_mtx(&m);                               /* Remastered: kept, or blended */
-             if (p & 1) {                              /* projection */
+-            if (p & 1) {                              /* projection */
 -                if (p & 2)
++            tw_mtx(&m);                               /* Remastered: kept, or blended */
++            if (p & 1) {                              /* projection */
 +                if (p & 2) {
                      s_proj = m;
 -                else
@@ -707,7 +707,7 @@
              break;
          case GX_BIND: bind_texture(c); break;
          case GX_BIND_WRAP: bind_wrap(c); break;
-@@ -2004,9 +2577,147 @@
+@@ -2004,9 +2577,155 @@
              return;
      }
      s_mvn = 0;                                        /* each frame starts the matrix stack empty */
@@ -754,6 +754,9 @@
 +int rm_overlay_owner(void);
 +static volatile int s_hold_presents;    /* the thread holding the game shows the pause screen (tgr_pause_hold) */
 +
++int  rm_fps_due(void);                  /* the FPS cap (ports/remastered/platform/pace.c) */
++void rm_fps_shown(void);
++
 +int tgr_tween_present(void)
 +{
 +    const TwFrame *a = &s_tw[s_tw_new ^ 1], *b = &s_tw[s_tw_new];
@@ -776,17 +779,20 @@
 +                                           held here (tgr_pause_hold); a race's is Boss Rally's to show */
 +        if (s_hold_presents || !t_render)
 +            return 0;                   /* (the holding thread shows it itself) */
-+        if (now - s_last_present < 4166666ull)
++        if (now - s_last_present < 4166666ull || !rm_fps_due())
 +            return 0;
 +        if (!rdr_overlay_present())
 +            return 0;
 +        s_last_present = host_ticks_ns();
++        rm_fps_shown();
 +        tgr_tween_presents++;
 +        return 1;
 +    }
 +    if (!tween_on() || (!t_render && !rdr_any_thread()) || !b->valid || now - b->t > 250000000ull)
 +        return 0;
 +    if (now - s_last_present < 4166666ull && now - b->t > 1000000ull)
++        return 0;
++    if (!g_tgr.headless && !rm_fps_due())
 +        return 0;
 +    if (getenv("RM_TWEEN_K")) {
 +        k = (float)atof(getenv("RM_TWEEN_K"));
@@ -808,6 +814,7 @@
 +    s_replay = 0;
 +    s_tw_k = 1.0f;
 +    s_last_present = host_ticks_ns();
++    rm_fps_shown();
 +    tgr_tween_presents++;
 +    return 1;
 +}
@@ -842,7 +849,8 @@
 +    rm_menu_tune_follow();              /* the Soundtrack changed on the pause screen (rmregion.c) */
 +    if (s_hold_presents) {
 +      tgr_gfx_lock();
-+      if (rdr_overlay_present()) {
++      if (rm_fps_due() && rdr_overlay_present()) {
++        rm_fps_shown();
 +        tgr_tween_presents++;
 +      }
 +      tgr_gfx_unlock();
