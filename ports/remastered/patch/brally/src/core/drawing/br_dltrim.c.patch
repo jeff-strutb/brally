@@ -1,14 +1,28 @@
 --- a/src/core/drawing/br_dltrim.c
 +++ b/src/core/drawing/br_dltrim.c
-@@ -36,6 +36,7 @@
+@@ -36,6 +36,8 @@
  #include "br_x87.h"
  #include "br_dl.h"       /* BrDlVtx -- the 0x68-byte pool record             */
  #include "slice1_03.h"   /* BrClipVert, BrClipList, the seven planes         */
 +#include "br_dlview.h"   /* port: the view a triangle belongs to             */
++#include "rm_snap.h"   /* Remastered: finer than the quarter pixel */
  
  
  /* The Glide 2.x GrVertex, two TMUs: 0x3C bytes.  BrDlVtx's first 0x3C bytes
-@@ -182,6 +183,7 @@
+@@ -76,10 +78,10 @@
+  * ties to even. */
+ #define BR_TRIM_SNAP(fld_, dst_, pre_, back_)                           \
+     do {                                                                \
+-        (pre_) = (fld_) * 4.0f;                                         \
++        (pre_) = (fld_) * RM_SNAP;                                      \
+         (dst_) = br_fistp(pre_);                                    \
+         (back_) = (float)(dst_);                                        \
+-        (fld_) = (back_) * 0.25f;                                       \
++        (fld_) = (back_) * RM_SNAP_INV;                                 \
+     } while (0)
+ 
+ /* The colour sources.  Both variants store the three colours from cr/cg/cb;
+@@ -182,6 +184,7 @@
                  g_pClipFree = pN;                                          \
              }                                                               \
          }                                                                   \

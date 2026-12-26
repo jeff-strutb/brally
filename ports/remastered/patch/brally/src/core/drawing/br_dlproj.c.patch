@@ -1,0 +1,23 @@
+--- a/src/core/drawing/br_dlproj.c
++++ b/src/core/drawing/br_dlproj.c
+@@ -38,6 +38,7 @@
+ #include "br_x87.h"
+ #include "br_dl.h"       /* BrDlVtx -- the 0x68-byte pool record             */
+ #include "slice1_03.h"   /* BrClipVert, BrClipList, the seven planes         */
++#include "rm_snap.h"   /* Remastered: finer than the quarter pixel */
+ 
+ 
+ /* The Glide 2.x GrVertex, two TMUs: 0x3C bytes.  BrDlVtx's first 0x3C bytes
+@@ -66,10 +67,10 @@
+  * its product used, y's through the one that held 1/w. */
+ #define BR_PROJ_SNAP(fld_, dst_, pre_, back_)                           \
+     do {                                                                \
+-        (pre_) = (fld_) * 4.0f;                                         \
++        (pre_) = (fld_) * RM_SNAP;                                      \
+         (dst_) = br_fistp(pre_);                                    \
+         (back_) = (float)(dst_);                                        \
+-        (fld_) = (back_) * 0.25f;                                       \
++        (fld_) = (back_) * RM_SNAP_INV;                                 \
+     } while (0)
+ 
+ /* WHAT IT DOES: turns one clipped, already-lit vertex into a finished Glide

@@ -93,6 +93,11 @@ original never showed fades into the sky behind it, gone at four times that
 distance (1600): the track's far pieces were built only to be seen near
 (`brally/platform/common/br_gfx.c`, `fade`; every renderer's shader).
 
+**The road.** The original rounds every corner it draws to a quarter of a pixel
+of its 640x480, which at a modern resolution is most of a pixel: enough to open
+hairlines between the track's pieces. Remastered rounds to 1/256
+(`brally/include/rm_snap.h`).
+
 **The sky.** Boss Rally's sky is a ring of small panels whose edges do not
 quite meet; the original's 640x480 in 16-bit colour hid the steps, a modern
 resolution shows every edge. At a track's load the ring is laid out as one

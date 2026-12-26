@@ -1,0 +1,29 @@
+--- a/src/core/drawing/br_dlproject.c
++++ b/src/core/drawing/br_dlproject.c
+@@ -38,6 +38,7 @@
+ /* 64-bit core: declared once, in br_globals.h or its struct's header */      /* viewport translate y */
+ /* 64-bit core: declared once, in br_globals.h or its struct's header */      /* fistp scratch */
+ 
++#include "rm_snap.h"   /* Remastered: finer than the quarter pixel */
+ /* WHAT IT DOES: turns a transformed vertex into a screen position: divides
+  * through by depth to get perspective, applies the viewport scale and
+  * offset, stores the vertex's colour, and snaps the result to the nearest
+@@ -60,14 +61,14 @@
+     pOut->g = g;
+     pOut->b = b;
+ 
+-    t = pOut->x * 4.0f;
++    t = pOut->x * RM_SNAP;
+     g_iBrGbiSnap = br_fistp(t);
+     t = (float)g_iBrGbiSnap;
+-    pOut->x = t * 0.25f;
++    pOut->x = t * RM_SNAP_INV;
+ 
+-    t = pOut->y * 4.0f;
++    t = pOut->y * RM_SNAP;
+     g_iBrGbiSnap = br_fistp(t);
+     t = (float)g_iBrGbiSnap;
+-    pOut->y = t * 0.25f;
++    pOut->y = t * RM_SNAP_INV;
+ }
+ 

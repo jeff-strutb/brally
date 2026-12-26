@@ -1,0 +1,19 @@
+--- a/src/core/drawing/br_dlvtx_noz.c
++++ b/src/core/drawing/br_dlvtx_noz.c
+@@ -31,6 +31,7 @@
+ #include <stdio.h>
+ #include <stdint.h>
+ #include "br_dl.h"
++#include "rm_snap.h"   /* Remastered: finer than the quarter pixel */
+ 
+ 
+ /* Combined model-view-projection matrix, 4x4 row-major at 0x105D1760. */
+@@ -53,7 +54,7 @@
+ typedef struct { float x, y, z, s, t, n0, n1, n2; } BrDlSrcVtx;
+ 
+ /* The quarter-pixel snap: round to nearest through the x87. */
+-#define SNAP(f_, t) do { t = (f_) * BrGbiRectK_FIXED; l = br_fistp(t); t = (float)l; (f_) = t * DAT_1007740c; } while (0)
++#define SNAP(f_, t) do { t = (f_) * RM_SNAP; l = br_fistp(t); t = (float)l; (f_) = t * RM_SNAP_INV; } while (0)
+ 
+ /* WHAT IT DOES: loads a batch of model vertices, moves each one from model
+  * space into clip space through the combined matrix, works out which edges

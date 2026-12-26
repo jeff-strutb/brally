@@ -1,0 +1,19 @@
+--- a/src/core/drawing/br_dlvtx_cmd.c
++++ b/src/core/drawing/br_dlvtx_cmd.c
+@@ -13,6 +13,7 @@
+ #include "br_x87.h"
+ #include <stdint.h>
+ #include "br_dl.h"
++#include "rm_snap.h"   /* Remastered: finer than the quarter pixel */
+ 
+ 
+ /* Combined model-view-projection matrix, 4x4 row-major at 0x105D1760. */
+@@ -36,7 +37,7 @@
+ 
+ /* The quarter-pixel snap: round to nearest through the x87, via the global
+  * scratch int. */
+-#define SNAPG(f_, t) do { t = (f_) * BrGbiRectK_FIXED; g_iBrGbiSnap = br_fistp(t); t = (float)g_iBrGbiSnap; (f_) = t * DAT_1007740c; } while (0)
++#define SNAPG(f_, t) do { t = (f_) * RM_SNAP; g_iBrGbiSnap = br_fistp(t); t = (float)g_iBrGbiSnap; (f_) = t * RM_SNAP_INV; } while (0)
+ /* 64-bit core: declared once, in br_globals.h or its struct's header */
+ 
+ /* WHAT IT DOES: loads a batch of model corner points into the renderer's
