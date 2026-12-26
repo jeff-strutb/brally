@@ -129,6 +129,9 @@ static int music_on(void)
     return !(e && e[0] == '0') && host_music_dir() != NULL && plat_audio_start();
 }
 
+#ifdef __ANDROID__
+int host_android_track_there(const char *path);   /* ports/remastered/android */
+#endif
 static int track_path(int t, char *out, size_t n)
 {
     static const char *ext[] = { "flac", "wav", "aiff", "mp3", "m4a", "ogg" };
@@ -139,6 +142,10 @@ static int track_path(int t, char *out, size_t n)
     for (i = 0; i < sizeof ext / sizeof ext[0]; i++) {
         FILE *f;
         snprintf(out, n, "%s/track%02d.%s", dir, t, ext[i]);
+#ifdef __ANDROID__
+        if (host_android_track_there(out))   /* (in the package, not a file) */
+            return 1;
+#endif
         if ((f = fopen(out, "rb")) != NULL) {
             fclose(f);
             return 1;

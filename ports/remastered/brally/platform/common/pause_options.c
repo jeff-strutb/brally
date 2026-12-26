@@ -62,7 +62,7 @@ static int s_open, s_row;
 static int s_presses;
 
 void rm_pause_note(int presses) { s_presses |= presses; }
-int  rm_pause_take(void) { int f = s_presses; s_presses = 0; return f; }
+int  rm_pause_noted(void) { int f = s_presses; s_presses = 0; return f; }
 
 int rm_pause_active(void)
 {

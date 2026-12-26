@@ -92,12 +92,17 @@ int pkos_wait(intptr_t proc)
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include <spawn.h>
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #include <mach-o/dyld.h>
 #endif
+/* (an app on a phone cannot start another process) */
+#if (defined(__APPLE__) && TARGET_OS_IPHONE) || defined(__ANDROID__)
+#define NO_SPAWN 1
+#else
+#include <spawn.h>
 extern char **environ;
+#endif
 
 void *pkos_reserve(size_t n, uintptr_t hint)
 {
@@ -145,8 +150,8 @@ void pkos_setenv(const char *name, const char *value)
 
 intptr_t pkos_spawn(const char *exe, const char *const *argv)
 {
-#if defined(__APPLE__) && TARGET_OS_IPHONE
-    (void)exe, (void)argv;                  /* an app cannot start another process */
+#ifdef NO_SPAWN
+    (void)exe, (void)argv;
     return 0;
 #else
     pid_t pid;

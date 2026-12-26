@@ -1,7 +1,7 @@
 # Top Gear Rally Remastered
 
 Top Gear Rally's menus (or Boss Rally's, the player's choice) with Boss Rally's engine running the races, on macOS,
-Windows, Linux and the iPhone. Nothing here is byte-matched; both games are the
+Windows, Linux, the iPhone and Android. Nothing here is byte-matched; both games are the
 native ports (`ports/tgrally`, `ports/brally`) built as libraries, with what
 Remastered adds laid over them (`tree.sh`).
 
@@ -394,9 +394,11 @@ CC=ports/brally/tools/wincc.sh HOST=windows RENDER=d3d ports/remastered/link.sh
                                                           # (Direct3D 12, else 11; D3D_API=11|12 picks)
 CC=ports/brally/tools/linuxcc.sh HOST=linux RENDER=vulkan ports/remastered/link.sh
                                                           # build/remastered/linux-vulkan/remastered
+                                                          # (LINUX_ARCH=arm64: for 64-bit ARM; give it its own OUT)
 HOST=null ports/remastered/link.sh                        # headless
 ports/remastered/ios/build.sh [--sim] [--install [--device ID]]
                                                           # build/remastered/ios-metal (ios-sim-metal)
+ports/remastered/android/package.sh [--arch arm64|x86_64] # build/remastered/android-ABI/Top Gear Rally Remastered.apk
 ```
 
 Check of the whole round trip, headless: Top Gear Rally's script starts a
@@ -412,6 +414,21 @@ RM_LOG=1 BR_HANDOFF_AUTOPILOT=1 build/remastered/null-null/remastered --headless
     --frames 100000000 --script tools/tgrally/n64box_scripts/champ_race.txt
 ```
 
+## Android
+
+`android/package.sh [--arch arm64|x86_64] [--bin FILE] [--debuggable] [--no-build]`
+builds `libremastered.so` (`link.sh`, `HOST=android`, through `ports/brally/tools/androidcc.sh`:
+the NDK's clang, Android 8 or later), packs it with the data, the CD music and the
+activity, and signs it with a key kept in `build/remastered/android-debug.keystore`. It needs the
+Android SDK with its NDK, a JDK, and SDL 3 (`tools/toolchains/android/setup.sh`).
+`--payload` makes the package Rally Builder ships: no data, no signature.
+
+The activity is SDL's (its input, controllers and sound) with the game's own over it
+(`android/java`: the buttons and the fingers); the picture is Vulkan
+(`android/host_android.c`). The two games draw into one window by turns, and Android gives a window to one
+Vulkan surface at a time, so each lets its own go before the other draws. The games are landscape only,
+with touch as on the iPhone (below).
+
 ## The iPhone
 
 `ios/build.sh [--rom FILE] [--bin FILE] [--sim] [--install [--device ID]]`
@@ -426,19 +443,23 @@ whole screen, clear of the iPhone's sensor housing at the sides, whatever its
 shape (Remastered: a race fills it, its camera widened or heightened to the
 shape, menus fill it around their 4:3). Touch drives the game
 in front (`mux_front_game`), and the fingers on the glass are let go when the
-other comes in front:
+other comes in front. The iPhone and Android do the same things: each draws
+its buttons and counts its fingers (`ios/Sources/TouchPad.swift`,
+`android/java`), and what they mean is decided once (`platform/mux.c`,
+`rm_touch_state` and what follows it):
 
 | | |
 |---|---|
 | in a race | a finger right of the brake zone holds the accelerator; sideways steers (full lock 90 points either way, the neutral point sliding with the finger past it), a wheel drawn under the finger turning with it; lift to coast. A finger on the left 30% of the screen (a pedal is drawn there) brakes and, the car stopped, reverses; it lets the accelerator go while held. In Boss Rally's races it is that game's reverse (the gamepad's button 2), which drives backwards at any speed, slowing the car first; in this game's own it is B until the car is below 3 km/h (`tgr_race_speed`), then A with the stick pulled back (this game reverses only from first gear) |
-| in a race | the pause button at the top centre (two bars) pauses it |
+| the pause button (two bars) | opens the pause screen and shuts it: at the top centre in a race, at the top right in the menus and over the pause screen. Not in the paint shop or a demo |
+| the back button (an arrow, top left) | goes back a page, wherever there is one to go back to: the same as Go Back. Android's own Back does the same, and where there is nothing to go back to it opens the pause screen |
+| pause screen | tap a row to choose it, a volume where on its bar it should be, the arrows either side of FPS Cap and HUD Size to step them (`pause.c`, `rm_pause_touch`) |
+| demo | a tap leaves it |
 | paint shop | the finger is the pointer: the cursor where it is, held it is A (paint, drag out a line or a shape, tap a tool, a colour or a popup's choice); a two-finger tap is B where the first finger landed |
-| menus, pause menu | tap an item: the carousel's arrows step it, the item between them is A, a list row moves the cursor there and chooses it, the button prompts (Select, Go Back, OK, Cancel, Exit) press their button; a tap on a screen with nothing to choose is A. Swipe: the content follows the finger (left brings on the next item, up the row below); a value row (a volume) goes up with the finger |
-| anywhere | two-finger tap: START; three-finger tap: the sound's low-pass filter, off / 8 / 7 / 6 / 5 kHz (5 at first, kept between runs; `TGR_AUDIO_LOWPASS=Hz` on the desktop) |
+| menus | tap an item: the carousel's arrows step it, the item between them is A, a list row moves the cursor there and chooses it, the button prompts (Select, Go Back, OK, Cancel, Exit) press their button (`rmprompt.c` names the two it draws itself as targets, `tgr_touch_button`); a tap on a screen with nothing to choose is A. Swipe: the content follows the finger (left brings on the next item, up the row below); a value row (a volume) goes up with the finger |
+| anywhere | two-finger tap: the pause button; three-finger tap: the sound's low-pass filter, off / 8 / 7 / 6 / 5 kHz (5 at first, kept between runs; `TGR_AUDIO_LOWPASS=Hz` on the desktop) |
 
-In Boss Rally's races a tap on its pause menu chooses the row or the choice
-it lands on (`br_race_tap`); a swipe is an arrow key (the same way round), a
-two-finger tap Escape. The menus name
+The menus name
 their tap targets as they draw (`ports/tgrally/platform/os/touch.c`);
 `TGR_TOUCHLOG=1` logs each tap and what it met. The app's options (from the
 first `--`) go to the process: a Simulator check runs the same round trip as

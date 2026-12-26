@@ -1,6 +1,16 @@
 --- a/platform/render/vulkan/brr_vulkan.c
 +++ b/platform/render/vulkan/brr_vulkan.c
-@@ -41,6 +41,7 @@
+@@ -28,7 +28,8 @@
+  * finished.
+  *
+  * The window surface is the one OS-specific part: a CAMetalLayer on macOS,
+- * an HWND on Windows, the SDL window on Linux (host/linux makes it). Without one (headless) frames are drawn and shots work,
++ * an HWND on Windows, the SDL window on Linux and the system's on Android (the
++ * host makes both). Without one (headless) frames are drawn and shots work,
+  * nothing is shown. */
+ #if defined(__APPLE__)
+ #define VK_USE_PLATFORM_METAL_EXT
+@@ -41,6 +42,7 @@
  
  #include "brr.h"
  #include "brr_png.h"
@@ -8,7 +18,17 @@
  #include "host.h"
  #include "glide_spv.h"
  
-@@ -78,6 +79,8 @@
+@@ -67,6 +69,9 @@
+  * needs (X11's or Wayland's), and the surface, made by SDL */
+ int host_linux_vk_extensions(const char *const **names, uint32_t *n);
+ int host_linux_vk_surface(void *window, void *instance, void *surface);
++#ifdef __ANDROID__
++void host_android_surface_gone(void);  /* (each such surface, once destroyed) */
++#endif
+ #endif
+ 
+ /* the shader's uniform block, std140: see shaders/glide_u.glsl */
+@@ -78,6 +83,8 @@
      float atest_ref, vw, vh, xf;
      float konst[4], fog_color[4];
      float fog[64];
@@ -17,7 +37,7 @@
  } U;
  
  typedef struct V { float pos[2]; float z, oow; float col[4]; float st[2]; } V;
-@@ -109,6 +112,7 @@
+@@ -109,6 +116,7 @@
  static uint32_t         s_qfam;
  static VkPhysicalDeviceMemoryProperties s_memprops;
  static VkDeviceSize     s_ubo_align;
@@ -25,7 +45,17 @@
  
  static VkCommandPool    s_pool;
  /* the frames in flight: slot s_slot records frame s_fno; a slot's fence
-@@ -885,6 +889,9 @@
+@@ -160,6 +168,9 @@
+ #define s_stage s_stages[s_slot]
+ 
+ static VkSurfaceKHR     s_surface;
++#ifdef __ANDROID__
++static void            *s_window;       /* the window it is of */
++#endif
+ static VkSwapchainKHR   s_swap;
+ static VkImage         *s_swap_img;
+ static uint32_t         s_nswap, s_swap_w, s_swap_h;
+@@ -885,6 +896,9 @@
      if (u.fog_mode == 2)                    /* (the table is read only for table fog) */
          for (i = 0; i < 64; i++)
              u.fog[i] = st->fog_table[i] / 255.0f;
@@ -35,7 +65,7 @@
      if (s_last_uo >= 0 && s_last_u_fno == s_fno && !memcmp(&u, &s_last_u, sizeof u))
          return s_last_uo;
      if ((uo = ring_take(&s_ubo, sizeof(U), s_ubo_align)) < 0)
-@@ -910,7 +917,10 @@
+@@ -910,7 +924,10 @@
          return;                                     /* (the frame's ring is full) */
      if (!(s_batch.on && s_batch.first + s_batch.count == (uint32_t)s_vtx.used &&
            !memcmp(st, &s_batch.st, sizeof *st))) {
@@ -47,7 +77,7 @@
          long uo;
          batch_flush();
          if (!p || (uo = uniforms(st)) < 0)
-@@ -1008,12 +1018,14 @@
+@@ -1008,12 +1025,14 @@
      uint32_t *px;
      int i, j;
      VkBufferImageCopy cp;
@@ -64,7 +94,35 @@
      frame_begin();
      so = ring_take(&s_stage, (VkDeviceSize)w * (VkDeviceSize)h * 4, 16);
      if (so < 0)
-@@ -1235,6 +1247,7 @@
+@@ -1102,11 +1121,27 @@
+         ci.imageExtent.width = fw > 0 ? (uint32_t)fw : (uint32_t)s_w * 2;
+         ci.imageExtent.height = fh > 0 ? (uint32_t)fh : (uint32_t)s_h * 2;
+     }
++#ifdef __ANDROID__
++    {                                             /* the host's count, which brr_present goes by */
++        int fw = 0, fh = 0;
++        host_window_pixels(&fw, &fh);
++        if (fw <= 0 || fh <= 0)
++            return 0;
++        ci.imageExtent.width = (uint32_t)fw;
++        ci.imageExtent.height = (uint32_t)fh;
++    }
++#endif
+     ci.imageArrayLayers = 1;
+     ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+     ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
++#ifdef __ANDROID__
++    ci.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;   /* (the system turns them with the phone) */
++    ci.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
++                            ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
++#else
+     ci.preTransform = caps.currentTransform;
+     ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
++#endif
+     ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;      /* presents keep to the refresh, as the board's swap did */
+     ci.clipped = VK_TRUE;
+     if (!VK_OK(vkCreateSwapchainKHR(s_dev, &ci, NULL, &s_swap)))
+@@ -1235,6 +1270,7 @@
          return 0;
      vkGetPhysicalDeviceProperties(s_phys, &pr);
      vkGetPhysicalDeviceMemoryProperties(s_phys, &s_memprops);
@@ -72,7 +130,7 @@
      s_ubo_align = pr.limits.minUniformBufferOffsetAlignment;
      if (s_ubo_align < 16)
          s_ubo_align = 16;
-@@ -1386,6 +1399,7 @@
+@@ -1386,6 +1422,7 @@
      *h = (int)lround(dh);
      if (*w < 1) *w = 1;
      if (*h < 1) *h = 1;
@@ -80,7 +138,7 @@
  }
  
  static void targets_resize(int w, int h)
-@@ -1901,6 +1915,21 @@
+@@ -1901,6 +1938,64 @@
      return 1;
  }
  
@@ -96,16 +154,62 @@
 +        vkDeviceWaitIdle(s_dev);
 +        swap_destroy();
 +    }
++#ifdef __ANDROID__
++    /* (there it is the surface that holds the window, one at a time, and it goes
++       with the window: whenever the app is not on the screen) */
++    if (s_surface) {
++        vkDestroySurfaceKHR(s_inst, s_surface, NULL);
++        s_surface = VK_NULL_HANDLE;
++        host_android_surface_gone();
++    }
++#endif
 +}
 +#endif
++
++#ifdef __ANDROID__
++/* before a present: the surface of the window there is now, none while another
++ * game or another app has the screen */
++static void window_follow(void)
++{
++    void *now = host_window_visible() ? host_window_handle() : NULL;
++    if (s_offscreen)
++        return;
++    if (s_surface && now != s_window)
++        brr_window_release();
++    s_window = now;
++    if (!s_surface && now && !surface_make())
++        s_surface = VK_NULL_HANDLE;                 /* (still the other game's: at the next) */
++}
++#endif
++
++/* what a present said */
++static void presented(VkResult r)
++{
++#ifdef __ANDROID__
++    /* (the pictures are upright and the system turns them, which is always
++       "suboptimal"; anything else is the window gone) */
++    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
++        wait_all();
++        brr_window_release();
++    }
++#else
++    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) {
++        wait_all();
++        swap_destroy();
++    }
++#endif
++}
 +
  void brr_present(void)
  {
      uint32_t img = 0;
-@@ -1909,6 +1938,10 @@
+@@ -1909,6 +2004,13 @@
  
      frame_begin();                                  /* a frame with nothing drawn still presents */
      pass_end();
++#ifdef __ANDROID__
++    window_follow();
++#endif
 +#ifdef __linux__
 +    if (s_swap && !host_window_visible())
 +        brr_window_release();                       /* (Remastered: another game's window now) */
@@ -113,7 +217,28 @@
      if (s_surface && !s_offscreen && host_window_visible()) {
  #if defined(__APPLE__) || defined(__linux__)
          {                                           /* the swapchain follows the window's pixels */
-@@ -2010,3 +2043,99 @@
+@@ -1926,6 +2028,8 @@
+                 swap_destroy();
+             } else if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) {
+                 show = 1;
++            } else {
++                presented(r);
+             }
+         }
+     }
+@@ -1957,10 +2061,7 @@
+         pr.pSwapchains = &s_swap;
+         pr.pImageIndices = &img;
+         r = vkQueuePresentKHR(s_queue, &pr);
+-        if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) {
+-            wait_all();
+-            swap_destroy();
+-        }
++        presented(r);
+     }
+     if (want_shot) {
+         slot_wait(s_slot);
+@@ -2010,3 +2111,100 @@
      }
      return brr_png_write(path, s_read_map, s_rw, s_rh, s_rw * 4, BRR_PNG_BGRA);
  }
@@ -134,6 +259,10 @@
 +    VkResult r;
 +    double k;
 +    int drew;
++#ifdef __ANDROID__
++    if (s_dev)
++        window_follow();
++#endif
 +    if (!s_dev || !s_surface || s_offscreen || !host_window_visible())
 +        return 0;
 +#if defined(__APPLE__) || defined(__linux__)
@@ -207,9 +336,6 @@
 +    pr.pSwapchains = &s_swap;
 +    pr.pImageIndices = &img;
 +    r = vkQueuePresentKHR(s_queue, &pr);
-+    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) {
-+        wait_all();
-+        swap_destroy();
-+    }
++    presented(r);
 +    return drew;
 +}

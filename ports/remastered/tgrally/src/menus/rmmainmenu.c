@@ -19,9 +19,7 @@
 #include "tgr/common.h"
 #include "tgr/menu.h"
 #include "tgr/model.h"
-#ifdef __APPLE__
-#include <TargetConditionals.h>
-#endif
+#include "host_phone.h"
 
 #define RM_SAVES_ROW 5                  /* the cartridge's Load/Save */
 #define RM_GAME_ROWS 6                  /* its rows but Options */
@@ -71,13 +69,13 @@ void rm_mainmenu_row(int row)
   }
 }
 
-/* two players: not on the iPhone (one screen in one pair of hands), where
+/* two players: not on a phone (one screen in one pair of hands), where
  * Arcade and Practice go straight to the track select with one player, and
  * back from it to the main menu (mainmenu.c, seasonmenu.c) */
 char *getenv(const char *name);         /* the host's (RM_PHONE=1: a check of the iPhone's menus) */
 int rm_two_players(void)
 {
-#if defined(__APPLE__) && TARGET_OS_IPHONE
+#if HOST_PHONE
   return 0;
 #else
   return getenv("RM_PHONE") == 0;

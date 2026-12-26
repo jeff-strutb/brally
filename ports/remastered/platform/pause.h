@@ -20,6 +20,9 @@ int  rm_pause_poll(int where);
 int  rm_pause_frame(void);
 int  rm_pause_take(void);       /* Escape pressed, not yet answered: taken (a demo leaves on it) */
 int  rm_pause_open(void);
+/* a tap at u, v of the area the games are drawn in, while the screen is open: the
+   row there is chosen, a value stepped or a volume set where it lands */
+void rm_pause_touch(float u, float v);
 void rm_pause_shut(void);       /* shuts it (a network race under it has ended) */
 
 /* the app's events (mux.c): 1 when the screen takes the event (open, or

@@ -1,6 +1,16 @@
 --- a/platform/render/vulkan/rdr_vulkan.c
 +++ b/platform/render/vulkan/rdr_vulkan.c
-@@ -163,6 +163,7 @@
+@@ -56,6 +56,9 @@
+  * needs (X11's or Wayland's), and the surface, made by SDL */
+ int host_linux_vk_extensions(const char *const **names, uint32_t *n);
+ int host_linux_vk_surface(void *window, void *instance, void *surface);
++#ifdef __ANDROID__
++void host_android_surface_gone(void);  /* (each such surface, once destroyed) */
++#endif
+ #endif
+ 
+ /* ---- the draw's state: shaders/rcp_u.glsl, std140 -------------------------------------- */
+@@ -163,6 +166,7 @@
  }
  
  int rdr_covers(void) { return 0; }
@@ -8,7 +18,7 @@
  int rdr_presents(void) { return 1; }
  void rdr_vi(uint32_t ctrl) { s_gamma = (ctrl & 0x08) != 0; }
  
-@@ -1029,6 +1030,8 @@
+@@ -1029,6 +1033,8 @@
  }
  
  /* ---- the window ---------------------------------------------------------------------------- */
@@ -17,12 +27,10 @@
  static void swap_destroy(void)
  {
      uint32_t i;
-@@ -1051,7 +1054,24 @@
-     s_swap_view = NULL;
-     s_swap_fb = NULL;
+@@ -1053,9 +1059,69 @@
      s_nswap = 0;
-+}
-+
+ }
+ 
 +#ifdef __linux__
 +/* Top Gear Rally Remastered on Linux: the window is another game's now, and a
 + * window has one swapchain at a time (Vulkan's rule, which macOS's shared
@@ -35,14 +43,69 @@
 +        vkDeviceWaitIdle(s_dev);
 +        swap_destroy();
 +    }
- }
++#ifdef __ANDROID__
++    /* (there it is the surface that holds the window, one at a time, and it goes
++       with the window: whenever the app is not on the screen) */
++    if (s_surface) {
++        vkDestroySurfaceKHR(s_inst, s_surface, NULL);
++        s_surface = VK_NULL_HANDLE;
++        host_android_surface_gone();
++    }
++#endif
++}
 +#else
 +void rdr_window_release(void) {}
 +#endif
- 
++
++#ifdef __ANDROID__
++/* before a present: the surface of the window there is now, none while another
++ * game or another app has the screen */
++static void window_follow(void)
++{
++    void *now = host_window_visible() ? host_window_handle() : NULL;
++    if (s_surface && now != s_window)
++        rdr_window_release();
++    s_window = now;
++    if (!s_surface && now && !make_surface())
++        s_surface = VK_NULL_HANDLE;                   /* (still the other game's: at the next) */
++}
++#endif
++
++/* what a present said */
++static void presented(VkResult r)
++{
++#ifdef __ANDROID__
++    /* (the pictures are upright and the system turns them, which is always
++       "suboptimal"; anything else is the window gone) */
++    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR)
++        rdr_window_release();
++#else
++    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR)
++        swap_destroy();
++#endif
++}
++
  /* the window's size in pixels (0 x 0 when minimised or there is none) */
  static void window_size(uint32_t *w, uint32_t *h)
-@@ -1097,10 +1117,10 @@
+ {
++#ifdef __ANDROID__
++    int fw = 0, fh = 0;                               /* (the window's last while there is none) */
++    host_window_pixels(&fw, &fh);
++    *w = (uint32_t)fw;
++    *h = (uint32_t)fh;
++#else
+     VkSurfaceCapabilitiesKHR caps;
+     *w = *h = 0;
+     if (!s_surface || vkGetPhysicalDeviceSurfaceCapabilitiesKHR(s_phys, s_surface, &caps) != VK_SUCCESS)
+@@ -1069,6 +1135,7 @@
+     }
+     *w = caps.currentExtent.width;
+     *h = caps.currentExtent.height;
++#endif
+ }
+ 
+ static int swap_make(void)
+@@ -1097,10 +1164,10 @@
      /* the game keeps its own time (os/thread.c paces the retraces): a
       * present must not wait for the display when it need not */
      ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
@@ -57,11 +120,26 @@
      ci.surface = s_surface;
      ci.minImageCount = caps.minImageCount + 1;
      if (caps.maxImageCount && ci.minImageCount > caps.maxImageCount)
-@@ -1515,7 +1535,13 @@
+@@ -1108,7 +1175,11 @@
+     ci.imageArrayLayers = 1;
+     ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+     ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
++#ifdef __ANDROID__
++    ci.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;   /* (the system turns them with the phone) */
++#else
+     ci.preTransform = caps.currentTransform;
++#endif
+     ci.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
+                             ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : (VkCompositeAlphaFlagBitsKHR)caps.supportedCompositeAlpha;
+     ci.clipped = VK_TRUE;
+@@ -1515,7 +1586,16 @@
          vkCmdEndRenderPass(s_fr->cmd);
          s_in_pass = 0;
      }
 +#ifdef __linux__
++#ifdef __ANDROID__
++    window_follow();
++#endif
 +    if (s_swap && !host_window_visible())
 +        rdr_window_release();                         /* (Remastered: another game's window now) */
 +    if (s_surface && host_window_visible()) {
@@ -71,11 +149,29 @@
          window_size(&ww, &wh);
          if (s_swap && (ww != s_swap_w || wh != s_swap_h))
              swap_destroy();
-@@ -1654,4 +1680,104 @@
-     *w = s_tw;
+@@ -1527,6 +1607,8 @@
+                 swap_destroy();
+             else if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR)
+                 show = 1;
++            else
++                presented(r);
+         }
+     }
+     if (show) {
+@@ -1602,8 +1684,7 @@
+         pr.pSwapchains = &s_swap;
+         pr.pImageIndices = &img;
+         r = vkQueuePresentKHR(s_queue, &pr);
+-        if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR)
+-            swap_destroy();
++        presented(r);
+     }
+ }
+ 
+@@ -1655,3 +1736,109 @@
      *h = s_th;
      return s_pixels;
-+}
+ }
 +
 +/* Top Gear Rally Remastered: the pause screen over the last finished frame
 + * (ports/remastered/platform/ov_vulkan.c) in place of the blit, letterboxed as
@@ -94,7 +190,12 @@
 +    float sx = 1, sy = 1;
 +    VkResult r;
 +    int drew;
-+    if (!s_dev || !s_surface || !s_color_view || s_recording)
++    if (!s_dev || !s_color_view || s_recording)
++        return 0;
++#ifdef __ANDROID__
++    window_follow();
++#endif
++    if (!s_surface)
 +        return 0;
 +#ifdef __linux__
 +    if (!host_window_visible())
@@ -113,8 +214,10 @@
 +        swap_destroy();
 +        return 0;
 +    }
-+    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR)
++    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
++        presented(r);
 +        return 0;
++    }
 +    vkResetCommandBuffer(s_fr->cmd, 0);
 +    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 +    vkBeginCommandBuffer(s_fr->cmd, &bi);
@@ -172,7 +275,6 @@
 +    pr.pSwapchains = &s_swap;
 +    pr.pImageIndices = &img;
 +    r = vkQueuePresentKHR(s_queue, &pr);
-+    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR)
-+        swap_destroy();
++    presented(r);
 +    return drew;
- }
++}

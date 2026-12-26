@@ -108,8 +108,21 @@ static void done_post(Done *d)
   host_mutex_unlock(d->m);
 }
 
+#ifdef __linux__
+void tgr_gfx_lock(void);                /* gfx/gfx.c */
+void tgr_gfx_unlock(void);
+void rdr_window_release(void);          /* render/vulkan: the window has one renderer at a time */
+#endif
+
+/* (the game thread, which draws nothing more until then: it lets go of the window first, for the
+ * other game's renderer) */
 static void done_wait(Done *d)
 {
+#ifdef __linux__
+  tgr_gfx_lock();
+  rdr_window_release();
+  tgr_gfx_unlock();
+#endif
   host_mutex_lock(d->m);
   while (!d->done)
     host_cond_wait(d->c, d->m, 0xFFFFFFFFu);

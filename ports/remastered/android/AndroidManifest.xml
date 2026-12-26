@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The versions and the lowest Android come from package.sh -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.strutb.tgrally">
+
+    <!-- a race with others on the same network; the player is asked for neither -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400003" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+
+    <!-- The saves are in the backup the phone itself makes, when its owner has that on; Boss
+         Rally's disc is not (xml/backup.xml, xml/transfer.xml).
+         A tag in the top byte of what malloc gives is more than the games' pointers hold -->
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/icon"
+        android:theme="@style/Game"
+        android:appCategory="game"
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup"
+        android:dataExtractionRules="@xml/transfer"
+        android:allowNativeHeapPointerTagging="false"
+        android:extractNativeLibs="false"
+        android:hasFragileUserData="true"
+        android:hardwareAccelerated="true"
+        android:enableOnBackInvokedCallback="true"
+        android:resizeableActivity="true">
+
+        <!-- Whatever changes about the phone, the activity stays: the game does not begin again -->
+        <activity
+            android:name=".GameActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:alwaysRetainTaskState="true"
+            android:screenOrientation="sensorLandscape"
+            android:preferMinimalPostProcessing="true"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode|grammaticalGender|fontWeightAdjustment">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

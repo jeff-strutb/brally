@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- icon_picture is ports/remastered/icon.png, which package.sh puts in: the whole of it inside
+     the part every launcher shows, 72 of 108 -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/black" />
+    <foreground>
+        <inset android:drawable="@drawable/icon_picture" android:inset="16.6%" />
+    </foreground>
+</adaptive-icon>

@@ -1,0 +1,5 @@
+/* what the game's library shows to the system: SDL's start and GameActivity's native methods */
+{
+    global: JNI_OnLoad; Java_com_strutb_tgrally_*;
+    local: *;
+};

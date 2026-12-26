@@ -48,17 +48,18 @@
  * arrows, a d-pad or a stick move (up and down the rows, left and right
  * through a row's choices or a controls row's two cells), Return or the
  * bottom face button chooses, Backspace or the right face button goes back
- * (from the main page it resumes), Escape or Menu shuts the screen.  The hint
+ * (from the main page it resumes), Escape or Menu shuts the screen.  By touch
+ * a row is tapped (rm_pause_touch; a volume where on its bar, a value with < and
+ * > on their side), and the two buttons the phones draw beside the panel are
+ * Escape and Backspace (mux.c, rm_touch_pause and rm_touch_back).  The hint
  * at the foot names the device last used.  What chose or shut is held back from
  * the game until let go (rm_pause_pad_mask, the keys never reach it). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __APPLE__
-#include <TargetConditionals.h>
-#endif
 
 #include "host.h"
+#include "host_phone.h"
 #include "controls.h"
 #include "options.h"
 #include "overlay.h"
@@ -66,11 +67,7 @@
 #include "ui.h"
 #include "net/rm_net.h"
 
-#if defined(__APPLE__) && TARGET_OS_IPHONE
-#define PHONE 1
-#else
-#define PHONE 0
-#endif
+#define PHONE HOST_PHONE
 
 #define PW 640
 #define PH 480
@@ -115,6 +112,9 @@ static uint64_t s_stick_next;           /* and when it repeats (host_ticks_ns): 
 #define REPEAT_FIRST 400000000ull
 #define REPEAT_NEXT  100000000ull
 
+static volatile int s_tap;              /* a tap not yet taken, at s_tap_u, s_tap_v (under s_m) */
+static float s_tap_u, s_tap_v;
+
 static void init_once(void)
 {
     if (!s_m)
@@ -145,6 +145,38 @@ int rm_pause_event(const host_event *e)
         }
         host_mutex_unlock(s_m);
     }
+    return 1;
+}
+
+void rm_pause_touch(float u, float v)
+{
+    init_once();
+    host_mutex_lock(s_m);
+    s_tap = 1;
+    s_tap_u = u;
+    s_tap_v = v;
+    host_mutex_unlock(s_m);
+}
+
+/* the tap waiting, on the panel's own pixels: 0 none */
+static int tap_pop(int *x, int *y)
+{
+    int w = 0, h = 0, there;
+    float px, py, pw, ph, u, v;
+    host_mutex_lock(s_m);
+    there = s_tap;
+    s_tap = 0;
+    u = s_tap_u;
+    v = s_tap_v;
+    host_mutex_unlock(s_m);
+    if (!there)
+        return 0;
+    host_window_pixels(&w, &h);
+    rm_overlay_place(w, h, PW, PH, &px, &py, &pw, &ph);
+    if (pw <= 0 || ph <= 0)
+        return 0;
+    *x = (int)((u * (float)w - px) * PW / pw);
+    *y = (int)((v * (float)h - py) * PH / ph);
     return 1;
 }
 
@@ -235,6 +267,23 @@ static int row_shown(int r)
     if (r == R_RESTART || r == R_QUITRACE)
         return s_where == RM_PAUSE_RACE;
     return 1;
+}
+
+/* the rows drawn, for a tap: each one's middle, and what a tap on it does */
+enum { HIT_CHOOSE, HIT_VOLUME, HIT_STEP };
+#define VOL_X (PW - 96 - 128)           /* a volume's bar: ten blocks, 9 apart */
+#define STEP_X (PW - 96 - 48)           /* the middle of a value with < and > */
+static struct { int row, y, half, what; } s_hit[16];
+static int s_nhit;
+
+static void hit(int row, int y, int half, int what)
+{
+    if (s_nhit < (int)(sizeof s_hit / sizeof s_hit[0])) {
+        s_hit[s_nhit].row = row;
+        s_hit[s_nhit].y = y;
+        s_hit[s_nhit].half = half;
+        s_hit[s_nhit++].what = what;
+    }
 }
 
 static void step_row(int d)
@@ -423,6 +472,42 @@ static void controls_input(int act)
     }
 }
 
+/* a tap on the panel: the row there becomes the cursor's and does what choosing it does */
+static void tap_input(int x, int y)
+{
+    int i, act = A_OK;
+    if (x < 0 || x >= PW)
+        return;
+    for (i = 0; i < s_nhit; i++)
+        if (y >= s_hit[i].y - s_hit[i].half && y < s_hit[i].y + s_hit[i].half)
+            break;
+    if (i == s_nhit)
+        return;
+    if (getenv("RM_LOG"))
+        fprintf(stderr, "remastered: pause: tap %d,%d: page %d row %d\n", x, y, s_page, s_hit[i].row);
+    if (s_hit[i].what == HIT_STEP)
+        act = x < STEP_X ? A_LEFT : A_RIGHT;
+    if (s_page == P_GRAPHICS) {
+        s_grow = s_hit[i].row;
+        graphics_input(act);
+    } else if (s_page == P_CONTROLS) {
+        s_crow = s_hit[i].row;
+        if (s_crow >= 1 && s_crow <= NLISTED)
+            s_ccol = PHONE || x >= 470 ? 1 : 0;
+        controls_input(act);
+    } else {
+        if (s_row != s_hit[i].row)
+            s_confirm = -1;
+        s_row = s_hit[i].row;
+        if (s_hit[i].what == HIT_VOLUME) {
+            int v = (x - VOL_X + 9) / 9;            /* (left of the bar, on the name: only the cursor) */
+            if (x >= VOL_X - 14)
+                rm_option_set(s_row == R_MUSICVOL ? RM_OPT_MUSICVOL : RM_OPT_SFXVOL, v < 0 || x < VOL_X ? 0 : v > 10 ? 10 : v);
+        } else
+            main_input(act);
+    }
+}
+
 /* the cell asking takes the next key (s_ask 1) or the next button on the
    player's controller (2); Escape or Menu leaves it as it was */
 static void ask_frame(const unsigned pad[2], const unsigned edge[2])
@@ -498,9 +583,13 @@ static void hint(char *buf, int n)
     static const char *const ok[3] = { "A", "CROSS", "B" }, *const back[3] = { "B", "CIRCLE", "A" },
                              *const menu[3] = { "MENU", "OPTIONS", "+" };
     int st = pad_style();
-    if (s_ask)
-        snprintf(buf, (size_t)n, s_ask == 1 ? "PRESS A KEY   ESC CANCEL" : "PRESS A BUTTON   %s CANCEL", menu[st]);
-    else if (s_pad_last || PHONE)
+    if (s_ask == 1 || (s_ask && PHONE))
+        snprintf(buf, (size_t)n, "%s", s_ask == 1 ? "PRESS A KEY   ESC CANCEL" : "PRESS A CONTROLLER'S BUTTON   TAP TO CANCEL");
+    else if (s_ask)
+        snprintf(buf, (size_t)n, "PRESS A BUTTON   %s CANCEL", menu[st]);
+    else if (PHONE && !s_pad_last)
+        snprintf(buf, (size_t)n, "TAP TO CHOOSE");
+    else if (s_pad_last)
         snprintf(buf, (size_t)n, "%s CHOOSE   %s BACK   %s RESUME", ok[st], back[st], menu[st]);
     else
         snprintf(buf, (size_t)n, "ENTER CHOOSE   BACKSPACE BACK   ESC RESUME");
@@ -511,6 +600,17 @@ static void bar(UiCanvas *c, int x, int y, int v)
     int i;
     for (i = 0; i < 10; i++)
         ui_fill(c, x + i * 9, y - 12, 7, 12, i < v ? BAR_ON : BAR_OFF);
+}
+
+/* an arrow either side of a value (the menus' font has none), pointing left (-1) or right,
+ * its middle at x, beside a line of text at y */
+static void arrow(UiCanvas *c, int x, int y, int dir, unsigned colour)
+{
+    int i;
+    for (i = 0; i < 9; i++) {           /* (a triangle, a column at a time: narrow where it points) */
+        int h = dir < 0 ? i : 8 - i;
+        ui_fill(c, x - 4 + i, y - 7 - h, 1, 2 * h + 1, colour);
+    }
 }
 
 static void draw_main(UiCanvas *c)
@@ -530,6 +630,7 @@ static void draw_main(UiCanvas *c)
         int i;
         if (!row_shown(r))
             continue;
+        hit(r, y - 6, dy / 2, r == R_MUSICVOL || r == R_SFXVOL ? HIT_VOLUME : HIT_CHOOSE);
         ink = r == s_row ? &UI_INK_CURSOR : &UI_INK_MENU;
         if (r == s_row)
             ui_fill(c, 72, y - 19, PW - 144, 26, CURSOR_BG);
@@ -553,7 +654,7 @@ static void draw_main(UiCanvas *c)
             ui_text(c, 96, y, 20, UI_LEFT, ink, label[r]);
             if (r == R_MUSICVOL || r == R_SFXVOL) {
                 int val = rm_option(r == R_MUSICVOL ? RM_OPT_MUSICVOL : RM_OPT_SFXVOL);
-                bar(c, PW - 96 - 128, y - 2, val);
+                bar(c, VOL_X, y - 2, val);
                 snprintf(v, sizeof v, "%d", val);
             }
             ui_text(c, PW - 96, y, 20, UI_RIGHT, ink, v);
@@ -574,6 +675,7 @@ static void draw_graphics(UiCanvas *c)
         v[0] = 0;
         if (r == G_BACK)
             y += 12;
+        hit(r, y - 6, 18, PHONE && (r == G_FPSCAP || r == G_HUDSIZE) ? HIT_STEP : HIT_CHOOSE);
         if (r == s_grow)
             ui_fill(c, 72, y - 19, PW - 144, 26, CURSOR_BG);
         switch (r) {
@@ -585,14 +687,19 @@ static void draw_graphics(UiCanvas *c)
             else
                 snprintf(v, sizeof v, "Off");
             break;
-        case G_HUDSIZE: snprintf(v, sizeof v, "%d%%", rm_option(RM_OPT_HUDSIZE)); break;
+        case G_HUDSIZE: snprintf(v, sizeof v, "%d", rm_option(RM_OPT_HUDSIZE)); break;
         case G_AA: snprintf(v, sizeof v, "%s", rm_option(RM_OPT_AA) ? "On" : "Off"); break;
         }
         if (r == G_BACK)
             ui_text(c, PW / 2, y, 20, UI_CENTRE, ink, label[r]);
         else {
             ui_text(c, 96, y, 20, UI_LEFT, ink, label[r]);
-            ui_text(c, PW - 96, y, 20, UI_RIGHT, ink, v);
+            if (PHONE && (r == G_FPSCAP || r == G_HUDSIZE)) {   /* (tapped either side: down, up) */
+                ui_text(c, STEP_X, y, 20, UI_CENTRE, ink, v);
+                arrow(c, STEP_X - 44, y, -1, BAR_ON);
+                arrow(c, STEP_X + 44, y, 1, BAR_ON);
+            } else
+                ui_text(c, PW - 96, y, 20, UI_RIGHT, ink, v);
         }
         y += 36;
     }
@@ -606,11 +713,12 @@ static void draw_controls(UiCanvas *c)
     ui_text(c, PW / 2, 48, 40, UI_CENTRE, &UI_INK_TITLE, "CONTROLS");
     if (s_crow == C_PLAYER)
         ui_fill(c, 40, y - 19, PW - 80, 24, CURSOR_BG);
+    hit(C_PLAYER, y - 6, 14, HIT_CHOOSE);
     snprintf(buf, sizeof buf, "Player %d", s_player + 1);
     ui_text(c, PW / 2, y, 20, UI_CENTRE, s_crow == C_PLAYER ? &UI_INK_CURSOR : &UI_INK_MENU, buf);
     if (s_crow == C_PLAYER) {
-        ui_text(c, PW / 2 - 90, y, 20, UI_CENTRE, &UI_INK_CURSOR, "<");
-        ui_text(c, PW / 2 + 90, y, 20, UI_CENTRE, &UI_INK_CURSOR, ">");
+        arrow(c, PW / 2 - 90, y, -1, BAR_ON);
+        arrow(c, PW / 2 + 90, y, 1, BAR_ON);
     }
     y += 30;
     if (!PHONE)
@@ -619,6 +727,7 @@ static void draw_controls(UiCanvas *c)
     y += 28;
     for (i = 0; i < NLISTED; i++) {
         int a = k_listed[i], cur = s_crow == i + 1, col;
+        hit(i + 1, y - 6, 13, HIT_CHOOSE);
         for (col = PHONE ? 1 : 0; col < 2; col++) {
             int cx = col ? bx : kx, chosen = cur && (PHONE || s_ccol == col);
             const UiInk *ink = chosen ? &UI_INK_CURSOR : &UI_INK_WHITE;
@@ -644,6 +753,8 @@ static void draw_controls(UiCanvas *c)
         y += 27;
     }
     y += 6;
+    hit(C_DEFAULTS, y - 6, 11, HIT_CHOOSE);
+    hit(C_BACK, y + 16, 11, HIT_CHOOSE);
     if (s_crow == C_DEFAULTS)
         ui_fill(c, 72, y - 17, PW - 144, 22, CURSOR_BG);
     ui_text(c, PW / 2, y, 18, UI_CENTRE, s_crow == C_DEFAULTS ? &UI_INK_CURSOR : &UI_INK_MENU, "Defaults");
@@ -660,6 +771,7 @@ static void draw(void)
     c.px = s_buf[s_bufi];
     c.w = PW;
     c.h = PH;
+    s_nhit = 0;
     ui_clear(&c, 0);
     ui_fill(&c, 0, 0, PW, PH, BG);
     ui_frame(&c, 0, 0, PW, PH, 3, EDGE);
@@ -694,6 +806,7 @@ static void open_screen(int where)
     }
     host_mutex_lock(s_m);
     s_kh = s_kt = 0;
+    s_tap = 0;
     host_mutex_unlock(s_m);
     if (where == RM_PAUSE_RACE)
         mux_pause_quiet(1);
@@ -802,7 +915,7 @@ int rm_pause_take(void)
 int rm_pause_frame(void)
 {
     unsigned now[2], edge[2];
-    int i, ok, k, act, repeated = 0;
+    int i, ok, k, act, repeated = 0, tx, ty, tapped;
     if (!s_open)
         return 0;
     if (s_where == RM_PAUSE_MENUS)
@@ -816,11 +929,24 @@ int rm_pause_frame(void)
         if (edge[i])
             s_pad_last = 1;
     }
+    tapped = tap_pop(&tx, &ty);
+    if (tapped)
+        s_pad_last = 0;
     if (s_ask) {
-        ask_frame(now, edge);
+        if (tapped) {                   /* never mind */
+            s_ask = 0;
+            s_dirty = 1;
+        } else
+            ask_frame(now, edge);
         if (s_dirty)
             draw();
         return s_open;
+    }
+    if (tapped) {
+        s_dirty = 1;
+        tap_input(tx, ty);
+        if (!s_open)
+            return 0;
     }
     for (;;) {                          /* the keys, then the controllers' presses */
         act = A_NONE;

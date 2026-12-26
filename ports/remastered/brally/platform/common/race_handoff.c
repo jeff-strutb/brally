@@ -37,9 +37,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __APPLE__
-#include <TargetConditionals.h>
-#endif
+#include "../host/host_phone.h"
 #include "br_addr32.h"
 #include "br_coretypes.h"
 #include "slice3_41.h"     /* BrDriverCar, BrDriver */
@@ -388,7 +386,7 @@ static void configure(const HostRace *r)
 static void controls(void)
 {
     int pr;
-#if defined(__APPLE__) && TARGET_OS_IPHONE
+#if HOST_PHONE
     pr = 2;
 #else
     host_pad p;
@@ -539,12 +537,12 @@ static void finish(void)
     host_mutex_unlock(s_m);
 }
 
-/* 1 while the player drives: the race on, not its replay, not paused, not yet
- * finished (a touch host steers then; elsewhere a touch is a menu's) */
+/* 1 while the player drives: the race on, not its replay or a demo, not paused,
+ * not yet finished (a touch host steers then; elsewhere a touch is a menu's) */
 int br_race_driving(void)
 {
     /* (a caller's race, or one the game's own menus started while they are the app's) */
-    return (s_phase == RACE || (s_phase == IDLE && s_menus && g_brRaceRules.mode != 4)) &&
+    return ((s_phase == RACE && !PLAYBACK) || (s_phase == IDLE && s_menus && g_brRaceRules.mode != 4)) &&
            g_pfnStep == (BrGameStepFn)BrRaceStep && DAT_105ccb68[8] == 0 &&
            g_BrX06909B4 == 0 && g_brRaceLights < 5;
 }
@@ -863,18 +861,18 @@ static void own_race(int racing)
         if (c && ++n % 300 == 0 && getenv("RM_LOG"))   /* (a check: the player's car under the app's controls) */
             fprintf(stderr, "handoff: own race frame %d lights %d lap %d along %.0f speed %.1f\n", n,
                     g_brRaceLights, c->lap, c->fFF4, hypotf(c->f1024.x, c->f1024.y));
-#if defined(__APPLE__) && TARGET_OS_IPHONE
+#if HOST_PHONE
         if (DAT_105ccb68[12] == 2)
             DAT_105ccb68[12] = 1;
 #endif
     }
 }
 
-/* the iPhone's menus (RM_PHONE=1: a check of them anywhere): no Quit, no
+/* a phone's menus (RM_PHONE=1: a check of them anywhere): no Quit, no
  * Multiplayer (BrUiRootEnter_100425E0.cpp), no Quit Game on the pause menu */
 int rm_phone(void)
 {
-#if defined(__APPLE__) && TARGET_OS_IPHONE
+#if HOST_PHONE
     return 1;
 #else
     static int e = -1;
@@ -900,7 +898,7 @@ const char *rm_br_string(int id)
     const char *e = getenv("RM_PROMPT");        /* (a check: key, pad or touch) */
     if (id != 244)
         return NULL;
-#if defined(__APPLE__) && TARGET_OS_IPHONE
+#if HOST_PHONE
     if (!e)
         e = "touch";
 #endif

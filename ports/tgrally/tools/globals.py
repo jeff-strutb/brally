@@ -893,7 +893,7 @@ def main():
             return ['.globl %s%s' % (us, sym), '.zerofill __DATA,__bss,%s%s,%d,%d' % (us, sym, size, align)]
         out = ['.globl %s%s' % (us, sym), '.bss', '.p2align %d' % align]
         if elf:
-            out.append('.type %s, @object' % sym)
+            out.append('.type %s, %%object' % sym)        # (@ begins a comment to ARM's assembler)
         out += ['%s%s:' % (us, sym), '.space %d' % size]
         if elf:
             out.append('.size %s, %d' % (sym, size))

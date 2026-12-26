@@ -1,7 +1,7 @@
 # The iPhone and iPad app (xcodegen): the Swift host and the touch controls in Sources
 # over libgames.a (ports/remastered/link.sh, HOST=ios: both games, the
-# multiplexer and the process), Boss Rally's disc data (Resources/disc) and
-# the icon (Assets.xcassets), which
+# multiplexer and the process), Boss Rally's disc data (Resources/disc),
+# Top Gear Rally's (tgrdata.bin, tgrdata-jpn.bin) and the icon (Assets.xcassets), which
 # build.sh makes. It generates the project into
 # build/remastered/ios-metal (paths here are relative to that folder) and
 # builds, signs and installs it. The bundle identifier is the one the iPhone
@@ -29,6 +29,12 @@ targets:
       - path: music
         type: folder
         buildPhase: resources
+      - path: tgrdata.bin                 # Top Gear Rally's data; the release builder's payload has none
+        buildPhase: resources
+        optional: true
+      - path: tgrdata-jpn.bin
+        buildPhase: resources
+        optional: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.strutb.tgrally

@@ -6,7 +6,9 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
+#ifndef __ANDROID__
 #include <spawn.h>
+#endif
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <errno.h>
@@ -249,6 +251,11 @@ void host_udp_close(host_sock *s)
 }
 
 /* ---- processes ---------------------------------------------------------------- */
+#ifdef __ANDROID__
+/* (an app cannot start another process) */
+intptr_t host_spawn_self(const char *const *env, const char *log) { (void)env, (void)log; return 0; }
+void host_kill(intptr_t id, uint32_t grace_ms) { (void)id, (void)grace_ms; }
+#else
 static int self_path(char *out, size_t n);
 
 intptr_t host_spawn_self(const char *const *env, const char *log)
@@ -324,4 +331,5 @@ static int self_path(char *out, size_t n)
     out[k] = 0;
     return 1;
 }
+#endif
 #endif

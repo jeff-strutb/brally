@@ -24,6 +24,9 @@ void tgr_touch_value_row(void);
 void tgr_touch_row(int row, int cur);
 /* the text printer (drawing/textstate.c): a string at x0, y, w wide, in a
  * font of `size`; a tagged row, or a prompt, becomes a target */
+/* a prompt drawn as a button of its own on a touch screen (menus/rmprompt.c):
+ * 0 A, 1 B, and its box in the 320-wide screen's pixels */
+void tgr_touch_button(int act, int x0, int y0, int x1, int y1);
 int  tgr_touch_wants(const char *s);
 void tgr_touch_text(const char *s, int x0, int y, int w, int size);
 
@@ -43,6 +46,8 @@ void tgr_touch_tap(float u, float v);
 void tgr_touch_swipe(float dx, float dy);
 /* a press of one N64 button (libultra's bits: START_BUTTON is 0x1000) */
 void tgr_touch_press(unsigned short button);
+/* 1 while the screen shown has a prompt that goes back (Go Back, Exit, Cancel, No) */
+int  tgr_touch_can_back(void);
 
 /* ---- a pointer: the mouse, or a finger on a screen that takes one --------- */
 /* A screen that asks for it each frame (the paint shop: src/menus/rmpaintptr.c)

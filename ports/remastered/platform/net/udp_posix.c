@@ -1,4 +1,4 @@
-/* udp_posix.c: a UDP socket (net_sock.h) on macOS, Linux and the iPhone. */
+/* udp_posix.c: a UDP socket (net_sock.h) on macOS, Linux, Android and the iPhone. */
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <ifaddrs.h>
@@ -11,7 +11,14 @@
 
 #include "net_sock.h"
 
-struct rm_udp { int fd; };
+struct rm_udp { int fd, group; };
+
+#ifdef __ANDROID__
+/* (what is sent to a whole network is kept from the phone unless a program asks) */
+void host_android_multicast(int on);    /* android/host_android.c */
+#else
+#define host_android_multicast(on) ((void)(on))
+#endif
 
 #if RM_NET_PHONE
 int rm_udp_neighbours(void)
@@ -113,6 +120,9 @@ rm_udp *rm_udp_open(uint16_t port, uint32_t group)
         return NULL;
     }
     s->fd = fd;
+    s->group = group != 0;
+    if (s->group)
+        host_android_multicast(1);
     return s;
 }
 
@@ -201,6 +211,8 @@ int rm_udp_recv(rm_udp *s, RmNetAddr *from, void *p, int cap)
 void rm_udp_close(rm_udp *s)
 {
     if (s) {
+        if (s->group)
+            host_android_multicast(0);
         close(s->fd);
         free(s);
     }

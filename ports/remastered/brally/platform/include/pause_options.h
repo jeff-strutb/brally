@@ -23,7 +23,7 @@ int  rm_pause_tap(float nx, float ny, int x, int h, int *press);
  * (the original's menu loses them too).  Each poll's are noted here and the
  * race step takes them all at once. */
 void rm_pause_note(int presses);
-int  rm_pause_take(void);
+int  rm_pause_noted(void);
 void rm_fps_frame(int x, int h);    /* each race frame: the frame rate, when shown */
 void rm_pads_race(void);            /* each race frame: the players' controllers, a moment after a change */
 void rm_pads_menu(void);            /* each menu frame: the same, in the menus' lettering */

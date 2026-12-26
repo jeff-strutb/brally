@@ -7,6 +7,10 @@
 #define TGR_CORE_H
 #ifndef TGR_NO_LIBC                 /* (the tools read the core for the N64's ABI, which has no libc headers) */
 #include <string.h>
+#ifdef __ANDROID__
+#include <strings.h>                /* (bcopy: the other hosts' string.h has it, and bcmp, which Android's lacks) */
+#define bcmp memcmp
+#endif
 #include <stdio.h>
 #endif
 #endif

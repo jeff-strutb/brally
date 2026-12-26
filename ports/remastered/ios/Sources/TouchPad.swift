@@ -16,11 +16,11 @@
 //              stick pulled back), so in its own races the pedal is the brake
 //              (B) until the car is below a walk, then that.
 //
-// Elsewhere (menus, the pause menu) a tap or a swipe goes to the game's
-// targets (platform/os/touch.c): tap an item, a row, an arrow or a button
-// prompt; swipe to move, the content following the finger. Boss Rally's
-// pause menu: a tap on a row chooses it, a choice on the Remaster Options
-// page sets it (br_race_tap); a swipe is an arrow key (the same way round).
+// Elsewhere (menus) a tap or a swipe goes to the game's targets
+// (platform/os/touch.c): tap an item, a row, an arrow or a button prompt;
+// swipe to move, the content following the finger. On the app's pause screen
+// (platform/pause.c) a tap on a row chooses it. Where each goes is mux.c's
+// (rm_touch_tap, rm_touch_swipe), as is what a finger is now (rm_touch_state).
 //
 // In the paint shop (tgr_pointer_wanted) a finger is the pointer
 // (platform/os/touch.c, src/menus/rmpaintptr.c): the cursor goes where it
@@ -30,10 +30,14 @@
 // finger is held back a moment (paintHold) before it presses, so a second
 // one landing makes the two a two-finger tap rather than a dot.
 //
-// While a race is driven, the pause button at the top centre (two bars)
-// pauses it. Anywhere, a tap with two fingers is START (pause), and a tap
-// with three steps the sound's low-pass filter (AudioFilter), its setting
-// shown a moment.
+// The pause button (two bars) opens the pause screen and shuts it: at the top
+// centre while a race is driven, in the top right corner in the menus and over
+// the pause screen itself. The back button (an arrow, top left) goes back: a
+// menu's Go Back, a page of the pause screen; it is not there where there is
+// nothing to go back to. Neither is in the paint shop, whose tools are at the
+// edges. Anywhere, a tap with two fingers is the pause button, and a tap with
+// three steps the sound's low-pass filter (AudioFilter), its setting shown a
+// moment.
 
 import UIKit
 
@@ -117,12 +121,14 @@ final class TouchSurface: UIView {
     private let wheel = WheelView(frame: CGRect(x: 0, y: 0, width: TouchPad.wheelSize, height: TouchPad.wheelSize))
     private let pedal = PedalView(frame: CGRect(x: 0, y: 0, width: 84, height: 128))
     private let note = UILabel()
-    private let pause = PauseButton(frame: CGRect(x: 0, y: 0, width: 56, height: 44))
+    private let pause = IconButton(.pause)
+    private let back = IconButton(.back)
     private var link: CADisplayLink?
 
-    /// The game in front at the last screen refresh: when the other comes
-    /// in front, the fingers on the glass are let go
-    private var lastFront = false
+    /// What a finger was at the last screen refresh (rm_touch_state): when the
+    /// other game or the pause screen comes in front, the fingers on the glass
+    /// are let go
+    private var state = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -142,6 +148,9 @@ final class TouchSurface: UIView {
         pause.isHidden = true
         pause.addTarget(self, action: #selector(pausePressed), for: .touchUpInside)
         addSubview(pause)
+        back.isHidden = true
+        back.addTarget(self, action: #selector(backPressed), for: .touchUpInside)
+        addSubview(back)
         link = CADisplayLink(target: self, selector: #selector(tick))
         link?.add(to: .main, forMode: .common)
     }
@@ -152,18 +161,14 @@ final class TouchSurface: UIView {
         super.layoutSubviews()
         let zone = bounds.width * TouchPad.brakeZone
         pedal.center = CGPoint(x: (zone * 0.5).rounded(), y: (bounds.height * 0.62).rounded())
-        let top = max(safeAreaInsets.top, 6)
-        pause.center = CGPoint(x: (gameFrame.width > 0 ? gameFrame.midX : bounds.midX).rounded(), y: (top + 24).rounded())
+        let y = (max(safeAreaInsets.top, 6) + 24).rounded()
+        let g = gameFrame.width > 0 ? gameFrame : bounds
+        pause.center = CGPoint(x: (state & RM_TOUCH_DRIVE != 0 ? g.midX : g.maxX - 40).rounded(), y: y)
+        back.center = CGPoint(x: (g.minX + 40).rounded(), y: y)
     }
 
-    /// The pause button: the race's own pause, as Escape is on a keyboard.
-    @objc private func pausePressed() {
-        if Front.bossRally {
-            br_race_key(Int32(BR_KEY_ESCAPE))
-        } else {
-            rm_tgr_touch_press(0x1000)                                     // START
-        }
-    }
+    @objc private func pausePressed() { rm_touch_pause() }
+    @objc private func backPressed() { rm_touch_back() }
 
     /// The pedal is shown while a race is driven; a hand-over starts afresh.
     @objc private func tick() {
@@ -171,24 +176,26 @@ final class TouchSurface: UIView {
            CACurrentMediaTime() - f.began >= TouchSurface.paintHold {
             paintPress(f.start)
         }
-        if Front.bossRally != lastFront {
-            lastFront = Front.bossRally
-            reset()
-        }
-        let driving = TouchSurface.driving
-        if pedal.isHidden == driving { pedal.isHidden = !driving }
-        if pause.isHidden == driving { pause.isHidden = !driving; setNeedsLayout() }
+        let now = Int(rm_touch_state()), changed = now ^ state
+        guard changed != 0 else { return }
+        state = now
+        if changed & (RM_TOUCH_BR | RM_TOUCH_PAUSED) != 0 { reset() }
+        pedal.isHidden = now & RM_TOUCH_DRIVE == 0
+        pause.isHidden = now & RM_TOUCH_PAUSE == 0
+        back.isHidden = now & RM_TOUCH_BACK == 0
+        setNeedsLayout()
     }
 
     private var hasWheel: Bool { fingers.values.contains { $0.role == .wheel } }
     private var hasBrake: Bool { fingers.values.contains { $0.role == .brake } }
 
     private func role(for p: CGPoint) -> Role {
-        if TouchSurface.driving {
+        let now = Int(rm_touch_state())
+        if now & RM_TOUCH_DRIVE != 0 {
             if p.x < bounds.width * TouchPad.brakeZone { return .brake }
             return hasWheel ? .none : .wheel
         }
-        if !Front.bossRally && rm_tgr_pointer_wanted() != 0 {
+        if now & RM_TOUCH_POINTER != 0 {
             return paintTouch == nil ? .paint : .none
         }
         return fingers.values.contains { $0.role == .menu } ? .none : .menu
@@ -298,7 +305,7 @@ final class TouchSurface: UIView {
                 if dist <= TouchSurface.tapMaxPoints && now - f.began <= TouchSurface.tapMaxSeconds {
                     tap(at: p)
                 } else if dist >= TouchSurface.swipeMinPoints {
-                    swipe(dx, dy)
+                    rm_touch_swipe(Float(dx), Float(dy))
                 }
             case .none:
                 break
@@ -309,11 +316,7 @@ final class TouchSurface: UIView {
                 pointer(lastPaintStart, 2)                                  // B where the first finger landed
                 pointer(lastPaintStart, 0)
             } else if gestureFingers == 2 {
-                if Front.bossRally {
-                    br_race_key(Int32(BR_KEY_ESCAPE))                       // its pause
-                } else {
-                    rm_tgr_touch_press(0x1000)                                 // START
-                }
+                rm_touch_pause()
             } else if gestureFingers == 3 {
                 show(AudioFilter.step())
             }
@@ -329,28 +332,10 @@ final class TouchSurface: UIView {
         UIView.animate(withDuration: 0.4, delay: 1.6, options: [], animations: { self.note.alpha = 0 })
     }
 
-    /// The game in front's race is being driven: touch is the wheel and the pedals.
-    static var driving: Bool {
-        Front.bossRally ? br_race_driving() != 0 : rm_tgr_view_driving() != 0
-    }
-
-    private func swipe(_ dx: CGFloat, _ dy: CGFloat) {
-        guard Front.bossRally else {
-            rm_tgr_touch_swipe(Float(dx), Float(dy))
-            return
-        }
-        let key = abs(dx) >= abs(dy) ? (dx < 0 ? BR_KEY_RIGHT : BR_KEY_LEFT) : (dy < 0 ? BR_KEY_DOWN : BR_KEY_UP)
-        br_race_key(Int32(key))
-    }
-
     private func tap(at p: CGPoint) {
         guard gameFrame.width > 0, gameFrame.height > 0 else { return }
-        let nx = Float((p.x - gameFrame.minX) / gameFrame.width), ny = Float((p.y - gameFrame.minY) / gameFrame.height)
-        if Front.bossRally {
-            br_race_tap(nx, ny)
-            return
-        }
-        rm_tgr_touch_tap(nx, ny)
+        let (u, v) = fraction(p)
+        rm_touch_tap(u, v)
     }
 
     func reset() {
@@ -471,23 +456,37 @@ final class PedalView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
-/// The pause button at the top centre while a race is driven: two bars.
-final class PauseButton: UIControl {
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+/// The two buttons over the picture: pause (two bars) and back (an arrow).
+final class IconButton: UIControl {
+    enum Icon { case pause, back }
+
+    init(_ icon: Icon) {
+        super.init(frame: CGRect(x: 0, y: 0, width: 60, height: 48))
         backgroundColor = .clear
-        let bars = CAShapeLayer()
+        let drawing = CAShapeLayer()
         let p = UIBezierPath()
-        for x in [21.0, 35.0] as [CGFloat] {
-            p.append(UIBezierPath(roundedRect: CGRect(x: x - 4, y: 10, width: 8, height: 24), cornerRadius: 2))
+        switch icon {
+        case .pause:
+            for x in [23.0, 37.0] as [CGFloat] {
+                p.append(UIBezierPath(roundedRect: CGRect(x: x - 4, y: 12, width: 8, height: 24), cornerRadius: 2))
+            }
+            drawing.fillColor = UIColor.white.cgColor
+        case .back:
+            p.move(to: CGPoint(x: 35, y: 12))
+            p.addLine(to: CGPoint(x: 23, y: 24))
+            p.addLine(to: CGPoint(x: 35, y: 36))
+            drawing.fillColor = nil
+            drawing.strokeColor = UIColor.white.cgColor
+            drawing.lineWidth = 6
+            drawing.lineCap = .round
+            drawing.lineJoin = .round
         }
-        bars.path = p.cgPath
-        bars.fillColor = UIColor.white.cgColor
-        bars.shadowColor = UIColor.black.cgColor
-        bars.shadowOpacity = 0.6
-        bars.shadowRadius = 3
-        bars.shadowOffset = .zero
-        layer.addSublayer(bars)
+        drawing.path = p.cgPath
+        drawing.shadowColor = UIColor.black.cgColor
+        drawing.shadowOpacity = 0.6
+        drawing.shadowRadius = 3
+        drawing.shadowOffset = .zero
+        layer.addSublayer(drawing)
         alpha = 0.75
     }
 

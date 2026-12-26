@@ -1,9 +1,11 @@
 #!/bin/sh
 # Build "Top Gear Rally Remastered" for the iPhone.
-#   the games:  ports/remastered/link.sh, HOST=ios: Top Gear Rally (the cartridge's
-#               data from your ROM built in) and Boss Rally (BRGlide.dll's data
-#               built in), each one object behind its entry points, with the
-#               multiplexer and the process (rm_main) in libgames.a
+#   the games:  ports/remastered/link.sh, HOST=ios: Top Gear Rally and Boss Rally
+#               (BRGlide.dll's data built in), each one object behind its entry
+#               points, with the multiplexer and the process (rm_main) in libgames.a
+#   the data:   Top Gear Rally's cartridges', converted by a build of the same
+#               sources for this Mac (HOST=null), in the app as Resources/tgrdata.bin
+#               and tgrdata-jpn.bin
 #   the disc:   Boss Rally's data track, from your disc image (or the tree's
 #               reference/brally/data/disc), in the app as Resources/disc
 #   the app:    the Swift host and the touch controls in Sources, an Xcode project
@@ -15,7 +17,7 @@
 #   --bin FILE   Boss Rally's disc image (default reference/brally/BossRally.BIN)
 #   --payload    the app with none of the games' data and unsigned, for the release
 #                builder (builder/build.sh): it adds the player's data (disc/ and
-#                romdata.bin) and signs it (build/remastered/ios-payload)
+#                tgrdata.bin, tgrdata-jpn.bin) and signs it (build/remastered/ios-payload)
 #   --sim        build for the Simulator instead (build/remastered/ios-sim-metal)
 #   --install    put it on the phone (devicectl's identifier or name with
 #                --device; default: the first paired physical iPhone)
@@ -86,6 +88,15 @@ fi
 OUT=$OUT HOST=ios RENDER=metal CC=ports/remastered/ios/cc.sh GFLAG=-g0 DLL=$DISC/BRGlide.dll \
     ports/remastered/link.sh
 
+# ---- Top Gear Rally's data, which the app reads when it starts (without it: a black screen) --
+rm -f $OUT/tgrdata.bin $OUT/tgrdata-jpn.bin
+if [ -z "$PAYLOAD" ]; then                              # (the builder adds it)
+    CONV=build/remastered/null-null
+    rm -f $CONV/tgrdata.bin $CONV/tgrdata-jpn.bin
+    (unset TGR_IOS_SIM; HOST=null RENDER=null GFLAG=-g0 ports/remastered/link.sh)
+    cp $CONV/tgrdata.bin $CONV/tgrdata-jpn.bin $OUT/
+fi
+
 # ---- the icon: one 1024-point image, no alpha (the asset catalog makes the rest) ------
 IC=$OUT/Assets.xcassets/AppIcon.appiconset
 rm -rf $OUT/Assets.xcassets && mkdir -p $IC
@@ -112,6 +123,9 @@ xcodebuild -project $OUT/TopGearRallyRemastered.xcodeproj -scheme TopGearRallyRe
     -destination "$DEST" -derivedDataPath $OUT/derived $SIGN \
     ARCHS=arm64 ONLY_ACTIVE_ARCH=NO -quiet build
 APP="$OUT/derived/Build/Products/Release-$SDK/Top Gear Rally Remastered.app"
+[ -n "$PAYLOAD" ] || for f in tgrdata.bin tgrdata-jpn.bin disc/BRGlide.dll; do
+    [ -s "$APP/$f" ] || { echo "ios/build.sh: the app has no $f" >&2; exit 1; }
+done
 echo "built $APP"
 [ $INSTALL = 1 ] || exit 0
 if [ -z "$DEVICE" ]; then

@@ -146,7 +146,7 @@
      DAT_105ccb68[14] = 0;
      GhostBody:  /* 0x1001bc37 */
 +        if ((*(int *)&g_BrX06909B4) != 0)   /* Remastered: every press since the last read (pause_options.h) */
-+            (*(int *)&g_BrX18ABAD0) = rm_pause_take();
++            (*(int *)&g_BrX18ABAD0) = rm_pause_noted();
          if ((*(int *)&g_BrX06909B4) == 2) {                      /* 0x1001bc44 */
              int f = (*(int *)&g_BrX18ABAD0);
              if (f & 0x8000) {

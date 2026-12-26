@@ -16,7 +16,7 @@
  *   keys      SDL's scan codes (USB usages, the key's place, whatever the
  *             layout) to the DirectInput code and Win32 virtual key
  *   sound     SDL's audio stream: PipeWire, PulseAudio or ALSA, 32-bit float
- *   music     libFLAC (static), resampled to the mixer's rate by SDL
+ *   music     FLAC, resampled to the mixer's rate by SDL (host/sdl/flac_stream.c)
  *   pads      every game controller SDL knows, the Steam Deck's own among
  *             them, in the order they were connected (host/sdl/sdl_pads.c,
  *             as host/windows has them)
@@ -30,7 +30,6 @@
  */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
-#include <FLAC/stream_decoder.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,6 +38,7 @@
 #include <unistd.h>
 
 #include "host.h"
+#include "flac_stream.h"
 #include "sdl_pads.h"
 
 static char s_cd[1024], s_game[1024], s_save[1024], s_music[1024], s_here[1024];
@@ -154,40 +154,7 @@ const char *host_cd_dir(void)   { return s_cd; }
 const char *host_save_dir(void) { return s_save; }
 
 /* ---- keys: SDL scan code -> DirectInput scan code and Win32 virtual key ------------ */
-static const struct { uint16_t sc; uint8_t dik; uint8_t vk; } k_keys[] = {
-    { SDL_SCANCODE_ESCAPE, 0x01, 0x1B }, { SDL_SCANCODE_RETURN, 0x1C, 0x0D }, { SDL_SCANCODE_KP_ENTER, 0x9C, 0x0D },
-    { SDL_SCANCODE_SPACE, 0x39, 0x20 }, { SDL_SCANCODE_TAB, 0x0F, 0x09 }, { SDL_SCANCODE_BACKSPACE, 0x0E, 0x08 },
-    { SDL_SCANCODE_LEFT, 0xCB, 0x25 }, { SDL_SCANCODE_RIGHT, 0xCD, 0x27 }, { SDL_SCANCODE_UP, 0xC8, 0x26 },
-    { SDL_SCANCODE_DOWN, 0xD0, 0x28 },
-    { SDL_SCANCODE_LSHIFT, 0x2A, 0x10 }, { SDL_SCANCODE_RSHIFT, 0x36, 0x10 }, { SDL_SCANCODE_LCTRL, 0x1D, 0x11 },
-    { SDL_SCANCODE_RCTRL, 0x9D, 0x11 }, { SDL_SCANCODE_LALT, 0x38, 0x12 }, { SDL_SCANCODE_RALT, 0xB8, 0x12 },
-    { SDL_SCANCODE_A, 0x1E, 'A' }, { SDL_SCANCODE_B, 0x30, 'B' }, { SDL_SCANCODE_C, 0x2E, 'C' }, { SDL_SCANCODE_D, 0x20, 'D' },
-    { SDL_SCANCODE_E, 0x12, 'E' }, { SDL_SCANCODE_F, 0x21, 'F' }, { SDL_SCANCODE_G, 0x22, 'G' }, { SDL_SCANCODE_H, 0x23, 'H' },
-    { SDL_SCANCODE_I, 0x17, 'I' }, { SDL_SCANCODE_J, 0x24, 'J' }, { SDL_SCANCODE_K, 0x25, 'K' }, { SDL_SCANCODE_L, 0x26, 'L' },
-    { SDL_SCANCODE_M, 0x32, 'M' }, { SDL_SCANCODE_N, 0x31, 'N' }, { SDL_SCANCODE_O, 0x18, 'O' }, { SDL_SCANCODE_P, 0x19, 'P' },
-    { SDL_SCANCODE_Q, 0x10, 'Q' }, { SDL_SCANCODE_R, 0x13, 'R' }, { SDL_SCANCODE_S, 0x1F, 'S' }, { SDL_SCANCODE_T, 0x14, 'T' },
-    { SDL_SCANCODE_U, 0x16, 'U' }, { SDL_SCANCODE_V, 0x2F, 'V' }, { SDL_SCANCODE_W, 0x11, 'W' }, { SDL_SCANCODE_X, 0x2D, 'X' },
-    { SDL_SCANCODE_Y, 0x15, 'Y' }, { SDL_SCANCODE_Z, 0x2C, 'Z' },
-    { SDL_SCANCODE_1, 0x02, '1' }, { SDL_SCANCODE_2, 0x03, '2' }, { SDL_SCANCODE_3, 0x04, '3' }, { SDL_SCANCODE_4, 0x05, '4' },
-    { SDL_SCANCODE_5, 0x06, '5' }, { SDL_SCANCODE_6, 0x07, '6' }, { SDL_SCANCODE_7, 0x08, '7' }, { SDL_SCANCODE_8, 0x09, '8' },
-    { SDL_SCANCODE_9, 0x0A, '9' }, { SDL_SCANCODE_0, 0x0B, '0' },
-    { SDL_SCANCODE_F1, 0x3B, 0x70 }, { SDL_SCANCODE_F2, 0x3C, 0x71 }, { SDL_SCANCODE_F3, 0x3D, 0x72 },
-    { SDL_SCANCODE_F4, 0x3E, 0x73 }, { SDL_SCANCODE_F5, 0x3F, 0x74 }, { SDL_SCANCODE_F6, 0x40, 0x75 },
-    { SDL_SCANCODE_F7, 0x41, 0x76 }, { SDL_SCANCODE_F8, 0x42, 0x77 }, { SDL_SCANCODE_F9, 0x43, 0x78 },
-    { SDL_SCANCODE_F10, 0x44, 0x79 }, { SDL_SCANCODE_F11, 0x57, 0x7A }, { SDL_SCANCODE_F12, 0x58, 0x7B },
-    { SDL_SCANCODE_GRAVE, 0x29, 0xC0 }, { SDL_SCANCODE_MINUS, 0x0C, 0xBD }, { SDL_SCANCODE_EQUALS, 0x0D, 0xBB },
-    { SDL_SCANCODE_LEFTBRACKET, 0x1A, 0xDB }, { SDL_SCANCODE_RIGHTBRACKET, 0x1B, 0xDD },
-    { SDL_SCANCODE_BACKSLASH, 0x2B, 0xDC }, { SDL_SCANCODE_SEMICOLON, 0x27, 0xBA },
-    { SDL_SCANCODE_APOSTROPHE, 0x28, 0xDE }, { SDL_SCANCODE_COMMA, 0x33, 0xBC }, { SDL_SCANCODE_PERIOD, 0x34, 0xBE },
-    { SDL_SCANCODE_SLASH, 0x35, 0xBF },
-    { SDL_SCANCODE_HOME, 0xC7, 0x24 }, { SDL_SCANCODE_PAGEUP, 0xC9, 0x21 }, { SDL_SCANCODE_END, 0xCF, 0x23 },
-    { SDL_SCANCODE_PAGEDOWN, 0xD1, 0x22 }, { SDL_SCANCODE_INSERT, 0xD2, 0x2D }, { SDL_SCANCODE_DELETE, 0xD3, 0x2E },
-    { SDL_SCANCODE_KP_0, 0x52, 0x60 }, { SDL_SCANCODE_KP_1, 0x4F, 0x61 }, { SDL_SCANCODE_KP_2, 0x50, 0x62 },
-    { SDL_SCANCODE_KP_3, 0x51, 0x63 }, { SDL_SCANCODE_KP_4, 0x4B, 0x64 }, { SDL_SCANCODE_KP_5, 0x4C, 0x65 },
-    { SDL_SCANCODE_KP_6, 0x4D, 0x66 }, { SDL_SCANCODE_KP_7, 0x47, 0x67 }, { SDL_SCANCODE_KP_8, 0x48, 0x68 },
-    { SDL_SCANCODE_KP_9, 0x49, 0x69 }, { SDL_SCANCODE_KP_PERIOD, 0x53, 0x6E }, { SDL_SCANCODE_KP_MULTIPLY, 0x37, 0x6A },
-    { SDL_SCANCODE_KP_PLUS, 0x4E, 0x6B }, { SDL_SCANCODE_KP_MINUS, 0x4A, 0x6D }, { SDL_SCANCODE_KP_DIVIDE, 0xB5, 0x6F },
-};
+#include "sdl_keys.h"          /* k_keys */
 
 /* ---- the event queue the host fills and host_poll_event drains ------------------- */
 #define QMAX 256
@@ -546,108 +513,18 @@ void host_audio_close(void)
     }
 }
 
-/* ---- decoded audio files: FLAC (libFLAC), resampled by SDL ------------------------- */
-struct host_stream {
-    FLAC__StreamDecoder *d;
-    SDL_AudioStream *cv;               /* the file's rate in, the mixer's out */
-    int rate, channels, bits, eof, rate_out;
-};
-
-static FLAC__StreamDecoderWriteStatus flac_write(const FLAC__StreamDecoder *d, const FLAC__Frame *f,
-                                                 const FLAC__int32 *const buf[], void *user)
+/* ---- decoded audio files (host/sdl/flac_stream.c) ---------------------------------- */
+FILE *host_stream_file(const char *path, long *from, long *size)
 {
-    host_stream *s = (host_stream *)user;
-    float lr[2 * 1024];
-    float sc = 1.0f / (float)(1u << (f->header.bits_per_sample - 1));
-    unsigned n = f->header.blocksize, i = 0, k;
-    int r = (int)f->header.channels > 1 ? 1 : 0;   /* mono: both sides the one channel */
-    (void)d;
-    if (!s->cv)
-        return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
-    while (i < n) {
-        unsigned m = n - i > 1024 ? 1024 : n - i;
-        for (k = 0; k < m; k++) {
-            lr[2 * k] = (float)buf[0][i + k] * sc;
-            lr[2 * k + 1] = (float)buf[r][i + k] * sc;
-        }
-        SDL_PutAudioStreamData(s->cv, lr, (int)(m * 8));
-        i += m;
-    }
-    return FLAC__STREAM_DECODER_WRITE_STATUS_CONTINUE;
-}
-
-static void flac_meta(const FLAC__StreamDecoder *d, const FLAC__StreamMetadata *m, void *user)
-{
-    host_stream *s = (host_stream *)user;
-    (void)d;
-    if (m->type == FLAC__METADATA_TYPE_STREAMINFO) {
-        s->rate = (int)m->data.stream_info.sample_rate;
-        s->channels = (int)m->data.stream_info.channels;
-        s->bits = (int)m->data.stream_info.bits_per_sample;
-    }
-}
-
-static void flac_error(const FLAC__StreamDecoder *d, FLAC__StreamDecoderErrorStatus st, void *user)
-{
-    (void)d;
-    (void)user;
-    fprintf(stderr, "host: flac: %s\n", FLAC__StreamDecoderErrorStatusString[st]);
-}
-
-host_stream *host_stream_open(const char *path, int rate)
-{
-    host_stream *s = (host_stream *)calloc(1, sizeof *s);
-    SDL_AudioSpec in, out;
-    if (!s || !(s->d = FLAC__stream_decoder_new())) {
-        free(s);
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    *from = 0;
+    if (fseek(f, 0, SEEK_END) != 0 || (*size = ftell(f)) < 0) {
+        fclose(f);
         return NULL;
     }
-    if (FLAC__stream_decoder_init_file(s->d, path, flac_write, flac_meta, flac_error, s) !=
-            FLAC__STREAM_DECODER_INIT_STATUS_OK ||
-        !FLAC__stream_decoder_process_until_end_of_metadata(s->d) || s->rate <= 0 || s->channels <= 0) {
-        host_stream_close(s);
-        return NULL;
-    }
-    in.format = SDL_AUDIO_F32;
-    in.channels = 2;
-    in.freq = s->rate;
-    out = in;
-    out.freq = rate;
-    s->rate_out = rate;
-    if (!(s->cv = SDL_CreateAudioStream(&in, &out))) {
-        host_stream_close(s);
-        return NULL;
-    }
-    return s;
-}
-
-int host_stream_read(host_stream *s, float *lr, int frames)
-{
-    int got;
-    if (!s || frames <= 0)
-        return 0;
-    while (!s->eof && SDL_GetAudioStreamAvailable(s->cv) < frames * 8) {
-        if (!FLAC__stream_decoder_process_single(s->d) ||
-            FLAC__stream_decoder_get_state(s->d) == FLAC__STREAM_DECODER_END_OF_STREAM) {
-            s->eof = 1;
-            SDL_FlushAudioStream(s->cv);   /* the resampler's tail */
-        }
-    }
-    got = SDL_GetAudioStreamData(s->cv, lr, frames * 8);
-    return got > 0 ? got / 8 : 0;
-}
-
-void host_stream_close(host_stream *s)
-{
-    if (!s)
-        return;
-    if (s->d) {
-        FLAC__stream_decoder_finish(s->d);
-        FLAC__stream_decoder_delete(s->d);
-    }
-    if (s->cv)
-        SDL_DestroyAudioStream(s->cv);
-    free(s);
+    return f;
 }
 
 /* ---- game controllers: SDL's gamepads (host/sdl/sdl_pads.c) ------------------------ */

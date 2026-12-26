@@ -13,6 +13,7 @@
 #include "tgr/image.h"
 #include "tgr/romimage.h"
 #include "tgr_image.h"
+#include "tgr_touch.h"
 #include <math.h>
 
 /* -- declarations -- */
@@ -294,6 +295,9 @@ int rm_foot_prompt(int act, const char *word, int x, int ty)
   if (tgr_input_prompt_mode() == 2) {   /* touch: the word on its button, white */
     TextState t = save();
     cap_panel(act, x * 2 - 6, 0x1ac, w * 2 + 12, 0x20);
+    /* (named here: the text printer knows the prompts by the strings the
+       cartridge prints, which this one is not) */
+    tgr_touch_button(act, x - 4, 0x1ac / 2 - 6, x + w + 4, 0x1ac / 2 + 0x10 + 6);
     D_8028BDCC = 1;                     /* white */
     D_8028BDD0 = D_8028BDD4 = D_8028BDD8 = 0xff;
     D_8028BDDC = D_8028BDE0 = D_8028BDE4 = 0xff;

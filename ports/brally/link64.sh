@@ -17,8 +17,9 @@
 #        CC     a compiler targeting Windows (x86_64-w64-mingw32) builds
 #               brally64.exe: host/win32 replaces host/posix, LDCXX links
 #               (default x86_64-w64-mingw32-g++); one targeting Linux
-#               (ports/brally/tools/linuxcc.sh) builds the Linux executable,
-#               linked by the same driver as C++, libstdc++ in it
+#               (ports/brally/tools/linuxcc.sh; LINUX_ARCH=arm64: for ARM)
+#               builds the Linux executable, linked by the same driver as C++,
+#               libstdc++ in it
 #        WARN / LDFLAGS64  extra compile / link flags (an ASan build: WARN="-fsanitize=address -fsanitize-recover=address" LDFLAGS64=-fsanitize=address OUT=build/brally/null-asan)
 set -e
 cd "$(dirname "$0")/../.."
@@ -28,6 +29,7 @@ OUT=${OUT:-build/brally/$HOST-$RENDER}
 case "$OUT" in build/*) ;; *) echo "link64: OUT must be under build/ (got $OUT)" >&2; exit 2;; esac
 export OUT
 CC=${CC:-clang}
+. ports/brally/tools/target.sh        # (the target's processor, its SDL 3 and binutils)
 P=ports/brally/platform
 PFLAGS="-O2 ${GFLAG:--g} -std=gnu11 -Wall -Wno-unused-function -ffp-contract=off -I$P/include -I$P/host -I$P/render -I$P/common"
 case "$($CC -dumpmachine 2>/dev/null)" in *mingw*|*windows*) PFLAGS="$PFLAGS -Ddllimport=";; esac
@@ -102,12 +104,11 @@ case "$HOST" in
            LIBS="-lgdi32 -luser32 -lshell32 -lole32 -luuid -lmfplat -lmfreadwrite -lmfuuid -mwindows \
                  $TW/sdl3/lib/libSDL3.a -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8";;
   linux) [ -n "$LINUX" ] || { echo "link64: HOST=linux needs CC=ports/brally/tools/linuxcc.sh" >&2; exit 2; }
-         TL=tools/toolchains/linux; SL=$TL/sysroot/usr/lib/x86_64-linux-gnu
-         [ -f $TL/sdl3/lib/libSDL3.a ] || { echo "link64: no SDL 3 (tools/toolchains/linux/setup.sh)" >&2; exit 2; }
-         SRCS="$SRCS $OSHOST $P/host/linux/host_linux.c $P/host/sdl/sdl_pads.c"
-         HOSTFLAGS="-I$P/host/sdl -I$TL/sdl3/include"
+         [ -f $SDL3/lib/libSDL3.a ] || { echo "link64: no SDL 3 (tools/toolchains/linux/setup.sh)" >&2; exit 2; }
+         SRCS="$SRCS $OSHOST $P/host/linux/host_linux.c $P/host/sdl/sdl_pads.c $P/host/sdl/flac_stream.c"
+         HOSTFLAGS="-I$P/host/sdl -I$SDL3/include"
          case "$RENDER" in vulkan) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_VULKAN";; gl) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_GL";; esac
-         LIBS="$TL/sdl3/lib/libSDL3.a $SL/libFLAC.a $SL/libogg.a";;
+         LIBS="$SDL3/lib/libSDL3.a";;
   lib)   SRCS="$SRCS $OSHOST";;                  # the app's own
   macos) SRCS="$SRCS $OSHOST $P/host/macos/host_macos.m"
          LIBS="-framework Cocoa -framework Metal -framework QuartzCore -framework ImageIO -framework AudioToolbox -framework GameController -framework CoreHaptics";;
@@ -118,7 +119,7 @@ for s in $SRCS; do
   case "$s" in *.m) X="-x objective-c -fobjc-arc";; *) X="";; esac
   [ "$HOST" = lib ] && [ "$s" = $P/common/main.c ] && X=-Dmain=br_main   # the app owns main()
   if [ "$s" = "$OSHOST" ] || [ "$s" = "$P/host/windows/host_windows.c" ] || [ "$s" = "$P/host/linux/host_linux.c" ] ||
-     [ "$s" = "$P/host/sdl/sdl_pads.c" ] || [ "$s" = "$P/render/gl/gl_ctx.c" ]; then
+     [ "$s" = "$P/host/sdl/sdl_pads.c" ] || [ "$s" = "$P/host/sdl/flac_stream.c" ] || [ "$s" = "$P/render/gl/gl_ctx.c" ]; then
     # the OS layer sees the real system headers, not the game's Win32 surface
     $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall -I$P/host $HOSTFLAGS -c "$s" -o "$o"
   elif case " $D3DOS " in *" $s "*) true;; *) false;; esac; then
@@ -134,10 +135,7 @@ if [ -n "$EXE" ] && [ "$HOST" != lib ]; then   # Windows: name, version and mani
 fi
 if [ "$HOST" = lib ]; then
   rm -f $OUT/libbrally.a
-  # the target's own archiver (the system one cannot index Windows objects)
-  # (the Mac's own ar indexes Mach-O only; mingw-w64's reads ELF too)
-  case "$EXE$LINUX" in .exe|1) AR=${AR:-x86_64-w64-mingw32-ar};; *) AR=${AR:-ar};; esac
-  $AR rcs $OUT/libbrally.a $OUT/obj/*.o $OBJS
+  ${AR:-$BINAR} rcs $OUT/libbrally.a $OUT/obj/*.o $OBJS
   echo "archived $OUT/libbrally.a (host $HOST, renderer $RENDER)"
   exit 0
 fi

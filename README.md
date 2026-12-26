@@ -13,7 +13,7 @@ run that source natively on today's hardware, with no emulation of any
 processor. From there the game can grow: widescreen, two-player split
 screen, a choice of soundtracks and of front ends, controls for each
 player, 3D drawn on the GPU through Metal, Vulkan or OpenGL, and builds
-for macOS, Windows, Linux, iPhone and iPad, all without losing the game
+for macOS, Windows, Linux, iPhone, iPad and Android, all without losing the game
 your players remember. The originals still build just as they shipped,
 right beside the remaster.
 
@@ -382,7 +382,7 @@ Further reading: [docs/brally/ARCHITECTURE.md](docs/brally/ARCHITECTURE.md), [do
 - The playable builds are the [Boss Rally native port](#native-ports)
   (macOS, Windows, Linux, headless; its scenario suite is `ports/brally/tools/suite.sh`)
   and Top Gear Rally Remastered (`ports/remastered`), which runs it behind Top
-  Gear Rally's menus on macOS, Windows, Linux and the iPhone.
+  Gear Rally's menus on macOS, Windows, Linux, the iPhone and Android.
 
 ### Reference data (you supply; none tracked in git)
 
@@ -481,7 +481,7 @@ run natively on modern computers, with no emulator:
 |---|---|---|
 | **Boss Rally** | The 1999 PC game, as it shipped. 4:3 picture, the original music and menus. | macOS, Windows, Linux |
 | **Top Gear Rally** | The 1997 N64 game, as it shipped. | macOS, Windows, Linux |
-| **Top Gear Rally Remastered** | The best of both: Top Gear Rally's menus, with Boss Rally's engine driving the races. Adds widescreen, a choice of PC or N64 music, an FPS counter, a choice of either game's menus, two-player split screen and each player's controls. | macOS, Windows, iPhone and iPad |
+| **Top Gear Rally Remastered** | The best of both: Top Gear Rally's menus, with Boss Rally's engine driving the races. Adds widescreen, a choice of PC or N64 music, an FPS counter, a choice of either game's menus, two-player split screen and each player's controls. | macOS, Windows, Linux, iPhone and iPad, Android |
 
 The first two are faithful ports: they play just like the originals. They add
 only what a computer needs: full screen (Control-Command-F on a Mac, Alt+Enter
@@ -490,8 +490,9 @@ gamepad, and Exit Game. Remastered is where the improvements live.
 
 They run on macOS 12 or later (Apple silicon and Intel), Windows 10 or later
 (64-bit, with a Vulkan driver or OpenGL 3.3), x86-64 Linux with glibc 2.31 or
-later (the same drivers; new in 0.99, not yet run on a real Linux machine) and,
-for Remastered, iOS 16 or later.
+later (the same drivers; new in 0.99, not yet run on a real Linux machine), 64-bit
+ARM Linux with glibc 2.35 or later (new, not yet run on a real one either) and, for
+Remastered, iOS 16 or later and Android 8 or later with Vulkan, on ARM or x86-64.
 
 ### Building a game with Rally Builder
 
@@ -501,14 +502,14 @@ No game data ships with this project, so you need your own copy of the game.
 1. Download Rally Builder for macOS, Windows or Linux from
    [Releases](https://github.com/jeff-strutb/brally/releases/latest) and open it.
 2. Pick a game: Boss Rally, Top Gear Rally or Remastered.
-3. On a Mac with Remastered, pick the Mac or an iPhone.
+3. For Remastered, pick this computer or Android (ARM or x86-64); on a Mac, an iPhone too.
 4. Point it at your copy of the game:
    - **Boss Rally:** the retail CD, as a BIN/CUE.
    - **Top Gear Rally:** the Top Gear Rally (USA) ROM.
    - **Remastered:** both.
 
    The builder checks each file's MD5 and builds only from a correct copy.
-5. Pick a folder and press build. You get the app (or an iPhone `.ipa`, or a
+5. Pick a folder and press build. You get the app (or an iPhone `.ipa`, an Android `.apk`, or a
    Windows or Linux folder) ready to play. Your original files are no longer needed.
 
 ### Building from source

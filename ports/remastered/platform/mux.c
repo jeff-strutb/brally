@@ -40,11 +40,10 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif
-#ifdef __APPLE__
-#include <TargetConditionals.h>
-#endif
 
 #include "host.h"
+#include "host_phone.h"
+#include "host_race.h"                  /* BR_KEY_* */
 #include "mux.h"
 #include "options.h"
 #include "controls.h"
@@ -162,6 +161,12 @@ int  mux_tgr_active_game(void) { return s_tgr_active; }
 static int s_open;                      /* Top Gear Rally opened the real window */
 static int s_win_w = 1, s_win_h = 1;    /* the size it was opened at: the mouse's units */
 static volatile int s_visible;          /* the real window can be seen (read on its thread) */
+#ifdef __ANDROID__                      /* (there any thread may ask, and is told at once: the
+                                           window goes while its thread sleeps) */
+#define SEEN host_window_visible()
+#else
+#define SEEN s_visible
+#endif
 static int s_freed;                     /* its shape left to the player */
 
 #ifdef _WIN32
@@ -278,8 +283,8 @@ int mux_br_host_window_open(int width, int height, const char *title)
 void mux_tgr_host_window_close(void) { host_window_close(); }
 void mux_br_host_window_close(void) {}
 
-int mux_tgr_host_window_visible(void) { return s_front == MUX_TGR && s_visible; }
-int mux_br_host_window_visible(void)  { return s_front == MUX_BR && s_visible; }
+int mux_tgr_host_window_visible(void) { return s_front == MUX_TGR && SEEN; }
+int mux_br_host_window_visible(void)  { return s_front == MUX_BR && SEEN; }
 
 void mux_tgr_host_window_lock_aspect(int lock) { (void)lock; }
 void mux_br_host_window_lock_aspect(int lock)  { (void)lock; }
@@ -408,7 +413,7 @@ static void route(const host_event *e)
    its menus the app's.  0 where an app does not close itself (the iPhone) */
 int rm_quit(void)
 {
-#if TARGET_OS_IPHONE
+#if HOST_PHONE
     return 0;
 #else
     host_event e;
@@ -773,7 +778,7 @@ int mux_tgrp_host_window_open(int width, int height, const char *title)
     return s_open || host_window_open(width, height, NULL);
 }
 void mux_tgrp_host_window_close(void) {}
-int mux_tgrp_host_window_visible(void) { return s_front == MUX_TGRP && s_visible; }
+int mux_tgrp_host_window_visible(void) { return s_front == MUX_TGRP && SEEN; }
 void mux_tgrp_host_window_lock_aspect(int lock) { (void)lock; }
 void *mux_tgrp_host_window_handle(void) { return host_window_handle(); }
 void mux_tgrp_host_window_pixels(int *w, int *h) { host_window_pixels(w, h); }
@@ -840,6 +845,11 @@ void  tgr_pointer(float u, float v, int buttons);
 void  tgrp_pointer(float u, float v, int buttons);
 int   tgr_pointer_wanted(void);
 int   tgrp_pointer_wanted(void);
+int   tgr_touch_can_back(void);
+int   tgrp_touch_can_back(void);
+int   br_race_driving(void);            /* race_handoff.c */
+void  br_race_tap(float nx, float ny);
+void  br_race_key(int key);
 #define PAL (s_tgr_active == MUX_TGRP)
 int   rm_tgr_view_driving(void) { return PAL ? tgrp_view_driving() : tgr_view_driving(); }
 void  rm_tgr_audio_lowpass(int hz) { tgr_audio_lowpass(hz); tgrp_audio_lowpass(hz); }
@@ -849,4 +859,64 @@ void  rm_tgr_touch_swipe(float dx, float dy) { if (PAL) tgrp_touch_swipe(dx, dy)
 void  rm_tgr_touch_press(unsigned short b) { if (PAL) tgrp_touch_press(b); else tgr_touch_press(b); }
 void  rm_tgr_pointer(float u, float v, int buttons) { if (PAL) tgrp_pointer(u, v, buttons); else tgr_pointer(u, v, buttons); }
 int   rm_tgr_pointer_wanted(void) { return PAL ? tgrp_pointer_wanted() : tgr_pointer_wanted(); }
+
+/* ---- touch, for both touch hosts (ios/Sources/TouchPad.swift, android/): what a
+ * finger is now, and where a tap, a swipe and the two buttons over the picture go
+ * (mux.h).  The pause screen (pause.c) first, over whichever game it holds */
+int rm_touch_state(void)
+{
+    int br = s_front == MUX_BR, st = br ? RM_TOUCH_BR : 0;
+    if (rm_pause_open())
+        return st | RM_TOUCH_PAUSED | RM_TOUCH_BACK | RM_TOUCH_PAUSE;
+    if (br ? br_race_driving() : rm_tgr_view_driving())
+        return st | RM_TOUCH_DRIVE | RM_TOUCH_PAUSE;
+    if (br)
+        return st;
+    if (rm_tgr_pointer_wanted())
+        return st | RM_TOUCH_POINTER;
+    return st | RM_TOUCH_PAUSE | ((PAL ? tgrp_touch_can_back() : tgr_touch_can_back()) ? RM_TOUCH_BACK : 0);
+}
+
+static void touch_key(int dik)          /* a key, as a keyboard has it (its letting go is nobody's) */
+{
+    host_event e;
+    init_once();
+    memset(&e, 0, sizeof e);
+    e.type = HOST_EV_KEY;
+    e.scan = dik;
+    e.down = 1;
+    route(&e);
+}
+
+void rm_touch_pause(void) { touch_key(0x01); }      /* Escape: the pause screen, opened or shut */
+
+void rm_touch_back(void)
+{
+    if (rm_pause_open())
+        touch_key(0x0E);                            /* Backspace: a page back */
+    else if (s_front != MUX_BR)
+        rm_tgr_touch_press(0x4000);                 /* B */
+}
+
+void rm_touch_tap(float u, float v)
+{
+    if (rm_pause_open())
+        rm_pause_touch(u, v);
+    else if (s_front == MUX_BR)
+        br_race_tap(u, v);
+    else
+        rm_tgr_touch_tap(u, v);
+}
+
+/* (a game's content follows the finger; the pause screen's cursor goes with it) */
+void rm_touch_swipe(float dx, float dy)
+{
+    int across = (dx < 0 ? -dx : dx) >= (dy < 0 ? -dy : dy);
+    if (rm_pause_open())
+        touch_key(across ? (dx < 0 ? 0xCB : 0xCD) : dy < 0 ? 0xC8 : 0xD0);
+    else if (s_front == MUX_BR)
+        br_race_key(across ? (dx < 0 ? BR_KEY_RIGHT : BR_KEY_LEFT) : dy < 0 ? BR_KEY_DOWN : BR_KEY_UP);
+    else
+        rm_tgr_touch_swipe(dx, dy);
+}
 #undef PAL

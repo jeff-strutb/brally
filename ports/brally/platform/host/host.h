@@ -9,8 +9,9 @@
  *   host/null     a headless window, input and audio (tests, lockstep)
  *   host/macos    a Cocoa window and input, Core Audio
  *   host/windows  a Win32 window and input, WASAPI, Media Foundation
- *   host/linux    a window, input and audio over SDL 3, libFLAC
- *   host/sdl      game controllers through SDL 3 (host/windows, host/linux)
+ *   host/linux    a window, input and audio over SDL 3
+ *   host/sdl      game controllers through SDL 3 (host/windows, host/linux),
+ *                 FLAC decoded (host/linux)
  *
  * and a renderer backend behind platform/render/brr.h.
  */

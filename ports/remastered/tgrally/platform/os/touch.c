@@ -122,6 +122,23 @@ static int prompt(const char *s)
     return -1;
 }
 
+void tgr_touch_button(int act, int x0, int y0, int x1, int y1)
+{
+    lock();
+    add(x0, y0, x1, y1, act == 1 ? T_B : T_A, 0);
+    unlock();
+}
+
+int tgr_touch_can_back(void)
+{
+    int i, r = 0;
+    lock();
+    for (i = 0; i < s_shown.n; i++)
+        r |= s_shown.t[i].act == T_B;
+    unlock();
+    return r;
+}
+
 int tgr_touch_wants(const char *s) { return s_tag >= 0 || prompt(s) >= 0; }
 
 /* the text is drawn above its y (y is the baseline), about 0.85 of the font's size tall */

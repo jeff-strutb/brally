@@ -16,6 +16,7 @@
 #define tgr_touch_tap       tgrp_touch_tap
 #define tgr_touch_swipe     tgrp_touch_swipe
 #define tgr_touch_press     tgrp_touch_press
+#define tgr_touch_can_back  tgrp_touch_can_back
 #define tgr_pointer         tgrp_pointer
 #define tgr_pointer_wanted  tgrp_pointer_wanted
 #define tgr_audio_lowpass   tgrp_audio_lowpass

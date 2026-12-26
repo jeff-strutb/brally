@@ -9,20 +9,24 @@
 #               (platform/thunks.c) and only its entry points global: the two
 #               share some hundred function names
 #   the host:   one real host under both (host/macos, host/windows, host/linux,
-#               host/null, or the iPhone app's Swift: ios/Sources), shared out by platform/mux.c;
+#               host/null, the iPhone app's Swift: ios/Sources, or the Android
+#               app's: android/), shared out by platform/mux.c;
 #               platform/main.c is the process
 #
 #   env: HOST    null (default, headless) | macos | windows | linux (SDL 3:
 #                CC=ports/brally/tools/linuxcc.sh) |
 #                ios (libgames.a for the iPhone app, ios/build.sh: CC=ports/remastered/ios/cc.sh;
-#                main() is rm_main, run on a thread of the app's)
+#                main() is rm_main, run on a thread of the app's) |
+#                android (libremastered.so for the Android app, android/package.sh:
+#                CC=ports/brally/tools/androidcc.sh; main() is rm_main, run on SDL's thread)
 #        RENDER  null (default) | metal (HOST=macos) | vulkan | gl (OpenGL 3.3; offscreen
 #                on macOS, for checks) | d3d (Windows: Direct3D 12 where the machine has
 #                it, else 11) |
 #                soft (deprecated: the CPU reference the renderers are checked against)
 #        CC      a compiler aimed at Windows (ports/brally/tools/wincc.sh) links
 #                "Top Gear Rally Remastered.exe"; one aimed at Linux
-#                (ports/brally/tools/linuxcc.sh) the Linux executable
+#                (ports/brally/tools/linuxcc.sh; LINUX_ARCH=arm64: for ARM) the
+#                Linux executable
 #        OUT     build directory (default build/remastered/HOST-RENDER)
 #        TGR_ROM Top Gear Rally's ROM, taken for the conversion (ports/tgrally/link.sh)
 #        ROMDATA embed (default) | file.  embed: link, run the program with --convert
@@ -41,18 +45,19 @@ CC=${CC:-clang}
 R=ports/remastered/platform
 T=$OUT/tree                           # the two ports as Remastered builds them (tree.sh)
 H=$T/ports/brally/platform/host
-LINUX=
-case "$($CC -dumpmachine 2>/dev/null)" in
-  *mingw*|*windows*) OS=windows;;
-  *apple*|*darwin*)  OS=macos;;
-  *linux*)           OS=elf; LINUX=1;;
-  *)                 OS=elf;;
+. ports/brally/tools/target.sh        # (the target's processor, its SDL 3 and binutils)
+LINUX=                                # (Linux, or Android)
+case "$TARGET_OS" in
+  windows|macos) OS=$TARGET_OS;;
+  linux|android) OS=elf; LINUX=1;;
+  *)             OS=elf;;
 esac
 case "$HOST" in
   null) ;;
   macos) [ $OS = macos ] || { echo "link: HOST=macos needs a compiler for macOS" >&2; exit 2; };;
   windows) [ $OS = windows ] || { echo "link: HOST=windows needs CC=ports/brally/tools/wincc.sh" >&2; exit 2; };;
-  linux) [ -n "$LINUX" ] || { echo "link: HOST=linux needs CC=ports/brally/tools/linuxcc.sh" >&2; exit 2; };;
+  linux) [ $TARGET_OS = linux ] || { echo "link: HOST=linux needs CC=ports/brally/tools/linuxcc.sh" >&2; exit 2; };;
+  android) [ $TARGET_OS-$RENDER = android-vulkan ] || { echo "link: HOST=android needs CC=ports/brally/tools/androidcc.sh and RENDER=vulkan" >&2; exit 2; };;
   ios) [ $OS = macos ] || { echo "link: HOST=ios needs CC=ports/remastered/ios/cc.sh" >&2; exit 2; };;
   *) echo "link: unknown HOST $HOST" >&2; exit 2;;
 esac
@@ -88,8 +93,7 @@ lump() {   # lump NAME LIB ENGINE SYMBOLS...
     name=$1; lib=$(pwd)/$2; eng=$3; shift 3
     d=$OUT/$name.x
     rm -rf $d && mkdir -p $d
-    # (Linux: mingw-w64's binutils read ELF too, the Mac's own only Mach-O)
-    case $OS$LINUX in windows|elf1) (cd $d && x86_64-w64-mingw32-ar x "$lib");; *) (cd $d && ar x "$lib");; esac
+    (cd $d && $BINAR x "$lib")
     $CC -O2 ${GFLAG:--g} -std=gnu11 -Wall -I$H $XFLAGS -DENGINE=$eng -c $R/thunks.c -o $d/zz_mux_thunks.o
     for s in "$@"; do echo "$PFX$s"; done > $OUT/$name.exp
     # (Windows: what a game defines selectany, as <initguid.h> defines the COM
@@ -103,9 +107,9 @@ lump() {   # lump NAME LIB ENGINE SYMBOLS...
       windows) x86_64-w64-mingw32-ld -r -o $OUT/$name.o $d/*.o
                # (clang's address-significance table: a link drops it, ld -r keeps it as a section)
                x86_64-w64-mingw32-objcopy --remove-section=.llvm_addrsig --keep-global-symbols=$OUT/$name.exp $OUT/$name.o;;
-      elf)     if [ -n "$LINUX" ]; then      # (from the Mac: LLVM's linker, mingw-w64's objcopy, which reads ELF)
+      elf)     if [ -n "$LINUX" ]; then      # (from the Mac: LLVM's linker, an objcopy that reads ELF)
                  LD_R=${LD_R:-$(command -v ld.lld || echo /opt/homebrew/opt/lld/bin/ld.lld)}
-                 OBJCOPY=${OBJCOPY:-x86_64-w64-mingw32-objcopy}
+                 OBJCOPY=${OBJCOPY:-$BINOBJCOPY}
                fi
                ${LD_R:-ld} -r -o $OUT/$name.o $d/*.o
                ${OBJCOPY:-objcopy} --remove-section=.llvm_addrsig --keep-global-symbols=$OUT/$name.exp $OUT/$name.o;;
@@ -115,10 +119,10 @@ lump() {   # lump NAME LIB ENGINE SYMBOLS...
 # (and what a touch host asks of each: ios/Sources/Bridge.h)
 # (and the Remaster Options': options.c, mux.c)
 lump tgrally $T/$LIB/tgrally/libtgrally.a tgr tgr_main tgr_race_engine tgr_menus_engine tgr_flag tgr_flag_set \
-    tgr_view_driving tgr_touch_tap tgr_touch_swipe tgr_touch_press tgr_pointer tgr_pointer_wanted tgr_audio_lowpass tgr_race_speed \
+    tgr_view_driving tgr_touch_tap tgr_touch_swipe tgr_touch_press tgr_touch_can_back tgr_pointer tgr_pointer_wanted tgr_audio_lowpass tgr_race_speed \
     tgr_music_mute tgr_other_engine tgr_boot_to_menu tgr_font_get rm_car_name_br tgr_pack_embed
 lump tgrally-jpn $T/$LIB/tgrally-jpn/libtgrally.a tgrp tgrp_main tgrp_race_engine tgrp_menus_engine tgrp_flag tgrp_flag_set \
-    tgrp_view_driving tgrp_touch_tap tgrp_touch_swipe tgrp_touch_press tgrp_pointer tgrp_pointer_wanted tgrp_audio_lowpass \
+    tgrp_view_driving tgrp_touch_tap tgrp_touch_swipe tgrp_touch_press tgrp_touch_can_back tgrp_pointer tgrp_pointer_wanted tgrp_audio_lowpass \
     tgrp_race_speed tgrp_music_mute tgrp_other_engine tgrp_boot_to_menu tgrp_pack_embed
 lump brally $T/$LIB/brally/libbrally.a br br_main br_race_serve br_race_run br_menus_run br_race_driving br_race_key \
     br_race_tap br_race_click br_flag_set br_view_set br_music_gain br_effects_quiet br_music_volume br_effects_gain br_race_quit \
@@ -141,9 +145,13 @@ case $OS in
            OSLIBS="-static -lws2_32";;
   *)       SRCS="$SRCS $H/posix/host_posix.c $R/net/udp_posix.c"; EXE=; LDXX=${LDCXX:-clang++}; OSLIBS="-lz -lpthread"
            if [ -n "$LINUX" ]; then         # (libstdc++, libgcc and zlib in it; the rest the system's)
-             TL=tools/toolchains/linux; SL=$TL/sysroot/usr/lib/x86_64-linux-gnu
              LDXX=${LDCXX:-$CC --driver-mode=g++}
-             OSLIBS="$SL/libz.a -static-libstdc++ -static-libgcc -lpthread -ldl -lm -lrt"
+             OSLIBS="$ZLIBA -static-libstdc++ -static-libgcc -lpthread -ldl -lm -lrt"
+           fi
+           if [ $TARGET_OS = android ]; then   # (one library, on pages of 16 KB as well as 4)
+             OSLIBS="$ZLIBA -static-libstdc++ -landroid -llog -lOpenSLES -ldl -lm"
+             LDFLAGS_RM="$LDFLAGS_RM -shared -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,--gc-sections
+                         -Wl,-soname,libremastered.so -Wl,--version-script=ports/remastered/android/exports.map"
            fi;;
 esac
 LIBS=
@@ -159,11 +167,15 @@ case "$HOST" in
            SRCS="$SRCS $H/windows/host_windows.c $H/sdl/sdl_pads.c"
            LIBS="-lgdi32 -luser32 -lshell32 -lole32 -luuid -lmfplat -lmfreadwrite -lmfuuid -mwindows \
                  $TW/sdl3/lib/libSDL3.a -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8";;
-  linux)   [ -f $TL/sdl3/lib/libSDL3.a ] || { echo "link: no SDL 3 (tools/toolchains/linux/setup.sh)" >&2; exit 2; }
-           SRCS="$SRCS $H/linux/host_linux.c $H/sdl/sdl_pads.c"
-           LIBS="$TL/sdl3/lib/libSDL3.a $SL/libFLAC.a $SL/libogg.a";;
+  linux)   [ -f $SDL3/lib/libSDL3.a ] || { echo "link: no SDL 3 (tools/toolchains/linux/setup.sh)" >&2; exit 2; }
+           SRCS="$SRCS $H/linux/host_linux.c $H/sdl/sdl_pads.c $H/sdl/flac_stream.c"
+           LIBS="$SDL3/lib/libSDL3.a";;
+  android) [ -f $SDL3/lib/libSDL3.a ] || { echo "link: no SDL 3 (tools/toolchains/android/setup.sh)" >&2; exit 2; }
+           SRCS="$SRCS ports/remastered/android/host_android.c $H/sdl/sdl_pads.c $H/sdl/flac_stream.c"
+           LIBS="$SDL3/lib/libSDL3.a";;
 esac
 VKLIBS=
+[ $TARGET_OS != android ] || EXE=.so
 if [ "$RENDER" = vulkan ]; then
   if [ $OS = windows ]; then
     # vulkan-1.dll through an import library made from the functions both
@@ -192,14 +204,15 @@ OBJS=
 for s in $SRCS; do
   o=$OUT/plat/$(basename "$s").o
   case "$s" in *.m) X="-x objective-c -fobjc-arc";; *) X=;; esac
-  [ "$HOST" = ios ] && [ "$s" = $R/main.c ] && X=-Dmain=rm_main     # UIKit owns main()
+  case "$HOST" in ios|android) [ "$s" = $R/main.c ] && X=-Dmain=rm_main;; esac   # (the app owns main())
   # the host and the multiplexer see the real system headers, not either game's
   # (the options see each game's switches: tgr_view.h, br_flags.h)
   [ "$s" = $R/options.c ] && X="-I$T/ports/tgrally/platform/include -I$T/ports/brally/platform/include"
   # the Linux host: SDL's headers, and the window made for the renderer; the
   # controllers (Linux, Windows): SDL's headers
-  if [ "$s" = $H/linux/host_linux.c ] || { [ "$s" = $H/sdl/sdl_pads.c ] && [ -n "$LINUX" ]; }; then
-    X="-I$H/sdl -I$(pwd)/tools/toolchains/linux/sdl3/include"
+  if [ "$s" = $H/linux/host_linux.c ] || [ "$s" = ports/remastered/android/host_android.c ] || [ "$s" = $H/sdl/flac_stream.c ] ||
+     { [ "$s" = $H/sdl/sdl_pads.c ] && [ -n "$LINUX" ]; }; then
+    X="-I$H/sdl -I$(pwd)/$SDL3/include"
     case "$RENDER" in vulkan) X="$X -DHOST_LINUX_VULKAN";; gl) X="$X -DHOST_LINUX_GL";; esac
   elif [ "$s" = $H/windows/host_windows.c ] || [ "$s" = $H/sdl/sdl_pads.c ]; then
     X="-I$H/sdl -I$(pwd)/tools/toolchains/windows/sdl3/include"

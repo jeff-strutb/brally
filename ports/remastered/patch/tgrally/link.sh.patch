@@ -10,7 +10,7 @@
  #        RENDER  null (default) | soft (deprecated: the CPU reference the renderers
  #                are checked against) | metal (needs HOST=macos) | d3d (Windows: Direct3D 12,
  #                else 11) | vulkan (Linux; macOS through MoltenVK: VULKAN_SDK, else
-@@ -40,9 +41,9 @@
+@@ -42,9 +43,9 @@
  TGR_TARGET=$($CC -dumpmachine 2>/dev/null); export TGR_TARGET
  P=ports/tgrally/platform
  H=ports/brally/platform/host
@@ -22,7 +22,7 @@
  mkdir -p $OUT/plat
  
  ports/tgrally/build.sh
-@@ -75,7 +76,7 @@
+@@ -77,7 +78,7 @@
    BLOB=
  fi
  
@@ -31,10 +31,10 @@
        $P/audio/mixer.c $P/audio/out.c $P/gfx/gfx.c $P/gfx/rcp.c $P/gfx/tgr_image.c $P/libc/xprintf.c $P/libc/bstring.c \
        ports/brally/platform/render/brr_png.c"
  # the OS layer under the host: Windows or POSIX (Linux: POSIX)
-@@ -136,7 +137,7 @@
-          HOSTFLAGS="-I$H/sdl -I$TL/sdl3/include"
+@@ -137,7 +138,7 @@
+          HOSTFLAGS="-I$H/sdl -I$SDL3/include"
           case "$RENDER" in vulkan) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_VULKAN";; gl) HOSTFLAGS="$HOSTFLAGS -DHOST_LINUX_GL";; esac
-          LIBS="$LIBS $TL/sdl3/lib/libSDL3.a $SL/libFLAC.a $SL/libogg.a";;
+          LIBS="$LIBS $SDL3/lib/libSDL3.a";;
 -  lib)   ;;                                    # the app's own
 +  lib)   ;;                                    # the app's own (ports/remastered)
    windows) TW=tools/toolchains/windows
