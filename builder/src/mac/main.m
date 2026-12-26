@@ -1,17 +1,18 @@
 /* main.m: the release builder's macOS front end (AppKit).
  *
  *   1 which game: Boss Rally, Top Gear Rally, or Top Gear Rally Remastered
- *   2 (Remastered) what to build for: the Mac, or the iPhone and iPad (signed
+ *   2 (Remastered) what to build for: the Mac, the iPhone and iPad (signed
  *     with the player's own Xcode signing when this Mac has it, else an
- *     unsigned .ipa); the other two build for the Mac
+ *     unsigned .ipa), or Android on ARM or x86-64 (a signed .apk); the other
+ *     two build for the Mac
  *   3 the player's own dumps the game needs (the Top Gear Rally ROM, the Boss
  *     Rally BIN and cue), checked by MD5, and the folder to build into; a dump
  *     that does not match builds only after a warning the player accepts
  *   4 the build (core/build.c), with progress
- *   5 the result: the app or .ipa, or the error that stopped it
+ *   5 the result: the app, .ipa or .apk, or the error that stopped it
  *
  * Arguments fill in the choices for a scripted run:
- *   --game br|tgr|remastered  --target mac|ios  --dest DIR  --bin FILE  --cue FILE  --rom FILE  --rom-jpn FILE
+ *   --game br|tgr|remastered  --target mac|ios|android|android-x86_64  --dest DIR  --bin FILE  --cue FILE  --rom FILE  --rom-jpn FILE
  * RB_SNAPSHOT=DIR writes each page the window shows to DIR as a PNG.
  */
 #import <Cocoa/Cocoa.h>
@@ -26,7 +27,8 @@ int rb_host_payload(const char *name, char *path, size_t n, char *err, size_t er
         if (!map)
             map = @{ @"brally64": @"brally64", @"tgrally": @"tgrally", @"tgrally-eur": @"tgrally-eur",
                      @"tgrally-jpn": @"tgrally-jpn", @"remastered": @"remastered",
-                     @"icon": @"AppIcon.icns", @"ios-app": @"ios/app", @"ios-sign": @"ios_sign.sh" };
+                     @"icon": @"AppIcon.icns", @"ios-app": @"ios/app", @"ios-sign": @"ios_sign.sh",
+                     @"android-arm64": @"android-arm64.apk", @"android-x86_64": @"android-x86_64.apk" };
         NSString *rel = map[@(name)];
         NSString *src = rel ? [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:
                                   [@"payload" stringByAppendingPathComponent:rel]] : nil;
@@ -44,7 +46,7 @@ int rb_host_payload(const char *name, char *path, size_t n, char *err, size_t er
 @property (strong) NSView *page;
 @property int game, target;
 @property (copy) NSString *signing;          /* the iPhone build's signing, nil: unsigned */
-@property BOOL destChosen;                    /* else the target's own: Applications, or the Desktop for an .ipa */
+@property BOOL destChosen;                    /* else the target's own: Applications, or the Desktop for an .ipa or .apk */
 @property (copy) NSString *dest, *bin, *cue, *rom, *romJpn;
 @property BOOL binOK, cueOK, romOK, romJpnOK;
 @property BOOL unchecked;                     /* building from dumps that do not match, the player's choice */
@@ -135,7 +137,7 @@ static void progress_cb(void *ctx, double f, const char *s)
             NSString *k = a[i], *v = a[i + 1];
             if ([k isEqualToString:@"--game"])
                 self.game = [v isEqualToString:@"br"] ? RB_BOSS_RALLY : [v isEqualToString:@"tgr"] ? RB_TOP_GEAR_RALLY : RB_REMASTERED;
-            else if ([k isEqualToString:@"--target"]) self.target = [v isEqualToString:@"ios"] ? RB_IOS : RB_MACOS;
+            else if ([k isEqualToString:@"--target"]) self.target = rb_android_arg(v.UTF8String, [v isEqualToString:@"ios"] ? RB_IOS : RB_MACOS);
             else if ([k isEqualToString:@"--dest"]) { self.dest = v; self.destChosen = YES; }
             else if ([k isEqualToString:@"--bin"]) self.bin = v;
             else if ([k isEqualToString:@"--cue"]) self.cue = v;
@@ -145,8 +147,9 @@ static void progress_cb(void *ctx, double f, const char *s)
             i++;
         }
     }
-    if (self.target == RB_IOS && !self.destChosen)
-        self.dest = [NSSearchPathForDirectoriesInDomains(NSDesktopDirectory, NSUserDomainMask, YES) firstObject];
+    if (self.game != RB_REMASTERED)
+        self.target = RB_MACOS;
+    [self pickTargetValue:self.target];
     {
         char d[512];
         self.signing = rb_ios_signing(d, sizeof d) ? @(d) : nil;
@@ -222,7 +225,7 @@ static void progress_cb(void *ctx, double f, const char *s)
         "The 1999 PC game, from your retail CD (BIN/CUE), with its CD soundtrack.",
         "The 1997 Nintendo 64 game, from your cartridge ROM: USA, Europe or Japan.",
         "Top Gear Rally's menus (the USA's and Japan's) with Boss Rally's engine running the races. "
-        "For the Mac, or for the iPhone and iPad.",
+        "For the Mac, the iPhone and iPad, or Android.",
     };
     NSMutableArray<NSView *> *v = [NSMutableArray arrayWithArray:@[
         label(@"Rally Builder", 20, YES),
@@ -242,7 +245,20 @@ static void progress_cb(void *ctx, double f, const char *s)
     [self setPage:vstack(v, 14) buttons:@[ next ]];
 }
 
-- (void)pickGame:(NSButton *)b { self.game = (int)b.tag; }
+/* one choice on at a time: AppKit does this only among buttons in one view, and each here is in a stack with its text */
+static void only(NSView *v, NSButton *on)
+{
+    if ([v isKindOfClass:NSButton.class] && ((NSButton *)v).action == on.action)
+        ((NSButton *)v).state = v == on ? NSControlStateValueOn : NSControlStateValueOff;
+    for (NSView *s in v.subviews)
+        only(s, on);
+}
+
+- (void)pickGame:(NSButton *)b
+{
+    self.game = (int)b.tag;
+    only(self.window.contentView, b);
+}
 
 - (void)fromGame:(id)s
 {
@@ -259,10 +275,19 @@ static void progress_cb(void *ctx, double f, const char *s)
 {
     NSButton *mac = [NSButton radioButtonWithTitle:@"Mac" target:self action:@selector(pickTarget:)];
     NSButton *ios = [NSButton radioButtonWithTitle:@"iPhone and iPad (an .ipa)" target:self action:@selector(pickTarget:)];
-    NSTextField *sign;
+    NSButton *arm = [NSButton radioButtonWithTitle:@"Android, ARM (an .apk)" target:self action:@selector(pickTarget:)];
+    NSButton *x86 = [NSButton radioButtonWithTitle:@"Android, x86-64 (an .apk)" target:self action:@selector(pickTarget:)];
+    NSTextField *sign, *armWhat = label(@(rb_android_what(RB_ANDROID)), 12, NO), *x86What = label(@(rb_android_what(RB_ANDROID_X86)), 12, NO);
     mac.tag = RB_MACOS;
     ios.tag = RB_IOS;
-    (self.target == RB_IOS ? ios : mac).state = NSControlStateValueOn;
+    arm.tag = RB_ANDROID;
+    x86.tag = RB_ANDROID_X86;
+    for (NSButton *b in @[ mac, ios, arm, x86 ])
+        b.state = b.tag == self.target ? NSControlStateValueOn : NSControlStateValueOff;
+    for (NSTextField *t in @[ armWhat, x86What ]) {
+        t.textColor = NSColor.secondaryLabelColor;
+        [t.widthAnchor constraintEqualToConstant:520].active = YES;
+    }
     if (self.signing) {
         sign = label([NSString stringWithFormat:@"Signed with your Xcode signing (%@), ready to install on your iPhone or iPad.", self.signing], 12, NO);
         sign.textColor = NSColor.secondaryLabelColor;
@@ -280,7 +305,7 @@ static void progress_cb(void *ctx, double f, const char *s)
         label(@"Top Gear Rally Remastered is Top Gear Rally's menus, with Boss Rally's engine running the races. "
               @"Choose what to build it for.", 13, NO),
         label(@"Build for:", 13, YES),
-        mac, ios, sign,
+        mac, vstack(@[ ios, sign ], 4), vstack(@[ arm, armWhat ], 4), vstack(@[ x86, x86What ], 4),
     ], 12) buttons:@[ back, next ]];
 }
 
@@ -290,11 +315,15 @@ static void progress_cb(void *ctx, double f, const char *s)
 {
     self.target = t;
     if (!self.destChosen)
-        self.dest = [NSSearchPathForDirectoriesInDomains(t == RB_IOS ? NSDesktopDirectory : NSApplicationDirectory,
+        self.dest = [NSSearchPathForDirectoriesInDomains(t == RB_IOS || rb_is_android(t) ? NSDesktopDirectory : NSApplicationDirectory,
                                                          NSUserDomainMask, YES) firstObject];
 }
 
-- (void)pickTarget:(NSButton *)b { [self pickTargetValue:(int)b.tag]; }
+- (void)pickTarget:(NSButton *)b
+{
+    [self pickTargetValue:(int)b.tag];
+    only(self.window.contentView, b);
+}
 
 - (void)chooseDest:(id)s
 {
@@ -539,7 +568,8 @@ static void progress_cb(void *ctx, double f, const char *s)
             return;
         }
         a.messageText = [NSString stringWithFormat:@"Replace %s?", rb_output_name(self.game, self.target, self.romRegion)];
-        a.informativeText = [NSString stringWithFormat:@"An earlier build is at %s. Your saved games are kept; they live in your Library (on the iPhone, with the app's data), not in the build.", out];
+        a.informativeText = [NSString stringWithFormat:@"An earlier build is at %s. Your saved games are kept; they live in %@, not in the build.", out,
+                             self.target == RB_MACOS ? @"your Library" : @"the app's data on the device"];
         [a addButtonWithTitle:@"Replace"];
         [a addButtonWithTitle:@"Cancel"];
         [a beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse r) {
@@ -560,8 +590,8 @@ static void progress_cb(void *ctx, double f, const char *s)
     self.bar.maxValue = 100;
     [self.bar.widthAnchor constraintEqualToConstant:540].active = YES;
     self.status = label(@"Starting", 13, NO);
-    [self setPage:vstack(@[ label([NSString stringWithFormat:@"Building %s for the %s", rb_game_name(self.game),
-                                                                rb_target_name(self.target)], 20, YES),
+    [self setPage:vstack(@[ label([NSString stringWithFormat:@"Building %s for %s%s", rb_game_name(self.game),
+                                                                rb_is_android(self.target) ? "" : "the ", rb_target_name(self.target)], 20, YES),
                             self.bar, self.status ], 14) buttons:@[ cancel ]];
     g_cancel = 0;
     int game = self.game, target = self.target;
@@ -606,6 +636,12 @@ static void progress_cb(void *ctx, double f, const char *s)
             how = self.signing ? @"It is signed with your Xcode signing. Install it on your iPhone or iPad from Xcode (Window, Devices and Simulators: "
                                  @"drag it onto the device's installed apps) or Apple Configurator."
                                : @"It is not signed: sign and install it yourself, for example with AltStore or Sideloadly.";
+            show.keyEquivalent = @"\r";
+            buttons = @[ done, show ];
+        } else if (rb_is_android(self.target)) {
+            char t[3072];
+            rb_android_ready(t, sizeof t);
+            how = @(t);
             show.keyEquivalent = @"\r";
             buttons = @[ done, show ];
         } else {

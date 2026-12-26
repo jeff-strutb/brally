@@ -20,8 +20,11 @@
  * tgrdata-jpn.bin) from the data with the other cartridge's front-end tune and three cars
  * after it (as ports/remastered/tools/regionextras.py makes them). The result
  * needs no dump once built. It is for the
- * system the builder runs on (Windows: Windows; Linux: Linux; macOS: the Mac,
- * or for Remastered the iPhone and iPad as an .ipa).
+ * system the builder runs on (Windows: Windows; Linux: Linux, on the
+ * processor the builder is for; macOS: the Mac, or for Remastered the iPhone
+ * and iPad as an .ipa). Remastered is built for Android too, by every builder
+ * and for either processor, ARM or x86-64, whatever the builder runs on: a
+ * signed .apk.
  *
  * Paths are UTF-8 everywhere. Every long call reports progress through an
  * rb_progress and stops early (with an error) when *cancel becomes nonzero.
@@ -39,7 +42,9 @@ extern "C" {
 /* which game */
 enum { RB_BOSS_RALLY, RB_TOP_GEAR_RALLY, RB_REMASTERED };
 /* what the build is for */
-enum { RB_MACOS, RB_IOS, RB_WINDOWS, RB_LINUX };
+enum { RB_MACOS, RB_IOS, RB_WINDOWS, RB_LINUX, RB_ANDROID, RB_ANDROID_X86 };
+                              /* RB_ANDROID: on ARM, as nearly every phone and tablet is */
+#define rb_is_android(target) ((target) == RB_ANDROID || (target) == RB_ANDROID_X86)
 
 typedef void (*rb_progress)(void *ctx, double fraction, const char *status);
 
@@ -55,7 +60,8 @@ const char *rb_region_name(int region);       /* "USA" / "Europe" / "Japan" */
 
 #define RB_PRODUCT "Top Gear Rally Remastered"
 const char *rb_game_name(int game);           /* "Boss Rally" / "Top Gear Rally" / RB_PRODUCT */
-const char *rb_target_name(int target);       /* "Mac" / "iPhone" / "Windows" / "Linux" */
+const char *rb_target_name(int target);       /* "Mac" / "iPhone" / "Windows" / "Linux" /
+                                                 "Android (ARM)" / "Android (x86-64)" */
 /* the dumps a game is built from */
 #define rb_needs_disc(game) ((game) != RB_TOP_GEAR_RALLY)
 #define rb_needs_rom(game)  ((game) != RB_BOSS_RALLY)
@@ -63,7 +69,8 @@ const char *rb_target_name(int target);       /* "Mac" / "iPhone" / "Windows" / 
  * are both cartridges' (TGR (USA) and TGR (PAL/Japan)) */
 #define rb_needs_rom_jpn(game) ((game) == RB_REMASTERED)
 /* what the build is called in the destination folder: "Boss Rally.app" (Mac),
- * "Top Gear Rally Remastered.ipa" (iPhone), the folder "Boss Rally" (Windows, Linux);
+ * "Top Gear Rally Remastered.ipa" (iPhone), "Top Gear Rally Remastered.apk" (Android, on x86-64
+ * "... (x86-64).apk"), the folder "Boss Rally" (Windows, Linux);
  * Top Gear Rally's is its cartridge's: "Top Gear Rally (Japan).app" (region
  * matters for Top Gear Rally alone) */
 const char *rb_output_name(int game, int target, int region);
@@ -91,7 +98,8 @@ int rb_cue_bin_path(const char *cue, char *out, size_t n);
 /* ---- building ---------------------------------------------------------------------- */
 typedef struct rb_job {
     int         game;         /* RB_BOSS_RALLY / RB_TOP_GEAR_RALLY / RB_REMASTERED */
-    int         target;       /* RB_MACOS / RB_IOS (Remastered only) / RB_WINDOWS / RB_LINUX */
+    int         target;       /* RB_MACOS / RB_IOS (Remastered only) / RB_WINDOWS / RB_LINUX /
+                                 RB_ANDROID, RB_ANDROID_X86 (Remastered only) */
     const char *bin, *cue;    /* Boss Rally */
     const char *rom;          /* Top Gear Rally: its cartridge's ROM; Remastered: the USA's */
     int         region;       /* Top Gear Rally: the cartridge rom is (rb_check's region) */
@@ -114,12 +122,24 @@ void rb_output_path(const rb_job *job, char *out, size_t n);
  * description ("Apple Development: Name (ID)") in desc; 0 when the build will
  * be an unsigned .ipa. macOS only. */
 int rb_ios_signing(char *desc, size_t n);
+/* the Android build's signing: the file with this player's own key, made with
+ * the first Android build. Android takes a newer build over an older one only
+ * with the same key. */
+void rb_android_key_path(char *out, size_t n);
+/* the target an argument names, of Android's: "android" or "android-arm64"
+ * (ARM), "android-x86_64"; else `other` */
+int rb_android_arg(const char *name, int other);
+/* what every front end's pages say of an Android build: which devices the
+ * target is for, and once it is built how to install it and what to keep */
+const char *rb_android_what(int target);
+void rb_android_ready(char *out, size_t n);
 
 /* ---- supplied by each front end -------------------------------------------------- */
 /* where a piece shipped inside the builder is (a file, or the iPhone app's
  * folder): "brally64", "tgrally", "tgrally-eur", "tgrally-jpn", "remastered" (each
  * game for this system; Top Gear Rally one a cartridge),
- * "icon" (Remastered's icon: AppIcon.icns, icon.ico or icon.png), "ios-app", "ios-sign";
+ * "icon" (Remastered's icon: AppIcon.icns, icon.ico or icon.png), "ios-app", "ios-sign",
+ * "android-arm64", "android-x86_64" (Remastered's packages, without data or signature);
  * 1 on success */
 int rb_host_payload(const char *name, char *path, size_t n, char *err, size_t errlen);
 

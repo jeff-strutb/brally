@@ -1,18 +1,20 @@
 /* main.c: the release builder's Windows front end (Win32, common controls 6).
- * It builds Boss Rally, Top Gear Rally or Top Gear Rally Remastered for Windows.
+ * It builds Boss Rally, Top Gear Rally or Top Gear Rally Remastered for
+ * Windows, and Remastered for Android too.
  *
- *   1 which game
+ *   1 which game, and for Remastered what to build for: Windows, or Android on
+ *     ARM or x86-64 (a signed .apk)
  *   2 the player's own dumps the game needs (the Top Gear Rally ROM, the Boss
  *     Rally BIN and cue), checked by MD5, and the folder to build into; a dump
  *     that does not match builds only after a warning the player accepts
  *   3 the build (core/build.c), with progress
- *   4 the result: the game's folder, or the error that stopped it
+ *   4 the result: the game's folder or the .apk, or the error that stopped it
  *
- * The game executables and the icon are plain files in the games folder
+ * The game executables, the Android packages and the icon are plain files in the games folder
  * beside it.
  *
  * Arguments fill in the choices for a scripted run, and --build starts it:
- *   --game br|tgr|remastered  --dest DIR  --bin FILE  --cue FILE  --rom FILE  --build */
+ *   --game br|tgr|remastered  --target windows|android|android-x86_64  --dest DIR  --bin FILE  --cue FILE  --rom FILE  --build */
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #include <windows.h>
@@ -30,7 +32,8 @@
 #define WM_RB_DONE     (WM_APP + 3)
 
 enum { ID_DEST = 100, ID_NEXT, ID_BACK, ID_BUILD, ID_CANCEL, ID_SHOW, ID_PLAY, ID_DONE,
-       ID_PICK_BIN, ID_PICK_CUE, ID_PICK_ROM, ID_PICK_ROMJPN, ID_GAME };     /* ID_GAME + each game */
+       ID_PICK_BIN, ID_PICK_CUE, ID_PICK_ROM, ID_PICK_ROMJPN, ID_GAME,
+       ID_TARGET = ID_GAME + 8 };                      /* ID_GAME + each game, ID_TARGET + each target */
 enum { K_BIN, K_CUE, K_ROM, K_ROMJPN, K_N };   /* K_ROMJPN: Remastered's Japan ROM */
 #define BOTTOM 572                       /* the buttons' row (Remastered: four dumps above it) */
 
@@ -39,7 +42,9 @@ static HWND s_rowtext[K_N];
 static HFONT s_font, s_bold, s_title, s_mono;
 static HWND s_ctl[64];
 static int s_nctl, s_page, s_game = RB_REMASTERED;
+static int s_target = RB_WINDOWS;       /* Remastered's; the other two are built for Windows (target()) */
 static wchar_t s_dest[MAX_PATH];
+static int s_dest_chosen;               /* else the target's own: Documents\\Games, or the desktop for an .apk */
 static wchar_t s_file[K_N][MAX_PATH];
 static int s_ok[K_N], s_checking;
 /* each file's check, made once when it is chosen and kept: 0 none (or named on the command line), 1 running, 2 done */
@@ -57,6 +62,19 @@ static int s_unchecked;                 /* building from dumps that do not match
 static void to8(const wchar_t *w, char *out, int n) { WideCharToMultiByte(CP_UTF8, 0, w, -1, out, n, NULL, NULL); }
 static void to16(const char *s, wchar_t *out, int n) { MultiByteToWideChar(CP_UTF8, 0, s, -1, out, n); }
 
+static int target(void) { return s_game == RB_REMASTERED ? s_target : RB_WINDOWS; }
+
+/* the folder to build into, unless the player chose one */
+static void own_dest(void)
+{
+    int apk = rb_is_android(target());
+    PWSTR p;
+    if (!s_dest_chosen && SUCCEEDED(SHGetKnownFolderPath(apk ? &FOLDERID_Desktop : &FOLDERID_Documents, 0, NULL, &p))) {
+        swprintf(s_dest, MAX_PATH, apk ? L"%ls" : L"%ls\\Games", p);
+        CoTaskMemFree(p);
+    }
+}
+
 /* the pieces in the games folder: each game (drawn with Direct3D 12, or 11
  * on a PC without it: the game picks when it starts) and Remastered's icon */
 int rb_host_payload(const char *name, char *path, size_t n, char *err, size_t errlen)
@@ -68,6 +86,8 @@ int rb_host_payload(const char *name, char *path, size_t n, char *err, size_t er
     if (!strcmp(name, "remastered") || !strcmp(name, "brally64") || !strcmp(name, "tgrally") ||
         !strcmp(name, "tgrally-eur") || !strcmp(name, "tgrally-jpn"))
         swprintf(src + wcslen(src), MAX_PATH - wcslen(src), L"\\games\\%hs.exe", name);
+    else if (!strncmp(name, "android-", 8))
+        swprintf(src + wcslen(src), MAX_PATH - wcslen(src), L"\\games\\%hs.apk", name);
     else if (!strcmp(name, "icon"))
         swprintf(src + wcslen(src), MAX_PATH - wcslen(src), L"\\games\\icon.ico");
     else
@@ -116,13 +136,14 @@ static void page_game(void)
     static const wchar_t *const what[] = {
         L"The 1999 PC game, from your retail CD (BIN/CUE), with its CD soundtrack.",
         L"The 1997 Nintendo 64 game, from your cartridge ROM: USA, Europe or Japan.",
-        L"Top Gear Rally's menus (the USA's and Japan's) with Boss Rally's engine running the races.",
+        L"Top Gear Rally's menus (the USA's and Japan's) with Boss Rally's engine running the races. "
+        L"For Windows or Android.",
     };
     int g;
     s_page = 1;
     clear_page();
     text(L"Rally Builder", 24, 20, 540, 32, s_title);
-    text(L"Rally Builder makes a native Windows build of a game from your own copy of it. Choose the game.",
+    text(L"Rally Builder makes a native build of a game from your own copy of it. Choose the game.",
          24, 60, 540, 40, s_font);
     for (g = RB_BOSS_RALLY; g <= RB_REMASTERED; g++) {
         wchar_t name[64];
@@ -133,6 +154,30 @@ static void page_game(void)
         SendMessageW(r, BM_SETCHECK, g == s_game ? BST_CHECKED : BST_UNCHECKED, 0);
         text(what[g], 44, 138 + g * 72, 520, 36, s_font);
     }
+    button(L"Continue", 464, BOTTOM, 100, ID_NEXT, 1);
+}
+
+/* what to build for (Remastered) */
+static void page_target(void)
+{
+    static const int k[] = { RB_WINDOWS, RB_ANDROID, RB_ANDROID_X86 };
+    static const wchar_t *const name[] = { L"Windows", L"Android, ARM (an .apk)", L"Android, x86-64 (an .apk)" };
+    wchar_t t[256];
+    int i;
+    s_page = 5;
+    clear_page();
+    to16("Build " RB_PRODUCT, t, 256);
+    text(t, 24, 20, 540, 32, s_title);
+    text(L"Top Gear Rally Remastered is Top Gear Rally's menus, with Boss Rally's engine running the races. Choose what to "
+         L"build it for.", 24, 60, 540, 40, s_font);
+    for (i = 0; i < 3; i++) {
+        HWND r = add(L"BUTTON", name[i], WS_TABSTOP | BS_AUTORADIOBUTTON | (i == 0 ? WS_GROUP : 0),
+                     24, 112 + i * 72, 540, 24, ID_TARGET + k[i], s_bold);
+        SendMessageW(r, BM_SETCHECK, k[i] == s_target ? BST_CHECKED : BST_UNCHECKED, 0);
+        to16(rb_is_android(k[i]) ? rb_android_what(k[i]) : "A folder with the game in it, for 64-bit Windows 10 or later.", t, 256);
+        text(t, 44, 138 + i * 72, 520, 36, s_font);
+    }
+    button(L"Back", 352, BOTTOM, 100, ID_BACK, 0);
     button(L"Continue", 464, BOTTOM, 100, ID_NEXT, 1);
 }
 
@@ -213,6 +258,7 @@ static void page_dumps(void)
 {
     int y = 120, k;
     s_page = 2;
+    own_dest();
     clear_page();
     if (s_game == RB_REMASTERED) {
         text(L"Your copies of the games", 24, 20, 540, 32, s_title);
@@ -263,9 +309,10 @@ static void page_build(void)
     s_page = 3;
     clear_page();
     {
-        wchar_t t[128], name[64];
+        wchar_t t[160], name[64], on[64];
         to16(rb_game_name(s_game), name, 64);
-        swprintf(t, 128, L"Building %ls", name);
+        to16(rb_target_name(target()), on, 64);
+        swprintf(t, 160, L"Building %ls for %ls", name, on);
         text(t, 24, 20, 540, 32, s_title);
     }
     s_bar = add(PROGRESS_CLASSW, L"", 0, 24, 80, 540, 22, 0, s_font);
@@ -288,6 +335,16 @@ static void page_result(void)
              L"required to play.", 24, 60, 540, 40, s_font);
         to16(s_out, t, 2048);
         add(L"STATIC", t, SS_LEFT | SS_NOPREFIX | SS_PATHELLIPSIS, 24, 110, 540, 22, 0, s_mono);
+        if (rb_is_android(target())) {
+            char u[3072];
+            wchar_t how[3072];
+            rb_android_ready(u, sizeof u);
+            to16(u, how, 3072);
+            text(how, 24, 150, 540, 260, s_font);
+            button(L"Done", 352, BOTTOM, 100, ID_DONE, 0);
+            button(L"Open Folder", 464, BOTTOM, 100, ID_SHOW, 1);
+            return;
+        }
         /* what the game has beyond the original's own screens (ports/: PORT.md, README.md) */
         text(s_game == RB_BOSS_RALLY ? L"Alt+Enter switches to full screen and back."
              : s_game == RB_REMASTERED ? L"Alt+Enter switches to full screen and back. The options screen's controller row "
@@ -425,7 +482,7 @@ static DWORD WINAPI build_thread(LPVOID p)
     to8(s_file[K_ROM], rom, sizeof rom);
     to8(s_file[K_ROMJPN], romjpn, sizeof romjpn);
     job.game = s_game;
-    job.target = RB_WINDOWS;
+    job.target = target();
     job.dest_dir = dest;
     job.bin = bin;
     job.cue = cue;
@@ -463,7 +520,7 @@ static void build(void)
     }
     to8(s_dest, dest, sizeof dest);
     job.game = s_game;
-    job.target = RB_WINDOWS;
+    job.target = target();
     job.dest_dir = dest;
     if (s_game == RB_TOP_GEAR_RALLY && s_region < 0) {      /* (--rom: not checked by a row) */
         char rom[MAX_PATH * 3];
@@ -482,8 +539,9 @@ static void build(void)
             MessageBoxW(s_wnd, msg, L"Rally Builder", MB_ICONWARNING | MB_OK);
             return;
         }
-        swprintf(msg, 4096, L"An earlier build is at %ls.\r\n\r\nReplace it? Your saved games are kept; they live in "
-                            L"your AppData folder, not in the game's.", o16);
+        swprintf(msg, 4096, L"An earlier build is at %ls.\r\n\r\nReplace it? Your saved games are kept; they live %ls.", o16,
+                 rb_is_android(target()) ? L"with the app on the device, not in this file"
+                                         : L"in your AppData folder, not in the game's");
         if (MessageBoxW(s_wnd, msg, L"Rally Builder", MB_ICONQUESTION | MB_YESNO) != IDYES)
             return;
     }
@@ -513,14 +571,26 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_COMMAND:
         switch (LOWORD(wp)) {
         case ID_DEST:
-            if (pick(1, s_dest, NULL, NULL))
+            if (pick(1, s_dest, NULL, NULL)) {
+                s_dest_chosen = 1;
                 page_dumps();
+            }
             break;
         case ID_GAME + RB_BOSS_RALLY: case ID_GAME + RB_TOP_GEAR_RALLY: case ID_GAME + RB_REMASTERED:
             s_game = LOWORD(wp) - ID_GAME;
             break;
-        case ID_NEXT: page_dumps(); break;
-        case ID_BACK: if (s_page == 4) page_dumps(); else page_game(); break;
+        case ID_TARGET + RB_WINDOWS: case ID_TARGET + RB_ANDROID: case ID_TARGET + RB_ANDROID_X86:
+            s_target = LOWORD(wp) - ID_TARGET;
+            break;
+        case ID_NEXT: if (s_page == 1 && s_game == RB_REMASTERED) page_target(); else page_dumps(); break;
+        case ID_BACK:
+            if (s_page == 4)
+                page_dumps();
+            else if (s_page == 2 && s_game == RB_REMASTERED)
+                page_target();
+            else
+                page_game();
+            break;
         case ID_PICK_BIN: case ID_PICK_CUE: {
             wchar_t p[MAX_PATH];
             int k = LOWORD(wp) == ID_PICK_BIN ? K_BIN : K_CUE;
@@ -544,7 +614,17 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         case ID_SHOW: case ID_PLAY: {
             wchar_t o[2048], exe[2200];
             to16(s_out, o, 2048);
-            if (LOWORD(wp) == ID_SHOW) {
+            if (LOWORD(wp) == ID_SHOW && rb_is_android(target())) {      /* its folder, with the .apk selected */
+                PIDLIST_ABSOLUTE id = NULL;
+                wchar_t *s;
+                for (s = o; *s; s++)
+                    if (*s == L'/')
+                        *s = L'\\';
+                if (SUCCEEDED(SHParseDisplayName(o, NULL, &id, 0, NULL))) {
+                    SHOpenFolderAndSelectItems(id, 0, NULL, 0);
+                    CoTaskMemFree(id);
+                }
+            } else if (LOWORD(wp) == ID_SHOW) {
                 ShellExecuteW(w, L"open", o, NULL, NULL, SW_SHOWNORMAL);
             } else {
                 wchar_t name[64];
@@ -592,16 +672,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
     LOGFONTW lf;
     RECT r = { 0, 0, 588, BOTTOM + 48 };
     MSG msg;
-    PWSTR docs;
     UINT d;
     (void)prev, (void)cmd;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     InitCommonControlsEx(&icc);
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    if (SUCCEEDED(SHGetKnownFolderPath(&FOLDERID_Documents, 0, NULL, &docs))) {
-        swprintf(s_dest, MAX_PATH, L"%ls\\Games", docs);
-        CoTaskMemFree(docs);
-    }
     wc.lpfnWndProc = proc;
     wc.hInstance = inst;
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
@@ -634,7 +709,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
             if (!wcscmp(k, L"--build")) { go = 1; continue; }
             if (!wcscmp(k, L"--game"))
                 s_game = !wcscmp(v, L"br") ? RB_BOSS_RALLY : !wcscmp(v, L"tgr") ? RB_TOP_GEAR_RALLY : RB_REMASTERED;
-            else if (!wcscmp(k, L"--dest")) wcsncpy(s_dest, v, MAX_PATH - 1);
+            else if (!wcscmp(k, L"--target")) {
+                char t[64];
+                to8(v, t, sizeof t);
+                s_target = rb_android_arg(t, RB_WINDOWS);
+            }
+            else if (!wcscmp(k, L"--dest")) { wcsncpy(s_dest, v, MAX_PATH - 1); s_dest_chosen = 1; }
             else if (!wcscmp(k, L"--bin")) { wcsncpy(s_file[K_BIN], v, MAX_PATH - 1); s_ok[K_BIN] = 1; }
             else if (!wcscmp(k, L"--cue")) { wcsncpy(s_file[K_CUE], v, MAX_PATH - 1); s_ok[K_CUE] = 1; }
             else if (!wcscmp(k, L"--rom")) { wcsncpy(s_file[K_ROM], v, MAX_PATH - 1); s_ok[K_ROM] = 1; }
@@ -643,6 +723,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
             i++;
         }
         LocalFree(argv);
+        own_dest();
         page_game();
         ShowWindow(s_wnd, show);
         if (go)

@@ -1,7 +1,7 @@
 #!/bin/sh
 # builder/release.sh: build Rally Builder (it builds Boss Rally, Top Gear
 # Rally or Top Gear Rally Remastered) for macOS, Windows and Linux and publish
-# the three on the repository's GitHub Releases page as vVERSION.
+# them on the repository's GitHub Releases page as vVERSION.
 #
 # VERSION is version.py's: the average of the two decompilations' M2
 # progress, or its RELEASE while that is ahead of M2.
@@ -23,6 +23,7 @@ DIST=build/builder/dist
 MAC=$DIST/RallyBuilder-$VERSION-macOS.zip
 WIN=$DIST/RallyBuilder-$VERSION-Windows.zip
 LIN=$DIST/RallyBuilder-$VERSION-Linux-x86_64.AppImage
+ARM=$DIST/RallyBuilder-$VERSION-Linux-arm64.AppImage
 
 if [ -n "$(git status --porcelain -- builder ports)" ]; then
     echo "release: builder/ or ports/ has uncommitted changes; commit them first" >&2
@@ -45,7 +46,7 @@ Rally Builder makes a native build of a game from your own copy of it. Pick one 
 - **Top Gear Rally** (Nintendo 64, 1997), from your cartridge ROM: the USA's, Europe's or Japan's. The build is that cartridge's game.
 - **Top Gear Rally Remastered**, from the USA and Japan ROMs and the CD: Top Gear Rally's menus, seasons and soundtrack, with every race run by Boss Rally's engine on the same tracks.
 
-On a Mac, Boss Rally and Top Gear Rally build for the Mac, and Remastered for the Mac or for the iPhone and iPad; on Windows, each builds for Windows, and on Linux for Linux. The games' data is copyrighted, so the builder does not include it: you provide your dumps, the builder checks them by MD5 (a dump that does not match can still be built after a warning), takes what the game needs from them, and produces a game that runs on its own. The dumps are not needed once the build is done.
+On a Mac, Boss Rally and Top Gear Rally build for the Mac, and Remastered for the Mac or for the iPhone and iPad; on Windows, each builds for Windows, and on Linux for Linux. Every one of them also builds Remastered for Android, on ARM or x86-64. The games' data is copyrighted, so the builder does not include it: you provide your dumps, the builder checks them by MD5 (a dump that does not match can still be built after a warning), takes what the game needs from them, and produces a game that runs on its own. The dumps are not needed once the build is done.
 
 The games are the decompilations' own code, compiled natively: Top Gear Rally's is byte-exact to each of its three cartridges, every function, and Boss Rally's behaves exactly as the retail game does, every function, most of them byte-exact too. Their byte-exact (M2) progress, and the average over the three cartridges and Boss Rally:
 \`\`\`
@@ -53,13 +54,21 @@ $(cat $NOTES.m2)
 \`\`\`
 
 ### In this release
+- **Remastered on Android**: every Rally Builder, on macOS, Windows and Linux, now also builds Remastered for Android phones and tablets, on ARM (nearly all of them) or x86-64: choose it on the page after the game's. You get a signed .apk to copy to the device and open there. It needs Android 8 or later and Vulkan, and is played by touch as on the iPhone, or with a controller.
+- **Linux on ARM**: Rally Builder now comes for 64-bit ARM Linux too, and builds all three games for it.
+- **Remastered on the iPhone and iPad, touch**: tapping Select and Go Back in the menus works again, and so does the pause button. It now shows in the menus as well as in races and opens the pause screen, where everything can be tapped: the Graphics and Controls pages, the volumes, Restart and Quit Race. An arrow at the top left goes back a page. A tap leaves a demo again.
+- **Remastered, demos**: Escape pressed in a demo no longer opens the pause screen later, back in the menus.
+- **Remastered, Graphics page**: HUD Size no longer shows dots where the lettering has no such character.
+- Network play works with 1.06.
+- Android has been played on an emulated ARM phone only, not yet on a real one; the x86-64 Android and ARM Linux builds have not been run at all. Please report what you find.
+
+### Earlier, in 1.06
 - **Remastered, analog gas and brake**: a controller's triggers are pedals: the right one accelerates and the left one brakes by how far you press them. The buttons work as before, and a trigger you gave to something else on the Controls page does only that (issue #7). On the iPhone and iPad the touch controls stay on or off.
 - **Remastered, Graphics page**: a new page on the pause screen. Full Screen and Show FPS moved there, and three settings are new:
   - **FPS Cap**: off, or 30 to 240 frames a second, in the menus and in races; the game's own speed does not change (issue #19).
   - **HUD Size**: 80% to 150%, for a race's HUD and mirror (issue #13). It does not apply to a split screen with one view above the other.
   - **Anti-Aliasing**: smoother edges in races. It draws four times the pixels, so it needs a graphics card with room to spare; it is off to start with.
-- **Remastered, network play**: this version does not play with 1.05, so everybody in a game needs 1.06.
-- The pedals and the Graphics page are new and have had little play on real machines yet, so please report what you find.
+- **Remastered, network play**: 1.06 does not play with 1.05.
 
 ### Earlier, in 1.05
 - **Remastered, network play**: up to four players race each other, each on their own machine, from the main menu's new Network Play. Choose Host Game or Find Game, then meet in a lobby: each player picks a car and says when they are ready, and the host picks the track, the laps and the weather and starts the race. The results follow, then the lobby again. It works between machines on one network, any system with any other, and from iPhone to iPhone without a network, over Bluetooth or the phones' own Wi-Fi. Everybody needs this same version. A car's colour is seen by all; its livery and loaded decals only by its own player. This is new, so please report what you find.
@@ -128,6 +137,7 @@ $(cat $NOTES.m2)
 - **macOS** (12 or later, Apple silicon and Intel; the games it builds need the same): \`RallyBuilder-$VERSION-macOS.zip\`. Unzip and open Rally Builder. It is not notarized: if macOS refuses to open it, Control-click it and choose Open, or allow it in System Settings, Privacy & Security.
 - **Windows** (10 or later, 64-bit; the games it builds need the same, and Direct3D 12 or 11): \`RallyBuilder-$VERSION-Windows.zip\`. Unzip it and run \`RallyBuilder.exe\` from the unzipped folder (the \`games\` folder beside it holds the games' code). It is not signed: if SmartScreen stops it, choose More info, then Run anyway.
 - **Linux** (x86-64, glibc 2.31 or later: Ubuntu 20.04, Debian 11, Fedora 32, SteamOS 3 or newer; GTK 3 for the builder; the games need a Vulkan driver or OpenGL 3.3): \`RallyBuilder-$VERSION-Linux-x86_64.AppImage\`. Make it executable (\`chmod +x\`, or Properties, Permissions) and run it. On a Steam Deck, do this in Desktop Mode. If your system has no FUSE, run it with \`--appimage-extract-and-run\`.
+- **Linux on 64-bit ARM** (glibc 2.35 or later: Ubuntu 22.04, Debian 12 or newer; the rest as above): \`RallyBuilder-$VERSION-Linux-arm64.AppImage\`. The games it builds are for ARM Linux too.
 
 ### What it needs
 | Game | Your dump | MD5 |
@@ -138,6 +148,7 @@ $(cat $NOTES.m2)
 ### What it makes
 - Mac: \`Boss Rally.app\`, \`Top Gear Rally.app\` (Europe's and Japan's: \`Top Gear Rally (Europe).app\`, \`Top Gear Rally (Japan).app\`) or \`Top Gear Rally Remastered.app\`.
 - iPhone and iPad (Remastered, from the Mac builder, iOS 16 or later): \`Top Gear Rally Remastered.ipa\`. When your Mac has Xcode signing (a development certificate with a provisioning profile for it), the .ipa is signed with it, ready to install from Xcode (Devices and Simulators) or Apple Configurator. Otherwise the builder says so in red and the .ipa is unsigned, for you to sign and install with a tool such as AltStore or Sideloadly.
+- Android (Remastered, from every builder, Android 8 or later with Vulkan): \`Top Gear Rally Remastered.apk\` for ARM, as nearly every phone and tablet is, or \`Top Gear Rally Remastered (x86-64).apk\`. It is signed with a key of your own that the builder makes and keeps; keep that file, for Android puts a newer build over an older one only with the same key.
 - Windows: a folder named for the game, with the game's .exe in it.
 - Linux: a folder named for the game, with the game in it and a launcher (\`Boss Rally.desktop\`) for your desktop's menu; the result page's Add to Applications puts it there.
 
@@ -147,24 +158,24 @@ $(cat $NOTES.m2)
 - **Top Gear Rally** is the cartridge your ROM is from: the USA's and Japan's at their own 30 frames a second, Europe's at its 25 (PAL). Saves are a Controller Pak kept in your user folder, and Europe's and Japan's Game Pak (EEPROM) beside it. A gamepad or the keyboard is the N64 pad (X or Return is A, Z is B, the arrows the stick, Escape START); Options, Keys and Pad changes that. Escape on the main menu, or the pause menu's Exit Game, quits.
 
 ### Top Gear Rally Remastered
-The menus are Top Gear Rally's; each race is run by Boss Rally's engine at 60 ticks a second and its result goes back into Top Gear Rally's results, season and records. They are the USA cartridge's, titled Rally Remastered, with every car of both cartridges on the car select. Escape, or Start on a controller, opens the pause screen over the blurred game, in the menus and in races: **Controls** (each player's keys and gamepad buttons, by what they do), **Graphics** (full screen, show FPS, FPS cap, HUD size and anti-aliasing), **Music** and **Sound** volume, **Soundtrack** (Top Gear Rally USA's, Japan's or Boss Rally's CD), **Units**, **Quit Race** and **Quit Game** (not on the iPhone and iPad). The game fills the window at its own shape. **Saves** on the main menu keeps ten saved games on a carousel: save, load, overwrite and delete; your progress is also kept as you play. Two players race split screen on a desktop, side by side. Change View steps through the car's view, the chase view and the bonnet, Reset Car puts a stuck car back on the road, and Horn sounds your car's horn. A controller's triggers are the gas and the brake, by how far they are pressed. A game controller rumbles as the Rumble Pak did. The paint shop works by mouse and touch. On the iPhone and iPad, touch drives it: in a race a finger on the right steers and accelerates, one on the left brakes; in the menus, tap and swipe; two fingers pause.
+The menus are Top Gear Rally's; each race is run by Boss Rally's engine at 60 ticks a second and its result goes back into Top Gear Rally's results, season and records. They are the USA cartridge's, titled Rally Remastered, with every car of both cartridges on the car select. Escape, or Start on a controller, opens the pause screen over the blurred game, in the menus and in races: **Controls** (each player's keys and gamepad buttons, by what they do), **Graphics** (full screen, show FPS, FPS cap, HUD size and anti-aliasing), **Music** and **Sound** volume, **Soundtrack** (Top Gear Rally USA's, Japan's or Boss Rally's CD), **Units**, **Quit Race** and **Quit Game** (not on the iPhone and iPad). The game fills the window at its own shape. **Saves** on the main menu keeps ten saved games on a carousel: save, load, overwrite and delete; your progress is also kept as you play. Two players race split screen on a desktop, side by side. Change View steps through the car's view, the chase view and the bonnet, Reset Car puts a stuck car back on the road, and Horn sounds your car's horn. A controller's triggers are the gas and the brake, by how far they are pressed. A game controller rumbles as the Rumble Pak did. The paint shop works by mouse and touch. On the iPhone and iPad, touch drives it: in a race a finger on the right steers and accelerates, one on the left brakes; in the menus, tap and swipe; the button with two bars, or two fingers, pauses, and the arrow at the top left goes back. Android is the same.
 
-Saves live in your user folder (Application Support on macOS, the iPhone and the iPad, AppData on Windows, ~/.local/share on Linux), so rebuilding never touches them. Source: [builder/](https://github.com/jeff-strutb/brally/tree/$(git rev-parse HEAD)/builder), [ports/](https://github.com/jeff-strutb/brally/tree/$(git rev-parse HEAD)/ports).
+Saves live in your user folder (Application Support on macOS, the iPhone and the iPad, AppData on Windows, ~/.local/share on Linux, the app's own data on Android), so rebuilding never touches them. Source: [builder/](https://github.com/jeff-strutb/brally/tree/$(git rev-parse HEAD)/builder), [ports/](https://github.com/jeff-strutb/brally/tree/$(git rev-parse HEAD)/ports).
 EOF
 
 if [ $DRY = 1 ]; then
     cat $NOTES
-    ls -la $MAC $WIN $LIN
+    ls -la $MAC $WIN $LIN $ARM
     exit 0
 fi
 if gh release view $TAG >/dev/null 2>&1; then
     # the same version again: its tag moves to the source these files are from
     git tag -f $TAG $REV >/dev/null
     git push -q -f origin refs/tags/$TAG
-    gh release upload $TAG $MAC $WIN $LIN --clobber
+    gh release upload $TAG $MAC $WIN $LIN $ARM --clobber
     gh release edit $TAG --notes-file $NOTES
 else
-    gh release create $TAG $MAC $WIN $LIN --target "$REV" --title "Rally Builder $VERSION" --notes-file $NOTES
+    gh release create $TAG $MAC $WIN $LIN $ARM --target "$REV" --title "Rally Builder $VERSION" --notes-file $NOTES
 fi
 rm -f $NOTES $NOTES.m2
 gh release view $TAG --json url -q .url

@@ -7,8 +7,10 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <io.h>
+#include <bcrypt.h>
 #else
 #include <dirent.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -47,6 +49,19 @@ void rb_dirname(char *out, size_t n, const char *path)
     snprintf(out, n, "%.*s", (int)(s - path), path);
     if (!out[0])
         snprintf(out, n, "%c", RB_SEP);
+}
+
+static int add_name(char **all, size_t *n, int *k, const char *name)
+{
+    size_t l = strlen(name) + 1;
+    char *p = realloc(*all, *n + l);
+    if (!p)
+        return 0;
+    memcpy(p + *n, name, l);
+    *all = p;
+    *n += l;
+    ++*k;
+    return 1;
 }
 
 #ifdef _WIN32
@@ -152,6 +167,45 @@ int rb_rmtree(const char *path)
 }
 
 int rb_set_exec(const char *path) { (void)path; return 1; }
+int rb_random(void *p, size_t n) { return BCryptGenRandom(NULL, p, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0; }
+
+void rb_user_dir(char *out, size_t n)
+{
+    wchar_t w[2048];
+    char a[2048] = ".";
+    DWORD k = GetEnvironmentVariableW(L"APPDATA", w, 2048);
+    if (k && k < 2048)
+        WideCharToMultiByte(CP_UTF8, 0, w, -1, a, sizeof a, NULL, NULL);
+    rb_join(out, n, a, RB_BUILDER);
+}
+
+/* (the user's own folder is theirs alone already) */
+int rb_write_private(const char *path, const void *p, size_t n) { return !rb_exists(path) && rb_write_file(path, p, n); }
+
+/* the names in a folder, one after another, each ended by a 0; how many */
+static int names(const char *dir, char **out)
+{
+    char pat[2048], name[1024];
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+    wchar_t *w;
+    size_t n = 0;
+    int k = 0;
+    *out = NULL;
+    rb_join(pat, sizeof pat, dir, "*");
+    w = wide(pat);
+    h = FindFirstFileW(w, &fd);
+    free(w);
+    if (h == INVALID_HANDLE_VALUE)
+        return -1;
+    do {
+        if (wcscmp(fd.cFileName, L".") && wcscmp(fd.cFileName, L"..") &&
+            WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, name, sizeof name, NULL, NULL) && !add_name(out, &n, &k, name))
+            k = -1;
+    } while (k >= 0 && FindNextFileW(h, &fd));
+    FindClose(h);
+    return k;
+}
 #else
 FILE *rb_fopen(const char *path, const char *mode) { return fopen(path, mode); }
 int rb_seek(FILE *f, uint64_t off) { return fseeko(f, (off_t)off, SEEK_SET) == 0; }
@@ -202,6 +256,62 @@ int rb_rmtree(const char *path)
 
 int rb_set_exec(const char *path) { return chmod(path, 0755) == 0; }
 
+static int names(const char *dir, char **out)
+{
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    size_t n = 0;
+    int k = 0;
+    *out = NULL;
+    if (!d)
+        return -1;
+    while (k >= 0 && (e = readdir(d)) != NULL)
+        if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && !add_name(out, &n, &k, e->d_name))
+            k = -1;
+    closedir(d);
+    return k;
+}
+
+int rb_random(void *p, size_t n)
+{
+    FILE *f = fopen("/dev/urandom", "rb");
+    int ok = f && fread(p, 1, n, f) == n;
+    if (f)
+        fclose(f);
+    return ok;
+}
+
+void rb_user_dir(char *out, size_t n)
+{
+    const char *home = getenv("HOME");
+#ifdef __APPLE__
+    snprintf(out, n, "%s/Library/Application Support/" RB_BUILDER, home ? home : ".");
+#else
+    const char *data = getenv("XDG_DATA_HOME");
+    if (data && data[0] == '/')
+        snprintf(out, n, "%s/rally-builder", data);
+    else
+        snprintf(out, n, "%s/.local/share/rally-builder", home ? home : ".");
+#endif
+}
+
+int rb_write_private(const char *path, const void *p, size_t n)
+{
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    FILE *f = fd >= 0 ? fdopen(fd, "wb") : NULL;
+    int ok;
+    if (!f) {
+        if (fd >= 0)
+            close(fd);
+        return 0;
+    }
+    ok = fwrite(p, 1, n, f) == n;
+    ok = fclose(f) == 0 && ok;
+    if (!ok)
+        unlink(path);
+    return ok;
+}
+
 int rb_copy_tree(const char *from, const char *to)
 {
     struct stat st;
@@ -227,6 +337,38 @@ int rb_copy_tree(const char *from, const char *to)
     return ok;
 }
 #endif
+
+/* ---- a folder's files ------------------------------------------------------------------------ */
+static int by_name(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+
+static int walk(const char *dir, const char *rel, void (*fn)(void *, const char *, const char *), void *ctx)
+{
+    char *all, **list = NULL, *s;
+    int n = names(dir, &all), i, ok = n >= 0;
+    if (n > 0 && (list = malloc(sizeof *list * (size_t)n)) == NULL)
+        ok = 0;
+    for (i = 0, s = all; ok && i < n; i++, s += strlen(s) + 1)
+        list[i] = s;
+    if (ok && n > 0)
+        qsort(list, (size_t)n, sizeof *list, by_name);
+    for (i = 0; ok && i < n; i++) {
+        char path[2048], sub[2048];
+        rb_join(path, sizeof path, dir, list[i]);
+        if (rel[0])
+            rb_join(sub, sizeof sub, rel, list[i]);
+        else
+            snprintf(sub, sizeof sub, "%s", list[i]);
+        if (rb_is_dir(path))
+            ok = walk(path, sub, fn, ctx);
+        else
+            fn(ctx, path, sub);
+    }
+    free(list);
+    free(all);
+    return ok;
+}
+
+int rb_walk(const char *dir, void (*fn)(void *ctx, const char *path, const char *rel), void *ctx) { return walk(dir, "", fn, ctx); }
 
 int rb_copy_file(const char *from, const char *to)
 {

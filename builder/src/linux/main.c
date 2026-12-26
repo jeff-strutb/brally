@@ -1,22 +1,24 @@
 /* main.c: the release builder's Linux front end (GTK 3). It builds Boss Rally,
  * Top Gear Rally or Top Gear Rally Remastered for Linux: on a desktop, or a
- * Steam Deck in its desktop mode.
+ * Steam Deck in its desktop mode. The games are for the processor the builder
+ * itself is for (x86-64 or ARM). Remastered is built for Android too.
  *
- *   1 which game
+ *   1 which game, and for Remastered what to build for: Linux, or Android on
+ *     ARM or x86-64 (a signed .apk)
  *   2 the player's own dumps the game needs (the Top Gear Rally ROM, the Boss
  *     Rally BIN and cue), checked by MD5, and the folder to build into; a dump
  *     that does not match builds only after a warning the player accepts
  *   3 the build (core/build.c), with progress
  *   4 the result: the game's folder (with its launcher, which the player can
  *     add to the desktop's applications, where Steam's Add a Non-Steam Game
- *     finds it), or the error that stopped it
+ *     finds it) or the .apk, or the error that stopped it
  *
- * The game executables and the icon are plain files in the games folder: in
+ * The game executables, the Android packages and the icon are plain files in the games folder: in
  * the AppImage, usr/share/rally-builder/games beside usr/bin; else games/
  * beside the builder.
  *
  * Arguments fill in the choices for a scripted run, and --build starts it:
- *   --game br|tgr|remastered  --dest DIR  --bin FILE  --cue FILE  --rom FILE  --rom-jpn FILE  --build
+ *   --game br|tgr|remastered  --target linux|android|android-x86_64  --dest DIR  --bin FILE  --cue FILE  --rom FILE  --rom-jpn FILE  --build
  * --cli builds without a window (the same arguments), its progress on the
  * terminal: over SSH, say. */
 #include <gtk/gtk.h>
@@ -33,7 +35,9 @@ enum { K_BIN, K_CUE, K_ROM, K_ROMJPN, K_N };   /* K_ROMJPN: Remastered's Japan R
 static GtkWidget *s_win, *s_page_box, *s_bar, *s_status, *s_build, *s_cancel_btn;
 static GtkWidget *s_rowtext[K_N];
 static int s_page, s_game = RB_REMASTERED;
+static int s_target = RB_LINUX;         /* Remastered's; the other two are built for Linux (target()) */
 static char s_dest[2048];
+static int s_dest_chosen;               /* else the target's own: ~/Games, or the desktop for an .apk */
 static char s_file[K_N][2048];
 static int s_ok[K_N], s_checking;
 /* each file's check, made once when it is chosen and kept: 0 none (or named on the command line), 1 running, 2 done */
@@ -44,6 +48,20 @@ static volatile int s_cancel;
 static char s_err[1024], s_out[2048];
 static int s_result;
 static int s_unchecked;                 /* building from dumps that do not match, the player's choice */
+
+static int target(void) { return s_game == RB_REMASTERED ? s_target : RB_LINUX; }
+
+/* the folder to build into, unless the player chose one */
+static void own_dest(void)
+{
+    const char *desk = g_get_user_special_dir(G_USER_DIRECTORY_DESKTOP);
+    if (s_dest_chosen)
+        return;
+    if (rb_is_android(target()))
+        snprintf(s_dest, sizeof s_dest, "%s", desk ? desk : g_get_home_dir());
+    else
+        snprintf(s_dest, sizeof s_dest, "%s/Games", g_get_home_dir());
+}
 
 /* ---- the payload ---------------------------------------------------------------------- */
 static void exe_dir(char *out, size_t n)
@@ -129,6 +147,8 @@ int rb_host_payload(const char *name, char *path, size_t n, char *err, size_t er
     if (!strcmp(name, "remastered") || !strcmp(name, "brally64") || !strcmp(name, "tgrally") ||
         !strcmp(name, "tgrally-eur") || !strcmp(name, "tgrally-jpn"))
         snprintf(path, n, "%s/%s%s", dir, name, vulkan_usable() ? "" : "-gl");
+    else if (!strncmp(name, "android-", 8))
+        snprintf(path, n, "%s/%s.apk", dir, name);
     else if (!strcmp(name, "icon"))
         snprintf(path, n, "%s/icon.png", dir);
     else
@@ -193,7 +213,7 @@ static int cli(void)
         return 2;
     }
     job.game = s_game;
-    job.target = RB_LINUX;
+    job.target = target();
     job.dest_dir = s_dest;
     job.bin = s_file[K_BIN];
     job.cue = s_file[K_CUE];
@@ -206,14 +226,21 @@ static int cli(void)
         fprintf(stderr, "rally-builder: %s already exists and was not made by Rally Builder\n", out);
         return 1;
     }
-    printf("Building %s (%s) into %s\n", rb_game_name(s_game), vulkan_usable() ? "Vulkan" : "OpenGL", s_dest);
+    printf("Building %s for %s%s into %s\n", rb_game_name(s_game), rb_target_name(target()),
+           rb_is_android(target()) ? "" : vulkan_usable() ? " (Vulkan)" : " (OpenGL)", s_dest);
     ok = rb_build(&job, cli_progress, NULL, &s_cancel, s_err, sizeof s_err);
     rb_output_path(&job, out, sizeof out);
     if (ok)
         printf("\nBuilt %s\n", out);
-    else
-        fprintf(stderr, "\nrally-builder: %s\n", s_err);
-    return ok ? 0 : 1;
+    if (ok && rb_is_android(target())) {
+        char t[3072];
+        rb_android_ready(t, sizeof t);
+        printf("%s\n", t);
+    }
+    if (ok)
+        return 0;
+    fprintf(stderr, "\nrally-builder: %s\n", s_err);
+    return 1;
 }
 
 /* ---- layout ------------------------------------------------------------------------------- */
@@ -281,6 +308,7 @@ static void show_page(void) { gtk_widget_show_all(s_win); }
 /* ---- pages --------------------------------------------------------------------------------- */
 static void page_dumps(void);
 static void page_game(void);
+static void page_target(void);
 static void build(void);
 
 static void on_game(GtkToggleButton *b, gpointer g)
@@ -289,36 +317,79 @@ static void on_game(GtkToggleButton *b, gpointer g)
         s_game = GPOINTER_TO_INT(g);
 }
 
-static void on_next(void) { page_dumps(); }
+static void on_target(GtkToggleButton *b, gpointer t)
+{
+    if (gtk_toggle_button_get_active(b))
+        s_target = GPOINTER_TO_INT(t);
+}
+
+static void on_next(void)
+{
+    if (s_page == 1 && s_game == RB_REMASTERED)
+        page_target();
+    else
+        page_dumps();
+}
+
+/* one choice of a page's, in bold with a line under it: the radio button, the group of the next */
+static GtkWidget *choice(GtkWidget *group, const char *name, const char *what, int on, GCallback cb, int value)
+{
+    char *m = g_markup_printf_escaped("<b>%s</b>", name);
+    GtkWidget *r = gtk_radio_button_new_from_widget(group ? GTK_RADIO_BUTTON(group) : NULL), *d;
+    gtk_container_add(GTK_CONTAINER(r), label(m, 0));
+    g_free(m);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(r), on);
+    g_signal_connect(r, "toggled", cb, GINT_TO_POINTER(value));
+    gtk_widget_set_margin_top(r, 12);
+    gtk_box_pack_start(GTK_BOX(s_page_box), r, FALSE, FALSE, 0);
+    d = text(s_page_box, what);
+    gtk_widget_set_margin_start(d, 26);
+    return r;
+}
 
 static void page_game(void)
 {
     static const char *const what[] = {
         "The 1999 PC game, from your retail CD (BIN/CUE), with its CD soundtrack.",
         "The 1997 Nintendo 64 game, from your cartridge ROM: USA, Europe or Japan.",
-        "Top Gear Rally's menus (the USA's and Japan's) with Boss Rally's engine running the races.",
+        "Top Gear Rally's menus (the USA's and Japan's) with Boss Rally's engine running the races. "
+        "For Linux or Android.",
     };
     GtkWidget *group = NULL, *row;
     int g;
     s_page = 1;
     clear_page();
     title(s_page_box, "Rally Builder");
-    text(s_page_box, "Rally Builder makes a native Linux build of a game from your own copy of it. Choose the game.");
-    for (g = RB_BOSS_RALLY; g <= RB_REMASTERED; g++) {
-        char *m = g_markup_printf_escaped("<b>%s</b>", rb_game_name(g));
-        GtkWidget *r = gtk_radio_button_new_from_widget(group ? GTK_RADIO_BUTTON(group) : NULL), *l = label(m, 0), *d;
-        g_free(m);
-        gtk_container_add(GTK_CONTAINER(r), l);
-        group = r;
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(r), g == s_game);
-        g_signal_connect(r, "toggled", G_CALLBACK(on_game), GINT_TO_POINTER(g));
-        gtk_widget_set_margin_top(r, 12);
-        gtk_box_pack_start(GTK_BOX(s_page_box), r, FALSE, FALSE, 0);
-        d = text(s_page_box, what[g]);
-        gtk_widget_set_margin_start(d, 26);
-    }
+    text(s_page_box, "Rally Builder makes a native build of a game from your own copy of it. Choose the game.");
+    for (g = RB_BOSS_RALLY; g <= RB_REMASTERED; g++)
+        group = choice(group, rb_game_name(g), what[g], g == s_game, G_CALLBACK(on_game), g);
     row = buttons();
     gtk_widget_grab_default(button(row, "_Continue", G_CALLBACK(on_next), 1));
+    show_page();
+}
+
+/* what to build for (Remastered) */
+static void page_target(void)
+{
+#ifdef __aarch64__
+    static const char here[] = "A folder with the game in it, for 64-bit ARM computers and handhelds.";
+#else
+    static const char here[] = "A folder with the game in it, for 64-bit PCs and the Steam Deck.";
+#endif
+    GtkWidget *group, *row;
+    s_page = 5;
+    clear_page();
+    title(s_page_box, "Build " RB_PRODUCT);
+    text(s_page_box, "Top Gear Rally Remastered is Top Gear Rally's menus, with Boss Rally's engine running the races. "
+                     "Choose what to build it for.");
+    group = choice(NULL, "Linux", here, s_target == RB_LINUX, G_CALLBACK(on_target), RB_LINUX);
+    group = choice(group, "Android, ARM (an .apk)", rb_android_what(RB_ANDROID), s_target == RB_ANDROID,
+                   G_CALLBACK(on_target), RB_ANDROID);
+    choice(group, "Android, x86-64 (an .apk)", rb_android_what(RB_ANDROID_X86), s_target == RB_ANDROID_X86,
+           G_CALLBACK(on_target), RB_ANDROID_X86);
+    row = buttons();
+    gtk_widget_grab_default(button(row, "_Continue", G_CALLBACK(on_next), 1));
+    button(row, "_Back", G_CALLBACK(page_game), 0);
     show_page();
 }
 
@@ -433,14 +504,18 @@ static void on_pick(GtkButton *b, gpointer kp)
 
 static void on_dest(void)
 {
-    if (pick(1, s_dest, sizeof s_dest, NULL, NULL))
+    if (pick(1, s_dest, sizeof s_dest, NULL, NULL)) {
+        s_dest_chosen = 1;
         page_dumps();
+    }
 }
 
 static void on_back(void)
 {
     if (s_page == 4)
         page_dumps();
+    else if (s_page == 2 && s_game == RB_REMASTERED)
+        page_target();
     else
         page_game();
 }
@@ -469,6 +544,7 @@ static void page_dumps(void)
     char *m;
     int k;
     s_page = 2;
+    own_dest();
     clear_page();
     if (s_game == RB_REMASTERED) {
         title(s_page_box, "Your copies of the games");
@@ -526,11 +602,11 @@ static void on_cancel(void)
 
 static void page_build(void)
 {
-    char t[128];
+    char t[160];
     GtkWidget *r;
     s_page = 3;
     clear_page();
-    snprintf(t, sizeof t, "Building %s", rb_game_name(s_game));
+    snprintf(t, sizeof t, "Building %s for %s", rb_game_name(s_game), rb_target_name(target()));
     title(s_page_box, t);
     s_bar = gtk_progress_bar_new();
     gtk_widget_set_margin_top(s_bar, 20);
@@ -554,7 +630,9 @@ static void desktop_file(char *out, size_t n)
 
 static void on_show(void)
 {
-    char *uri = g_filename_to_uri(s_out, NULL, NULL);
+    /* (for an .apk the folder it is in) */
+    char *dir = rb_is_android(target()) ? g_path_get_dirname(s_out) : g_strdup(s_out), *uri = g_filename_to_uri(dir, NULL, NULL);
+    g_free(dir);
     if (uri) {
         gtk_show_uri_on_window(GTK_WINDOW(s_win), uri, GDK_CURRENT_TIME, NULL);
         g_free(uri);
@@ -630,6 +708,16 @@ static void page_result(void)
         gtk_label_set_ellipsize(GTK_LABEL(p), PANGO_ELLIPSIZE_MIDDLE);
         gtk_label_set_selectable(GTK_LABEL(p), TRUE);
         gtk_box_pack_start(GTK_BOX(s_page_box), p, FALSE, FALSE, 0);
+        if (rb_is_android(target())) {
+            char u[3072];
+            rb_android_ready(u, sizeof u);
+            gtk_label_set_selectable(GTK_LABEL(text(s_page_box, u)), TRUE);
+            r = buttons();
+            gtk_widget_grab_default(button(r, "_Open Folder", G_CALLBACK(on_show), 1));
+            button(r, "_Done", G_CALLBACK(on_done), 0);
+            show_page();
+            return;
+        }
         /* what the game has beyond the original's own screens (ports/: PORT.md, README.md) */
         text(s_page_box, s_game == RB_BOSS_RALLY
              ? "Alt+Enter switches to full screen and back. A controller works as it is plugged in."
@@ -770,7 +858,7 @@ static gpointer build_thread(gpointer p)
     rb_job job = { 0 };
     (void)p;
     job.game = s_game;
-    job.target = RB_LINUX;
+    job.target = target();
     job.dest_dir = s_dest;
     job.bin = s_file[K_BIN];
     job.cue = s_file[K_CUE];
@@ -815,7 +903,7 @@ static void build(void)
         }
     }
     job.game = s_game;
-    job.target = RB_LINUX;
+    job.target = target();
     job.dest_dir = s_dest;
     if (s_game == RB_TOP_GEAR_RALLY && s_region < 0) {      /* (--rom: not checked by a row) */
         rb_check c;
@@ -834,8 +922,9 @@ static void build(void)
             gtk_widget_destroy(m);
             return;
         }
-        snprintf(msg, sizeof msg, "Your saved games are kept; they live in your home folder (~/.local/share), not in "
-                                  "the game's.");
+        snprintf(msg, sizeof msg, "Your saved games are kept; they live %s.",
+                 rb_is_android(target()) ? "with the app on the device, not in this file"
+                                         : "in your home folder (~/.local/share), not in the game's");
         if (!ask(GTK_MESSAGE_QUESTION, "Replace the earlier build?", msg))
             return;
     }
@@ -857,7 +946,6 @@ static gboolean on_close(void)
 int main(int argc, char **argv)
 {
     int i, go = 0, nogui = 0;
-    snprintf(s_dest, sizeof s_dest, "%s/Games", g_get_home_dir());
     for (i = 1; i < argc; i++) {
         const char *k = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
         if (!strcmp(k, "--build")) { go = 1; continue; }
@@ -865,7 +953,8 @@ int main(int argc, char **argv)
         if (!strcmp(k, "--version")) { printf("Rally Builder %s\n", RB_VERSION); return 0; }
         if (!strcmp(k, "--game"))
             s_game = !strcmp(v, "br") ? RB_BOSS_RALLY : !strcmp(v, "tgr") ? RB_TOP_GEAR_RALLY : RB_REMASTERED;
-        else if (!strcmp(k, "--dest")) snprintf(s_dest, sizeof s_dest, "%s", v);
+        else if (!strcmp(k, "--target")) s_target = rb_android_arg(v, RB_LINUX);
+        else if (!strcmp(k, "--dest")) { snprintf(s_dest, sizeof s_dest, "%s", v); s_dest_chosen = 1; }
         else if (!strcmp(k, "--bin")) { snprintf(s_file[K_BIN], sizeof s_file[K_BIN], "%s", v); s_ok[K_BIN] = 1; }
         else if (!strcmp(k, "--cue")) { snprintf(s_file[K_CUE], sizeof s_file[K_CUE], "%s", v); s_ok[K_CUE] = 1; }
         else if (!strcmp(k, "--rom")) { snprintf(s_file[K_ROM], sizeof s_file[K_ROM], "%s", v); s_ok[K_ROM] = 1; }
@@ -873,6 +962,7 @@ int main(int argc, char **argv)
         else continue;
         i++;
     }
+    own_dest();
     if (nogui)
         return cli();
     if (!gtk_init_check(&argc, &argv)) {

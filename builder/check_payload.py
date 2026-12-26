@@ -11,13 +11,14 @@ with enough distinct bytes to be meaningful, and fails if any binary window
 appears in an executable. A window that is text (printable ASCII and NULs) is
 reported but does not fail: the game's messages and file names are string
 literals in the decompiled source, so the code carries them as the original
-did.
+did. An Android package (.apk) is checked file by file, each as it unpacks.
 
     check_payload.py EXE...
 """
 import os
 import struct
 import sys
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DLL = os.path.join(ROOT, 'reference/brally/orig/BRGlide.dll')
@@ -54,14 +55,22 @@ def is_text(w):
     return all(32 <= b < 127 or b in (0, 9, 10, 13) for b in w)
 
 
+def bodies(path):
+    """(name, bytes) of an executable, or of each file in an Android package"""
+    name = os.path.basename(path)
+    if not path.endswith('.apk'):
+        return [(name, open(path, 'rb').read())]
+    with zipfile.ZipFile(path) as z:
+        return [('%s: %s' % (name, i), z.read(i)) for i in z.namelist() if i.endswith(('.so', '.dex')) or 'assets/' in i]
+
+
 def main():
     exes = sys.argv[1:]
     if not exes:
         sys.exit(__doc__)
     sources = [('BRGlide.dll data', dll_image(), 64), ('Top Gear Rally ROM data', open(ROM, 'rb').read()[0x70AB0:], 512)]
     bad = 0
-    for path in exes:
-        body = open(path, 'rb').read()
+    for path, body in (b for e in exes for b in bodies(e)):
         for name, blob, step in sources:
             n = hits = text = 0
             for o, w in windows(blob, step):
@@ -72,9 +81,9 @@ def main():
                         continue
                     hits += 1
                     if hits <= 3:
-                        print('%s: %s bytes at +0x%X found' % (os.path.basename(path), name, o))
+                        print('%s: %s bytes at +0x%X found' % (path, name, o))
             print('%s: %d of %d windows of the %s found (and %d text windows: string literals of the source)'
-                  % (os.path.basename(path), hits, n, name, text))
+                  % (path, hits, n, name, text))
             bad += hits
     if bad:
         sys.exit('check_payload: game data found in the payload')

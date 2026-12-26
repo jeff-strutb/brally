@@ -5,13 +5,18 @@
 #
 #   build/builder/dist/RallyBuilder-VERSION-macOS.zip    Rally Builder.app, universal: builds
 #                                                        Boss Rally or Top Gear Rally for the Mac,
-#                                                        or Top Gear Rally Remastered for the Mac
-#                                                        or the iPhone
+#                                                        or Top Gear Rally Remastered for the Mac,
+#                                                        the iPhone or Android
 #   build/builder/dist/RallyBuilder-VERSION-Windows.zip  Rally Builder\RallyBuilder.exe
 #                                                        and games\ (the payload), x64
-#   build/builder/dist/RallyBuilder-VERSION-Linux-x86_64.AppImage
+#   build/builder/dist/RallyBuilder-VERSION-Linux-x86_64.AppImage, -Linux-arm64.AppImage
 #                                                        the GTK builder with the payload
-#                                                        in it (usr/share/rally-builder/games)
+#                                                        in it (usr/share/rally-builder/games),
+#                                                        each with the games for its own processor
+#
+# Every one of them carries Remastered for Android on both processors, ARM and
+# x86-64 (android-arm64.apk, android-x86_64.apk: no data in them, unsigned),
+# whatever it runs on itself. LINUX_CPUS="x86_64 arm64" says which AppImages.
 #
 # Each carries the games (ports/brally, ports/tgrally for each of its three
 # cartridges, ports/remastered) built with none of the games' data in them:
@@ -24,9 +29,10 @@
 # Needs the toolchains the ports already use: Xcode's clang and the iOS SDK
 # with xcodegen (macOS), mingw-w64 (x86_64-w64-mingw32-*) and SDL 3 for the
 # controllers (tools/toolchains/windows/setup.sh) for Windows, and for Linux the
-# Steam Runtime sysroot, SDL 3 and the AppImage runtime
-# (tools/toolchains/linux/setup.sh), LLVM's ld.lld and mksquashfs (Homebrew's
-# lld and squashfs).
+# Steam Runtime sysroot, for ARM Ubuntu 22.04's, SDL 3 and the AppImage runtimes
+# (tools/toolchains/linux/setup.sh x86_64 arm64), LLVM's ld.lld and binutils and
+# mksquashfs (Homebrew's lld, llvm and squashfs); for Android the SDK with its
+# NDK and SDL 3 (tools/toolchains/android/setup.sh).
 set -e
 DO_MAC=1 DO_WIN=1 DO_LINUX=1
 if [ $# -gt 0 ]; then
@@ -44,11 +50,25 @@ export VERSION                     # the game executables' version info too (Win
 B=build/builder
 DIST=$B/dist
 WINCC=$PWD/ports/brally/tools/wincc.sh
+LINUX_CPUS=${LINUX_CPUS:-x86_64 arm64}
 mkdir -p $DIST
 echo "Rally Builder $VERSION"
 # the games' data read from the build at start-up, never compiled in
 IMAGE=runtime ROMDATA=file
 export IMAGE ROMDATA
+
+# ---- the payload: Android, in every builder ------------------------------------------------------
+# (Android takes no build over a newer one: the number it compares grows with VERSION)
+tools/toolchains/android/setup.sh
+rm -rf $B/payload-android
+mkdir -p $B/payload-android
+VERSION_CODE=$((${VERSION%%.*} * 10000 + $(echo "${VERSION#*.}" | sed 's/^0*\([0-9]\)/\1/')))
+export VERSION_CODE
+for A in arm64 x86_64; do
+    ABI=$A; [ $A = arm64 ] && ABI=arm64-v8a
+    ports/remastered/android/package.sh --payload --arch $A 2>&1 | grep -E "FAIL|package"
+    cp build/remastered/android-$ABI/payload.apk $B/payload-android/android-$A.apk
+done
 
 # ---- the payload: the Mac ----------------------------------------------------------------------
 if [ -n "$DO_MAC" ]; then
@@ -87,6 +107,7 @@ ports/remastered/ios/build.sh --payload | grep -E "FAIL|built"
 cp -R "build/remastered/ios-payload/derived/Build/Products/Release-iphoneos/Top Gear Rally Remastered.app" \
     $B/payload-macos/ios/app
 cp builder/src/mac/ios_sign.sh $B/payload-macos/ios_sign.sh
+cp $B/payload-android/*.apk $B/payload-macos/
 fi
 
 # ---- the payload: Windows ---------------------------------------------------------------------
@@ -110,32 +131,41 @@ for R in d3d; do
     x86_64-w64-mingw32-strip -o $B/payload-windows/remastered$S.exe $B/remastered-windows-$R/remastered.exe
 done
 cp $B/remastered-windows-d3d/icon.ico $B/payload-windows/icon.ico
+cp $B/payload-android/*.apk $B/payload-windows/
 fi
 
 # ---- the payload: Linux -----------------------------------------------------------------------
-# the same two renderers (the Steam Runtime's glibc 2.31 and SDL 3 in each:
-# any x86-64 Linux from 2020 on, the Steam Deck among them); the builder picks
+# for each processor, the same two renderers with SDL 3 in each (x86-64: the
+# Steam Runtime's glibc 2.31, any Linux from 2020 on, the Steam Deck among
+# them; ARM: Ubuntu 22.04's, 2.35); the builder picks the renderer
 LCC=$PWD/ports/brally/tools/linuxcc.sh
-LSTRIP=x86_64-w64-mingw32-strip       # (mingw-w64's binutils read ELF too)
+LSTRIP=$(brew --prefix llvm 2>/dev/null)/bin/llvm-strip
 if [ -n "$DO_LINUX" ]; then
-tools/toolchains/linux/setup.sh
-rm -rf $B/payload-linux
-mkdir -p $B/payload-linux
+[ -x "$LSTRIP" ] || { echo "build.sh: no llvm-strip (brew install llvm)" >&2; exit 1; }
+tools/toolchains/linux/setup.sh $LINUX_CPUS
+for CPU in $LINUX_CPUS; do
+LINUX_ARCH=$CPU; export LINUX_ARCH    # (linuxcc.sh's)
+P=$B/payload-linux-$CPU
+rm -rf $P
+mkdir -p $P
 for R in vulkan gl; do
     S=; [ $R = gl ] && S=-gl
-    CC=$LCC OUT=$B/brally-linux-$R HOST=linux RENDER=$R GFLAG=-g0 ports/brally/link64.sh 2>&1 | grep -E "FAIL|linked"
+    CC=$LCC OUT=$B/brally-linux-$CPU-$R HOST=linux RENDER=$R GFLAG=-g0 ports/brally/link64.sh 2>&1 | grep -E "FAIL|linked"
     for G in usa eur jpn; do
         X=; [ $G != usa ] && X=-$G
-        TGR_REGION=$G CC=$LCC OUT=$B/tgrally$X-linux-$R HOST=linux RENDER=$R GFLAG=-g0 ports/tgrally/link.sh 2>&1 \
+        TGR_REGION=$G CC=$LCC OUT=$B/tgrally$X-linux-$CPU-$R HOST=linux RENDER=$R GFLAG=-g0 ports/tgrally/link.sh 2>&1 \
             | grep -E "FAIL|linked"
-        $LSTRIP -o $B/payload-linux/tgrally$X$S $B/tgrally$X-linux-$R/tgrally
+        $LSTRIP -o $P/tgrally$X$S $B/tgrally$X-linux-$CPU-$R/tgrally
     done
-    CC=$LCC OUT=$B/remastered-linux-$R HOST=linux RENDER=$R GFLAG=-g0 ports/remastered/link.sh 2>&1 | grep -E "FAIL|linked"
-    $LSTRIP -o $B/payload-linux/brally64$S $B/brally-linux-$R/brally64
-    $LSTRIP -o $B/payload-linux/remastered$S $B/remastered-linux-$R/remastered
+    CC=$LCC OUT=$B/remastered-linux-$CPU-$R HOST=linux RENDER=$R GFLAG=-g0 ports/remastered/link.sh 2>&1 | grep -E "FAIL|linked"
+    $LSTRIP -o $P/brally64$S $B/brally-linux-$CPU-$R/brally64
+    $LSTRIP -o $P/remastered$S $B/remastered-linux-$CPU-$R/remastered
 done
-chmod 755 $B/payload-linux/*
-cp ports/remastered/icon.png $B/payload-linux/icon.png
+chmod 755 $P/*
+cp ports/remastered/icon.png $P/icon.png
+cp $B/payload-android/*.apk $P/
+done
+unset LINUX_ARCH
 fi
 
 # x86-64 game code must not assume 16-byte alignment of the original's data
@@ -146,15 +176,20 @@ OBJS_X64=
 [ -n "$DO_WIN" ] && OBJS_X64="$OBJS_X64 $B/brally-windows-d3d/obj $B/tgrally-windows-d3d/obj \
     $B/tgrally-eur-windows-d3d/obj $B/tgrally-jpn-windows-d3d/obj \
     $B/remastered-windows-d3d/brally/obj $B/remastered-windows-d3d/tgrally/obj"
-[ -n "$DO_LINUX" ] && OBJS_X64="$OBJS_X64 $B/brally-linux-vulkan/obj $B/tgrally-linux-vulkan/obj \
-    $B/tgrally-eur-linux-vulkan/obj $B/tgrally-jpn-linux-vulkan/obj \
-    $B/remastered-linux-vulkan/brally/obj $B/remastered-linux-vulkan/tgrally/obj"
+case "$DO_LINUX $LINUX_CPUS" in 1*x86_64*)
+    L=linux-x86_64-vulkan
+    OBJS_X64="$OBJS_X64 $B/brally-$L/obj $B/tgrally-$L/obj $B/tgrally-eur-$L/obj $B/tgrally-jpn-$L/obj \
+        $B/remastered-$L/brally/obj $B/remastered-$L/tgrally/obj";;
+esac
 $PY builder/check_alignment.py $OBJS_X64
+$PY builder/check_payload.py $B/payload-android/*.apk
 [ -n "$DO_MAC" ] && $PY builder/check_payload.py $B/payload-macos/brally64 $B/payload-macos/tgrally \
     $B/payload-macos/tgrally-eur $B/payload-macos/tgrally-jpn $B/payload-macos/remastered \
     "$B/payload-macos/ios/app/Top Gear Rally Remastered"
 [ -n "$DO_WIN" ] && $PY builder/check_payload.py $B/payload-windows/*.exe
-[ -n "$DO_LINUX" ] && $PY builder/check_payload.py $(ls $B/payload-linux/* | grep -v '\.png$')
+[ -n "$DO_LINUX" ] && for CPU in $LINUX_CPUS; do
+    $PY builder/check_payload.py $(ls $B/payload-linux-$CPU/* | grep -Ev '\.(png|apk)$')
+done
 
 # ---- macOS: Rally Builder.app -------------------------------------------------------------------
 if [ -n "$DO_MAC" ]; then
@@ -194,29 +229,45 @@ for s in builder/src/core/*.c builder/src/win/main.c; do
     OBJS="$OBJS $o"
 done
 x86_64-w64-mingw32-gcc -municode -mwindows -static -s -o "$B/win/Rally Builder/RallyBuilder.exe" \
-    $OBJS $B/win/builder.res.o -lcomctl32 -lole32 -lshell32 -luuid
+    $OBJS $B/win/builder.res.o -lcomctl32 -lole32 -lshell32 -luuid -lbcrypt
 # the game and its icon beside it as plain files: the builder copies them, it
 # carries no executable inside itself
-cp $B/payload-windows/*.exe $B/payload-windows/icon.ico "$B/win/Rally Builder/games/"
+cp $B/payload-windows/*.exe $B/payload-windows/*.apk $B/payload-windows/icon.ico "$B/win/Rally Builder/games/"
 (cd $B/win && zip -qrX "$PWD/../dist/RallyBuilder-$VERSION-Windows.zip" "Rally Builder")
 fi
 
-# ---- Linux: RallyBuilder-VERSION-Linux-x86_64.AppImage --------------------------------------------
+# ---- Linux: RallyBuilder-VERSION-Linux-CPU.AppImage --------------------------------------------
 # the AppImage runtime (tools/toolchains/linux/appimage) with a squashfs of the
 # AppDir after it: usr/bin/RallyBuilder (GTK 3, the system's), the payload in
 # usr/share/rally-builder/games, its launcher and icon at the top
+# GTK is the Steam Runtime's for both processors: its headers are the same on
+# either, and for ARM its libraries become stubs, the names in them and no
+# code, which is all a link reads.
 if [ -n "$DO_LINUX" ]; then
-AD=$B/linux/RallyBuilder.AppDir
 rm -rf $B/linux
-mkdir -p $AD/usr/bin $AD/usr/share/rally-builder/games
 SR=$PWD/tools/toolchains/linux/sysroot
 GTK=$(PKG_CONFIG_SYSROOT_DIR=$SR PKG_CONFIG_LIBDIR=$SR/usr/lib/x86_64-linux-gnu/pkgconfig:$SR/usr/share/pkgconfig \
-      pkg-config --cflags --libs gtk+-3.0)
-$LCC -O2 -Wall -DRB_VERSION="\"$VERSION\"" -Ibuilder/src/core builder/src/core/*.c builder/src/linux/main.c \
-    -Wl,--as-needed $GTK -ldl -o $AD/usr/bin/RallyBuilder 2>&1 | grep -v "unused-command-line" || true
+      pkg-config --cflags gtk+-3.0 | sed "s|-I$SR/usr/include ||")     # (the C library's are each sysroot's own)
+GTK_LIBS="gtk-3 gdk-3 pango-1.0 gdk_pixbuf-2.0 gio-2.0 gobject-2.0 glib-2.0"
+for CPU in $LINUX_CPUS; do
+AD=$B/linux/$CPU/RallyBuilder.AppDir
+mkdir -p $AD/usr/bin $AD/usr/share/rally-builder/games
+RT=x86_64 LIBS=$SR/usr/lib/x86_64-linux-gnu
+if [ $CPU = arm64 ]; then
+    RT=aarch64 LIBS=$B/linux/stubs
+    mkdir -p $LIBS
+    IFS_TOOL=$(dirname "$LSTRIP")/llvm-ifs
+    for l in $GTK_LIBS; do
+        "$IFS_TOOL" --input-format=ELF --strip-ifs-target --output-ifs=$LIBS/lib$l.ifs $SR/usr/lib/x86_64-linux-gnu/lib$l.so
+        "$IFS_TOOL" --input-format=IFS --arch=AArch64 --bitwidth=64 --endianness=little \
+            --output-elf=$LIBS/lib$l.so $LIBS/lib$l.ifs
+    done
+fi
+LINUX_ARCH=$CPU $LCC -O2 -Wall -DRB_VERSION="\"$VERSION\"" -Ibuilder/src/core $GTK builder/src/core/*.c builder/src/linux/main.c \
+    -L$LIBS -Wl,--as-needed $(printf ' -l%s' $GTK_LIBS) -lpthread -ldl -lm -o $AD/usr/bin/RallyBuilder
 [ -x $AD/usr/bin/RallyBuilder ] || { echo "build.sh: the Linux builder did not link" >&2; exit 1; }
 $LSTRIP $AD/usr/bin/RallyBuilder
-cp -p $B/payload-linux/* $AD/usr/share/rally-builder/games/
+cp -p $B/payload-linux-$CPU/* $AD/usr/share/rally-builder/games/
 ln -s usr/bin/RallyBuilder $AD/AppRun
 cp ports/remastered/icon.png $AD/rally-builder.png
 ln -s rally-builder.png $AD/.DirIcon
@@ -231,10 +282,11 @@ Terminal=false
 Categories=Game;
 X-AppImage-Version=$VERSION
 DESKTOP
-mksquashfs $AD $B/linux/RallyBuilder.squashfs -root-owned -noappend -no-xattrs -comp zstd -quiet -no-progress
-rm -f $DIST/RallyBuilder-*-Linux-x86_64.AppImage
-cat tools/toolchains/linux/appimage/runtime-x86_64 $B/linux/RallyBuilder.squashfs \
-    > $DIST/RallyBuilder-$VERSION-Linux-x86_64.AppImage
-chmod 755 $DIST/RallyBuilder-$VERSION-Linux-x86_64.AppImage
+mksquashfs $AD $B/linux/$CPU/RallyBuilder.squashfs -root-owned -noappend -no-xattrs -comp zstd -quiet -no-progress
+rm -f $DIST/RallyBuilder-*-Linux-$CPU.AppImage
+cat tools/toolchains/linux/appimage/runtime-$RT $B/linux/$CPU/RallyBuilder.squashfs \
+    > $DIST/RallyBuilder-$VERSION-Linux-$CPU.AppImage
+chmod 755 $DIST/RallyBuilder-$VERSION-Linux-$CPU.AppImage
+done
 fi
 ls -la $DIST

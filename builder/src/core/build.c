@@ -15,6 +15,9 @@
  *   with disc/, music/cd/, tgrdata.bin and tgrdata-jpn.bin inside, signed with the player's
  *   Xcode signing when this Mac has it (rb_ios_signing), else unsigned for the
  *   player to sign
+ * Android (Remastered): Top Gear Rally Remastered.apk (on x86-64: ... (x86-64).apk), the package
+ *   with assets/disc/..., assets/music/cd/..., assets/tgrdata.bin and assets/tgrdata-jpn.bin
+ *   added and signed with the player's own key (apk.c)
  * Windows: a folder named for the game
  *   Boss Rally\Boss Rally.exe, icon.ico (the disc's), disc\, music\cd\
  *   Top Gear Rally\Top Gear Rally.exe, tgrdata.bin (Europe's and Japan's: Top Gear Rally (Japan)\...)
@@ -25,8 +28,8 @@
  *   (Boss Rally.desktop: the game and its icon by their place once built)
  *
  * Top Gear Rally's data is converted here, once: the ROM's data is written to a temporary
- * file, the game just staged (for the iPhone, the Mac Remastered, which lays its data out
- * as the phone's does) is run with --convert to make the game's own tgrdata.bin from it,
+ * file, the game just staged (for the iPhone and Android, this system's Remastered, which lays its
+ * data out as the phone's does) is run with --convert to make the game's own tgrdata.bin from it,
  * and the temporary file is deleted; the game converts nothing when it runs.
  *
  * The build is made in a hidden folder beside its destination and renamed
@@ -75,7 +78,32 @@ const char *rb_game_name(int g) { return g == RB_BOSS_RALLY ? "Boss Rally" : g =
 
 const char *rb_target_name(int t)
 {
-    return t == RB_MACOS ? "Mac" : t == RB_IOS ? "iPhone" : t == RB_LINUX ? "Linux" : "Windows";
+    return t == RB_MACOS ? "Mac" : t == RB_IOS ? "iPhone" : t == RB_LINUX ? "Linux" : t == RB_ANDROID ? "Android (ARM)"
+           : t == RB_ANDROID_X86 ? "Android (x86-64)" : "Windows";
+}
+
+int rb_android_arg(const char *name, int other)
+{
+    return !strcmp(name, "android") || !strcmp(name, "android-arm64") ? RB_ANDROID
+           : !strcmp(name, "android-x86_64") ? RB_ANDROID_X86 : other;
+}
+
+const char *rb_android_what(int target)
+{
+    return target == RB_ANDROID
+        ? "An .apk for Android 8 or later on a 64-bit ARM processor, as nearly every phone and tablet has."
+        : "An .apk for Android 8 or later on a 64-bit Intel or AMD processor, as some tablets, Chromebooks and Android on a PC have.";
+}
+
+void rb_android_ready(char *out, size_t n)
+{
+    char key[2048];
+    rb_android_key_path(key, sizeof key);
+    snprintf(out, n, "Copy it to your device and open it there; Android asks once whether that app may install others. Or, with a "
+                     "cable and Android's platform tools: adb install -r, and the file.\n\n"
+                     "It is signed with a key of your own, which the builder made and keeps at\n%s\n"
+                     "Keep that file. Android puts a newer build over this one only when both have the same key; otherwise the "
+                     "game has to be removed first, and its saves go with it.", key);
 }
 
 /* the game's name as the build has it: Top Gear Rally's with its cartridge but the USA's */
@@ -93,6 +121,8 @@ const char *rb_output_name(int g, int t, int region)
     static char buf[80];
     if (t == RB_IOS)
         return RB_PRODUCT ".ipa";
+    if (rb_is_android(t))
+        return t == RB_ANDROID ? RB_PRODUCT ".apk" : RB_PRODUCT " (x86-64).apk";
     if (t != RB_MACOS)
         return build_name(g, region);
     snprintf(buf, sizeof buf, "%s.app", build_name(g, region));
@@ -338,7 +368,7 @@ int rb_ios_signing(char *desc, size_t n)
 #endif
 
 /* the marker sits in the app's Resources (Mac), the app inside the .ipa
- * (iPhone), or the folder (Windows, Linux) */
+ * (iPhone), the package's assets (Android), or the folder (Windows, Linux) */
 static void marker_path(int target, const char *root, char *out, size_t n)
 {
     char r[2048], a[2048];
@@ -374,6 +404,8 @@ int rb_output_exists(const rb_job *job, int *ours)
     if (ours) {
         if (job->target == RB_IOS) {
             *ours = ipa_ours(out);
+        } else if (rb_is_android(job->target)) {
+            *ours = rb_apk_has(out, "assets/" MARKER);
         } else {
             marker_path(job->target, out, mk, sizeof mk);
             *ours = rb_exists(mk);
@@ -392,7 +424,7 @@ typedef struct ctx {
     char root[2048];           /* the staged build */
     char app[2048];            /* the app inside it (Mac, iPhone) */
     char res[2048];            /* where the data goes */
-    char exe[2048];            /* the staged game (the iPhone build: none) */
+    char exe[2048];            /* the staged game (the iPhone's and Android's builds: none) */
     int  icon;                 /* Boss Rally: the disc's icon is in the build */
 } ctx;
 
@@ -500,6 +532,8 @@ static int stage(ctx *c)
     snprintf(c->res, sizeof c->res, "%s", c->root);
     if (!rb_mkdirs(c->root))
         goto nodir;
+    if (rb_is_android(t))               /* (what is staged is what goes into the package: finish) */
+        return 1;
     {
         char exe[512];
         snprintf(exe, sizeof exe, "%s%s", build_name(g, c->job->region), t == RB_LINUX ? "" : ".exe");
@@ -598,6 +632,56 @@ static int linux_desktop(ctx *c)
     return 1;
 }
 
+/* ---- Android: the staged files, as the package names them ---- */
+typedef struct assets { rb_asset *a; int n, cap, bad; } assets;
+
+static void add_asset(void *v, const char *path, const char *rel)
+{
+    assets *l = v;
+    char *name = malloc(strlen(rel) + 8), *p = malloc(strlen(path) + 1), *s;
+    if (l->n == l->cap) {
+        int cap = l->cap ? 2 * l->cap : 256;
+        rb_asset *a = realloc(l->a, sizeof *a * (size_t)cap);
+        if (a) {
+            l->a = a;
+            l->cap = cap;
+        }
+    }
+    if (!name || !p || l->n == l->cap) {
+        free(name);
+        free(p);
+        l->bad = 1;
+        return;
+    }
+    sprintf(name, "assets/%s", rel);
+    for (s = name; *s; s++)
+        if (*s == '\\')
+            *s = '/';
+    strcpy(p, path);
+    l->a[l->n].name = name;
+    l->a[l->n++].path = p;
+}
+
+static int android(ctx *c, const char *staged)
+{
+    char from[2048];
+    assets l = { 0 };
+    int ok = 0;
+    if (!rb_host_payload(c->job->target == RB_ANDROID ? "android-arm64" : "android-x86_64", from, sizeof from, c->err, c->errlen))
+        return 0;
+    say(c, 0.95, "Packing and signing the .apk");
+    if (!rb_walk(c->root, add_asset, &l) || l.bad)
+        rb_err(c->err, c->errlen, "cannot read %s", c->root);
+    else
+        ok = rb_apk_make(from, l.a, l.n, staged, c->cb, c->cctx, 0.95, 0.99, c->cancel, c->err, c->errlen);
+    while (l.n--) {
+        free((char *)l.a[l.n].name);
+        free((char *)l.a[l.n].path);
+    }
+    free(l.a);
+    return ok;
+}
+
 /* sealed and moved into place */
 static int finish(ctx *c)
 {
@@ -613,6 +697,13 @@ static int finish(ctx *c)
         return 0;
     }
     snprintf(staged, sizeof staged, "%s", c->root);
+    if (rb_is_android(t)) {
+        snprintf(staged, sizeof staged, "%s.apk", c->root);
+        if (!android(c, staged))
+            return 0;
+        rb_rmtree(c->root);
+        snprintf(c->root, sizeof c->root, "%s", staged);       /* what is left to clear on failure */
+    }
 #ifdef __APPLE__
     if (t == RB_MACOS) {       /* sign the bundle as a whole (ad hoc), so its parts are sealed together */
         char *argv[] = { "/usr/bin/codesign", "--force", "--sign", "-", c->root, NULL };
@@ -825,8 +916,13 @@ static int convert_data(ctx *c, const char *work, int two)
     const char *argv[] = { "convert", "--convert", ".", NULL };
     const char *env[] = { "TGR_ROMDATA=romdata.tmp", "TGRP_ROMDATA=romdata-jpn.tmp", NULL };
     int st;
-    if (c->job->target == RB_IOS) {      /* the phone's app cannot run here: the Mac's Remastered does, the same layouts */
+    if (c->job->target == RB_IOS || rb_is_android(c->job->target)) {
+        /* the phone's app cannot run here: this system's Remastered does, the same layouts */
+#ifdef _WIN32
+        rb_join(exe, sizeof exe, work, "remastered.exe");
+#else
         rb_join(exe, sizeof exe, work, "remastered");
+#endif
         if (!payload(c, "remastered", exe, 0))
             return 0;
         rb_set_exec(exe);
