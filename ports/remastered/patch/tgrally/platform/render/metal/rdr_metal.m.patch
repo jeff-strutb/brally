@@ -1,6 +1,14 @@
 --- a/platform/render/metal/rdr_metal.m
 +++ b/platform/render/metal/rdr_metal.m
-@@ -174,6 +174,7 @@
+@@ -27,6 +27,7 @@
+ 
+ CAMetalLayer *host_macos_metal_layer(void);
+ void host_macos_layer_fit(int *w, int *h);
++int host_window_visible(void);          /* (host.h) */
+ /* without a window host (HOST=null: headless runs that take shots) there is
+  * no layer: frames are drawn offscreen and never presented */
+ __attribute__((weak)) CAMetalLayer *host_macos_metal_layer(void) { return nil; }
+@@ -174,6 +175,7 @@
      s_gamma = (ctrl & 0x08) != 0;
  }
  
@@ -8,13 +16,19 @@
  int rdr_presents(void) { return 1; }
  
  /* the window's Metal layer, taken on the main thread when the window opens */
-@@ -617,6 +618,65 @@
-         }
-         [s_cb commit];
-         s_cb = nil;
-+    }
-+}
-+
+@@ -574,7 +576,7 @@
+         flush();
+         [s_enc endEncoding];
+         s_enc = nil;
+-        if (ml) {
++        if (ml && host_window_visible()) {      /* Remastered: a covered window's drawables come a second apart */
+             host_macos_layer_fit(&dw, &dh);
+             if ([ml device] != s_dev)
+                 [ml setDevice:s_dev];
+@@ -620,6 +622,65 @@
+     }
+ }
+ 
 +/* Top Gear Rally Remastered: the pause screen over the last finished frame
 + * (ports/remastered/platform/ov_metal.m), presented as rdr_frame_end presents;
 + * without a window (a check) drawn into a picture of the frame's size, which
@@ -33,7 +47,7 @@
 +        static id<MTLTexture> s_off;
 +        int dw = 0, dh = 0, drew;
 +        float sx = 1, sy = 1;
-+        if (!s_color || !s_dev)
++        if (!s_color || !s_dev || (ml && !host_window_visible()))
 +            return 0;
 +        if (ml) {
 +            host_macos_layer_fit(&dw, &dh);
@@ -71,6 +85,9 @@
 +            rm_ov_metal_shot((__bridge void *)s_dev, (__bridge void *)target, getenv("RM_PAUSE_SHOTS"));
 +        }
 +        return drew;
-     }
- }
- 
++    }
++}
++
+ /* the last frame read back (for screenshots only: it waits for the GPU) */
+ const uint32_t *rdr_frame_pixels(int *w, int *h)
+ {

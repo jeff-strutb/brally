@@ -112,8 +112,8 @@
 +    }
 +    GROW(s_freed, s_nfreed, s_capfreed, 1);
 +    s_freed[s_nfreed++] = tex;
-+}
-+
+ }
+ 
 +static int full_clip(const float *r) { return r[0] <= 0 && r[1] <= 0 && r[2] >= s_fb_w && r[3] >= s_fb_h; }
 +
 +static Rec *rec_new(int type, const RdrState *st)
@@ -141,8 +141,8 @@
 +        }
 +    }
 +    return r;
- }
- 
++}
++
 +static void put_tris(const RdrState *st, const RdrVtx *v, int n)
 +{
 +    Rec *r;
@@ -679,10 +679,9 @@
 +            tw_mtx(&m);                               /* Remastered: kept, or blended */
              if (p & 1) {                              /* projection */
 -                if (p & 2)
--                    s_proj = m;
--                else
 +                if (p & 2) {
-+                    s_proj = m;
+                     s_proj = m;
+-                else
 +                    proj_loaded(c->p);                /* a race view's? (a window of any shape) */
 +                } else {
                      m4_mul(&s_proj, &m, &s_proj);
@@ -708,7 +707,7 @@
              break;
          case GX_BIND: bind_texture(c); break;
          case GX_BIND_WRAP: bind_wrap(c); break;
-@@ -2004,9 +2577,143 @@
+@@ -2004,9 +2577,147 @@
              return;
      }
      s_mvn = 0;                                        /* each frame starts the matrix stack empty */
@@ -720,9 +719,9 @@
 +        s_tw_imtx = s_tw_irect = s_tw_iscis = 0;
 +    }
      run((const Gfx *)dl);
-+    if (s_frame_open) {
-+        frame_end();
-+        s_frame_open = 0;
+     if (s_frame_open) {
+         frame_end();
+         s_frame_open = 0;
 +        if (tween_on()) {                             /* Remastered: the newest, shown from here */
 +            TwFrame *f = &s_tw[s_tw_new ^ 1];
 +            f->dl = (const Gfx *)dl;
@@ -735,8 +734,8 @@
 +            t_render = 1;
 +            tgr_tween_present();
 +        }
-+    }
-+}
+     }
+ }
 +
 +/* Top Gear Rally Remastered: a picture to the screen now, between the game's frames (above):
 + * 1 if one went.  The renderer's present keeps to the display's refresh (Metal's drawables,
@@ -748,8 +747,8 @@
 +#ifdef __linux__
 +/* the renderer's swapchain let go (render/vulkan); none for the others */
 +__attribute__((weak)) void rdr_window_release(void) {}
-+int host_window_visible(void);          /* (host.h: the game in front's window to see) */
 +#endif
++int host_window_visible(void);          /* (host.h: the game in front's window to see) */
 +
 +int rm_overlay_on(void);                /* ports/remastered/platform/overlay.h */
 +int rm_overlay_owner(void);
@@ -768,6 +767,10 @@
 +        rdr_window_release();
 +        return 0;
 +    }
++#elif defined __APPLE__
++    /* a covered window: it takes no picture, and nothing would keep these to a pace */
++    if (!g_tgr.headless && !host_window_visible())
++        return 0;
 +#endif
 +    if (rm_overlay_on() && rm_overlay_owner() == 0) {   /* Remastered: the pause screen over the last picture,
 +                                           held here (tgr_pause_hold); a race's is Boss Rally's to show */
@@ -798,16 +801,16 @@
 +    s_mvn = 0;
 +    s_kind = K_2D;
 +    run(b->dl);
-     if (s_frame_open) {
-         frame_end();
-         s_frame_open = 0;
-     }
++    if (s_frame_open) {
++        frame_end();
++        s_frame_open = 0;
++    }
 +    s_replay = 0;
 +    s_tw_k = 1.0f;
 +    s_last_present = host_ticks_ns();
 +    tgr_tween_presents++;
 +    return 1;
- }
++}
 +
 +/* ---- Top Gear Rally Remastered: the game held under the pause screen ------------------ *
 + * (ports/remastered/platform/pause.h).  The frame's end asks each frame
