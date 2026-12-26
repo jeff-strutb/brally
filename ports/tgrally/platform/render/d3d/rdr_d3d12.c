@@ -268,10 +268,8 @@ static int pool_take(int c, ID3D12Heap **heap, UINT64 *off, uint32_t *slot)
         if (!OK(ID3D12Device_CreateHeap(s_dev, &hd, &IID_ID3D12Heap, (void **)&h)))
             return 0;
         p->heaps = (ID3D12Heap **)realloc(p->heaps, sizeof *p->heaps * (size_t)(p->nheaps + 1));
-        if (p->nfree + n > p->capfree) {
-            p->capfree = p->nfree + n;
-            p->free = (uint32_t *)realloc(p->free, sizeof *p->free * (size_t)p->capfree);
-        }
+        p->capfree = (p->nheaps + 1) * n;             /* (every heap's places may be free at once) */
+        p->free = (uint32_t *)realloc(p->free, sizeof *p->free * (size_t)p->capfree);
         for (i = n - 1; i >= 0; i--)
             p->free[p->nfree++] = ((uint32_t)p->nheaps << 16) | (uint32_t)i;
         p->heaps[p->nheaps++] = h;

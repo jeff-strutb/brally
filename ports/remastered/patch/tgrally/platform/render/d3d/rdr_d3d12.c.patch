@@ -1,6 +1,6 @@
 --- a/platform/render/d3d/rdr_d3d12.c
 +++ b/platform/render/d3d/rdr_d3d12.c
-@@ -1305,7 +1305,68 @@
+@@ -1303,7 +1303,68 @@
      return s_pixels;
  }
  
