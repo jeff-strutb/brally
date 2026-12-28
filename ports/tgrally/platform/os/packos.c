@@ -17,6 +17,8 @@ void *pkos_reserve(size_t n, uintptr_t hint)
     return p ? p : VirtualAlloc(NULL, n, MEM_RESERVE, PAGE_READWRITE);
 }
 
+void pkos_release(void *base, size_t n) { (void)n; VirtualFree(base, 0, MEM_RELEASE); }
+
 int pkos_commit(void *base, size_t from, size_t to)
 {
     return VirtualAlloc((char *)base + from, to - from, MEM_COMMIT, PAGE_READWRITE) != NULL;
@@ -71,7 +73,7 @@ intptr_t pkos_spawn(const char *exe, const char *const *argv)
     }
     memset(&si, 0, sizeof si);
     si.cb = sizeof si;
-    ok = CreateProcessW(wexe, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi);
+    ok = CreateProcessW(wexe, cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
     free(wexe);
     free(cmd);
     if (!ok)
@@ -114,6 +116,8 @@ void *pkos_reserve(size_t n, uintptr_t hint)
     p = mmap((void *)hint, n, PROT_READ | PROT_WRITE, fl, -1, 0);
     return p == MAP_FAILED ? NULL : p;
 }
+
+void pkos_release(void *base, size_t n) { munmap(base, n); }
 
 int pkos_commit(void *base, size_t from, size_t to)
 {

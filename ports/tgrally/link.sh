@@ -23,8 +23,8 @@
 #                (on this machine: a target that cannot run here needs file), and
 #                link it again with the converted data (tgrdata.bin) inside.  file:
 #                the executable carries no data and reads tgrdata.bin at start-up
-#                (os/pack.c); what the release builder ships, and the builder
-#                makes tgrdata.bin with --convert when it builds the player's copy.
+#                (os/pack.c); what a release ships, whose first launch
+#                (ports/setup) makes tgrdata.bin with --convert.
 #                With HOST=lib the app links and converts (ports/remastered).
 set -e
 cd "$(dirname "$0")/../.."

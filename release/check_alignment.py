@@ -22,6 +22,10 @@ import re
 import subprocess
 import sys
 
+# Remastered's own static arrays, which the compiler lays out and aligns itself, reached through a
+# register: rm_car_paint's part (HostCarPart), the saves carousel's s_item
+OWN = {('menus__rmregion.c.o', 'rm_car_paint'), ('menus__rmsaves.c.o', 'refresh')}
+
 OPS = re.compile(r'^\s+[0-9a-f]+:\s+(movaps|movapd|movdqa|movntps|movntpd|movntdq|(?:add|sub|mul|div|min|max|and|andn|or|xor|sqrt|cmp|unpckl|unpckh|shuf|round|blendv)p[sd]|cvtdq2ps|cvtps2dq|cvttps2dq|p[a-z0-9]+)\s+(.*)$')
 NARROW = re.compile(r'^p(extr|insr|movzx|movsx)')         # scalar-sized memory operands
 FN = re.compile(r'^[0-9a-f]+ <(.*)>:$')
@@ -70,6 +74,8 @@ def main():
         for obj in sorted(glob.glob(os.path.join(d, '*.o'))):
             n += 1
             for h in scan(obj):
+                if (os.path.basename(obj), h.split(':')[0].lstrip('_')) in OWN:
+                    continue
                 bad += 1
                 if bad <= 20:
                     print('%s: %s' % (os.path.basename(obj), h))

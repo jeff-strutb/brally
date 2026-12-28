@@ -172,7 +172,12 @@ static int strcasecmp_ascii(const char *a, const char *b)
  * sounds, tracks, cars). Taken from every brbox scenario run with the port's
  * file log (BR_FILELOG) and the names the game's code can open: the two
  * intro files are the title screen's demo races. Boss.ico is the build's
- * icon; Title.BMP the disc's logo, which Remastered's start screen shows. */
+ * icon; Title.BMP the disc's logo, which Remastered's start screen shows.
+ *
+ * Two of them are Windows libraries the game reads as data: BRGlide.dll for
+ * the original's initialised data, BRString.dll for its text. No program file
+ * is written to the player's disk (a program that writes others is what virus
+ * scanners look for): only those sections of the two are, as data (dll_data). */
 static const char *const KEEP_DIRS[] = { "Images", "Paint", "cargfx", "cars", "sfx", "tracks" };
 static const char *const KEEP_FILES[] = { "BRGlide.dll", "BRString.dll", "BossRally.pod", "RallyCredits.dat",
                                           "RallyIntro1.dat", "RallyIntro2.dat", "RallyOutro.dat", "loading.img",
@@ -200,6 +205,72 @@ typedef struct walk {
     size_t errlen;
     int pass;                                    /* 0: count the bytes, 1: copy */
 } walk;
+
+static uint32_t le(const uint8_t *p, int n) { return n ? (uint32_t)p[0] | le(p + 1, n - 1) << 8 : 0; }
+
+/* BRGlide.dat: BRGlide.dll's .rdata and .data as they are in the file, one after the other
+ *              (ports/brally/platform/common/data_image.c)
+ * BRString.dat: "BRTX", the address of BRString.dll's .rsrc section, and the section
+ *              (platform/common/win_rsrc.c)
+ * 1 when done, 0 failed (err), -1 when name is neither library */
+static int dll_data(walk *w, uint32_t lba, uint32_t size, const char *dir, const char *name)
+{
+    int text = !strcasecmp_ascii(name, "BRString.dll"), ok = 0;
+    uint8_t *d = NULL, *o = NULL, h[16];
+    uint32_t e, n = 0, i, ns, at;
+    char path[2048], hex[33];
+    rb_md5 m;
+    if (!text && strcasecmp_ascii(name, "BRGlide.dll"))
+        return -1;
+    if (size > (1u << 24) || !(d = malloc(size + 8)) || !(o = malloc(size + 8)) || !iso_read(w->s, (uint64_t)lba * USER, d, size)) {
+        rb_err(w->err, w->errlen, "the disc image is short or unreadable at %s", name);
+        goto done;
+    }
+    rb_md5_init(&m);
+    rb_md5_update(&m, d, size);
+    rb_md5_final(&m, h);
+    rb_md5_hex(h, hex);
+    if (!text && strcmp(hex, BRGLIDE_MD5)) {      /* (the game takes no other: it was built from this one's) */
+        rb_err(w->err, w->errlen, "the disc's BRGlide.dll is not the retail one");
+        goto done;
+    }
+    if (size < 0x40 || (e = le(d + 0x3C, 4)) > size - 24 || e + 24 < e)
+        goto bad;
+    ns = le(d + e + 6, 2);
+    at = e + 24 + le(d + e + 20, 2);
+    if (text) {
+        memcpy(o, "BRTX", 4);
+        n = 8;
+    }
+    for (i = 0; i < ns; i++, at += 40) {
+        uint32_t raw, len;
+        if (at + 40 > size)
+            goto bad;
+        if (text ? memcmp(d + at, ".rsrc\0\0", 8) : memcmp(d + at, ".rdata\0", 8) && memcmp(d + at, ".data\0\0", 8))
+            continue;
+        len = le(d + at + 16, 4);
+        raw = le(d + at + 20, 4);
+        if (raw > size || len > size - raw || n + (uint64_t)len > (uint64_t)size + 8)
+            goto bad;
+        if (text)
+            memcpy(o + 4, d + at + 12, 4);
+        memcpy(o + n, d + raw, len);
+        n += len;
+    }
+    if (n <= 8)
+        goto bad;
+    rb_join(path, sizeof path, dir, text ? "BRString.dat" : "BRGlide.dat");
+    if (!(ok = rb_write_file(path, o, n)))
+        rb_err(w->err, w->errlen, "cannot write %s", path);
+    w->done += size;
+    goto done;
+bad:
+    rb_err(w->err, w->errlen, "the disc's %s is damaged", name);
+done:
+    free(d);
+    free(o);
+    return ok;
+}
 
 static int copy_file(walk *w, uint32_t lba, uint32_t size, const char *dst)
 {
@@ -282,7 +353,9 @@ static int walk_dir(walk *w, uint32_t lba, uint32_t size, const char *dir, int d
                     ok = walk_dir(w, clba, csize, path, depth + 1);
                 }
             } else if (w->pass) {
-                ok = copy_file(w, clba, csize, path);
+                ok = depth == 0 ? dll_data(w, clba, csize, dir, name) : -1;
+                if (ok < 0)
+                    ok = copy_file(w, clba, csize, path);
             } else {
                 w->total += csize;
             }

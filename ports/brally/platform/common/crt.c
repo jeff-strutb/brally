@@ -163,7 +163,8 @@ int plat_path(const char *game, int writing, char *host, size_t n)
         goto found;
     if (!*rel)
         snprintf(host, n, "%s", host_cd_dir());
-    else if (!ci_find(host_cd_dir(), rel, host, n))
+    else if (!ci_find(host_cd_dir(), rel, host, n) &&
+             (strcmp(rel, "BRString.dll") || !ci_find(host_cd_dir(), "BRString.dat", host, n)))   /* (win_rsrc.c) */
         return 0;
 found:
     filelog(host);

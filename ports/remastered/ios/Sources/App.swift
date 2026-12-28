@@ -10,6 +10,7 @@
 
 import Metal
 import QuartzCore
+import SwiftUI
 import UIKit
 
 @main
@@ -30,7 +31,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                options connectionOptions: UIScene.ConnectionOptions) {
         guard let ws = scene as? UIWindowScene else { return }
         let w = UIWindow(windowScene: ws)
-        w.rootViewController = GameViewController()
+        // the games' data: made on this phone the first time (Setup.swift), then the games
+        let state = GameData.state
+        if state == RB_DATA_READY {
+            w.rootViewController = GameViewController()
+        } else {
+            let m = SetupModel(updating: state == RB_DATA_OLD) { [weak w] in w?.rootViewController = GameViewController() }
+            w.rootViewController = UIHostingController(rootView: SetupView(m: m))
+        }
         w.makeKeyAndVisible()
         window = w
     }

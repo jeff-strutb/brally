@@ -38,13 +38,13 @@ private let saveDir: UnsafeMutablePointer<CChar> = {
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     return strdup(dir.path)
 }()
-private let resourceDir: UnsafeMutablePointer<CChar> = strdup(Bundle.main.resourcePath ?? ".")
-private let discDir: UnsafeMutablePointer<CChar> = strdup((Bundle.main.resourcePath ?? ".") + "/disc")
+private let resourceDir: UnsafeMutablePointer<CChar> = strdup(GameData.folder)
+private let discDir: UnsafeMutablePointer<CChar> = strdup(GameData.folder + "/disc")
 
 @_cdecl("host_save_dir")
 func hostSaveDir() -> UnsafePointer<CChar>? { UnsafePointer(saveDir) }
 
-/// Boss Rally's CD root and install: its data track, in the app
+/// Boss Rally's CD root and install: its data track (GameData.folder: in the app, or made on this phone)
 @_cdecl("host_cd_dir")
 func hostCdDir() -> UnsafePointer<CChar>? { UnsafePointer(discDir) }
 
@@ -54,11 +54,11 @@ func hostGameDir() -> UnsafePointer<CChar>? { UnsafePointer(discDir) }
 @_cdecl("host_resource_dir")
 func hostResourceDir() -> UnsafePointer<CChar>? { UnsafePointer(resourceDir) }
 
-/// Boss Rally's CD audio tracks, in the app (the PC's music of the Remaster
+/// Boss Rally's CD audio tracks (the PC's music of the Remaster
 /// Options); none when the build had no disc's audio to give it. Decoded by
 /// Streams.m (host_stream_*).
 private let musicDir: UnsafeMutablePointer<CChar>? = {
-    let p = (Bundle.main.resourcePath ?? ".") + "/music/cd"
+    let p = GameData.folder + "/music/cd"
     return FileManager.default.fileExists(atPath: p + "/track02.flac") ? strdup(p) : nil
 }()
 

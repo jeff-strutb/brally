@@ -2,6 +2,7 @@ package com.strutb.tgrally;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -40,7 +41,8 @@ import java.io.OutputStream;
  * The game's one activity: SDL's, which runs the program on a thread of its own and brings it
  * keys, controllers and sound, with what host_android.c needs beyond that: the whole screen, its
  * fastest rate, the window's coming and going told in time, the touch controls (TouchView), the
- * Back gesture, the other programs' sound, and Boss Rally's disc as files.
+ * Back gesture, the other programs' sound, and Boss Rally's disc as files (in a build with the
+ * games' data in its package; a release's is made on the phone: SetupActivity).
  */
 public final class GameActivity extends SDLActivity {
     private static final String TAG = "tgrally";
@@ -97,7 +99,8 @@ public final class GameActivity extends SDLActivity {
             if (at > 0)
                 setting(s.substring(0, at), s.substring(at + 1));
         }
-        disc();
+        if (LaunchActivity.stamp(this) == null)
+            disc();
         play(args.isEmpty() ? new String[0] : args.split(" "));
     }
 
@@ -164,6 +167,11 @@ public final class GameActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (!LaunchActivity.ready(this)) {      /* (started by name, not by its icon) */
+            startActivity(new Intent(this, SetupActivity.class));
+            finish();
+            return;
+        }
         if (mBrokenLibraries)
             return;
         setVolumeControlStream(AudioManager.STREAM_MUSIC);

@@ -26,19 +26,24 @@
  *   the data  the cartridges' (tgrdata.bin, tgrdata-jpn.bin) and the music
  *             (music/cd/trackNN.flac) are read where they lie in the package,
  *             which keeps them uncompressed; Boss Rally's disc, which it reads
- *             as files, is put in the app's folder once (GameActivity.java)
+ *             as files, is put in the app's folder once (GameActivity.java).
+ *             A release has none of it in the package: all of it is in the
+ *             app's folder, data, made on the phone (setup_android.c)
  *   stderr    goes to the system's log, tag tgrally */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
 #include <android/native_window_jni.h>
+#include <fcntl.h>
 #include <jni.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #define VK_USE_PLATFORM_ANDROID_KHR
 #include <vulkan/vulkan.h>
@@ -65,6 +70,7 @@ static jmethodID s_over, s_multicast;           /* and what is called there */
 static AAssetManager *s_assets;
 static char s_package[1024];                    /* the .apk */
 static char s_files[1024], s_save[1100], s_disc[1100];
+static char s_data[1100];                       /* the data made on this phone; "": it is in the package */
 
 static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;     /* the queue and the window */
 
@@ -155,7 +161,10 @@ JAVA(void, begin)(JNIEnv *env, jclass cls, jstring files, jstring package, jobje
     take_string(env, files, s_files, sizeof s_files);
     take_string(env, package, s_package, sizeof s_package);
     snprintf(s_save, sizeof s_save, "%s/save", s_files);
-    snprintf(s_disc, sizeof s_disc, "%s/disc", s_files);
+    snprintf(s_disc, sizeof s_disc, "%s/data/setup.txt", s_files);
+    if (access(s_disc, R_OK) == 0)
+        snprintf(s_data, sizeof s_data, "%s/data", s_files);
+    snprintf(s_disc, sizeof s_disc, "%s/disc", s_data[0] ? s_data : s_files);
     if (pipe(p) == 0) {
         setvbuf(stderr, NULL, _IOLBF, 0);
         dup2(p[1], STDERR_FILENO);
@@ -173,11 +182,28 @@ JAVA(void, setting)(JNIEnv *env, jclass cls, jstring name, jstring value)
     setenv(n, v, 1);
 }
 
-/* a cartridge's converted data, where it lies in the package (it stays open) */
+/* a cartridge's converted data, where it lies in the package or the app's folder (it stays there) */
 static void pack(const char *name, void (*embed)(const void *, size_t))
 {
-    AAsset *a = AAssetManager_open(s_assets, name, AASSET_MODE_BUFFER);
-    const void *p = a ? AAsset_getBuffer(a) : NULL;
+    AAsset *a;
+    const void *p;
+    if (s_data[0]) {
+        char path[1200];
+        struct stat st;
+        int fd;
+        snprintf(path, sizeof path, "%s/%s", s_data, name);
+        fd = open(path, O_RDONLY | O_CLOEXEC);
+        p = fd >= 0 && fstat(fd, &st) == 0 ? mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
+        if (fd >= 0)
+            close(fd);
+        if (p != MAP_FAILED)
+            embed(p, (size_t)st.st_size);
+        else
+            fprintf(stderr, "host: cannot read %s\n", path);
+        return;
+    }
+    a = AAssetManager_open(s_assets, name, AASSET_MODE_BUFFER);
+    p = a ? AAsset_getBuffer(a) : NULL;
     if (p)
         embed(p, (size_t)AAsset_getLength64(a));
     else
@@ -207,7 +233,7 @@ JAVA(void, play)(JNIEnv *env, jclass cls, jobjectArray given)
 void host_set_app_name(const char *dir, const char *title) { (void)dir; (void)title; }
 
 const char *host_save_dir(void)     { return s_save; }
-const char *host_resource_dir(void) { return s_files; }
+const char *host_resource_dir(void) { return s_data[0] ? s_data : s_files; }
 const char *host_cd_dir(void)       { return s_disc; }
 const char *host_game_dir(void)     { return s_disc; }
 
@@ -671,9 +697,16 @@ void host_audio_close(void)
 /* where path's bytes are in the package; 0 when it is not there, or is there compressed */
 static int packed_at(const char *path, long *from, long *size)
 {
-    AAsset *a = s_assets ? AAssetManager_open(s_assets, path, AASSET_MODE_UNKNOWN) : NULL;
+    AAsset *a = s_assets && *path != '/' ? AAssetManager_open(s_assets, path, AASSET_MODE_UNKNOWN) : NULL;
     off64_t at = 0, n = 0;
-    int fd = a ? AAsset_openFileDescriptor64(a, &at, &n) : -1;
+    struct stat st;
+    int fd;
+    if (*path == '/') {                 /* (made on this phone) */
+        *from = 0;
+        *size = stat(path, &st) == 0 ? (long)st.st_size : 0;
+        return *size > 0;
+    }
+    fd = a ? AAsset_openFileDescriptor64(a, &at, &n) : -1;
     if (a)
         AAsset_close(a);
     if (fd < 0)
@@ -690,11 +723,18 @@ int host_android_track_there(const char *path)
     return packed_at(path, &from, &size);
 }
 
-const char *host_music_dir(void) { return host_android_track_there("music/cd/track02.flac") ? "music/cd" : NULL; }
+const char *host_music_dir(void)
+{
+    static char dir[1200];
+    char first[1300];
+    snprintf(dir, sizeof dir, "%s%smusic/cd", s_data, s_data[0] ? "/" : "");
+    snprintf(first, sizeof first, "%s/track02.flac", dir);
+    return host_android_track_there(first) ? dir : NULL;
+}
 
 FILE *host_stream_file(const char *path, long *from, long *size)
 {
-    return packed_at(path, from, size) ? fopen(s_package, "rb") : NULL;
+    return packed_at(path, from, size) ? fopen(*path == '/' ? path : s_package, "rb") : NULL;
 }
 
 /* ---- the network: what others send to everybody on it (net/udp_posix.c) ---------------- */

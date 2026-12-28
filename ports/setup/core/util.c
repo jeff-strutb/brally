@@ -7,7 +7,6 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <io.h>
-#include <bcrypt.h>
 #else
 #include <dirent.h>
 #include <fcntl.h>
@@ -81,6 +80,15 @@ FILE *rb_fopen(const char *path, const char *mode)
     free(wp);
     free(wm);
     return f;
+}
+
+void rb_setenv(const char *name, const char *value)
+{
+    wchar_t *n = wide(name), *v = wide(value);
+    if (n && v)
+        SetEnvironmentVariableW(n, v);          /* (what a program started from here gets) */
+    free(n);
+    free(v);
 }
 
 int rb_seek(FILE *f, uint64_t off) { return _fseeki64(f, (long long)off, SEEK_SET) == 0; }
@@ -166,22 +174,7 @@ int rb_rmtree(const char *path)
     return ok;
 }
 
-int rb_set_exec(const char *path) { (void)path; return 1; }
-int rb_random(void *p, size_t n) { return BCryptGenRandom(NULL, p, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0; }
-
-void rb_user_dir(char *out, size_t n)
-{
-    wchar_t w[2048];
-    char a[2048] = ".";
-    DWORD k = GetEnvironmentVariableW(L"APPDATA", w, 2048);
-    if (k && k < 2048)
-        WideCharToMultiByte(CP_UTF8, 0, w, -1, a, sizeof a, NULL, NULL);
-    rb_join(out, n, a, RB_BUILDER);
-}
-
 /* (the user's own folder is theirs alone already) */
-int rb_write_private(const char *path, const void *p, size_t n) { return !rb_exists(path) && rb_write_file(path, p, n); }
-
 /* the names in a folder, one after another, each ended by a 0; how many */
 static int names(const char *dir, char **out)
 {
@@ -207,13 +200,26 @@ static int names(const char *dir, char **out)
     return k;
 }
 #else
-FILE *rb_fopen(const char *path, const char *mode) { return fopen(path, mode); }
+/* "fd:N": a file Android's picker opened for us, which has no path we may open again */
+static int fd_path(const char *path) { return strncmp(path, "fd:", 3) ? -1 : atoi(path + 3); }
+
+FILE *rb_fopen(const char *path, const char *mode)
+{
+    int fd = fd_path(path);
+    if (fd < 0)
+        return fopen(path, mode);
+    if ((fd = dup(fd)) < 0 || lseek(fd, 0, SEEK_SET) < 0)      /* (a copy shares its place: one is open at a time) */
+        return NULL;
+    return fdopen(fd, mode);
+}
+void rb_setenv(const char *name, const char *value) { setenv(name, value, 1); }
 int rb_seek(FILE *f, uint64_t off) { return fseeko(f, (off_t)off, SEEK_SET) == 0; }
 
 uint64_t rb_file_size(const char *path)
 {
     struct stat st;
-    return stat(path, &st) == 0 && S_ISREG(st.st_mode) ? (uint64_t)st.st_size : 0;
+    int fd = fd_path(path);
+    return (fd < 0 ? stat(path, &st) : fstat(fd, &st)) == 0 && S_ISREG(st.st_mode) ? (uint64_t)st.st_size : 0;
 }
 
 int rb_is_dir(const char *path)
@@ -254,7 +260,6 @@ int rb_rmtree(const char *path)
     return ok & (rmdir(path) == 0);
 }
 
-int rb_set_exec(const char *path) { return chmod(path, 0755) == 0; }
 
 static int names(const char *dir, char **out)
 {
@@ -270,71 +275,6 @@ static int names(const char *dir, char **out)
             k = -1;
     closedir(d);
     return k;
-}
-
-int rb_random(void *p, size_t n)
-{
-    FILE *f = fopen("/dev/urandom", "rb");
-    int ok = f && fread(p, 1, n, f) == n;
-    if (f)
-        fclose(f);
-    return ok;
-}
-
-void rb_user_dir(char *out, size_t n)
-{
-    const char *home = getenv("HOME");
-#ifdef __APPLE__
-    snprintf(out, n, "%s/Library/Application Support/" RB_BUILDER, home ? home : ".");
-#else
-    const char *data = getenv("XDG_DATA_HOME");
-    if (data && data[0] == '/')
-        snprintf(out, n, "%s/rally-builder", data);
-    else
-        snprintf(out, n, "%s/.local/share/rally-builder", home ? home : ".");
-#endif
-}
-
-int rb_write_private(const char *path, const void *p, size_t n)
-{
-    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
-    FILE *f = fd >= 0 ? fdopen(fd, "wb") : NULL;
-    int ok;
-    if (!f) {
-        if (fd >= 0)
-            close(fd);
-        return 0;
-    }
-    ok = fwrite(p, 1, n, f) == n;
-    ok = fclose(f) == 0 && ok;
-    if (!ok)
-        unlink(path);
-    return ok;
-}
-
-int rb_copy_tree(const char *from, const char *to)
-{
-    struct stat st;
-    DIR *d;
-    struct dirent *e;
-    int ok;
-    if (stat(from, &st) != 0)
-        return 0;
-    if (!S_ISDIR(st.st_mode))
-        return rb_copy_file(from, to) && chmod(to, st.st_mode & 0777) == 0;
-    if (!rb_mkdirs(to) || !(d = opendir(from)))
-        return 0;
-    ok = 1;
-    while (ok && (e = readdir(d)) != NULL) {
-        char a[2048], b[2048];
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
-            continue;
-        rb_join(a, sizeof a, from, e->d_name);
-        rb_join(b, sizeof b, to, e->d_name);
-        ok = rb_copy_tree(a, b);
-    }
-    closedir(d);
-    return ok;
 }
 #endif
 
@@ -489,7 +429,7 @@ int rb_run(const char *exe, const char *const argv[], const char *cwd, const cha
         }
     }
     q = blk;
-    for (i = 0; env && env[i]; i++) {            /* ours first, then the builder's own */
+    for (i = 0; env && env[i]; i++) {            /* ours first, then our own */
         wchar_t *w = wide(env[i]);
         if (w) {
             wcscpy(q, w);

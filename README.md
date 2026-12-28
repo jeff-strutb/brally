@@ -50,11 +50,12 @@ has a README listing its files and functions
 ([src/tgrally/](src/tgrally/README.md)). The 1997 cartridge now exists as
 readable C that rebuilds it exactly.
 
-**Play it:** download **Rally Builder** for macOS, Windows or Linux from
-[Releases](https://github.com/jeff-strutb/brally/releases/latest). It builds a
-native copy of any of the three games (Boss Rally, Top Gear Rally or Top Gear
-Rally Remastered, below) from your own BIN/CUE or ROM, checked by MD5; no game
-data ships with it ([builder/](builder/README.md)).
+**Play it:** download the game you want for macOS, Windows, Linux, Android or
+the iPhone from [Releases](https://github.com/jeff-strutb/brally/releases/latest):
+Boss Rally, Top Gear Rally or Top Gear Rally Remastered (below), each a finished
+native program. The first time you start it, it asks for your own BIN/CUE or ROM
+and makes its data from that; no game data ships with it
+([release/](release/README.md)).
 
 ## License, and no claim to the games
 
@@ -71,7 +72,7 @@ studied, built and played long after the cartridges, discs and hardware they
 shipped on are gone.
 
 The work that is my own (the tools, the native ports' platform code, the
-Remastered renderer and Rally Builder) is dedicated to the public domain under
+Remastered renderer and the first-launch setup) is dedicated to the public domain under
 [CC0 1.0 Universal](LICENSE). Anyone may use it for any purpose, with no
 permission or credit needed.
 
@@ -489,34 +490,33 @@ on Windows and Linux) and, in Top Gear Rally, Options > Keys and Pad for the key
 gamepad, and Exit Game. Remastered is where the improvements live.
 
 They run on macOS 12 or later (Apple silicon and Intel), Windows 10 or later
-(64-bit, with a Vulkan driver or OpenGL 3.3), x86-64 Linux with glibc 2.31 or
-later (the same drivers; new in 0.99, not yet run on a real Linux machine), 64-bit
+(64-bit, with Direct3D 12 or 11), x86-64 Linux with glibc 2.31 or
+later (with a Vulkan driver or OpenGL 3.3; new in 0.99, not yet run on a real Linux machine), 64-bit
 ARM Linux with glibc 2.35 or later (new, not yet run on a real one either) and, for
 Remastered, iOS 16 or later and Android 8 or later with Vulkan, on ARM or x86-64.
 
-### Building a game with Rally Builder
+### Playing a game from your own copy
 
 No game data ships with this project, so you need your own copy of the game.
-**Rally Builder** turns that copy into a game you can play.
+The game makes its data from that copy the first time you start it.
 
-1. Download Rally Builder for macOS, Windows or Linux from
-   [Releases](https://github.com/jeff-strutb/brally/releases/latest) and open it.
-2. Pick a game: Boss Rally, Top Gear Rally or Remastered.
-3. For Remastered, pick this computer or Android (ARM or x86-64); on a Mac, an iPhone too.
-4. Point it at your copy of the game:
+1. Download the game for your system from
+   [Releases](https://github.com/jeff-strutb/brally/releases/latest): Boss Rally, Top Gear
+   Rally or Remastered for macOS, Windows or Linux; Remastered for Android and the iPhone too.
+2. Start it, and point it at your copy:
    - **Boss Rally:** the retail CD, as a BIN/CUE.
-   - **Top Gear Rally:** the Top Gear Rally (USA) ROM.
-   - **Remastered:** both.
+   - **Top Gear Rally:** the ROM of the USA's, Europe's or Japan's cartridge.
+   - **Remastered:** the CD, and the USA's and Japan's ROMs.
 
-   The builder checks each file's MD5 and builds only from a correct copy.
-5. Pick a folder and press build. You get the app (or an iPhone `.ipa`, an Android `.apk`, or a
-   Windows or Linux folder) ready to play. Your original files are no longer needed.
+   It checks each file's MD5 and says when one is not the copy it was made for.
+3. Press Set Up, then Play. Your files are no longer needed: archive them. The game starts
+   straight away from then on, and updates do not ask for them again.
 
 ### Building from source
 
 For developers: the commands to build, package and test each port are in
-[ports/README.md](ports/README.md), and the builder itself is in
-[builder/README.md](builder/README.md). Each port's design is in
+[ports/README.md](ports/README.md), and the releases are made as
+[release/README.md](release/README.md) says. Each port's design is in
 [ports/brally/PORTABLE-CORE.md](ports/brally/PORTABLE-CORE.md),
 [ports/tgrally/PORT.md](ports/tgrally/PORT.md) and
 [ports/remastered/README.md](ports/remastered/README.md).

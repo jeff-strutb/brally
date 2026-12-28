@@ -68,6 +68,12 @@ void host_init(int argc, char **argv)
             [NSApp setMainMenu:bar];
         }
         [NSApp finishLaunching];
+        {                                             /* an icon made with the game's data (Boss Rally's: the disc's) */
+            NSImage *ic = [[NSImage alloc] initWithContentsOfFile:
+                              [@(host_resource_dir()) stringByAppendingPathComponent:@"icon.icns"]];
+            if (ic)
+                [NSApp setApplicationIconImage:ic];
+        }
 
         e = getenv("BR_CDROOT");
         if (e) {

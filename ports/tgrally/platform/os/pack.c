@@ -29,6 +29,9 @@
  * the cartridge's data, a string) or a value that changes, is reported with
  * where it is and the conversion fails.
  *
+ * With TGR_SITES (a phone's app, which cannot start a process) it runs once,
+ * the pointers known from a list (pack_known).
+ *
  * Play: tgr_pack_load copies the regions' bytes into the objects, the arena
  * into one allocation, makes the pointers from the relocations, and keeps
  * each file's range as converted for tgr_pack_reset.  Nothing of the
@@ -733,6 +736,68 @@ static int write_all(const char *path, const void *p, size_t n)
     return ok;
 }
 
+/* one run's pack made final with the list of where its pointers are (release/sites.py: "TGRSITES", the
+ * tables' hash, the count, then each relocation's site in the pack's order): a candidate the list does not
+ * have is plain data, and one it has must be there, a pointer to the same kind of thing.  1 when all are */
+static int pack_known(Buf *a, const char *path)
+{
+    size_t n = 0;
+    uint8_t *s = read_all(path, &n);
+    uint64_t hd[2], i, j = 0, dat = 0, *da;
+    PkHead h;
+    Layout l;
+    Buf keep = {0};
+    uint32_t r;
+    memcpy(&h, a->p, sizeof h);
+    l = layout(&h);
+    if (!s || n < 24 || memcmp(s, "TGRSITES", 8) || (memcpy(hd, s + 8, 16), hd[0] != h.hash) || n != 24 + hd[1] * 8) {
+        fprintf(stderr, "tgr: convert: %s is not this build's list of pointers\n", path);
+        free(s);
+        return 0;
+    }
+    if (!(da = (uint64_t *)calloc(h.nreg ? h.nreg : 1, sizeof *da)))
+        die("out of memory");
+    for (r = 0; r < h.nreg; r++) {
+        PkReg e;
+        memcpy(&e, a->p + l.regtab + (uint64_t)r * sizeof e, sizeof e);
+        da[r] = dat;
+        if (!(e.flags & (RF_SKIP | RF_ZERO)))
+            dat += e.size;
+    }
+    for (i = 0; i < hd[1]; i++) {
+        PkReloc x;
+        uint64_t want, off;
+        uint32_t sec;
+        memcpy(&want, s + 24 + i * 8, 8);
+        for (;; j++) {
+            if (j == h.nreloc) {
+                fprintf(stderr, "tgr: convert: a pointer the list has is not in the data (%llu of %llu)\n",
+                        (unsigned long long)i, (unsigned long long)hd[1]);
+                free(s);
+                free(da);
+                free(keep.p);
+                return 0;
+            }
+            memcpy(&x, a->p + l.reloc + j * sizeof x, sizeof x);
+            if (x.site == want)
+                break;
+        }
+        j++;
+        sec = (uint32_t)(want >> 40) & ARENA_SEC;
+        off = want & 0xFFFFFFFFFFull;
+        memset(a->p + (sec == ARENA_SEC ? l.arena + off : l.data + da[sec] + off), 0, 8);
+        bput(&keep, &x, sizeof x);
+    }
+    h.nreloc = hd[1];
+    memcpy(a->p, &h, sizeof h);
+    a->n = l.reloc;
+    bput(a, keep.p, keep.n);
+    free(keep.p);
+    free(da);
+    free(s);
+    return 1;
+}
+
 /* the second run: the same process again, its arena elsewhere */
 static intptr_t start_second(const char *tmp)
 {
@@ -761,6 +826,7 @@ static intptr_t start_second(const char *tmp)
 int tgr_convert(const char *out, int pass2)
 {
     char path[1200], tmp[1300];
+    const char *known = getenv(TGR_SITES_ENV);
     Buf pk = {0};
     intptr_t second = 0;
     int st;
@@ -785,7 +851,7 @@ int tgr_convert(const char *out, int pass2)
     if (!tgr_romdata_load())
         return 1;
     reg_build();
-    if (!pass2 && !(second = start_second(tmp)))
+    if (!pass2 && !known && !(second = start_second(tmp)))
         return 1;
     tgr_lift();                                 /* (what it reads of the cartridge and what it builds: the game's) */
     tgr_conv_sin();
@@ -800,6 +866,15 @@ int tgr_convert(const char *out, int pass2)
         uint64_t base = (uint64_t)(uintptr_t)s_arena;
         bput(&pk, &base, sizeof base);
         return write_all(path, pk.p, pk.n) ? 0 : (fprintf(stderr, "tgr: cannot write %s\n", path), 1);
+    }
+    if (known) {                                /* the one run: what it took is let go, the program goes on */
+        st = pack_known(&pk, known) && write_all(path, pk.p, pk.n);
+        if (!st)
+            fprintf(stderr, "tgr: convert: %s not written\n", path);
+        free(pk.p);
+        pkos_release(s_arena, ARENA_MAX);
+        s_arena = NULL;
+        return !st;
     }
     st = pkos_wait(second);
     {
@@ -938,7 +1013,7 @@ int tgr_pack_load(void)
     }
     reg_build();
     if (h.hash != tables_hash() || h.nreg != s_nreg || h.nfn != (uint32_t)tgr_nfns) {
-        fprintf(stderr, "tgr: %s was made for another build of the game; build the game again\n", path[0] ? path : "the game's data");
+        fprintf(stderr, "tgr: %s was made for another build of the game; start it from its own program, which converts it again\n", path[0] ? path : "the game's data");
         goto bad;
     }
     l = layout(&h);

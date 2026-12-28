@@ -324,7 +324,7 @@ intptr_t host_spawn_self(const char *const *env, const char *log)
             out = NULL;
         }
     }
-    ok = CreateProcessA(exe, NULL, NULL, NULL, out != NULL, 0, block, NULL, &si, &pi);
+    ok = CreateProcessA(exe, NULL, NULL, NULL, out != NULL, CREATE_NO_WINDOW, block, NULL, &si, &pi);
     free(block);
     if (out)
         CloseHandle(out);

@@ -103,7 +103,11 @@ lump() {   # lump NAME LIB ENGINE SYMBOLS...
         awk '$3 ~ /^\.rdata\$/ { c[substr($3, 8)] = 1 } $2 == "R" { r[$3] = 1 }
              END { for (n in r) if (n in c) print n }' | sort -u >> $OUT/$name.exp
     case $OS in
-      macos)   $CC -r -nostdlib -Wl,-exported_symbols_list,$OUT/$name.exp -o $OUT/$name.o $d/*.o;;
+      macos)   SEG=
+               # (the iPhone app: the games' variables in a segment of their own, which its setup puts back
+               # as it was: ios/Sources/Setup.c)
+               [ "$HOST" != ios ] || for s in data bss common; do SEG="$SEG -Wl,-rename_section,__DATA,__$s,__GAMES,__$s"; done
+               $CC -r -nostdlib $SEG -Wl,-exported_symbols_list,$OUT/$name.exp -o $OUT/$name.o $d/*.o;;
       windows) x86_64-w64-mingw32-ld -r -o $OUT/$name.o $d/*.o
                # (clang's address-significance table: a link drops it, ld -r keeps it as a section)
                x86_64-w64-mingw32-objcopy --remove-section=.llvm_addrsig --keep-global-symbols=$OUT/$name.exp $OUT/$name.o;;
@@ -171,6 +175,7 @@ case "$HOST" in
            SRCS="$SRCS $H/linux/host_linux.c $H/sdl/sdl_pads.c $H/sdl/flac_stream.c"
            LIBS="$SDL3/lib/libSDL3.a";;
   android) [ -f $SDL3/lib/libSDL3.a ] || { echo "link: no SDL 3 (tools/toolchains/android/setup.sh)" >&2; exit 2; }
+           SRCS="$SRCS ports/remastered/android/setup_android.c $(echo ports/setup/core/*.c)"      # (the first launch's setup)
            SRCS="$SRCS ports/remastered/android/host_android.c $H/sdl/sdl_pads.c $H/sdl/flac_stream.c"
            LIBS="$SDL3/lib/libSDL3.a";;
 esac
@@ -205,6 +210,7 @@ for s in $SRCS; do
   o=$OUT/plat/$(basename "$s").o
   case "$s" in *.m) X="-x objective-c -fobjc-arc";; *) X=;; esac
   case "$HOST" in ios|android) [ "$s" = $R/main.c ] && X=-Dmain=rm_main;; esac   # (the app owns main())
+  case "$s" in */setup_android.c|ports/setup/core/*) X="-Iports/setup/core";; esac
   # the host and the multiplexer see the real system headers, not either game's
   # (the options see each game's switches: tgr_view.h, br_flags.h)
   [ "$s" = $R/options.c ] && X="-I$T/ports/tgrally/platform/include -I$T/ports/brally/platform/include"

@@ -13,11 +13,15 @@
 #               from ports/remastered/icon.png, signed automatically
 #
 # Usage: ports/remastered/ios/build.sh [--rom FILE] [--bin FILE] [--sim] [--install [--device ID]]
-#        ports/remastered/ios/build.sh --payload
+#        STAMP=S SITES=DIR ports/remastered/ios/build.sh --release
 #   --bin FILE   Boss Rally's disc image (default reference/brally/BossRally.BIN)
-#   --payload    the app with none of the games' data and unsigned, for the release
-#                builder (builder/build.sh): it adds the player's data (disc/ and
-#                tgrdata.bin, tgrdata-jpn.bin) and signs it (build/remastered/ios-payload)
+#   --release    the app as it is given out (release/build.sh): none of the games' data
+#                in it, which its first launch makes from the player's own copies
+#                (Sources/Setup.swift), in "build/remastered/ios-release/Top Gear Rally
+#                Remastered.ipa". STAMP names this build, SITES holds usa.sites and jpn.sites
+#                (release/sites.py), VERSION is its version. Not signed: a
+#                phone takes only an app signed for that phone, which the player's own
+#                tool (AltStore, Sideloadly) or account does
 #   --sim        build for the Simulator instead (build/remastered/ios-sim-metal)
 #   --install    put it on the phone (devicectl's identifier or name with
 #                --device; default: the first paired physical iPhone)
@@ -26,7 +30,7 @@ cd "$(dirname "$0")/../../.."
 INSTALL=0
 DEVICE=
 SIM=
-PAYLOAD=
+RELEASE=
 BIN=reference/brally/BossRally.BIN
 while [ $# -gt 0 ]; do
     case $1 in
@@ -35,7 +39,7 @@ while [ $# -gt 0 ]; do
         --install) INSTALL=1; shift ;;
         --device) DEVICE=$2; shift 2 ;;
         --sim) SIM=1; shift ;;
-        --payload) PAYLOAD=1; shift ;;
+        --release) RELEASE=1; shift ;;
         *) echo "ios/build.sh: unknown argument $1" >&2; exit 2 ;;
     esac
 done
@@ -46,9 +50,10 @@ if [ -n "$SIM" ]; then
     TGR_IOS_SIM=1; export TGR_IOS_SIM
     INSTALL=0
 fi
-if [ -n "$PAYLOAD" ]; then
-    OUT=build/remastered/ios-payload
-    IMAGE=runtime ROMDATA=file; export IMAGE ROMDATA    # the data read from the app at start-up
+if [ -n "$RELEASE" ]; then
+    : "${STAMP:?ios/build.sh: --release needs STAMP}" "${SITES:?ios/build.sh: --release needs SITES}"
+    [ -n "$SIM" ] && OUT=build/remastered/ios-sim-release || OUT=build/remastered/ios-release
+    IMAGE=runtime ROMDATA=file; export IMAGE ROMDATA    # the data read from its folder at start-up
     INSTALL=0
 fi
 PY=.venv/bin/python
@@ -67,22 +72,14 @@ fi
 mkdir -p $OUT
 # the data track as the game's CD root, less the installer and the video
 rm -rf $OUT/disc
-if [ -n "$PAYLOAD" ]; then
-    mkdir -p $OUT/disc                                  # the builder fills it
-else
-rsync -a --exclude 'brally.avi' --exclude '*.cab' --exclude '*.exe' --exclude '*.EXE' \
+[ -n "$RELEASE" ] || rsync -a --exclude 'brally.avi' --exclude '*.cab' --exclude '*.exe' --exclude '*.EXE' \
     --exclude '_INST32I.EX_' --exclude '_SETUP.DLL' --exclude 'dsetup*.dll' --exclude 'Msvcrt.dll' \
     --exclude 'BRD3D.dll' --exclude 'SETUP.INI' --exclude 'setup.*' --exclude 'Setup.BMP' \
     --exclude 'Autorun.inf' --exclude '*.url' --exclude 'layout.bin' \
     $DISC/ $OUT/disc/
-fi
 
 # ---- the PC's music: Boss Rally's CD audio, FLAC (Sources/Host.swift host_music_dir) --
-if [ -n "$PAYLOAD" ]; then
-    rm -rf $OUT/music && mkdir -p $OUT/music/cd         # the builder fills it
-else
-    BIN=$BIN ports/remastered/music.sh $OUT/music/cd
-fi
+[ -n "$RELEASE" ] || BIN=$BIN ports/remastered/music.sh $OUT/music/cd
 
 # ---- the games, the multiplexer and the process ------------------------------------
 OUT=$OUT HOST=ios RENDER=metal CC=ports/remastered/ios/cc.sh GFLAG=-g0 DLL=$DISC/BRGlide.dll \
@@ -90,7 +87,7 @@ OUT=$OUT HOST=ios RENDER=metal CC=ports/remastered/ios/cc.sh GFLAG=-g0 DLL=$DISC
 
 # ---- Top Gear Rally's data, which the app reads when it starts (without it: a black screen) --
 rm -f $OUT/tgrdata.bin $OUT/tgrdata-jpn.bin
-if [ -z "$PAYLOAD" ]; then                              # (the builder adds it)
+if [ -z "$RELEASE" ]; then
     CONV=build/remastered/null-null
     rm -f $CONV/tgrdata.bin $CONV/tgrdata-jpn.bin
     (unset TGR_IOS_SIM; HOST=null RENDER=null GFLAG=-g0 ports/remastered/link.sh)
@@ -114,12 +111,17 @@ EOF
 
 # ---- the app ---------------------------------------------------------------------
 SPEC=ports/remastered/ios/project.yml
-if [ -n "$PAYLOAD" ]; then                              # (no tgrdata: the project cannot name a file that is not there)
-    awk '/- path: tgrdata/ { getline; next } { print }' $SPEC > $OUT/project.yml
+if [ -n "$RELEASE" ]; then                              # (in place of the data: what the setup needs)
+    cp "$SITES/usa.sites" "$SITES/jpn.sites" $OUT/
+    echo "$STAMP" > $OUT/stamp.txt
+    awk '/- path: (disc|music)$/ { getline; getline; next }
+         /- path: tgrdata\.bin/ { print "      - path: stamp.txt"; next }
+         /- path: tgrdata-jpn\.bin/ { print "      - path: usa.sites\n        buildPhase: resources\n      - path: jpn.sites"; next }
+         { print }' $SPEC | sed "s/CFBundleShortVersionString: .*/CFBundleShortVersionString: \"${VERSION:-1.0}\"/" > $OUT/project.yml
     SPEC=$OUT/project.yml
 fi
 xcodegen generate --quiet --spec $SPEC --project $OUT --project-root $OUT
-if [ -n "$PAYLOAD" ]; then
+if [ -n "$RELEASE" ]; then
     SIGN="CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="
 else
     SIGN=-allowProvisioningUpdates
@@ -129,10 +131,18 @@ rm -rf "$APP"                                           # (a failed build leaves
 xcodebuild -project $OUT/TopGearRallyRemastered.xcodeproj -scheme TopGearRallyRemastered -configuration Release \
     -destination "$DEST" -derivedDataPath $OUT/derived $SIGN \
     ARCHS=arm64 ONLY_ACTIVE_ARCH=NO -quiet build
-[ -n "$PAYLOAD" ] || for f in tgrdata.bin tgrdata-jpn.bin disc/BRGlide.dll; do
+[ -n "$RELEASE" ] || for f in tgrdata.bin tgrdata-jpn.bin disc/BRGlide.dll; do
     [ -s "$APP/$f" ] || { echo "ios/build.sh: the app has no $f" >&2; exit 1; }
 done
 echo "built $APP"
+if [ -n "$RELEASE" ] && [ -z "$SIM" ]; then
+    IPA="Top Gear Rally Remastered.ipa"
+    rm -rf $OUT/ipa "$OUT/$IPA" && mkdir -p $OUT/ipa/Payload
+    cp -R "$APP" $OUT/ipa/Payload/
+    (cd $OUT/ipa && zip -q -X -r "../$IPA" Payload)
+    rm -rf $OUT/ipa
+    echo "packaged $OUT/$IPA"
+fi
 [ $INSTALL = 1 ] || exit 0
 if [ -z "$DEVICE" ]; then
     DEVICE=$(xcrun devicectl list devices 2>/dev/null | awk '/physical/ && /iPhone/ && (/available/ || /connected/) { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$/) { print $i; exit } }')

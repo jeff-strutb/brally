@@ -15,11 +15,15 @@
 #       adb install -r "build/remastered/android-arm64-v8a/Top Gear Rally Remastered.apk"
 #
 # Usage: ports/remastered/android/package.sh [--arch arm64|x86_64] [--bin FILE] [--debuggable] [--no-build]
-#        ports/remastered/android/package.sh --payload [--arch arm64|x86_64] [--no-build]
+#        STAMP=S SITES=DIR ports/remastered/android/package.sh --release [--arch arm64|x86_64] [--no-build]
 #   --arch A       the processor: arm64 (default) or x86_64
-#   --payload      the app with none of the games' data and unsigned, for the release builder
-#                  (builder/build.sh): it adds the player's data and signs it
-#                  (build/remastered/android-ABI/payload.apk)
+#   --release      the app as it is given out (release/build.sh): none of the games' data in it,
+#                  which its first launch makes from the player's own copies (SetupActivity.java).
+#                  STAMP names this build, and SITES holds usa.sites and jpn.sites (release/sites.py).
+#                  Its package is com.strutb.tgrally.remastered, beside any built by its player.
+#                  Signed with ANDROID_KEYSTORE's key (alias ANDROID_KEY_ALIAS, or release), whose
+#                  password apksigner asks for unless it is in ANDROID_KEYSTORE_PASS; with no
+#                  ANDROID_KEYSTORE it is left unsigned (build/remastered/android-ABI/release.apk)
 #   --bin FILE     Boss Rally's disc image, for its CD audio (music.sh)
 #   --debuggable   for tests: the program's arguments and environment can be given when it is
 #                  started (GameActivity.java), and adb run-as reaches its folder
@@ -33,14 +37,14 @@ cd "$(dirname "$0")/../../.."
 A=ports/remastered/android
 BUILD=1
 ARCH=arm64
-PAYLOAD=
+RELEASE=
 DEBUG=
 BIN=reference/brally/BossRally.BIN
 while [ $# -gt 0 ]; do
     case $1 in
         --arch) ARCH=${2:?package: --arch names no processor}; shift 2 ;;
         --bin) BIN=${2:?package: --bin names no file}; shift 2 ;;
-        --payload) PAYLOAD=1; shift ;;
+        --release) RELEASE=1; shift ;;
         --debuggable) DEBUG=--debug-mode; shift ;;
         --no-build) BUILD=0; shift ;;
         *) echo "package: unknown argument $1" >&2; exit 2 ;;
@@ -95,16 +99,30 @@ else
     cp ports/remastered/icon.png "$W/res/drawable-nodpi/icon_picture.png"
 fi
 "$BT/aapt2" compile --dir "$W/res" -o "$W/res.zip"
-"$BT/aapt2" link -o "$W/base.apk" -I "$JAR" --manifest $A/AndroidManifest.xml $DEBUG \
+RENAME=
+[ -z "$RELEASE" ] || RENAME="--rename-manifest-package com.strutb.tgrally.remastered"
+"$BT/aapt2" link $RENAME -o "$W/base.apk" -I "$JAR" --manifest $A/AndroidManifest.xml $DEBUG \
     --min-sdk-version 26 --target-sdk-version 35 --version-code "${VERSION_CODE:-1}" --version-name "${VERSION:-1.0}" \
     "$W/res.zip"
 
 # ---- the package: the program in it as it is, on a page's edge, to be run from there
 (cd "$W/root" && zip -q -X ../base.apk classes*.dex && zip -q -X -0 ../base.apk lib/$ABI/$LIB)
-if [ -n "$PAYLOAD" ]; then
-    "$BT/zipalign" -f -P 16 4 "$W/base.apk" $OUT/payload.apk
+if [ -n "$RELEASE" ]; then
+    mkdir -p "$W/root/assets"
+    echo "${STAMP:?package: --release needs STAMP}" > "$W/root/assets/stamp.txt"
+    cp "${SITES:?package: --release needs SITES}/usa.sites" "$SITES/jpn.sites" "$W/root/assets/"
+    (cd "$W/root" && zip -q -X -r ../base.apk assets)
+    "$BT/zipalign" -f -P 16 4 "$W/base.apk" $OUT/release.apk
     rm -rf "$W"
-    echo "packaged $OUT/payload.apk"
+    if [ -n "$ANDROID_KEYSTORE" ]; then
+        PASS=
+        [ -z "$ANDROID_KEYSTORE_PASS" ] || PASS="--ks-pass env:ANDROID_KEYSTORE_PASS"
+        "$BT/apksigner" sign --ks "$ANDROID_KEYSTORE" --ks-key-alias "${ANDROID_KEY_ALIAS:-release}" $PASS \
+            --v1-signing-enabled false --v4-signing-enabled false $OUT/release.apk
+        echo "packaged $OUT/release.apk"
+    else
+        echo "packaged $OUT/release.apk (unsigned: no ANDROID_KEYSTORE)"
+    fi
     exit 0
 fi
 

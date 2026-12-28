@@ -22,8 +22,8 @@ typedef struct TgrConfig {
 extern TgrConfig g_tgr;
 
 /* the cartridge's raw data, from ROM 0x70AB0 to its end (the initialised data and
- * the assets the game streams in), taken from the builder's ROM
- * (tools/assets.py: romdata.bin, or the release builder's temporary file): read
+ * the assets the game streams in), taken from the ROM
+ * (tools/assets.py, or a release's first launch, ports/setup: romdata.bin): read
  * by the conversion alone (os/romdata.c, tgr --convert, os/pack.c). The game in
  * play has the pack the conversion made (os/pack.h) and no raw data */
 #define TGR_ROMDATA_BASE TGR_DATA_ROM               /* the region's .data on (gen/tgr_region.h) */

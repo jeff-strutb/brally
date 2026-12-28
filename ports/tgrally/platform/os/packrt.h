@@ -11,7 +11,9 @@
  * and the arena is classified in each run as a pointer into the arena, an
  * object or a function, or plain data; the two packs must be the same
  * byte for byte, and a word that differs and is not the same pointer in both
- * is an error.  In play, pack_load copies the objects and the arena in and
+ * is an error.  A phone's app cannot start another process: there the pointers
+ * are known beforehand, a list of where they are taken from the pack the two
+ * runs made when the release was built (release/sites.py), and one run does.  In play, pack_load copies the objects and the arena in and
  * makes the pointers again. */
 #ifndef TGR_PACKRT_H
 #define TGR_PACKRT_H
@@ -23,6 +25,7 @@
 #ifndef TGR_PACK_NAME
 #define TGR_PACK_NAME "tgrdata.bin"         /* beside the game (host_resource_dir) */
 #define TGR_PACK_ENV  "TGR_DATA"            /* names another file */
+#define TGR_SITES_ENV "TGR_SITES"           /* convert in one run, with the list of pointers this file holds */
 #define TGR_PACK_LIB  "tgr"                 /* the library a second run is told to be (TGR_CONVERT_LIB) */
 #endif
 
@@ -38,6 +41,7 @@ void tgr_conv_sin(void);
 
 /* the operating system's side (os/packos.c, compiled with the system's headers) */
 void *pkos_reserve(size_t n, uintptr_t hint);       /* n bytes of address space, zeroed, committed by pkos_commit; NULL */
+void  pkos_release(void *base, size_t n);
 int   pkos_commit(void *base, size_t from, size_t to);
 int   pkos_exe_path(char *path, size_t n);          /* this program's file; 0 when unknown */
 int   pkos_is_dir(const char *path);

@@ -219,7 +219,7 @@ static void other_from_jpn(int menus)
 
 /* remastered --convert DIR: each Top Gear Rally library converts its cartridge's data
  * (romdata.bin, TGR_ROMDATA; romdata-jpn.bin, TGRP_ROMDATA) into DIR/tgrdata.bin and
- * DIR/tgrdata-jpn.bin, the builder's step (ports/tgrally/platform/os/pack.c); each
+ * DIR/tgrdata-jpn.bin, the setup's step (ports/setup; ports/tgrally/platform/os/pack.c); each
  * runs itself a second time as --convert-pass2 TMP, TGR_CONVERT_LIB saying which.
  * No window, no host. */
 static int convert(int argc, char **argv)

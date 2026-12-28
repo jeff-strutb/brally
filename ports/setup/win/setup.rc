@@ -1,9 +1,12 @@
-/* builder.rc: the Windows builder's resources: manifest and version.
- * payload.h (written by builder/build.sh) carries the version. */
+/* setup.rc: a Windows release's program: its manifest, version and icon (Remastered has one).
+ * setup_rc.h (written by release/build.sh) names the game. */
 #include <windows.h>
-#include "payload.h"
+#include "setup_rc.h"
 
-1 RT_MANIFEST "builder.manifest"
+1 RT_MANIFEST "setup.manifest"
+#ifdef RB_ICON
+APPICON ICON RB_ICON
+#endif
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION     RB_VER_MAJOR, RB_VER_MINOR, 0, 0
@@ -16,12 +19,12 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "CompanyName", "Strut B, LLC"
-      VALUE "FileDescription", "Rally Builder"
-      VALUE "ProductName", "Rally Builder"
+      VALUE "FileDescription", RB_NAME
+      VALUE "ProductName", RB_NAME
       VALUE "FileVersion", RB_VERSION_STR
       VALUE "ProductVersion", RB_VERSION_STR
-      VALUE "InternalName", "RallyBuilder"
-      VALUE "OriginalFilename", "RallyBuilder.exe"
+      VALUE "InternalName", RB_NAME
+      VALUE "OriginalFilename", RB_NAME ".exe"
     END
   END
   BLOCK "VarFileInfo"

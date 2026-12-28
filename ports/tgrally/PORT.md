@@ -162,7 +162,10 @@ game's data in it and runs anywhere without the ROM. A target this machine canno
 carrying no data, and its data is made on the target: `tgrally --convert OUT`
 (`TGR_ROMDATA` names the cartridge's raw data, else `romdata.bin` beside the game; OUT a file or
 a folder) writes `tgrdata.bin`, which the game reads from beside it (or `TGR_DATA`).
-The release builder does this for the player's own ROM (`builder/README.md`)
+A release does this with the player's own ROM the first time it is started (`ports/setup`,
+`release/README.md`). A phone's app, which cannot run itself a second time, converts in one run
+with a list of where the pointers are (`TGR_SITES`, `release/sites.py`).
+
 Saves are a Controller Pak in port 1, kept in
 `~/Library/Application Support/Top Gear Rally/controller-pak-1.bin`.
 

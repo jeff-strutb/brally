@@ -72,7 +72,7 @@ int main(int argc, char **argv)
     if (!tgr_pack_load()) {
         if (!g_tgr.headless)
             host_message_box("The game's data (" TGR_PACK_NAME ") is missing or damaged. "
-                             "Build the game again with the release builder.", "Top Gear Rally");
+                             "Delete the data folder and start the game again to make it from your ROM.", "Top Gear Rally");
         return 1;
     }
     tgr_pak_init();

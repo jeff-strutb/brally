@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
-"""check_payload.py -- prove the game executables the builder ships carry none
+"""check_payload.py -- prove the programs a release ships carry none
 of the original games' data.
 
 A release payload is built with the data left out (ports/brally IMAGE=runtime,
 ports/tgrally ROMDATA=file): the code is ours, the bytes come from the
-player's dump at build or run time. This samples the original data -- the
+player's dump at run time. This samples the original data -- the
 initialised range of BRGlide.dll the port lifts (0x10077000..0x100BCE00) and
 the cartridge from ROM 0x70AB0 on -- in 32-byte windows, keeps the windows
 with enough distinct bytes to be meaningful, and fails if any binary window
 appears in an executable. A window that is text (printable ASCII and NULs) is
 reported but does not fail: the game's messages and file names are string
 literals in the decompiled source, so the code carries them as the original
-did. An Android package (.apk) is checked file by file, each as it unpacks.
+did. A phone's package (.apk, .ipa) is checked file by file, each as it unpacks.
 
     check_payload.py EXE...
 """
 import os
+import re
 import struct
 import sys
 import zipfile
@@ -56,12 +57,29 @@ def is_text(w):
 
 
 def bodies(path):
-    """(name, bytes) of an executable, or of each file in an Android package"""
+    """(name, bytes) of an executable, or of each file in a phone's package"""
     name = os.path.basename(path)
-    if not path.endswith('.apk'):
+    if not path.endswith(('.apk', '.ipa')):
         return [(name, open(path, 'rb').read())]
     with zipfile.ZipFile(path) as z:
-        return [('%s: %s' % (name, i), z.read(i)) for i in z.namelist() if i.endswith(('.so', '.dex')) or 'assets/' in i]
+        return [('%s: %s' % (name, i), z.read(i)) for i in z.namelist() if path.endswith('.ipa') or i.endswith(('.so', '.dex')) or 'assets/' in i]
+
+
+# What a Windows program of a release may not have in it, in ASCII or UTF-16: a way to open a
+# console or go through the shell, or a mention of one.  Virus scanners look for these, and players
+# must never see such a window
+SHELL = re.compile(rb'AllocConsole|AttachConsole|ShellExecute|WinExec|powershell|pwsh|cmd\.exe|command\.com|conhost|wscript|cscript'
+                   rb'|mshta|rundll32|regsvr32|schtasks|\.bat\b|\.cmd\b|\.ps1\b|\.vbs\b', re.I)
+
+
+def shell(path):
+    """the shell's and console's names in a Windows program, and whether it is a console program"""
+    b = open(path, 'rb').read()
+    found = {m.group(0).decode() for t in (b, b[::2], b[1::2]) for m in SHELL.finditer(t)}   # (every other byte: UTF-16's)
+    pe = int.from_bytes(b[0x3C:0x40], 'little')
+    if int.from_bytes(b[pe + 0x5C:pe + 0x5E], 'little') != 2:
+        found.add('a console program, not a windowed one')
+    return sorted(found)
 
 
 def main():
@@ -70,6 +88,9 @@ def main():
         sys.exit(__doc__)
     sources = [('BRGlide.dll data', dll_image(), 64), ('Top Gear Rally ROM data', open(ROM, 'rb').read()[0x70AB0:], 512)]
     bad = 0
+    for e in exes:
+        if e.endswith('.exe') and shell(e):
+            sys.exit('check_payload: %s has %s' % (e, ', '.join(shell(e))))
     for path, body in (b for e in exes for b in bodies(e)):
         for name, blob, step in sources:
             n = hits = text = 0

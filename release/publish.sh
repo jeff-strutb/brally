@@ -1,15 +1,18 @@
 #!/bin/sh
-# builder/release.sh: build Rally Builder (it builds Boss Rally, Top Gear
-# Rally or Top Gear Rally Remastered) for macOS, Windows and Linux and publish
-# them on the repository's GitHub Releases page as vVERSION.
+# release/publish.sh: build the games for every system (release/build.sh) and
+# publish them on the repository's GitHub Releases page as vVERSION.
 #
-# VERSION is version.py's: the average of the two decompilations' M2
-# progress, or its RELEASE while that is ahead of M2.
+# VERSION is version.py's: the average of the decompilations' M2 progress, or
+# its RELEASE while that is ahead of M2.
 # The release is tagged at HEAD as it is when this starts, which must
 # already be on GitHub. Running it
 # again at the same version replaces the files of that release.
 #
-# Usage: builder/release.sh [--dry-run]
+# The Mac apps go out notarized, through the account Xcode is signed in to, and
+# the .apks signed with ~/dkr-android.keystore, whose password is in the keychain.
+# The .ipa goes out unsigned.
+#
+# Usage: release/publish.sh [--dry-run]
 set -e
 cd "$(dirname "$0")/.."
 PY=.venv/bin/python
@@ -17,36 +20,47 @@ PY=.venv/bin/python
 DRY=0
 [ "$1" = --dry-run ] && DRY=1
 
-VERSION=$($PY builder/version.py)
+VERSION=$($PY release/version.py)
 TAG=v$VERSION
-DIST=build/builder/dist
-MAC=$DIST/RallyBuilder-$VERSION-macOS.zip
-WIN=$DIST/RallyBuilder-$VERSION-Windows.zip
-LIN=$DIST/RallyBuilder-$VERSION-Linux-x86_64.AppImage
-ARM=$DIST/RallyBuilder-$VERSION-Linux-arm64.AppImage
+DIST=build/release/dist/$VERSION
+FILES=
+for N in Boss-Rally Top-Gear-Rally Top-Gear-Rally-Remastered; do
+    FILES="$FILES $DIST/$N-$VERSION-macOS.zip $DIST/$N-$VERSION-Windows.zip"
+    FILES="$FILES $DIST/$N-$VERSION-Linux-x86_64.tar.gz $DIST/$N-$VERSION-Linux-arm64.tar.gz"
+done
+R=$DIST/Top-Gear-Rally-Remastered-$VERSION
+FILES="$FILES $R-iOS.ipa $R-Android-arm64.apk $R-Android-x86_64.apk"
 
-if [ -n "$(git status --porcelain -- builder ports)" ]; then
-    echo "release: builder/ or ports/ has uncommitted changes; commit them first" >&2
+if [ -n "$(git status --porcelain -- release ports)" ]; then
+    echo "publish: release/ or ports/ has uncommitted changes; commit them first" >&2
+    exit 1
+fi
+if [ $DRY = 0 ] && [ ! -f "${ANDROID_KEYSTORE:-$HOME/dkr-android.keystore}" ]; then
+    echo "publish: no Android key (release/README.md, Signing): Android installs only signed apps" >&2
     exit 1
 fi
 git fetch -q origin
 REV=$(git rev-parse HEAD)          # the commit checked here is the one tagged, whatever lands meanwhile
 if [ $DRY = 0 ] && ! git merge-base --is-ancestor $REV origin/main; then
-    echo "release: HEAD is not on origin/main; push it first" >&2
+    echo "publish: HEAD is not on origin/main; push it first" >&2
     exit 1
 fi
 
-VERSION=$VERSION builder/build.sh
+[ $DRY = 1 ] || export NOTARIZE=1
+VERSION=$VERSION release/build.sh
+for f in $FILES; do
+    [ -s $f ] || { echo "publish: no $f" >&2; exit 1; }
+done
 
 NOTES=$(mktemp)
-$PY builder/version.py --detail | sed '$d' > $NOTES.m2
+$PY release/version.py --detail | sed '$d' > $NOTES.m2
 cat > $NOTES <<EOF
-Rally Builder makes a native build of a game from your own copy of it. Pick one of three:
+Three games, each a finished native program for your system:
 - **Boss Rally** (PC, 1999), from your retail CD, with its CD soundtrack.
-- **Top Gear Rally** (Nintendo 64, 1997), from your cartridge ROM: the USA's, Europe's or Japan's. The build is that cartridge's game.
+- **Top Gear Rally** (Nintendo 64, 1997), from your cartridge ROM: the USA's, Europe's or Japan's. You play that cartridge's game.
 - **Top Gear Rally Remastered**, from the USA and Japan ROMs and the CD: Top Gear Rally's menus, seasons and soundtrack, with every race run by Boss Rally's engine on the same tracks.
 
-On a Mac, Boss Rally and Top Gear Rally build for the Mac, and Remastered for the Mac or for the iPhone and iPad; on Windows, each builds for Windows, and on Linux for Linux. Every one of them also builds Remastered for Android, on ARM or x86-64. The games' data is copyrighted, so the builder does not include it: you provide your dumps, the builder checks them by MD5 (a dump that does not match can still be built after a warning), takes what the game needs from them, and produces a game that runs on its own. The dumps are not needed once the build is done.
+The games' data is copyrighted, so it is not included. The first time you start a game it asks for your own copies, checks them by MD5 and makes its data from them. That happens once: from then on the game starts straight away, updates keep the data, and your files are no longer needed to play.
 
 The games are the decompilations' own code, compiled natively: Top Gear Rally's is byte-exact to each of its three cartridges, every function, and Boss Rally's behaves exactly as the retail game does, every function, most of them byte-exact too. Their byte-exact (M2) progress, and the average over the three cartridges and Boss Rally:
 \`\`\`
@@ -54,13 +68,15 @@ $(cat $NOTES.m2)
 \`\`\`
 
 ### In this release
-- **Remastered on Android**: every Rally Builder, on macOS, Windows and Linux, now also builds Remastered for Android phones and tablets, on ARM (nearly all of them) or x86-64: choose it on the page after the game's. You get a signed .apk to copy to the device and open there. It needs Android 8 or later and Vulkan, and is played by touch as on the iPhone, or with a controller.
-- **Linux on ARM**: Rally Builder now comes for 64-bit ARM Linux too, and builds all three games for it.
+- **No more Rally Builder**: the games are now downloads of their own, already built. The first launch asks for your BIN/CUE or ROMs, as Rally Builder did, and makes the game's data. It builds no program. Your saves from games Rally Builder built carry over on macOS, Windows and Linux.
+- **macOS**: the games are signed and notarized by Apple.
+- **Remastered on Android**: for phones and tablets on ARM (nearly all of them) or x86-64, with Android 8 or later and Vulkan. It is played by touch as on the iPhone, or with a controller.
+- **Remastered on the iPhone and iPad**: a ready-made .ipa, set up on the phone itself; no Mac needed.
+- **Linux on ARM**: all three games for 64-bit ARM Linux.
 - **Remastered on the iPhone and iPad, touch**: tapping Select and Go Back in the menus works again, and so does the pause button. It now shows in the menus as well as in races and opens the pause screen, where everything can be tapped: the Graphics and Controls pages, the volumes, Restart and Quit Race. An arrow at the top left goes back a page. A tap leaves a demo again.
 - **Remastered, demos**: Escape pressed in a demo no longer opens the pause screen later, back in the menus.
 - **Remastered, Graphics page**: HUD Size no longer shows dots where the lettering has no such character.
 - Network play works with 1.06.
-- Android has been played on an emulated ARM phone only, not yet on a real one; the x86-64 Android and ARM Linux builds have not been run at all. Please report what you find.
 
 ### Earlier, in 1.06
 - **Remastered, analog gas and brake**: a controller's triggers are pedals: the right one accelerates and the left one brakes by how far you press them. The buttons work as before, and a trigger you gave to something else on the Controls page does only that (issue #7). On the iPhone and iPad the touch controls stay on or off.
@@ -134,10 +150,15 @@ $(cat $NOTES.m2)
 - **Remastered, everything else**: no loading screen before a race (they load in under a tenth of a second); widescreen menus that slide and wipe to the window's edges; on the iPhone and iPad no Quit, no two-player screen and no network play. Fixed: a championship round's end no longer crashes, and coming back to Top Gear Rally's menus from the other menus no longer drops into the attract demo.
 
 ### Download
-- **macOS** (12 or later, Apple silicon and Intel; the games it builds need the same): \`RallyBuilder-$VERSION-macOS.zip\`. Unzip and open Rally Builder. It is not notarized: if macOS refuses to open it, Control-click it and choose Open, or allow it in System Settings, Privacy & Security.
-- **Windows** (10 or later, 64-bit; the games it builds need the same, and Direct3D 12 or 11): \`RallyBuilder-$VERSION-Windows.zip\`. Unzip it and run \`RallyBuilder.exe\` from the unzipped folder (the \`games\` folder beside it holds the games' code). It is not signed: if SmartScreen stops it, choose More info, then Run anyway.
-- **Linux** (x86-64, glibc 2.31 or later: Ubuntu 20.04, Debian 11, Fedora 32, SteamOS 3 or newer; GTK 3 for the builder; the games need a Vulkan driver or OpenGL 3.3): \`RallyBuilder-$VERSION-Linux-x86_64.AppImage\`. Make it executable (\`chmod +x\`, or Properties, Permissions) and run it. On a Steam Deck, do this in Desktop Mode. If your system has no FUSE, run it with \`--appimage-extract-and-run\`.
-- **Linux on 64-bit ARM** (glibc 2.35 or later: Ubuntu 22.04, Debian 12 or newer; the rest as above): \`RallyBuilder-$VERSION-Linux-arm64.AppImage\`. The games it builds are for ARM Linux too.
+Each file is named for its game, then its system.
+- **macOS** (12 or later, Apple silicon and Intel): \`-macOS.zip\`. Unzip it, move the app to Applications and open it.
+- **Windows** (10 or later, 64-bit, Direct3D 12 or 11): \`-Windows.zip\`. Unzip the whole folder and start the .exe named for the game; keep the \`bin\` folder beside it. It is not signed: if SmartScreen stops it, choose More info, then Run anyway.
+- **Linux** (x86-64, glibc 2.31 or later: Ubuntu 20.04, Debian 11, Fedora 32, SteamOS 3 or newer; a Vulkan driver or OpenGL 3.3; GTK 3 for the first launch): \`-Linux-x86_64.tar.gz\`. Unpack it and start the program named for the game. On a Steam Deck, set it up in Desktop Mode; Add to Applications then puts it where Steam's Add a Non-Steam Game finds it.
+- **Linux on 64-bit ARM** (glibc 2.35 or later: Ubuntu 22.04, Debian 12 or newer): \`-Linux-arm64.tar.gz\`.
+- **Android** (8 or later with Vulkan, Remastered): \`-Android-arm64.apk\`, or \`-Android-x86_64.apk\` for the few devices that need it. Open it on the device; Android asks once whether to allow apps from there. It installs beside a copy Rally Builder made, whose saves stay with that copy.
+- **iPhone and iPad** (iOS 16 or later, Remastered): \`-iOS.ipa\`. It is not signed: install it with the tool you prefer, such as AltStore or Sideloadly, or your own developer account, which signs it for your device. With a free Apple ID it has to be signed again every 7 days. To update, install the new one over the old with the same Apple ID and tool: your data and saves stay. Deleting the app erases both.
+
+To update on Windows or Linux, unpack the new version over the old one, or anywhere else: it finds the data you already made. On the others, install over the old one.
 
 ### What it needs
 | Game | Your dump | MD5 |
@@ -145,12 +166,10 @@ $(cat $NOTES.m2)
 | Top Gear Rally (for Top Gear Rally: any one; for Remastered: the USA's and Japan's) | ROM of the cartridge | USA \`6f7030284b6bc84a49e07da864526b52\`, Europe \`1698508f521280d0a80e078ec981d4ac\`, Japan \`6e0af13dcefee6a11c4d7262206d6d2d\`, in .z64 byte order (.v64 and .n64 dumps are accepted) |
 | Boss Rally (for Boss Rally and Remastered) | BIN/CUE image of the retail CD | BIN \`31c64f9b1e09788c2dfc384b44af8f6c\`, CUE \`a48a4a5860558177c3041afee57e03c9\` (another ripper's cue sheet with the same track layout is accepted) |
 
-### What it makes
-- Mac: \`Boss Rally.app\`, \`Top Gear Rally.app\` (Europe's and Japan's: \`Top Gear Rally (Europe).app\`, \`Top Gear Rally (Japan).app\`) or \`Top Gear Rally Remastered.app\`.
-- iPhone and iPad (Remastered, from the Mac builder, iOS 16 or later): \`Top Gear Rally Remastered.ipa\`. When your Mac has Xcode signing (a development certificate with a provisioning profile for it), the .ipa is signed with it, ready to install from Xcode (Devices and Simulators) or Apple Configurator. Otherwise the builder says so in red and the .ipa is unsigned, for you to sign and install with a tool such as AltStore or Sideloadly.
-- Android (Remastered, from every builder, Android 8 or later with Vulkan): \`Top Gear Rally Remastered.apk\` for ARM, as nearly every phone and tablet is, or \`Top Gear Rally Remastered (x86-64).apk\`. It is signed with a key of your own that the builder makes and keeps; keep that file, for Android puts a newer build over an older one only with the same key.
-- Windows: a folder named for the game, with the game's .exe in it.
-- Linux: a folder named for the game, with the game in it and a launcher (\`Boss Rally.desktop\`) for your desktop's menu; the result page's Add to Applications puts it there.
+### Where the data goes
+- Windows and Linux: the \`data\` folder beside the game, or your user folder if the game's own cannot be written.
+- macOS: \`~/Library/Application Support/\`, in the folder named for the game.
+- Android, iPhone and iPad: inside the app. Deleting the app deletes it, so keep your files archived.
 
 ### Playing
 - Full screen: View, Enter Full Screen (Control-Command-F) on a Mac, Alt+Enter on Windows and Linux (in Steam's Game Mode it is full screen already).
@@ -160,22 +179,22 @@ $(cat $NOTES.m2)
 ### Top Gear Rally Remastered
 The menus are Top Gear Rally's; each race is run by Boss Rally's engine at 60 ticks a second and its result goes back into Top Gear Rally's results, season and records. They are the USA cartridge's, titled Rally Remastered, with every car of both cartridges on the car select. Escape, or Start on a controller, opens the pause screen over the blurred game, in the menus and in races: **Controls** (each player's keys and gamepad buttons, by what they do), **Graphics** (full screen, show FPS, FPS cap, HUD size and anti-aliasing), **Music** and **Sound** volume, **Soundtrack** (Top Gear Rally USA's, Japan's or Boss Rally's CD), **Units**, **Quit Race** and **Quit Game** (not on the iPhone and iPad). The game fills the window at its own shape. **Saves** on the main menu keeps ten saved games on a carousel: save, load, overwrite and delete; your progress is also kept as you play. Two players race split screen on a desktop, side by side. Change View steps through the car's view, the chase view and the bonnet, Reset Car puts a stuck car back on the road, and Horn sounds your car's horn. A controller's triggers are the gas and the brake, by how far they are pressed. A game controller rumbles as the Rumble Pak did. The paint shop works by mouse and touch. On the iPhone and iPad, touch drives it: in a race a finger on the right steers and accelerates, one on the left brakes; in the menus, tap and swipe; the button with two bars, or two fingers, pauses, and the arrow at the top left goes back. Android is the same.
 
-Saves live in your user folder (Application Support on macOS, the iPhone and the iPad, AppData on Windows, ~/.local/share on Linux, the app's own data on Android), so rebuilding never touches them. Source: [builder/](https://github.com/jeff-strutb/brally/tree/$(git rev-parse HEAD)/builder), [ports/](https://github.com/jeff-strutb/brally/tree/$(git rev-parse HEAD)/ports).
+Saves live in your user folder (Application Support on macOS, the iPhone and the iPad, AppData on Windows, ~/.local/share on Linux, the app's own data on Android), so updating never touches them. Source: [release/](https://github.com/jeff-strutb/brally/tree/$(git rev-parse HEAD)/release), [ports/](https://github.com/jeff-strutb/brally/tree/$(git rev-parse HEAD)/ports).
 EOF
 
 if [ $DRY = 1 ]; then
     cat $NOTES
-    ls -la $MAC $WIN $LIN $ARM
+    ls -la $FILES
     exit 0
 fi
 if gh release view $TAG >/dev/null 2>&1; then
     # the same version again: its tag moves to the source these files are from
     git tag -f $TAG $REV >/dev/null
     git push -q -f origin refs/tags/$TAG
-    gh release upload $TAG $MAC $WIN $LIN $ARM --clobber
+    gh release upload $TAG $FILES --clobber
     gh release edit $TAG --notes-file $NOTES
 else
-    gh release create $TAG $MAC $WIN $LIN $ARM --target "$REV" --title "Rally Builder $VERSION" --notes-file $NOTES
+    gh release create $TAG $FILES --target "$REV" --title "Boss Rally, Top Gear Rally and Remastered $VERSION" --notes-file $NOTES
 fi
 rm -f $NOTES $NOTES.m2
 gh release view $TAG --json url -q .url

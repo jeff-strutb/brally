@@ -173,7 +173,7 @@ as the cartridge does it (`src/drawing/frameloop.c`, `BrBootCheck`, a patch).
 
 **Start screen.** The three games' logos side by side: Top Gear Rally's Japanese logo (the Japanese cartridge's title
 picture, carried in the USA library's extras: `tools/regionextras.py`, and
-Rally Builder's `build.c`), its USA logo (the cartridge's own title card, as high
+the first launch's `ports/setup/core/disc.c`), its USA logo (the cartridge's own title card, as high
 as Boss Rally's logo, its backdrop clipped to its letters) and Boss Rally's (the
 disc's `Title.BMP` above its copyright line, read at start:
 `platform/brlogo.c`), the two pictures coming on as the USA logo lands
@@ -421,7 +421,7 @@ builds `libremastered.so` (`link.sh`, `HOST=android`, through `ports/brally/tool
 the NDK's clang, Android 8 or later), packs it with the data, the CD music and the
 activity, and signs it with a key kept in `build/remastered/android-debug.keystore`. It needs the
 Android SDK with its NDK, a JDK, and SDL 3 (`tools/toolchains/android/setup.sh`).
-`--payload` makes the package Rally Builder ships: no data, no signature.
+`--release` makes the package a release ships: no data in it; the player's own copies are asked for on the first launch (`SetupActivity.java`).
 
 The activity is SDL's (its input, controllers and sound) with the game's own over it
 (`android/java`: the buttons and the fingers); the picture is Vulkan

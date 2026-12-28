@@ -25,6 +25,7 @@
 #define tgr_pack_embed      tgrp_pack_embed
 #define TGR_ROMDATA_NAME    "romdata-jpn.bin"   /* its cartridge's data, for the conversion (platform/os/romdata.c) */
 #define TGR_ROMDATA_ENV     "TGRP_ROMDATA"
+#define TGR_SITES_ENV       "TGRP_SITES"
 #define TGR_PACK_NAME       "tgrdata-jpn.bin"   /* its converted data (platform/os/pack.c, packrt.h) */
 #define TGR_PACK_ENV        "TGRP_DATA"
 #define TGR_PACK_LIB        "tgrp"              /* the library a second conversion run is (TGR_CONVERT_LIB) */

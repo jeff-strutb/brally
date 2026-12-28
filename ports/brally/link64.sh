@@ -13,7 +13,7 @@
 #        DLL    the user's BRGlide.dll (default reference/brally/orig/BRGlide.dll)
 #        IMAGE  embed (default) | runtime: the lifted data's bytes are read at
 #               start-up from the CD root's BRGlide.dll instead of compiled in
-#               (datalift.py --runtime-image; what the release builder ships)
+#               (datalift.py --runtime-image; what a release ships)
 #        CC     a compiler targeting Windows (x86_64-w64-mingw32) builds
 #               brally64.exe: host/win32 replaces host/posix, LDCXX links
 #               (default x86_64-w64-mingw32-g++); one targeting Linux

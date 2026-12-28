@@ -1,7 +1,7 @@
 /* brlogo.c: Boss Rally's logo for the start screen's three logos
  * (tgrally/src/menus/rmtitle.c): the disc's own title picture, Title.BMP in
- * Boss Rally's disc folder (host_cd_dir: the app keeps it, Rally Builder's
- * disc.c and package_app.sh), the logo above its copyright line.
+ * Boss Rally's disc folder (host_cd_dir: the first launch makes it, ports/setup/core/
+ * disc.c, or package_app.sh), the logo above its copyright line.
  *
  * The file is a Windows bitmap, 24 bits a pixel, rows from the foot.  The logo
  * is its rows from the top to the first band of at least four rows with nothing

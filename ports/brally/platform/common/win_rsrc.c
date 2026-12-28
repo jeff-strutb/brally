@@ -2,7 +2,9 @@
  *
  * The game loads its text from a resource-only DLL on the CD (LoadLibraryA
  * then LoadStringA for each id). This reads that DLL's RT_STRING table:
- * blocks of sixteen counted UTF-16 strings, block (id / 16) + 1. */
+ * blocks of sixteen counted UTF-16 strings, block (id / 16) + 1.
+ * A game set up from the player's disc (ports/setup) has the resources alone:
+ * BRString.dat, "BRTX", the section's address, the section. */
 #include <stdlib.h>
 #include <string.h>
 
@@ -31,7 +33,18 @@ void *plat_pe_open(const char *host)
     p = (ppe *)calloc(1, sizeof *p);
     p->n = (size_t)n;
     p->d = (uint8_t *)malloc(p->n ? p->n : 1);
-    if (fread(p->d, 1, p->n, f) != p->n || p->n < 0x40 || p->d[0] != 'M' || p->d[1] != 'Z') {
+    if (fread(p->d, 1, p->n, f) != p->n) {
+        fclose(f);
+        plat_pe_close(p);
+        return NULL;
+    }
+    if (p->n > 8 && !memcmp(p->d, "BRTX", 4)) {
+        fclose(f);
+        p->rsrc_rva = u32(p, 4);
+        p->rsrc_off = 8;
+        return p;
+    }
+    if (p->n < 0x40 || p->d[0] != 'M' || p->d[1] != 'Z') {
         fclose(f);
         plat_pe_close(p);
         return NULL;
