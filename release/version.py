@@ -20,9 +20,10 @@ still at 0.94; 1.03: Direct3D on Windows, the games' speed-ups and Top Gear
 Rally's data converted when the game is built, M2 still at 0.94; 1.04: the
 players' car colours and skins in Remastered's races, M2 still at 0.94; 1.05:
 network play in Remastered, M2 still at 0.94; 1.06: Remastered's graphics page
-and analog gas and brake, M2 still at 0.94; 1.07: the games as finished
-programs, which make their data on the first launch, M2 still at 0.94). It gives way to M2 once M2 passes
-it.
+and analog gas and brake, M2 still at 0.94; 1.07: Remastered
+for Android and every game for ARM Linux, M2 still at 0.94; 1.08: the games as
+finished programs, which make their data on the first launch, M2 still at 0.94).
+It gives way to M2 once M2 passes it.
 
 The counts come from the same tools that draw the README's bars
 (tools/brally/tiers.py and tools/tgrally/n64tiers.py, through
@@ -38,7 +39,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'brally'))
 import progressbar  # noqa: E402
 
-RELEASE = '1.07'
+RELEASE = '1.08'
 
 
 def main():

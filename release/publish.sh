@@ -70,9 +70,15 @@ $(cat $NOTES.m2)
 ### In this release
 - **No more Rally Builder**: the games are now downloads of their own, already built. The first launch asks for your BIN/CUE or ROMs, as Rally Builder did, and makes the game's data. It builds no program. Your saves from games Rally Builder built carry over on macOS, Windows and Linux.
 - **macOS**: the games are signed and notarized by Apple.
-- **Remastered on Android**: for phones and tablets on ARM (nearly all of them) or x86-64, with Android 8 or later and Vulkan. It is played by touch as on the iPhone, or with a controller.
-- **Remastered on the iPhone and iPad**: a ready-made .ipa, set up on the phone itself; no Mac needed.
-- **Linux on ARM**: all three games for 64-bit ARM Linux.
+- **Remastered on Android**: a ready-made .apk, set up on the device itself.
+- **Remastered on the iPhone and iPad**: a ready-made .ipa, set up on the device itself; no Mac needed.
+- **Windows**: nothing in the games opens or uses a console or the command shell.
+- Network play works with 1.06 and 1.07.
+- The first launch has been run on Windows and macOS, and on an emulated ARM Android phone and a simulated iPhone, not yet on real phones; the Linux and x86-64 Android builds have not been run at all. Please report what you find.
+
+### Earlier, in 1.07
+- **Remastered on Android**: every Rally Builder, on macOS, Windows and Linux, also builds Remastered for Android phones and tablets, on ARM (nearly all of them) or x86-64: choose it on the page after the game's. You get a signed .apk to copy to the device and open there. It needs Android 8 or later and Vulkan, and is played by touch as on the iPhone, or with a controller.
+- **Linux on ARM**: Rally Builder came for 64-bit ARM Linux too, and builds all three games for it.
 - **Remastered on the iPhone and iPad, touch**: tapping Select and Go Back in the menus works again, and so does the pause button. It now shows in the menus as well as in races and opens the pause screen, where everything can be tapped: the Graphics and Controls pages, the volumes, Restart and Quit Race. An arrow at the top left goes back a page. A tap leaves a demo again.
 - **Remastered, demos**: Escape pressed in a demo no longer opens the pause screen later, back in the menus.
 - **Remastered, Graphics page**: HUD Size no longer shows dots where the lettering has no such character.

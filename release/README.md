@@ -53,7 +53,7 @@ Converting is the game's own work (`ports/tgrally/PORT.md`): on a computer the s
 
 ## Systems
 
-Version 1.07. macOS 12 or later (Apple silicon and Intel); Windows 10 or later (64-bit, with Direct3D
+Version 1.08. macOS 12 or later (Apple silicon and Intel); Windows 10 or later (64-bit, with Direct3D
 12, or 11 on a PC without it); x86-64 Linux with glibc 2.31 or later (the Steam Runtime's: SteamOS 3,
 Ubuntu 20.04, Debian 11, Fedora 32 or newer) and 64-bit ARM Linux with glibc 2.35 or later (Ubuntu
 22.04, Debian 12), a Vulkan driver or OpenGL 3.3, and GTK 3 for the first launch; iOS 16 or later;
