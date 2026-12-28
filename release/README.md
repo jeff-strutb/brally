@@ -53,7 +53,7 @@ Converting is the game's own work (`ports/tgrally/PORT.md`): on a computer the s
 
 ## Systems
 
-Version 1.08. macOS 12 or later (Apple silicon and Intel); Windows 10 or later (64-bit, with Direct3D
+Version 1.09. macOS 12 or later (Apple silicon and Intel); Windows 10 or later (64-bit, with Direct3D
 12, or 11 on a PC without it); x86-64 Linux with glibc 2.31 or later (the Steam Runtime's: SteamOS 3,
 Ubuntu 20.04, Debian 11, Fedora 32 or newer) and 64-bit ARM Linux with glibc 2.35 or later (Ubuntu
 22.04, Debian 12), a Vulkan driver or OpenGL 3.3, and GTK 3 for the first launch; iOS 16 or later;
@@ -78,9 +78,14 @@ both somewhere else.
 
 Each is a native port of a decompilation (`ports/README.md`): the game's own
 code compiled for the machine, with a platform layer under it. Saves and
-settings live in the player's user folder (Application Support on macOS and
-iOS, `%APPDATA%` on Windows, `~/.local/share` on Linux), so an update never
-touches them. Full screen: View > Enter Full Screen (Control-Command-F) on a
+settings stay with the game: `saves` in its folder on Windows and Linux,
+`NAME Saves` beside the app on a Mac (inside it they would break its signature,
+and go with it in an update), the app's own storage on a phone. An update never
+touches them. A copy with none yet takes the ones played last, or the ones
+versions up to 1.08 kept in the user's application data, and leaves those as
+they were; where its folder cannot be written its saves are in
+that user folder, as they were: Application Support, `%APPDATA%` or `~/.local/share`
+(`rb_game_saves`). Full screen: View > Enter Full Screen (Control-Command-F) on a
 Mac, Alt+Enter on Windows and Linux. A game controller is
 picked up as it is plugged in everywhere: the GameController framework on the
 Mac, SDL 3's gamepads on Windows and Linux (Xbox, PlayStation, Switch, plain

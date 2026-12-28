@@ -13,6 +13,7 @@
  * again from the data folder itself, with nothing asked (rb_update).
  * The Option key held at launch, or --setup, asks for the dumps again (another
  * cartridge, say). The data is not in the app: that would break its signature.
+ * The saves are beside the app, in "NAME Saves" (rb_game_saves).
  *
  * For a scripted run: --bin FILE --cue FILE --rom FILE --rom-jpn FILE, and --go
  * starts. RB_SNAPSHOT=DIR writes each page the window shows to DIR as a PNG.
@@ -48,6 +49,16 @@ static const char *data_dir(void)
             snprintf(d, sizeof d, "%s/%s/data", base.fileSystemRepresentation, rb_game_name(RB_GAME));
     }
     return d;
+}
+
+/* the player's saves, beside the app: "NAME Saves" */
+static void game_saves(void)
+{
+    NSString *user = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject];
+    NSString *name = @(rb_game_name(RB_GAME)), *beside = NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent;
+    rb_game_saves(RB_GAME, [beside stringByAppendingPathComponent:[name stringByAppendingString:@" Saves"]].fileSystemRepresentation,
+                  [[user stringByAppendingPathComponent:name] stringByAppendingPathComponent:@"saves.txt"].fileSystemRepresentation,
+                  user.fileSystemRepresentation);
 }
 
 int rb_host_icon(char *path, size_t n) { (void)path, (void)n; return 0; }      /* (the app has its own) */
@@ -539,6 +550,7 @@ int main(int argc, char **argv)
             char exe[2048];
             game_path(region, exe, sizeof exe);
             rb_game_env(RB_GAME, data_dir());
+            game_saves();
             execv(exe, argv);                 /* (Contents/MacOS/...: it is this app still) */
             fprintf(stderr, "setup: cannot start %s\n", exe);
         }

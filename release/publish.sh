@@ -68,12 +68,16 @@ $(cat $NOTES.m2)
 \`\`\`
 
 ### In this release
+- **Saves stay with the game**: saves and settings are now kept in the \`saves\` folder inside the game's own folder on Windows and Linux, and in the *game* Saves folder beside the app on macOS, no longer in AppData, ~/.local/share or Application Support. The first start copies the saves you have there and leaves the old ones as they were. If the game cannot write to its own folder, it saves in those system folders as before. On phones they are inside the app, as before.
+- Network play works with 1.06, 1.07 and 1.08.
+- The new save folders have been checked on Windows and macOS; the Linux builds have not been run yet.
+
+### Earlier, in 1.08
 - **No more Rally Builder**: the games are now downloads of their own, already built. The first launch asks for your BIN/CUE or ROMs, as Rally Builder did, and makes the game's data. It builds no program. Your saves from games Rally Builder built carry over on macOS, Windows and Linux.
 - **macOS**: the games are signed and notarized by Apple.
 - **Remastered on Android**: a ready-made .apk, set up on the device itself.
 - **Remastered on the iPhone and iPad**: a ready-made .ipa, set up on the device itself; no Mac needed.
 - **Windows**: nothing in the games opens or uses a console or the command shell.
-- Network play works with 1.06 and 1.07.
 - The first launch has been run on Windows and macOS, and on an emulated ARM Android phone and a simulated iPhone, not yet on real phones; the Linux and x86-64 Android builds have not been run at all. Please report what you find.
 
 ### Earlier, in 1.07
@@ -180,12 +184,12 @@ To update on Windows or Linux, unpack the new version over the old one, or anywh
 ### Playing
 - Full screen: View, Enter Full Screen (Control-Command-F) on a Mac, Alt+Enter on Windows and Linux (in Steam's Game Mode it is full screen already).
 - **Boss Rally** is the PC game as it shipped, its menus and its keys; its pause menu has Quit Game.
-- **Top Gear Rally** is the cartridge your ROM is from: the USA's and Japan's at their own 30 frames a second, Europe's at its 25 (PAL). Saves are a Controller Pak kept in your user folder, and Europe's and Japan's Game Pak (EEPROM) beside it. A gamepad or the keyboard is the N64 pad (X or Return is A, Z is B, the arrows the stick, Escape START); Options, Keys and Pad changes that. Escape on the main menu, or the pause menu's Exit Game, quits.
+- **Top Gear Rally** is the cartridge your ROM is from: the USA's and Japan's at their own 30 frames a second, Europe's at its 25 (PAL). Saves are a Controller Pak kept with the game, and Europe's and Japan's Game Pak (EEPROM) beside it. A gamepad or the keyboard is the N64 pad (X or Return is A, Z is B, the arrows the stick, Escape START); Options, Keys and Pad changes that. Escape on the main menu, or the pause menu's Exit Game, quits.
 
 ### Top Gear Rally Remastered
 The menus are Top Gear Rally's; each race is run by Boss Rally's engine at 60 ticks a second and its result goes back into Top Gear Rally's results, season and records. They are the USA cartridge's, titled Rally Remastered, with every car of both cartridges on the car select. Escape, or Start on a controller, opens the pause screen over the blurred game, in the menus and in races: **Controls** (each player's keys and gamepad buttons, by what they do), **Graphics** (full screen, show FPS, FPS cap, HUD size and anti-aliasing), **Music** and **Sound** volume, **Soundtrack** (Top Gear Rally USA's, Japan's or Boss Rally's CD), **Units**, **Quit Race** and **Quit Game** (not on the iPhone and iPad). The game fills the window at its own shape. **Saves** on the main menu keeps ten saved games on a carousel: save, load, overwrite and delete; your progress is also kept as you play. Two players race split screen on a desktop, side by side. Change View steps through the car's view, the chase view and the bonnet, Reset Car puts a stuck car back on the road, and Horn sounds your car's horn. A controller's triggers are the gas and the brake, by how far they are pressed. A game controller rumbles as the Rumble Pak did. The paint shop works by mouse and touch. On the iPhone and iPad, touch drives it: in a race a finger on the right steers and accelerates, one on the left brakes; in the menus, tap and swipe; the button with two bars, or two fingers, pauses, and the arrow at the top left goes back. Android is the same.
 
-Saves live in your user folder (Application Support on macOS, the iPhone and the iPad, AppData on Windows, ~/.local/share on Linux, the app's own data on Android), so updating never touches them. Source: [release/](https://github.com/jeff-strutb/brally/tree/$(git rev-parse HEAD)/release), [ports/](https://github.com/jeff-strutb/brally/tree/$(git rev-parse HEAD)/ports).
+Saves live with the game: the \`saves\` folder inside its own folder on Windows and Linux, the *game* Saves folder beside the app on macOS, and inside the app on Android, the iPhone and the iPad. Updating never touches them, and saves from earlier versions are brought over the first time you play. Source: [release/](https://github.com/jeff-strutb/brally/tree/$(git rev-parse HEAD)/release), [ports/](https://github.com/jeff-strutb/brally/tree/$(git rev-parse HEAD)/ports).
 EOF
 
 if [ $DRY = 1 ]; then

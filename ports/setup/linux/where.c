@@ -6,7 +6,7 @@
 #include "rb.h"
 #include "where.h"
 
-char g_here[2048], g_data[2048], g_note[2048];
+char g_here[2048], g_data[2048], g_note[2048], g_saves[2048], g_user[2048];
 
 void where_init(void)
 {
@@ -20,10 +20,12 @@ void where_init(void)
         *s = 0;
     snprintf(g_here, sizeof g_here, "%s", exe[0] ? exe : ".");
     if (x && x[0] == '/')
-        snprintf(own, sizeof own, "%s/%s", x, rb_game_name(RB_GAME));
+        snprintf(g_user, sizeof g_user, "%s", x);
     else
-        snprintf(own, sizeof own, "%s/.local/share/%s", home ? home : ".", rb_game_name(RB_GAME));
+        snprintf(g_user, sizeof g_user, "%s/.local/share", home ? home : ".");
+    snprintf(own, sizeof own, "%.1400s/%s", g_user, rb_game_name(RB_GAME));
     snprintf(g_note, sizeof g_note, "%s/data.txt", own);
+    snprintf(g_saves, sizeof g_saves, "%s/saves.txt", own);
     snprintf(g_data, sizeof g_data, "%s/data", g_here);
     if (rb_data_state(RB_GAME, g_data, RB_STAMP, NULL) == RB_DATA_NONE && !rb_can_write(g_here))
         snprintf(g_data, sizeof g_data, "%s/data", own);

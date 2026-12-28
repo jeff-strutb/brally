@@ -65,7 +65,7 @@ static int vulkan_usable(void)
 int main(int argc, char **argv)
 {
     static const char *const o[4] = { "--bin", "--cue", "--rom", "--rom-jpn" };
-    char exe[2300], from[2048], err[1024];
+    char exe[2300], saves[2100], from[2048], err[1024];
     int i, k, again = 0, region = 0, state;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--version")) { printf("%s %s\n", rb_game_name(RB_GAME), RB_STAMP); return 0; }
@@ -99,6 +99,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "cannot start %s\n", exe);
         return 1;
     }
+    snprintf(saves, sizeof saves, "%s/saves", g_here);
+    rb_game_saves(RB_GAME, saves, g_saves, g_user);
     rb_note_data(g_note, g_data);
     rb_game_env(RB_GAME, g_data);
     snprintf(exe, sizeof exe, "%s/bin/%s%s", g_here, rb_game_exe(RB_GAME, region), vulkan_usable() ? "" : "-gl");

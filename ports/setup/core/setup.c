@@ -760,6 +760,49 @@ int rb_take_data(int game, const char *from, const char *dir, const char *stamp,
     return rb_data_state(game, dir, stamp, NULL) == RB_DATA_READY || rb_update(game, dir, stamp, cb, cctx, cancel, err, errlen);
 }
 
+/* ---- the player's saves ----------------------------------------------------------------------- */
+typedef struct saving { const char *to; int ok; } saving;
+
+/* (the user's folder of the game may hold its data and its notes too: those are not saves) */
+static void take_save(void *v, const char *path, const char *rel)
+{
+    static const char *const not[] = { "data", "data.new", "data.old", "data.txt", "saves.txt" };
+    saving *t = (saving *)v;
+    char to[2048], up[2048];
+    size_t k = strcspn(rel, "/\\"), i;
+    for (i = 0; i < sizeof not / sizeof *not; i++)
+        if (strlen(not[i]) == k && !strncmp(rel, not[i], k))
+            return;
+    if (!t->ok)
+        return;
+    rb_join(to, sizeof to, t->to, rel);
+    rb_dirname(up, sizeof up, to);
+    t->ok = rb_mkdirs(up) && (rb_file_size(path) ? rb_copy_file(path, to) : rb_write_file(to, "", 0));
+}
+
+void rb_game_saves(int game, const char *dir, const char *note, const char *user)
+{
+    static const char *const was_name[] = { "Boss Rally 64", "Top Gear Rally", "Top Gear Rally Remastered" };
+    char from[2048], system[2048], tmp[2100];
+    saving t = { tmp, 1 };
+    if (getenv("BR_SAVEDIR"))
+        return;                                /* (a check's own) */
+    rb_join(system, sizeof system, user, was_name[game]);
+    if (!rb_noted_data(-1, note, from, sizeof from) || !rb_exists(from))
+        snprintf(from, sizeof from, "%s", system);
+    if (!rb_exists(dir) && rb_exists(from)) {
+        snprintf(tmp, sizeof tmp, "%s.new", dir);
+        rb_rmtree(tmp);
+        if (!rb_mkdirs(tmp) || !rb_walk(from, take_save, &t) || !t.ok || !rb_rename(tmp, dir))
+            rb_rmtree(tmp);
+    }
+    /* its own folder, or when that cannot be written (or the saves not copied there) the system's */
+    if ((!rb_exists(dir) && rb_exists(from)) || !rb_can_write(dir))
+        dir = system;
+    rb_setenv("BR_SAVEDIR", dir);
+    rb_note_data(note, dir);
+}
+
 int rb_can_write(const char *dir)
 {
     char path[2048];

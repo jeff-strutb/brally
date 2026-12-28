@@ -112,6 +112,13 @@ int rb_take_data(int game, const char *from, const char *data_dir, const char *s
 /* what a computer's game is told of the folder, in the environment it is started with (host_resource_dir,
  * host_cd_dir, host_music_dir) */
 void rb_game_env(int game, const char *data_dir);
+/* a computer's game keeps the player's saves and settings with itself: saves_dir, "saves" in the game's folder, or on
+ * a Mac "NAME Saves" beside the app (in the app they would break its signature, and an update would delete them).
+ * This gives the game started next that folder (BR_SAVEDIR).  A game with none yet takes a copy, whole or not at all, of
+ * the ones played last (note: a file of the user's own that says where), else of those versions up to 1.08 kept in
+ * the user's application data (user); the ones copied stay as they were.  Where saves_dir cannot be written the game's
+ * saves are in the user's application data, where those versions kept them */
+void rb_game_saves(int game, const char *saves_dir, const char *note, const char *user);
 /* 1 when files can be made in dir (made first if need be) */
 int rb_can_write(const char *dir);
 

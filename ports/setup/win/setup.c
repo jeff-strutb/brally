@@ -59,6 +59,8 @@ static volatile int s_cancel;
 static wchar_t s_status_text[256];
 static double s_fraction;
 static char s_err[1024], s_data[2048], s_here[2048];
+static char s_user[2048];               /* the user's application data: where saves were up to 1.08 */
+static char s_saves[2048];              /* the note of where the last saves were */
 static char s_note[2048], s_from[2048];  /* where the last data was; an older copy's, to be brought here */
 static int s_result, s_updating, s_go, s_quit;
 static int s_unchecked;                 /* dumps that do not match, the player's choice */
@@ -80,6 +82,10 @@ static void find_folders(void)
         *b = 0;
     to8(w, s_here, sizeof s_here);
     l = snprintf(s_data, sizeof s_data, "%s\\data", s_here);
+    if (SHGetKnownFolderPath(&FOLDERID_RoamingAppData, 0, NULL, &p) == S_OK) {
+        to8(p, s_user, sizeof s_user);
+        CoTaskMemFree(p);
+    }
     if (l < 0 || SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, NULL, &p) != S_OK)
         return;
     to8(p, own, sizeof own);
@@ -87,6 +93,7 @@ static void find_folders(void)
     strncat(own, "\\", sizeof own - strlen(own) - 1);
     strncat(own, rb_game_name(RB_GAME), sizeof own - strlen(own) - 1);
     snprintf(s_note, sizeof s_note, "%s\\data.txt", own);
+    snprintf(s_saves, sizeof s_saves, "%s\\saves.txt", own);
     /* beside the game when it is there, or can be; else the user's own folder */
     if (rb_data_state(RB_GAME, s_data, RB_STAMP, NULL) == RB_DATA_NONE && !rb_can_write(s_here))
         snprintf(s_data, sizeof s_data, "%s\\data", own);
@@ -107,12 +114,14 @@ int rb_host_convert(int game, int region, const char *data, const char *work, ch
 /* the game started, with what this was given; 1 when it runs */
 static int start_game(void)
 {
-    char exe[2200];
+    char exe[2200], saves[2200];
     wchar_t w[2200], cmd[2300], here[2048];
     STARTUPINFOW si = { sizeof si };
     PROCESS_INFORMATION pi;
     int region = 0;
     rb_data_state(RB_GAME, s_data, RB_STAMP, &region);
+    snprintf(saves, sizeof saves, "%s\\saves", s_here);
+    rb_game_saves(RB_GAME, saves, s_saves, s_user);
     rb_note_data(s_note, s_data);
     game_path(region, exe, sizeof exe);
     rb_game_env(RB_GAME, s_data);

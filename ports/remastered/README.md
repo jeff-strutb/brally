@@ -378,9 +378,10 @@ added, resampled. On Windows Boss Rally draws into a child window over the
 client area while it is in front (a swapchain owns the window it presents
 to); on macOS both draw into the window's Metal layer.
 
-Saves: the app's folder (`Application Support/Top Gear Rally Remastered`
-on macOS and the iPhone, `%APPDATA%\Top Gear Rally Remastered`), Boss Rally's in its
-`Boss Rally` folder. Boss Rally's data is built in (`BRGlide.dll`'s, `DLL`)
+Saves: a release keeps them with the game (`release/README.md`); a
+development build in `Application Support/Top Gear Rally Remastered` on
+macOS or `%APPDATA%\Top Gear Rally Remastered`; the iPhone app in its own
+storage. Boss Rally's are in its `Boss Rally` folder there. Boss Rally's data is built in (`BRGlide.dll`'s, `DLL`)
 and its data track is the CD root (`BR_CDROOT`, else
 `reference/brally/data/disc`, else the app's `disc`).
 
